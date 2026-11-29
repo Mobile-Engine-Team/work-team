@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { QODER_REGIONS, type QoderInput } from "@multica/core/runtimes/qoder";
 import { teamApi, useTeam, useTeamQuery, useTeamAction } from "./client";
 import { Action, Failure, Field, Input, Modal } from "./ui";
 
-export function QoderConnection({ manage }: { manage: boolean }) {
+export function QoderConnection({ manage, trigger, finalFocus }: {
+  manage: boolean;
+  trigger?: (open: () => void) => ReactNode;
+  finalFocus?: () => HTMLElement | null;
+}) {
   const { workspace } = useTeam(),
     id = workspace.id;
   const query = useTeamQuery(
@@ -133,10 +137,12 @@ export function QoderConnection({ manage }: { manage: boolean }) {
   };
   return (
     <>
-      <Action aria-label="Qoder Cloud Agents" title="管理 Qoder Cloud Agents 连接" onClick={begin}>{c?.hasToken ? "管理" : "连接"}</Action>
+      {trigger ? trigger(begin) : <Action aria-label="Qoder Cloud Agents" title="管理 Qoder Cloud Agents 连接" onClick={begin}>{c?.hasToken ? "管理" : "连接"}</Action>}
       {open && values && (
         <Modal
-          title="Qoder Cloud Agents"
+          title={c?.hasToken ? "编辑连接" : "连接 Qoder Cloud Agents"}
+          className="rt-connect-dialog"
+          finalFocus={finalFocus}
           onClose={() => {
             if (!change.isPending) close();
           }}
@@ -154,6 +160,7 @@ export function QoderConnection({ manage }: { manage: boolean }) {
                   {c.queuedRuns}
                 </p>
               )}
+              <p className="rt-connect-intro">使用共享连接在 Qoder 云端运行智能体，无需维护本地主机。</p>
               <Field label="名称">
                 <Input
                   value={values.name}
@@ -191,12 +198,10 @@ export function QoderConnection({ manage }: { manage: boolean }) {
                   }}
                 />
               </Field>
-              <Action
+              <div className="rt-connect-verify"><Action
                 disabled={change.isPending}
                 onClick={() => change.mutate("catalog")}
-              >
-                验证并读取环境
-              </Action>
+              >验证并读取环境</Action></div>
               <Field label="环境">
                 <select
                   value={values.environmentId}
@@ -263,13 +268,7 @@ export function QoderConnection({ manage }: { manage: boolean }) {
                 <p>已绑定仓库 · {c.repositories.join("、")}</p>
               )}
               {message && <p role="status">{message}</p>}
-              <div className="team-actions">
-                <Action
-                  disabled={change.isPending}
-                  onClick={() => change.mutate("save")}
-                >
-                  测试并保存
-                </Action>
+              <footer className="rt-connect-footer">
                 {c.configured && (
                   <>
                     <Action
@@ -288,12 +287,16 @@ export function QoderConnection({ manage }: { manage: boolean }) {
                     </Action>
                   </>
                 )}
-              </div>
+                <Action disabled={change.isPending} onClick={close}>取消</Action>
+                <Action primary disabled={change.isPending} onClick={() => change.mutate("save")}>
+                  {c.configured ? "测试并保存" : "连接"}
+                </Action>
+              </footer>
             </>
           )}
-          <Action disabled={change.isPending} onClick={close}>
-            取消
-          </Action>
+          {(query.isPending || !c?.available) && <footer className="rt-connect-footer">
+            <Action disabled={change.isPending} onClick={close}>取消</Action>
+          </footer>}
         </Modal>
       )}
       {disconnect && (

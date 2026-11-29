@@ -8,6 +8,16 @@ const StatusSchema = z.object({
   ok: z.literal(true),
   state: z.string(),
   daemonId: z.string().optional(),
+  diagnostics: z.object({
+    cliAvailable: z.boolean(),
+    cliVersion: z.string().optional(),
+    deviceName: z.string().optional(),
+    uptime: z.string().optional(),
+    pid: z.number().int().positive().optional(),
+    profile: z.string().optional(),
+    serverUrl: z.string().optional(),
+    workspaceCount: z.number().int().nonnegative().optional(),
+  }).optional(),
 });
 export function teamDesktopBridge() {
   return { async invoke(action: string, payload: Record<string, unknown>) {
@@ -41,13 +51,14 @@ async function invoke(action: string, payload: Record<string, unknown>) {
   }
   return StatusSchema.parse(result);
 }
-export const readTeamDaemon = () =>
+export const readTeamDaemon = (includeDiagnostics = false) =>
   teamDesktopBridge()
-    ? invoke("team:daemonStatus", { serverUrl: teamServer })
+    ? invoke("team:daemonStatus", { serverUrl: teamServer, includeDiagnostics })
     : Promise.resolve({
         ok: true as const,
         state: "unavailable",
         daemonId: undefined,
+        diagnostics: undefined,
       });
 export const enableTeamDaemon = (payload: { userId: string }) =>
   invoke("team:enableDaemon", { ...payload, serverUrl: teamServer });

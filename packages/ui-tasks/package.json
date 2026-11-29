@@ -9,10 +9,7 @@
   },
   "dsh": {
     "client": {
-      "platform": "web",
-      "external": [
-        "@team-workbench/ui-workspace-shell/client"
-      ]
+      "platform": "web"
     }
   },
   "dependencies": {

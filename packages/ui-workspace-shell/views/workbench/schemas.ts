@@ -27,6 +27,7 @@ export const ResultSchema = z.object({
     }),
   ]),
   dynamic: DynamicSchema.optional(),
+  markdown: z.string().optional(),
   action:z.string().optional(),
   requestedModel: z.string().optional(),
   provider: z.string().optional(),
@@ -44,7 +45,15 @@ export const ResultSchema = z.object({
 });
 export type Result = z.infer<typeof ResultSchema>;
 export type Evidence = z.infer<typeof EvidenceSchema>;
-export const MessageSchema = z.object({
+export const ComposerScopeSchema = z.object({
+  projectId: z.string().default(""),
+  permission: z.enum(["default", "full"]).default("default"),
+});
+export type ComposerScope = z.infer<typeof ComposerScopeSchema>;
+export const workspaceScope: ComposerScope = { projectId: "", permission: "default" };
+export const MessageSchema = ComposerScopeSchema.extend({
+  viewId: z.string().optional(),
+  sourceViewId: z.string().optional(),
   files:z.array(z.object({id:z.string(),filename:z.string()})).optional(),
   id: z.string(),
   conversationId: z.string(),
@@ -55,7 +64,7 @@ export const MessageSchema = z.object({
   result: ResultSchema.nullable(),
   createdAt: z.string(),
 });
-export const PinSchema = z.object({
+export const PinSchema = ComposerScopeSchema.extend({
   id: z.string(),
   name: z.string(),
   intent: z.string(),
@@ -83,6 +92,7 @@ export const StateSchema = z.object({
     coverage: z.string(),
   }),
   modelReady: z.boolean(),
+  assistantReady: z.boolean().optional(),
   mock:z.boolean().optional(),
   runtimeStatus: z.enum(["disabled", "warming", "ready", "unavailable"]).optional().catch(undefined),
   models: z

@@ -13,11 +13,12 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { teamApi, useTeam, useTeamQuery } from "./client";
 import { Failure } from "./ui";
 import { TeamSettings } from "./team-settings";
 import { useTeamPeople } from "./tasks";
+import { AvatarArtwork } from "./workspace-avatar";
 import { settingsAgentLists, settingsRuntimeList } from "./settings-scope";
 import "./space-overview.css";
 function Metric({
@@ -97,6 +98,11 @@ export function SpaceOverview({
         : "成员";
   const memberCount = people.members.data?.length ?? "—";
   const [copyState, setCopyState] = useState("");
+  useEffect(() => {
+    if (copyState !== "已复制") return;
+    const timer = window.setTimeout(() => setCopyState(""), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(team.id);
@@ -127,14 +133,9 @@ export function SpaceOverview({
             projects.error
           }
         />
-        {copyState && <p role="status">{copyState}</p>}
         <section className="space-identity">
           <div className="space-avatar" data-tone={"blue"}>
-            {team.avatar_url ? (
-              <img src={team.avatar_url} alt="" />
-            ) : (
-              team.name.slice(0, 1)
-            )}
+            <AvatarArtwork value={team.avatar_url} fallback={team.name.slice(0, 1)} />
           </div>
           <div className="space-identity-copy">
             <div>
@@ -199,7 +200,7 @@ export function SpaceOverview({
                   <code>{team.id}</code>
                   <button
                     aria-label="复制空间标识"
-                    title="复制空间标识"
+                    title={copyState || "复制空间标识"}
                     onClick={copy}
                   >
                     {copyState === "已复制" ? (
@@ -208,6 +209,7 @@ export function SpaceOverview({
                       <Copy size={14} />
                     )}
                   </button>
+                  <span role="status" className="space-copy-feedback">{copyState}</span>
                 </dd>
               </div>
               <div>
@@ -258,7 +260,7 @@ export function SpaceOverview({
             </div>
             <div className="space-panel-actions">
               <button className="space-text-action" onClick={members}>
-                管理成员
+                {manage ? "管理成员" : "查看成员"}
                 <ArrowUpRight size={14} />
               </button>
               {manage && (
@@ -281,7 +283,7 @@ export function SpaceOverview({
               </span>
               <div>
                 <h2 id="space-runtime-title">运行时</h2>
-                <p>查看本机执行端与远程机器的连接状态。</p>
+                <p>配置本机、远程机器与云端执行环境，查看连接状态与负载。</p>
               </div>
             </div>
             <span className="space-runtime-status">

@@ -1,17 +1,18 @@
+import { TaskRunMetrics } from "./task-run-metrics";
 import { Progress } from "./progress";
 import { useQuery } from "@tanstack/react-query";
 import { CollapsibleMessage } from "./collapsible-message";
 import { TaskProperties, TaskDetailMenu } from "./task-properties";
-import { TaskFields } from "./task-fields";
+import { TaskFields, TaskProjectPicker } from "./task-fields";
 import { DraftSchema, generatedDraftPatch, type TeamDraft } from "./draft";
 import type { OpenworkServerClient } from "@/app/lib/openwork-server";
 
 type PersonalSource = { title: string; description: string; client: OpenworkServerClient; workspaceId: string; sessionId: string };
 import { ensureAgentAuth, runFailureHint } from "./model-auth";
-import { useEffect, useState, useRef, type CSSProperties } from "react";
+import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
-import { Search, Columns3, Bot, Plus, ChevronLeft, ChevronRight, Pencil, FileText } from "../icons";
-import { LayoutList } from "lucide-react";
+import { Search, Columns3, Bot, Plus, ChevronLeft, ChevronRight, FileText } from "../icons";
+import { LayoutList, PanelRight, Play } from "lucide-react";
 import { canAssignAgentToIssue } from "@multica/core/permissions";
 import { BUILT_IN_STATUS_ORDER } from "@multica/core/issues/config/status";
 import type {
@@ -53,9 +54,10 @@ import { TeamMarkdown } from "./markdown";
 import {IssueFollowup, IssueRunHistory} from "./issue-followup";
 import { SidebarResize, useSidebarWidth } from "../workbench/sidebar-resize";
 import { SidePanel } from "./work-tools";
-import { IssueSource } from "./rooms";
+import { IssueSource, useIssueSource } from "./rooms";
 import { TaskProjectContext, TaskRequirements } from "./project-task-context";
 import { TaskArtifacts, UploadFiles, RunList } from "./task-files";
+import { archivedTaskSubscribers, setArchivedTaskPreference, archivedTaskTimeline, readArchivedTask, updateArchivedTask } from "./task-history";
 export function useTeamPeople() {
   const { workspace, user } = useTeam();
   const agents = useTeamQuery(["agents"], () =>
@@ -98,7 +100,16 @@ export function useTeamPeople() {
         disabled: !allowedSquad(s),
       })),
   );
+  const assigneeOptions = [
+    { value: "none", label: "无负责人" },
+    ...(members.data || []).map((m) => ({ value: `member:${m.user_id}`, label: m.name || m.email })),
+    ...(agents.data || []).map((a) => ({ value: `agent:${a.id}`, label: a.name, disabled: !allowed(a) })),
+    ...(squads.data || []).filter((s) => !s.archived_at).map((s) => ({
+      value: `squad:${s.id}`, label: s.name, disabled: !allowedSquad(s),
+    })),
+  ];
   return {
+    assigneeOptions,
     agents,
     members,
     squads,
@@ -352,6 +363,20 @@ export function NewTask({
   });
   const busy =
     action.isPending || link.isPending || generate.isPending || uploading;
+  const canCreate = !busy && !uploadFailed && !(draft.dueDate && draft.startDate > draft.dueDate) &&
+    !!title.trim() && (mode !== "agent" || (draft.generated && draft.draftConfirmed && !drafting)) &&
+    (!source || (!artifacts.isPending && !artifacts.error));
+  const canGenerate = !busy && !drafting && !!draft.draftPrompt.trim();
+  const submitOnShortcut = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.defaultPrevented || e.repeat || e.nativeEvent.isComposing || e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+    if (draft.created || draft.pendingTaskId || e.target instanceof HTMLButtonElement) return;
+    const startingDraft = mode === "agent" && !draft.generated;
+    if (startingDraft ? !canGenerate : !canCreate) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (startingDraft) generate.mutate();
+    else action.mutate();
+  };
   const close = () => {
     if (!busy) onClose();
   };
@@ -451,6 +476,23 @@ export function NewTask({
             )}
             {mode === "agent" && (
               <section className="team-draft-generation">
+                  <Field label={text("draftAssistant")}>
+                    <Picker
+                      label={text("draftAssistant")}
+                      disabled={drafting || generate.isPending}
+                      value={draft.draftAgentID || "work"}
+                      options={[
+                        { value: "work", label: "Work" },
+                        ...(people.agents.data || []).filter(a=>a.system_key!=="mobilework").map((a) => ({
+                          value: a.id,
+                          label: a.name,
+                          disabled: !people.allowed(a),
+                        })),
+                        ...(people.squads.data||[]).filter(s=>!s.archived_at).map(s=>({value:"squad:"+s.id,label:s.name+" · 小队",disabled:!people.allowedSquad(s)})),
+                      ]}
+                      onChange={(draftAgentID) => update({ draftAgentID, draftRequestID: undefined, generated: false, draftConfirmed: false })}
+                    />
+                  </Field>
                 <Field label={text("draftPrompt")}>
                   <Textarea
                     autoFocus
@@ -469,38 +511,22 @@ export function NewTask({
                     }
                   />
                 </Field>
+                {inline && !draft.generated && <TaskProjectPicker
+                  label="任务项目"
+                  emptyLabel="关联项目（可选）"
+                  value={draft.projectID}
+                  onChange={(projectID) => {
+                    if (!drafting && !generate.isPending) update({ projectID });
+                  }}
+                  disabled={drafting || generate.isPending}
+                />}
                 <div className="team-draft-controls">
-                  <Field label={text("draftAssistant")}>
-                    <Picker
-                      label={text("draftAssistant")}
-                      disabled={drafting || generate.isPending}
-                      value={draft.draftAgentID || "work"}
-                      options={[
-                        { value: "work", label: "Work" },
-                        ...(people.agents.data || []).filter(a=>a.system_key!=="mobilework").map((a) => ({
-                          value: a.id,
-                          label: a.name,
-                          disabled: !people.allowed(a),
-                        })),
-                        ...(people.squads.data||[]).filter(s=>!s.archived_at).map(s=>({value:"squad:"+s.id,label:s.name+" · 小队",disabled:!people.allowedSquad(s)})),
-                      ]}
-                      onChange={(draftAgentID) => update({ draftAgentID })}
-                    />
-                  </Field>
                   <Action
                     primary
-                    disabled={
-                      busy ||
-                      !draft.draftPrompt.trim() ||
-                      drafting
-                    }
+                    disabled={!canGenerate}
                     onClick={() => generate.mutate()}
                   >
-                    {text(
-                      draft.generated
-                        ? "regenerateTaskDraft"
-                        : "generateTaskDraft",
-                    )}
+                    {inline && !draft.generated ? "创建任务草稿" : text(draft.generated ? "regenerateTaskDraft" : "generateTaskDraft")}
                   </Action>
                 </div>
                 <p className="team-draft-hint">{text("draftGenerationHint")}</p>
@@ -553,7 +579,8 @@ export function NewTask({
                         : {}),
                     })
                   }
-                  owners={people.options}
+                  compact={inline}
+                  owners={inline ? people.assigneeOptions : people.options}
                   statuses={options}
                   project={followup?.project}
                   onUploading={setUploading}
@@ -661,26 +688,21 @@ export function NewTask({
                   {text("discardDraft")}
                 </Action>
               )}
+              {inline && <kbd className="wb-task-keyhint" aria-hidden="true">{navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} Enter</kbd>}
               <span className="team-spacer" />
-              <Action
+              {(!inline || mode === "manual" || draft.generated) && <Action
                 primary
-                disabled={
-                  busy || uploadFailed || (!!draft.dueDate && draft.startDate > draft.dueDate) ||
-                  !title.trim() ||
-                  (mode === "agent" &&
-                    (!draft.generated || !draft.draftConfirmed)) ||
-                  (!!source && (artifacts.isPending || !!artifacts.error))
-                }
+                disabled={!canCreate}
                 onClick={() => action.mutate()}
               >
                 {text(busy ? "working" : "createTask")}
-              </Action>
+              </Action>}
             </div>
           </div>
         </>
       )}
     </>;
-  if(inline) return <section className="wb-home-task" aria-label="新建任务">
+  if(inline) return <section className="wb-home-task" aria-label="新建任务" onKeyDown={submitOnShortcut}>
     <header><div className="wb-home-tabs"><button type="button" onClick={close}>会话</button><button type="button" aria-pressed="true">任务</button></div>
     <span>创建者　{user.name}</span><Action disabled={busy||drafting} onClick={()=>update({mode:mode==="agent"?"manual":"agent",draftPrompt:draft.draftPrompt||description})} aria-label={mode==="agent"?"切换到手动":"切换到智能体"}>{mode==="agent"?"智能体":"手动"}</Action></header>
     {body}</section>;
@@ -689,6 +711,7 @@ export function NewTask({
 export function TaskDetail({ id }: { id: string }) {
   const location = useLocation();
   const [detailParams] = useSearchParams();
+  const archived = detailParams.get("history") === "1";
   const sourceRoute =
     typeof location.state?.personalSourceRoute === "string" &&
     /^\/(session(?:\/|$)|workspace\/[^/]+\/session(?:\/|$))/.test(
@@ -700,18 +723,22 @@ export function TaskDetail({ id }: { id: string }) {
   const navigate = useNavigate();
   const people = useTeamPeople();
   const { options } = useStatuses();
-  const subscribers = useTeamQuery(["subscribers", id], () =>
-    teamApi.listIssueSubscribers(id),
+  const subscribers = useTeamQuery<{ user_type: string; user_id: string }[]>([archived ? "archived-subscribers" : "subscribers", id], () =>
+    archived ? archivedTaskSubscribers(workspace.id, id) : teamApi.listIssueSubscribers(id),
   );
   const commentFile = useRef<HTMLInputElement>(null);
+  const source = useIssueSource(id,!archived);
+  const children = useTeamQuery(["issue-children", id], () => teamApi.listChildIssues(id),!archived);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [chatIssueId, setChatIssueId] = useState("");
   const chatOpen = chatIssueId === id;
   const chatWidth = useSidebarWidth("right", "task-chat");
-  useEffect(() => { setChatIssueId(""); }, [id]);
+  useEffect(() => { setChatIssueId(""); setInspectorOpen(true); }, [id]);
   const [followupPanel, setFollowupPanel] = useState("");
   const [showSubscribers, setShowSubscribers] = useState(false);
   const changeSubscriber = useTeamAction(async ({id: memberId, add}: {id: string; add: boolean}) => {
-    if (add) await teamApi.subscribeToIssue(id, memberId, "member");
+    if (archived) await setArchivedTaskPreference(workspace.id, id, "subscription", add, memberId);
+    else if (add) await teamApi.subscribeToIssue(id, memberId, "member");
     else await teamApi.unsubscribeFromIssue(id, memberId, "member");
     await subscribers.refetch();
   });
@@ -719,48 +746,60 @@ export function TaskDetail({ id }: { id: string }) {
     (s) => s.user_type === "member" && s.user_id === user.id,
   );
   const subscribe = useTeamAction(async () =>
-    subscribed
-      ? teamApi.unsubscribeFromIssue(id)
-      : teamApi.subscribeToIssue(id),
+    archived
+      ? setArchivedTaskPreference(workspace.id, id, "subscription", !subscribed)
+      : subscribed ? teamApi.unsubscribeFromIssue(id) : teamApi.subscribeToIssue(id),
   );
-  const issue = useTeamQuery(["issue", id], () => teamApi.getIssue(id));
+  const issue = useTeamQuery([archived ? "archived-issue" : "issue", id], () =>
+    archived ? readArchivedTask(workspace.id, id) : teamApi.getIssue(id),
+  );
   const sourceProject = useTeamQuery(
     ["project", issue.data?.project_id],
     () => teamApi.getProject(issue.data!.project_id!),
     !!issue.data?.project_id,
   );
-  const timeline = useTeamQuery(["timeline", id], () =>
-    teamApi.listTimeline(id),
-  );
+  const timeline = useQuery({
+    queryKey:["team",workspace.id,archived ? "archived-timeline" : "timeline",id],
+    queryFn:()=>archived ? archivedTaskTimeline(workspace.id, id) : teamApi.listTimeline(id),
+    refetchInterval:(state)=>archived && state.state.data?.some(entry=>{
+      const pending=entry.details?.archive_agent_runs;
+      return Array.isArray(pending) && pending.some(run=>run.status==="queued" || run.status==="running");
+    }) ? 1600 : false,
+  });
   const attachments = useTeamQuery(["attachments", id], () =>
-    teamApi.listAttachments(id),
+    teamApi.listAttachments(id), !archived,
   );
-  const runs = useTeamQuery(["runs", id], () => teamApi.listTasksByIssue(id));
-  const notices = useTeamQuery(["inbox", false], () => teamApi.listInbox());
+  const runs = useTeamQuery(["runs", id], () => teamApi.listTasksByIssue(id), !archived);
+  const notices = useTeamQuery(["inbox", false], () => teamApi.listInbox(), !archived);
   const notice = notices.data?.find(
     (item) => item.issue_id === id && !item.read && item.details?.comment_id,
   );
   const readNotice = useTeamAction(async (noticeId: string) =>
     teamApi.markInboxRead(noticeId),
   );
-  const [params] = useSearchParams();
-  const highlightCommentId = params.get("comment");
+  const highlightCommentId = detailParams.get("comment");
+  const [taskSection, setTaskSection] = useState({issueId: "", id: "activity"});
+  const activeTaskSection = taskSection.issueId === id ? taskSection.id : "activity";
+  useEffect(() => {
+    if (highlightCommentId) setTaskSection({issueId: id, id: "activity"});
+  }, [id, highlightCommentId]);
   const locatedComment = useRef<string | null>(null);
   useEffect(() => {
     if (!highlightCommentId) {
       locatedComment.current = null;
       return;
     }
-    if (highlightCommentId !== locatedComment.current && issue.data && timeline.data &&
+    if (activeTaskSection === "activity" && highlightCommentId !== locatedComment.current && issue.data && timeline.data &&
         locate(`comment-${highlightCommentId}`)) {
       locatedComment.current = highlightCommentId;
     }
-  }, [highlightCommentId, issue.data?.id, timeline.data]);
+  }, [activeTaskSection, highlightCommentId, issue.data?.id, timeline.data]);
   const [edit, setEdit] = useState(false);
   const [editingTitle,setEditingTitle] = useState(false);
   const [editingRevision,setEditingRevision] = useState<number>();
   const discardTitle=useRef(false);
   const [editingBody,setEditingBody] = useState(false);
+  const discardBody=useRef(false), bodyBase=useRef("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [projectRequirements, setProjectRequirements] = useState<string | null>(
@@ -768,19 +807,21 @@ export function TaskDetail({ id }: { id: string }) {
   );
   const update = useTeamAction(
     async ({patch}: {patch: UpdateIssueRequest}) => {
-      await teamApi.updateIssue(id, {expected_revision: issue.data?.revision, ...patch, suppress_run: true});
+      const next = { expected_revision: issue.data?.revision, ...patch, suppress_run: true };
+      if (archived) await updateArchivedTask(workspace.id, id, next);
+      else await teamApi.updateIssue(id, next);
       setEdit(false);setEditingTitle(false);setEditingBody(false);
     },
   );
   useEffect(() => {
     const topic = issue.data?.metadata.project_topic_id,
       project = issue.data?.metadata.topic_project_id;
-    if (typeof topic === "string" && typeof project === "string")
+    if (!archived && typeof topic === "string" && typeof project === "string")
       navigate(
         `/team/${workspace.slug}?view=projects&project=${project}&section=overview`,
         { replace: true },
       );
-  }, [issue.data?.metadata, navigate, workspace.slug]);
+  }, [archived, issue.data?.metadata, navigate, workspace.slug]);
   useEffect(() => {
     const data = issue.data;
     if (location.state?.editTask !== id || data?.id !== id) return;
@@ -804,34 +845,66 @@ export function TaskDetail({ id }: { id: string }) {
   const listUrl = base+"?"+(location.state?.taskListSearch || "view=tasks");
   const projectUrl = base+"?view=projects&project="+item.project_id;
   const fromProject = !!item.project_id && detailParams.has("project");
+  const originQuery = new URLSearchParams(location.state?.directorySearch ?? "");
+  const originAgent = detailParams.get("fromAgent"), originSquad = detailParams.get("fromSquad");
+  if (originAgent) {
+    originQuery.set("view", "agents");
+    originQuery.set("agent", originAgent);
+    const scope = detailParams.get("directoryScope");
+    if (scope) originQuery.set("scope", scope);
+  } else if (originSquad) {
+    originQuery.set("view", "squads");
+    originQuery.set("squad", originSquad);
+  }
+  const fromSquad = originQuery.get("view") === "squads" && !!originQuery.get("squad");
+  const fromAgent = originQuery.get("view") === "agents" && !!originQuery.get("agent");
+  const backUrl = fromSquad || fromAgent ? base + "?" + originQuery.toString() : fromProject ? projectUrl + "&section=" + (detailParams.get("section") || "tasks") : listUrl;
   const beginDescription = () => {
     setEditingRevision(item.revision);
-    const parts = splitProjectRequirements(item.description || "");
+    bodyBase.current=item.description || "";
+    const parts = splitProjectRequirements(bodyBase.current);
     setDescription(parts.description);setProjectRequirements(parts.requirements);
   };
   const editIssue = () => { setTitle(item.title);beginDescription();setEdit(true); };
-  const saveBody = () => update.mutate({patch:{expected_revision:editingRevision,description:joinProjectRequirements(description,projectRequirements),description_base:item.description||""}});
+  const saveBody = () => {
+    if (discardBody.current || update.isPending) return;
+    const next=joinProjectRequirements(description,projectRequirements);
+    if (next===bodyBase.current) {setEditingBody(false);return;}
+    update.mutate({patch:{expected_revision:editingRevision,description:next,description_base:bodyBase.current}});
+  };
   const taskIds = (location.state?.taskIds || []) as string[];
+  const openAdjacent = (adjacent: string) => {
+    const query = new URLSearchParams(location.search);
+    query.delete("comment");
+    if ((location.state?.archivedTaskIds as string[] | undefined)?.includes(adjacent)) query.set("history", "1");
+    else query.delete("history");
+    const search = query.toString();
+    navigate(base + "/issue/" + adjacent + (search ? "?" + search : ""), {state: location.state});
+  };
   const runAgent = item.assignee_type === "agent" ? item.assignee_id : item.assignee_type === "squad"
     ? people.squads.data?.find(s => s.id === item.assignee_id && !s.archived_at)?.leader_id : null;
-  const canRun = !!runAgent && !!people.agents.data?.some(a => a.id === runAgent && !a.archived_at && people.allowed(a));
+  const canRun = !archived && !!runAgent && !!people.agents.data?.some(a => a.id === runAgent && !a.archived_at && people.allowed(a));
   return (
     <section className="v3-issue-detail" aria-label="任务详情">
       <nav className="v3-issue-toolbar">
-        <button aria-label={fromProject?"返回项目":"返回看板"} onClick={()=>navigate(fromProject?projectUrl+"&section="+(detailParams.get("section")||"tasks"):listUrl)}><ChevronLeft size={17}/></button>
-        <span className="v3-issue-breadcrumb">{sourceProject.data?.title || "任务"}<ChevronRight size={12}/>{item.identifier} {item.title}</span>
+        <button aria-label={fromSquad?"返回小队":fromAgent?"返回智能体":fromProject?"返回项目":"返回看板"} onClick={()=>navigate(backUrl)}><ChevronLeft size={17}/></button>
+        <span className="v3-issue-breadcrumb">{sourceProject.data?.title || "任务"}<ChevronRight size={12}/><strong>{item.identifier} {item.title}</strong></span>
         {sourceRoute && <button onClick={()=>navigate(sourceRoute)}>{text("backToPersonal")}</button>}
-        {fromProject && <button onClick={()=>navigate(listUrl)}>返回任务列表</button>}
-        {item.project_id && <button onClick={()=>navigate(projectUrl+"&section=blueprint")}>查看项目计划</button>}
+        {fromProject && <button onClick={()=>navigate(listUrl)}>{text("backToTasks")}</button>}
+        {!archived && item.project_id && <button onClick={()=>navigate(projectUrl+"&section=blueprint")}>查看项目计划</button>}
         {[-1,1].map(offset=>{
           const index=taskIds.indexOf(id),adjacent=index>=0?taskIds[index+offset]:null;
-          return <button key={offset} aria-label={offset<0?"上一个任务":"下一个任务"} disabled={!adjacent} onClick={()=>navigate(base+"/issue/"+adjacent+location.search,{state:location.state})}>
+          return <button key={offset} aria-label={offset<0?"上一个任务":"下一个任务"} disabled={!adjacent} onClick={()=>{if (adjacent) openAdjacent(adjacent);}}>
             {offset<0?<ChevronLeft size={15}/>:<ChevronRight size={15}/>}</button>
         })}
+        <button className="v3-task-rail-toggle" aria-label="任务右侧栏" aria-expanded={inspectorOpen || chatOpen} onClick={()=>{
+          if(chatOpen) setChatIssueId("");
+          setInspectorOpen(!(inspectorOpen || chatOpen));
+        }}><PanelRight size={16}/></button>
         <button className="v3-mobile-side-chat" aria-label="发起会话" onClick={() => setChatIssueId(id)}><Bot size={17}/></button>
-        <TaskDetailMenu issue={item} onEdit={editIssue} onWake={()=>setFollowupPanel(item.assignee_type === "agent" || item.assignee_type === "squad" ? "wake" : "schedule")}
+        <TaskDetailMenu issue={item} onEdit={editIssue} onWake={()=>setFollowupPanel("schedule")}
           onCopy={copy=>navigate(`/team/${workspace.slug}/issue/${copy}`)}
-        onDelete={()=>navigate(item.project_id && detailParams.has("project") ? `/team/${workspace.slug}?view=projects&project=${item.project_id}&section=tasks` : `/team/${workspace.slug}?${location.state?.taskListSearch || "view=tasks"}`)}/>
+        onDelete={()=>navigate(backUrl)}/>
       </nav>
       <Failure
         error={
@@ -843,25 +916,27 @@ export function TaskDetail({ id }: { id: string }) {
           people.squads.error
         }
       />
-      {notice && (
-        <button
-          className="team-new-replies"
-          onClick={() => {
-            if (notice.details?.comment_id)
-              locate(`comment-${notice.details.comment_id}`);
-            readNotice.mutate(notice.id);
-          }}
-        >
-          {text("newReplies")}
-        </button>
-      )}
-      <div className="v3-issue-columns" data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
+      <div className="v3-issue-columns" data-inspector-open={inspectorOpen || chatOpen} data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
         <div className="v3-issue-main"><TimelineComposer key={item.id} heading="动态" runs={visibleRuns} issue={item} entries={visibleEntries} people={people} fileInput={commentFile}
+          linkedActivityCount={source.conversations?.length}
+          activityContext={<>{!!source.conversations?.length && <IssueSource data={source} mode="activity"/>}{!archived && <TaskProjectContext issue={item}/>}</>}
+          sectionId={activeTaskSection} onSectionChange={sectionId => setTaskSection({issueId: id, id: sectionId})}
+          sections={archived ? undefined : [
+            {id:"conversations",title:"会话",count:source.conversations?.length,body:<IssueSource data={source} mode="list"/>},
+            {id:"children",title:"子任务",count:children.data?.issues.length,body:<div className="v3-task-children"><Failure error={children.error}/>
+              {children.data?.issues.map(child=><button type="button" key={child.id} onClick={()=>openAdjacent(child.id)}><FileText size={14}/><span>{child.title}</span><ChevronRight size={13}/></button>)}
+              {children.data?.issues.length === 0 && <p>没有子任务</p>}
+            </div>},
+          ]}
           subscription={<div className="v3-subscribers">
+            {notice && <button className="v3-reply-indicator" onClick={() => {
+              const commentID = notice.details?.comment_id;
+              if (commentID && locate(`comment-${commentID}`)) readNotice.mutate(notice.id);
+            }}>{text("newReplies")}</button>}
             <button aria-pressed={!!subscribed} disabled={!subscribers.data || subscribe.isPending} onClick={() => subscribe.mutate()}>{subscribed ? "取消订阅" : "订阅"}</button>
             <button aria-label="任务订阅者" aria-expanded={showSubscribers} onClick={() => setShowSubscribers(!showSubscribers)}>＋</button>
             {showSubscribers && <fieldset><legend>任务订阅者</legend>
-              {people.members.data?.map(m => <label key={m.user_id}><input type="checkbox"
+              {people.members.data?.filter(m => !archived || String(m.role) !== "guest").map(m => <label key={m.user_id}><input type="checkbox"
                 disabled={!subscribers.data || changeSubscriber.isPending}
                 checked={!!subscribers.data?.some(s=>s.user_type==="member" && s.user_id===m.user_id)}
                 onChange={e=>changeSubscriber.mutate({id:m.user_id,add:e.target.checked})}/>{m.name || m.email}</label>)}
@@ -870,18 +945,23 @@ export function TaskDetail({ id }: { id: string }) {
             </fieldset>}
           </div>}>
           <div className="v3-issue-id"><FileText size={13}/>任务 <small>{item.identifier}</small></div>
-          {editingTitle ? <Input aria-label="编辑任务标题" autoFocus value={title} onChange={e=>setTitle(e.target.value)}
+          {editingTitle ? <Input className="v3-issue-inline-title" aria-label="编辑任务标题" autoFocus value={title} onChange={e=>setTitle(e.target.value)}
             onKeyDown={e=>{
               if(e.nativeEvent.isComposing)return;
               if(e.key==="Enter")e.currentTarget.blur();
               if(e.key==="Escape"){e.preventDefault();discardTitle.current=true;setEditingTitle(false);}
             }}
             onBlur={()=>{if(discardTitle.current)return;const next=title.trim();if(next && next!==item.title)update.mutate({patch:{title:next,title_base:item.title,expected_revision:editingRevision}});else setEditingTitle(false);}}/>
-            : <h1><button onClick={()=>{discardTitle.current=false;setEditingRevision(item.revision);setTitle(item.title);setEditingTitle(true);}}>{item.title}</button></h1>}
+            : <h1 aria-label={item.title}><button aria-label="编辑任务标题" onClick={()=>{discardTitle.current=false;setEditingRevision(item.revision);setTitle(item.title);setEditingTitle(true);}}>{item.title}</button></h1>}
           <section className="v3-issue-brief">
-            {editingBody ? <><Textarea aria-label="编辑任务描述" value={description} onChange={e=>setDescription(e.target.value)}/>
-              <Action onClick={()=>setEditingBody(false)}>取消</Action><Action primary disabled={update.isPending} onClick={saveBody}>保存描述</Action></>
-              : <><TaskRequirements issue={item}/><button aria-label="编辑任务描述" onClick={()=>{beginDescription();setEditingBody(true)}}><Pencil size={14}/></button></>}
+            {editingBody ? <textarea className="v3-issue-description-editor" autoFocus aria-label="编辑任务描述"
+              value={description} readOnly={update.isPending} onChange={e=>setDescription(e.target.value)} onBlur={saveBody}
+              onKeyDown={e=>{
+                if(e.nativeEvent.isComposing || update.isPending)return;
+                if(e.key==="Escape"){e.preventDefault();e.stopPropagation();discardBody.current=true;update.reset();setEditingBody(false);}
+                if(e.key==="Enter" && (e.metaKey||e.ctrlKey)){e.preventDefault();e.currentTarget.blur();}
+              }}/>
+              : <TaskRequirements issue={item} onEdit={()=>{update.reset();discardBody.current=false;beginDescription();setEditingBody(true)}}/>}
             <div className="team-input-files">
               {attachments.data
                 ?.filter((a) => !a.comment_id)
@@ -893,8 +973,7 @@ export function TaskDetail({ id }: { id: string }) {
                 ))}
             </div>
           </section>
-          <IssueFollowup issue={item} part="links" onAttach={() => commentFile.current?.click()}/>
-          <TaskProjectContext issue={item} />
+          <IssueFollowup key={item.id} issue={item} part="links" onAttach={() => commentFile.current?.click()}/>
           {squadFeedback && (
             <section className="team-squad-feedback">
               <div className="team-toolbar">
@@ -922,15 +1001,15 @@ export function TaskDetail({ id }: { id: string }) {
           )}
           </TimelineComposer>
         </div>
-        <aside id="v3-task-detail-rail" className="v3-issue-inspector">
+        <aside id="v3-task-detail-rail" className="v3-issue-inspector" hidden={!inspectorOpen && !chatOpen}>
           {chatOpen && <>
             <SidebarResize side="right" controls="v3-task-detail-rail" label="调整任务聊天宽度" setWidth={chatWidth.setWidth} save={chatWidth.save}/>
-            <SidePanel key={id} ws={workspace.id} kind="issue" issue={item} id={id} close={() => setChatIssueId("")}/>
+            <SidePanel key={id} ws={workspace.id} kind={archived ? "archived-issue" : "issue"} issue={item} id={id} close={() => setChatIssueId("")}/>
           </>}
           <Action aria-label="发起会话" onClick={() => setChatIssueId(id)}>
             <Bot size={18}/><span>发起会话<small>与 Work 临时讨论，关闭后清空</small></span><Plus size={15}/>
           </Action>
-          <IssueSource id={item.id}/>
+          {archived ? <section className="v3-issue-source"><h3>任务来源</h3><p>没有来源会话</p></section> : <IssueSource data={source}/>}
           <section className="v3-issue-fields"><h2>属性</h2>
           <Field label="状态">
             <Picker
@@ -972,11 +1051,16 @@ export function TaskDetail({ id }: { id: string }) {
           </Field>
           </section>
           <TaskProperties issue={item}/>
-          <details><summary>唤醒与提醒</summary><IssueFollowup issue={item} part="actions" activePanel={followupPanel} onPanelChange={setFollowupPanel}/></details>
-          <details><summary>执行日志</summary>
-          <Action disabled={!canRun}
-            onClick={() => setFollowupPanel("run")}>运行智能体</Action>
-          <IssueRunHistory issueId={id} canRun={canRun} onRetry={()=>setFollowupPanel("run")}/>
+          {!archived && <details className="v3-inspector-section"><summary>唤醒与提醒</summary><IssueFollowup key={item.id} issue={item} part="actions" activePanel={followupPanel} onPanelChange={setFollowupPanel}/></details>}
+          <section className="v3-inspector-section v3-inspector-execution" aria-label="执行记录">
+          <header className="v3-inspector-section-heading">
+            <h2>执行记录 <small>{archived ? 0 : runs.data ? visibleRuns.length : "—"}</small></h2>
+            <button type="button" className="v3-inspector-icon" aria-label="运行智能体" title="运行智能体" disabled={!canRun}
+              onClick={() => setFollowupPanel("run")}><Play size={15}/></button>
+          </header>
+          <TaskRunMetrics runs={visibleRuns}/>
+          {(archived || runs.data) && !visibleRuns.length && <p className="v3-inspector-empty">暂无执行记录</p>}
+          {!archived && <><IssueRunHistory issueId={id} canRun={canRun} onRetry={()=>setFollowupPanel("run")}/>
           <IssueExecutionStatus runs={visibleRuns}/>
           <RunList
             issueId={id}
@@ -985,14 +1069,15 @@ export function TaskDetail({ id }: { id: string }) {
             error={runs.error}
             entries={visibleEntries}
           />
-          <section aria-label="任务产物与输入材料">
+          </>}
+          </section>
+          <section className="v3-inspector-materials" aria-label="任务产物与输入材料">
           <TaskArtifacts
             runs={visibleRuns}
             entries={visibleEntries}
             inputs={attachments.data?.filter((a) => !a.comment_id) || []}
           />
           </section>
-          </details>
         </aside>
       </div>
       {edit && (

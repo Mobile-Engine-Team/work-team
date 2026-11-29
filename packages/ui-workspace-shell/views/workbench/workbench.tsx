@@ -1,17 +1,23 @@
+import { ConversationViewCard, ConversationViewPreview } from "./conversation-view-preview";
+import { TeamMarkdown } from "../team/markdown";
+import { ConversationComposer, ConversationTools } from "../team/conversation-composer";
 import {useMessageAnchor} from "../team/locate-message";
-import brandMark from "../../../../mloop/design-v3/welcome-brand-mark.svg?inline";
-import workAvatar from "../../../../mloop/design-v3/ai-message-avatar.svg?inline";
+import brandMark from "../../../../desktop/renderer/assets/welcome-brand-mark.svg?inline";
+import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import composerRobot from "./composer-robot.webp?inline";
 import {mentionRecipients} from "./mention-recipients";
 import {readAttachment} from "./composer-files";
-import {NewTask,useTeamPeople} from "../team/tasks";
+import {useTeamPeople} from "../team/tasks";
+import {CreationTabs, WorkbenchTaskComposer} from "./task-composer";
 import {teamFetch} from "../team/request-transport";
 import {teamServer} from "../team/client";
 import {WorkspaceNavigation} from "./workspace-navigation";
 import {SidebarResize,useSidebarWidth} from "./sidebar-resize";
 import {PersonalSettings} from "../team/preferences";
 import {WorkAction} from "./work-action";
-import { WorkspaceSearch,WorkSuggestion } from "../team/work-tools";
+import { ConversationHeader } from "../team/conversation-header";
+import { RoomSearch } from "../team/room-search";
+import { WorkspaceSearch,WorkSuggestion,SidePanel } from "../team/work-tools";
 import { usePageAssembly } from "../pages";
 import { evidenceDestination } from "./evidence-presentation";
 import { EvidenceDetails } from "./evidence-details";
@@ -19,20 +25,18 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AtSign, KeyRound, Paperclip, X, Send, ChevronRight, PanelLeftClose, PanelLeftOpen, Search,
-  MessageSquare,
+  AtSign, Paperclip, X, Send, ChevronRight, PanelLeftClose, PanelLeftOpen, PanelRightOpen, PanelsTopLeft, Search,
   Pin as PinIcon,
   Plus, CirclePlus,
   Folder,
-  ListTodo,
   Users,
   ArrowUp,
   ArrowLeft,
   RefreshCw,
   ExternalLink,
-  Trash2,
+  Trash2, Settings, UserRoundCog,
 } from "lucide-react";
-import { useTeam, text, teamApi } from "../team/client";
+import { useTeam, useTeamQuery, text, teamApi } from "../team/client";
 import { Action, Failure, Modal } from "../team/ui";
 import {
   request,
@@ -47,8 +51,23 @@ import {
 import { z } from "zod";
 import "./workbench.css";
 import { DynamicView, type LayoutStateChange } from "./dynamic-view";
+import { hasBoardSurface } from "./a2ui-contract";
 import { AnswerOutcome, hasAnswerBody } from "./answer-outcome";
-import { ResultSchema, type State } from "./schemas";
+import { ComposerScopeSchema, ResultSchema, workspaceScope, type ComposerScope, type Message, type State } from "./schemas";
+import { WorkScopePicker } from "./scope-picker";
+
+function readSession(key: string): unknown {
+  try { return JSON.parse(sessionStorage.getItem(key) || "null"); }
+  catch { return null; }
+}
+
+function conversationTitle(prompt: string) {
+  const firstLine = prompt.split(/\r?\n/).find(line => line.trim()) ?? "";
+  const plain = firstLine.replace(/^\s{0,3}(?:#{1,6}\s+|>\s+|[-+*]\s+)/, "")
+    .replace(/!?(?:\[([^\]\n]+)\])\([^\n)]*\)/g, "$1")
+    .replace(/(\*\*|__|~~|`)([^\n]+?)\1/g, "$2").trim();
+  return Array.from(plain || "Work").slice(0, 80).join("");
+}
 
 function WorkbenchTable({
   block,
@@ -104,6 +123,12 @@ function WorkbenchTable({
   );
 }
 
+function canPinAnswer(message: Message) {
+  const result = message.result;
+  return message.status === "completed" && !result?.action &&
+    !!result?.dynamic?.complete && hasBoardSurface(result.dynamic);
+}
+
 function View({
   result,
   generating = false,
@@ -111,6 +136,7 @@ function View({
   onEntity,
   onFollowUp,
   onStateChange,
+  boardActions,
 }: {
   result: Result;
   generating?: boolean;
@@ -118,7 +144,9 @@ function View({
   onEntity: (e: Evidence) => void;
   onFollowUp: (s: string) => void;
   onStateChange?: LayoutStateChange;
+  boardActions?: ReactNode;
 }) {
+  if (result.markdown) return <TeamMarkdown content={result.markdown} images={false}/>;
   if (result.dynamic)
     return (
       <DynamicView
@@ -128,6 +156,7 @@ function View({
         onEntity={onEntity}
         onStateChange={onStateChange}
         onFollowUp={onFollowUp}
+        boardActions={boardActions}
       />
     );
   const refs = (ids: string[]) =>
@@ -211,6 +240,13 @@ export function WorkbenchShell({
   const { entries } = usePageAssembly();
   const conversation = params.get("conversation") || "";
   const pinID = params.get("pin") || "";
+  const [editBoard, setEditBoard] = useState<{conversation: string; message: string} | null>(null);
+  const [pendingPreview, setPendingPreview] = useState<{
+    scope: string; conversation: string; message: string; revokedAt: number; revision: boolean;
+  } | null>(null);
+  const [boardPreview, setBoardPreview] = useState<{conversation: string; message: string} | null>(null);
+  const [conversationPanel,setConversationPanel] = useState<{id:string; panel:"search"|"work"} | null>(null);
+  const openConversationPanel = conversationPanel?.id === conversation ? conversationPanel.panel : "";
   const sourcePin = params.get("sourcePin") || "";
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [progress, setProgress] = useState("");
@@ -234,6 +270,7 @@ export function WorkbenchShell({
   },[]);
   const [accountMenu,setAccountMenu]=useState(false),[prefs,setPrefs]=useState("");
   const accountEntry=useRef<HTMLButtonElement>(null);
+  const [switchAccount,setSwitchAccount]=useState(false);
   const accountPopup=useRef<HTMLElement>(null);
   useEffect(()=>{
     if(!accountMenu) return;
@@ -294,7 +331,7 @@ export function WorkbenchShell({
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setDraft(sessionStorage.getItem(draftKey) || "");
     setUploads([]);setAttachmentError("");setPartners(false);
   }, [draftKey]);
@@ -346,7 +383,65 @@ export function WorkbenchShell({
       predicate: (q) => q.queryKey[4] !== conversation,
     });
   }, [state.dataUpdatedAt, workspace.id, user.id, conversation, client]);
+  const boardVersions = data?.messages.filter(canPinAnswer) ?? [];
+  const boardKey = (message: Message) => message.viewId ?? message.id;
+  const latestBoards = new Map<string, Message>();
+  for (const message of boardVersions) {
+    // Keep board switching ordered by the last completed version of each board.
+    latestBoards.delete(boardKey(message));
+    latestBoards.set(boardKey(message), message);
+  }
+  const conversationBoards = [...latestBoards.values()];
+  const selectedBoard = boardPreview?.conversation === conversation && !openConversationPanel
+    ? boardVersions.find(message => message.id === boardPreview.message) : undefined;
+  const selectedVersions = selectedBoard ? boardVersions.filter(message => boardKey(message) === boardKey(selectedBoard)) : [];
+  const editingBoard = editBoard?.conversation === conversation ? boardVersions.find(message => message.id === editBoard.message) : undefined;
+  const [boardError, setBoardError] = useState("");
+  const openBoard = (message: string) => {
+    setBoardError("");
+    setConversationPanel(null);
+    setBoardPreview({conversation, message});
+  };
+  const previewRequest = pendingPreview?.scope === scope && pendingPreview.conversation === conversation &&
+    pendingPreview.revokedAt === revokedAt ? pendingPreview : null;
+  useEffect(() => {
+    setBoardPreview(null);
+    setEditBoard(null);
+    setBoardError("");
+    // The first message is sent before the new conversation route is active.
+    setPendingPreview(pending => pending?.scope === scope && pending.conversation === conversation &&
+      pending.revokedAt === revokedAt ? pending : null);
+  }, [scope, conversation, revokedAt]);
+  useEffect(() => {
+    if (!previewRequest) return;
+    const result = data?.messages.find(message => message.id === previewRequest.message);
+    if (!result || result.status === "running") return;
+    setPendingPreview(null);
+    if (canPinAnswer(result)) {
+      setConversationPanel(null);
+      setBoardPreview({conversation, message: result.id});
+      setBoardError("");
+    } else if (previewRequest.revision) {
+      setBoardError(result.status === "completed" ? "这次回复未生成视图，已保留上一版。" : "未能生成新版本，已保留上一版。");
+    }
+  }, [previewRequest, conversation, data]);
   const pin = data?.pins.find((p) => p.id === pinID);
+  const source = data?.pins.find((p) => p.id === sourcePin);
+  const composerScopeKey = `mobilework.workbench.scope:${scope}:${conversation || (sourcePin ? `pin:${sourcePin}` : "new")}`;
+  const [selection, setSelection] = useState<{ key: string; value: ComposerScope }>();
+  const storedSelection = ComposerScopeSchema.safeParse(readSession(composerScopeKey));
+  const lastMessage = data?.messages.at(-1);
+  const composerScope = selection?.key === composerScopeKey ? selection.value :
+    storedSelection.success ? storedSelection.data : lastMessage || source || workspaceScope;
+  const selectScope = (value: ComposerScope) => {
+    sessionStorage.setItem(composerScopeKey, JSON.stringify(value));
+    setSelection({ key: composerScopeKey, value });
+  };
+  const composerVisible = view === "workbench" && !issueId && !pinID && params.get("compose") !== "task";
+  const scopeProjects = useTeamQuery(["projects"], () => teamApi.listProjects(), composerVisible);
+  const projectUnavailable = !!composerScope.projectId &&
+    !scopeProjects.data?.projects.some(p => p.id === composerScope.projectId);
+  const sourceUnavailable = !!sourcePin && !source && !conversation && !storedSelection.success && selection?.key !== composerScopeKey;
   const [pinRevision, setPinRevision] = useState<number | null>(null);
   useEffect(() => setPinRevision(null), [pinID, scope]);
   const history = useQuery({
@@ -357,8 +452,16 @@ export function WorkbenchShell({
   const pinResult = pinRevision === null ? pin?.result : history.data?.find(entry => entry.revision === pinRevision)?.result;
   const targetMessage = params.get("message");
   useMessageAnchor("work-message-", targetMessage, !!data?.messages.some(m=>m.id===targetMessage));
+  const chatHistory = useRef<HTMLDivElement>(null);
+  const followChat = useRef(true);
+  useLayoutEffect(() => { followChat.current = true; }, [conversation]);
+  useLayoutEffect(() => {
+    const el = chatHistory.current;
+    if (el && conversation && !targetMessage && followChat.current) el.scrollTop = el.scrollHeight;
+  }, [conversation, targetMessage, lastMessage, view, issueId, pinID]);
   const active = data?.messages.find((m) => m.status === "running");
-  const runtimeNotice = data?.modelReady ? "" : text(
+  const assistantReady = data?.assistantReady ?? data?.modelReady;
+  const runtimeNotice = data?.assistantReady === false ? "内置 Work 尚未配置 Mobile Coder 执行器或模型" : assistantReady ? "" : text(
     data?.runtimeStatus === "warming" ? "wb.warming" :
     data?.runtimeStatus === "unavailable" ? "wb.recovering" : "wb.noModel",
   );
@@ -406,26 +509,37 @@ export function WorkbenchShell({
       setProgress("");
     };
   }, [active?.id, workspace.id]);
+  const refreshNavigation = () => client.invalidateQueries({
+    queryKey: ["team", workspace.id, "navigation", user.id],
+  });
   const send = useMutation({
-    mutationFn: async (retry?: {id:string;prompt:string;files?:{id:string;filename:string}[]}) => {
-      const retryPrompt=retry?.prompt;
-      const files=retry ? await Promise.all((retry.files || []).map(async f=>{
+    mutationFn: async (options?: {retry?: Message; regenerate?: Message}) => {
+      const {retry, regenerate} = options ?? {};
+      const activeSource = regenerate ?? (retry ? boardVersions.find(message => message.id === retry.sourceViewId) : editingBoard);
+      if (retry?.sourceViewId && !activeSource) throw Error("原视图不可访问");
+      const { projectId, permission } = retry ?? activeSource ?? composerScope;
+      if (!retry && !regenerate && (projectUnavailable || sourceUnavailable)) throw Error("请重新选择可用的工作空间或项目");
+      const original = retry ?? regenerate;
+      const retryPrompt=original?.prompt;
+      const files=original ? await Promise.all((original.files || []).map(async f=>{
         const response=await teamFetch(teamServer+"/api/workbench/input-files/"+f.id,{headers:{"X-Workspace-ID":workspace.id}});
         if(!response.ok)throw Error("原消息附件不可访问");
         return readAttachment(await response.blob(),f.filename);
       })) : await Promise.all(uploads.map(({file})=>readAttachment(file,file.name)));
-      const inputKey=retry?.id || uploads.map(f=>f.key).join(",");
+      const inputKey=original?.id || uploads.map(f=>f.key).join(",");
       const prompt = (retryPrompt ?? draft).trim() || files.map(f=>f.filename).join("、");
       if (!prompt || !data) return;
       const pendingKey = `mobilework.workbench.pending:${scope}:${conversation || "new"}`;
       const cached = z
-        .object({
+        .intersection(ComposerScopeSchema, z.object({
           requestId: z.string(),
           conversationId: z.string(),
           prompt: z.string(),
           inputKey:z.string().optional(),
-        })
-        .safeParse(JSON.parse(sessionStorage.getItem(pendingKey) || "null"));
+          sourcePinId:z.string().optional(),
+          sourceViewId:z.string().optional(),
+        }))
+        .safeParse(readSession(pendingKey));
       if(!conversation && /(^|\s)@[^\s@]/u.test(prompt)){
         const members=await teamApi.listMembers(workspace.id);
         const mentioned=mentionRecipients(prompt,members,user.id);
@@ -433,57 +547,62 @@ export function WorkbenchShell({
           const key=cached.success&&cached.data.prompt===prompt&&(cached.data.inputKey||"")===inputKey?cached.data.requestId:crypto.randomUUID();
           sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:"",prompt,inputKey}));
           const room=await request(workspace.id,"/rooms",IDSchema,{kind:mentioned.length===1?"direct":"group",members:mentioned.map(m=>m.user_id),title:mentioned.map(m=>m.name||m.email).join("、").slice(0,100),request_id:key,content:prompt,files});
-          sessionStorage.removeItem(pendingKey);sessionStorage.removeItem(draftKey);setDraft("");setParams({view:"rooms",room:room.id});return;
+          sessionStorage.removeItem(pendingKey);sessionStorage.removeItem(draftKey);setDraft("");setParams({view:"rooms",room:room.id});
+          await refreshNavigation();
+          return;
         }
         if(!prompt.includes("@Work"))throw Error("请选择当前工作区中可见的成员。");
       }
-      let id = conversation;
-      if (
-        !id &&
-        cached.success &&
-        cached.data.prompt === prompt && (cached.data.inputKey||"")===inputKey
-      )
-        id = cached.data.conversationId;
+      // Team chat does not need a model, but a Work request must not create an
+      // empty conversation when the service is still warming or unconfigured.
+      const latest = data.messages.filter(m => m.status === "completed" && m.projectId === projectId).at(-1);
+      const sourceViewId = activeSource?.id;
+      const sourcePinId = !sourceViewId && !latest && source?.projectId === projectId && source.status === "ready" && source.result ? source.id : undefined;
+      if (activeSource || sourcePinId ? !data.modelReady : !assistantReady) throw Error("Work 执行服务未就绪，请稍后重试。");
+      if (activeSource) setBoardError("");
+      const sameRequest = cached.success && cached.data.prompt === prompt &&
+        (cached.data.inputKey || "") === inputKey && cached.data.projectId === projectId &&
+        cached.data.permission === permission && cached.data.sourcePinId === sourcePinId && cached.data.sourceViewId === sourceViewId;
+      let id = conversation || (sameRequest ? cached.data.conversationId : "");
       if (!id) {
         const c = await request(workspace.id, "/conversations", IDSchema, {
-          title: prompt.slice(0, 80),
+          title: conversationTitle(prompt),
         });
         id = c.id;
       }
-      const requestId =
-        cached.success &&
-        cached.data.prompt === prompt && (cached.data.inputKey||"")===inputKey
-          ? cached.data.requestId
-          : crypto.randomUUID();
+      const requestId = sameRequest ? cached.data.requestId : crypto.randomUUID();
       sessionStorage.setItem(
         pendingKey,
-        JSON.stringify({ requestId, conversationId: id, prompt,inputKey }),
+        JSON.stringify({ requestId, conversationId: id, prompt, inputKey, projectId, permission, sourcePinId, sourceViewId }),
       );
-      const latest = data?.messages
-        .filter((m) => m.status === "completed")
-        .at(-1);
-      await request(workspace.id, "/messages", IDSchema, {
+      followChat.current = true;
+      const submitted = await request(workspace.id, "/messages", IDSchema, {
         requestId,
         conversationId: id,
         prompt,
         files,
-        sourcePinId: latest ? undefined : sourcePin || undefined,
-        layoutState:
-          layoutStates.current[
-            latest ? `message:${latest.id}` : `pin:${sourcePin}`
-          ],
+        projectId,
+        permission,
+        sourcePinId,
+        sourceViewId,
+        layoutState: sourceViewId ? layoutStates.current[`message:${sourceViewId}`] : latest ? layoutStates.current[`message:${latest.id}`] :
+          sourcePinId ? layoutStates.current[`pin:${sourcePinId}`] : undefined,
       });
       sessionStorage.removeItem(pendingKey);
-      if (retryPrompt === undefined) sessionStorage.removeItem(draftKey);
+      if (!original) {
+        sessionStorage.removeItem(draftKey);
+        if (!conversation) sessionStorage.setItem(`mobilework.workbench.scope:${scope}:${id}`, JSON.stringify({ projectId, permission }));
+      }
       if (mounted.current) {
-        if (retryPrompt === undefined) {setDraft("");setUploads([]);setPartners(false)}
+        setPendingPreview({scope, conversation: id, message: submitted.id, revokedAt, revision: !!activeSource});
+        if (retryPrompt === undefined) {setDraft("");setUploads([]);setPartners(false);setEditBoard(null)}
         setParams({
           view: "workbench",
           conversation: id,
           ...(sourcePin ? { sourcePin } : {}),
         });
       }
-      await refreshState();
+      await Promise.all([refreshState(), refreshNavigation()]);
     },
   });
   const pinAction = useMutation({
@@ -494,9 +613,10 @@ export function WorkbenchShell({
       messageId: string;
       replace?: boolean;
     }) => {
-      const original = replace
-        ? data?.pins.find((p) => p.id === sourcePin)
-        : undefined;
+      const message = data?.messages.find((m) => m.id === messageId);
+      if (!message || !canPinAnswer(message)) return;
+      const original = replace ? data?.pins.find((p) => p.id === sourcePin) : undefined;
+      if (replace && (!original || original.projectId !== message.projectId)) return;
       const saved = await request(
         workspace.id,
         original ? `/pins/${original.id}` : "/pins",
@@ -595,8 +715,16 @@ export function WorkbenchShell({
     counts && counts.issue > 0
       ? [text("wb.question1"), text("wb.question2"), text("wb.question3")]
       : [text("wb.emptyQuestion")];
+  const isPrivateWork = showing && !!conversation && !pinID;
+  useEffect(() => { setConversationPanel(null); }, [conversation, showing, workspace.id]);
   const home=showing && !pinID && !conversation && params.get("from")!=="agent";
-  const canSend=!!(draft.trim() || uploads.length) && !!data && !send.isPending && !active;
+  let canSendToPeople = false;
+  if (!assistantReady && !conversation && /(^|\s)@[^\s@]/u.test(draft)) {
+    try {
+      canSendToPeople = mentionRecipients(draft, people.members.data ?? [], user.id).length > 0;
+    } catch { /* A mention Work cannot route must not bypass model readiness. */ }
+  }
+  const canSend=!!(draft.trim() || uploads.length) && !!data && (editingBoard || (sourcePin && !conversation) ? data.modelReady : assistantReady || canSendToPeople) && !send.isPending && !active && !projectUnavailable && !sourceUnavailable;
   const suggest=()=>{prefill(recommendations[0]);composerInput.current?.focus()};
   const openPartner=useMutation({mutationFn:async ({kind,id,label}:{kind:"agent"|"squad"|"member";id:string;label:string})=>{
     if(kind==="member"){prefill(draft.replace(/@$/,"")+"@"+label+" ");composerInput.current?.focus()}
@@ -607,9 +735,10 @@ export function WorkbenchShell({
   return (
     <div className={"wb-shell"+(collapsed?" rail-collapsed":"")}>
       <div className="v3-rail-tools">
-        <button aria-label="搜索会话与任务" onClick={()=>window.dispatchEvent(new Event("mw:search"))}><Search size={14}/></button>
+        <button aria-label="搜索会话与任务" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={14}/></button>
         <button aria-label={collapsed?"展开侧栏":"收起侧栏"} onClick={()=>{if(window.innerWidth>760)wideCollapsed.current=!collapsed;setCollapsed(!collapsed)}}>{collapsed?<PanelLeftOpen size={14}/>:<PanelLeftClose size={14}/>}</button>
       </div>
+      {switchAccount&&<Modal title="切换当前用户" onClose={()=>setSwitchAccount(false)}><p>当前登录为 {user.name}。切换后，请用另一个账号重新登录。</p><div className="team-actions"><Action onClick={()=>setSwitchAccount(false)}>取消</Action><Action primary onClick={onLogout}>退出并切换</Action></div></Modal>}
       <PersonalSettings onLogout={onLogout} open={!!prefs} initialTab={prefs} close={()=>setPrefs("")}/><WorkSuggestion key={workspace.id+user.id}/><WorkspaceSearch/>
       <aside className="wb-sidebar" id="mw-workspace-sidebar">
         <SidebarResize side="left" controls="mw-workspace-sidebar" setWidth={rail.setWidth} save={rail.save}/>
@@ -619,7 +748,11 @@ export function WorkbenchShell({
         </button>
         <WorkspaceNavigation key={workspace.id+user.id} view={view} issueId={issueId} showTasks={entries.has("tasks")} show={entry=>entries.has(entry)} pins={data?.pins||[]}/>
         <footer ref={accountPopup}><button ref={accountEntry} onClick={()=>setAccountMenu(!accountMenu)} aria-label="账户菜单" aria-expanded={accountMenu}><i>{user.name.slice(0,1)}</i><span>{user.name}</span><ChevronRight size={14}/></button>
-          {accountMenu&&<div className="mw-account-menu"><strong>{user.name}</strong><small>{user.email}</small><button onClick={()=>{setPrefs("账户管理");setAccountMenu(false)}}>设置</button><button onClick={()=>{setPrefs("帮助与反馈");setAccountMenu(false)}}>帮助与反馈</button><button onClick={()=>{to({view:"runtime"});setAccountMenu(false)}}>运行时</button><button onClick={onLogout}>退出账号</button></div>}
+          {accountMenu&&<div className="mw-account-menu"><div className="mw-account-user"><i aria-hidden="true">{user.name.slice(0,1)}</i><strong>{user.name}</strong></div><hr/>
+            <button onClick={()=>{setSwitchAccount(true);setAccountMenu(false)}}>切换当前用户<UserRoundCog size={15}/></button>
+            <button onClick={()=>{setPrefs("账户管理");setAccountMenu(false)}}>设置<Settings size={15}/></button>
+            <button onClick={()=>{setPrefs("帮助与反馈");setAccountMenu(false)}}>帮助与反馈<ChevronRight size={15}/></button>
+          </div>}
         </footer>
       </aside>
       <main className={"wb-main"+(home?" wb-home":"")}>
@@ -640,11 +773,24 @@ export function WorkbenchShell({
         ) : home && params.get("compose")==="task" ? (
           <div className="wb-home-task-wrap">
             <section className="wb-welcome"><div className="wb-home-title"><img src={brandMark} alt="Work"/><h1>Mobile熠动，Work智简</h1></div><p>一个人的灵感，一群人的成果。</p></section>
-            <NewTask inline onClose={()=>to({view:"workbench"})} onCreated={id=>navigate("/team/"+workspace.slug+"/issue/"+id)}/>
+            <WorkbenchTaskComposer key={`${workspace.id}:${user.id}`} onClose={()=>to({view:"workbench"})} onCreated={id=>navigate("/team/"+workspace.slug+"/issue/"+id)}/>
           </div>
         ) : (
-          <>
-            <div className="wb-chat-content">
+          <div className={isPrivateWork ? "wb-conversation v3-room" : "wb-workspace-layout"}>
+            <div className={isPrivateWork ? "room-main" : "wb-workspace-layout"}>
+            {isPrivateWork && <ConversationHeader
+              title={data?.conversations.find(value => value.id === conversation)?.title || "Work"}
+              panel={openConversationPanel}
+              actions={conversationBoards.length > 0 && <button type="button" aria-label="视图预览" title="视图预览" aria-expanded={!!selectedBoard}
+                onClick={() => selectedBoard ? setBoardPreview(null) : openBoard(conversationBoards.at(-1)!.id)}><PanelsTopLeft size={17}/></button>}
+              onPanel={panel => setConversationPanel(openConversationPanel === panel ? null : {id:conversation, panel})}
+            />}
+            <div className={isPrivateWork ? "wb-chat-content room-history" : "wb-chat-content"}
+              ref={isPrivateWork ? chatHistory : undefined}
+              onScroll={isPrivateWork ? event => {
+                const el = event.currentTarget;
+                followChat.current = el.scrollHeight - el.clientHeight - el.scrollTop < 64;
+              } : undefined}>
               <Failure
                 error={
                   state.error ||
@@ -675,6 +821,7 @@ export function WorkbenchShell({
                       onClick={() => {
                         setDraft(pin.intent);
                         sessionStorage.setItem(draftKey, pin.intent);
+                        sessionStorage.removeItem(`mobilework.workbench.scope:${scope}:pin:${pin.id}`);
                         setParams({ view: "workbench", sourcePin: pin.id });
                       }}
                     >
@@ -716,8 +863,9 @@ export function WorkbenchShell({
               ) : conversation ? (
                 <div className="wb-messages">
                   {data?.messages.map((m) => (
-                    <section key={m.id} id={"work-message-"+m.id}>
-                      <div className="wb-question">{m.prompt}{m.files?.map(f=><button key={f.id} onClick={()=>to({view:"files",file:f.id})}><Paperclip size={14}/>{f.filename}</button>)}</div>
+                    <section key={m.id} id={"work-message-"+m.id} tabIndex={-1}>
+                      <div className="wb-user-turn"><header><strong>{user.name}</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-question"><TeamMarkdown content={m.prompt} images={false}/>{m.files?.map(f=><button key={f.id} onClick={()=>to({view:"files",file:f.id})}><Paperclip size={14}/>{f.filename}</button>)}</div></div>
+                      <div className="wb-assistant-turn"><header><img src={workAvatar} alt=""/><strong>Work</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-assistant-body">
                       {m.status === "running" && (
                         <div className="wb-progress">
                           {progress || m.progress || text("wb.working")}{" "}
@@ -731,12 +879,14 @@ export function WorkbenchShell({
                         hasBody={hasAnswerBody(m.result)}
                         notice={text(m.status === "cancelled" ? "wb.answerStopped" : m.status === "interrupted" ? "wb.answerInterrupted" : hasAnswerBody(m.result) ? "wb.answerPartial" : "wb.answerFailed")}
                         retryLabel={text("wb.answerRetry")}
-                        retryDisabled={send.isPending || !!active || !data?.modelReady}
-                        onRetry={() => send.mutate(m)}
+                        retryDisabled={send.isPending || !!active || !(m.sourceViewId ? data?.modelReady : assistantReady)}
+                        onRetry={() => send.mutate({retry:m})}
                       >
                       {m.result && (
                         <>
-                          <View
+                          {canPinAnswer(m) && !selectedBoard && <button type="button" className="wb-view-open" onClick={() => openBoard(m.id)}><PanelRightOpen size={14}/>在侧栏查看</button>}
+                          {canPinAnswer(m) && selectedBoard ? <ConversationViewCard message={m}
+                            versions={boardVersions.filter(version => boardKey(version) === boardKey(m))} onOpen={() => openBoard(m.id)}/> : <View
                             key={`message:${m.id}`}
                             result={m.result}
                             generating={m.status === "running"}
@@ -748,37 +898,25 @@ export function WorkbenchShell({
                               };
                             }}
                             onEvidence={setEvidence}
-                      onEntity={openEvidence}
+                            onEntity={openEvidence}
                             onFollowUp={prefill}
-                          />
-                          {m.status==="completed" && m.result?.action && <WorkAction kind={m.result.action} message={m.id} prompt={m.prompt}/>}
-                          {m.status === "completed" && !m.result?.action && <Action
-                            disabled={pinAction.isPending}
-                            onClick={() =>
-                              pinAction.mutate({ messageId: m.id })
-                            }
-                          >
-                            <PinIcon size={15} />
-                            {text("wb.pin")}
-                          </Action>}
-                          {sourcePin && m.status === "completed" && (
-                            <Action
-                              disabled={
-                                pinAction.isPending || m.status !== "completed"
-                              }
-                              onClick={() =>
-                                pinAction.mutate({
-                                  messageId: m.id,
-                                  replace: true,
-                                })
-                              }
-                            >
-                              {text("wb.replacePin")}
-                            </Action>
-                          )}
+                            boardActions={canPinAnswer(m) && <>
+                              <Action disabled={pinAction.isPending} onClick={() => pinAction.mutate({ messageId: m.id })}>
+                                <PinIcon size={15} />
+                                {text("wb.pin")}
+                              </Action>
+                              {source?.projectId === m.projectId && (
+                                <Action disabled={pinAction.isPending} onClick={() => pinAction.mutate({ messageId: m.id, replace: true })}>
+                                  {text("wb.replacePin")}
+                                </Action>
+                              )}
+                            </>}
+                          />}
+                          {m.status === "completed" && m.result.action && <WorkAction kind={m.result.action} message={m.id} prompt={m.prompt}/>}
                         </>
                       )}
                       </AnswerOutcome>
+                      </div></div>
                     </section>
                   ))}
                 </div>
@@ -790,8 +928,9 @@ export function WorkbenchShell({
               )}
             </div>
             {!pinID && (
-              <form
-                className="wb-composer"
+              <ConversationComposer
+                as="form" className="wb-composer"
+                id={home ? "wb-new-chat-panel" : undefined}
                 onDragOver={e=>e.preventDefault()}
                 onDrop={e=>{e.preventDefault();addFiles(Array.from(e.dataTransfer.files))}}
                 onSubmit={(e) => {
@@ -799,10 +938,12 @@ export function WorkbenchShell({
                   if (canSend) send.mutate(undefined);
                 }}
               >
-                {home&&<><img className="wb-home-robot" src={composerRobot} alt=""/><div className="wb-home-tabs"><button type="button" aria-pressed="true" onClick={()=>composerInput.current?.focus()}><MessageSquare size={15}/>会话</button><button type="button" onClick={()=>to({view:"workbench",compose:"task"})}><ListTodo size={15}/>任务</button></div></>}
+                {home&&<><img className="wb-home-robot" src={composerRobot} alt=""/><CreationTabs task={false} change={task=>task ? to({view:"workbench",compose:"task"}) : composerInput.current?.focus()}/></>}
                 <input type="file" multiple hidden ref={selectFiles} aria-label="添加会话附件" onChange={e=>{addFiles(Array.from(e.target.files||[]));e.target.value=""}}/>
                 {attachmentError&&<p role="alert">{attachmentError}</p>}
                 {uploads.length>0 && <div className="wb-input-files">{uploads.map(f=><button type="button" key={f.key} onClick={()=>setUploads(uploads.filter(row=>row.key!==f.key))} aria-label={"移除 "+f.file.name}><Paperclip size={13}/>{f.file.name}<X size={13}/></button>)}</div>}
+                {editingBoard && <div className="wb-view-edit-context"><PanelsTopLeft size={14}/><span>正在修改视图：<strong>{editingBoard.result?.view.title}</strong></span>
+                  <button type="button" aria-label="取消修改视图" onClick={() => setEditBoard(null)}><X size={14}/></button></div>}
                 <textarea
                   ref={composerInput}
                   aria-label={text("wb.placeholder")}
@@ -834,12 +975,12 @@ export function WorkbenchShell({
                     {text(composerExpanded ? "wb.collapseInput" : "wb.expandInput")}
                   </button>
                 )}
-                <div className="wb-composer-actions">
+                <ConversationTools className="wb-composer-actions">
                   <button type="button" aria-label="选择附件" onClick={()=>selectFiles.current?.click()}><Plus size={17}/></button>
                   {home&&<button type="button" aria-label="选择伙伴" aria-expanded={partners} onClick={()=>setPartners(!partners)}><AtSign size={17}/></button>}
                   {home&&!draft&&<button type="button" className="wb-fill" onClick={suggest}>填入建议</button>}
                   <button className="wb-send" aria-label={text("wb.send")} disabled={!canSend}><Send size={15}/></button>
-                </div>
+                </ConversationTools>
                 {partners&&<div className="wb-partners"><strong>选择伙伴</strong>
                   <button type="button" onClick={()=>{prefill(draft.replace(/@$/,"")+"@Work ");setPartners(false);composerInput.current?.focus()}}>Work</button>
                   {people.members.data?.filter(m=>m.user_id!==user.id).map(m=><button type="button" key={m.id} onClick={()=>openPartner.mutate({kind:"member",id:m.user_id,label:m.email||m.name})}>{m.name||m.email} · 成员</button>)}
@@ -847,12 +988,36 @@ export function WorkbenchShell({
                   {people.squads.data?.filter(people.allowedSquad).map(s=><button type="button" key={s.id} disabled={openPartner.isPending} onClick={()=>openPartner.mutate({kind:"squad",id:s.id,label:s.name})}>{s.name} · 小队</button>)}
                   <Failure error={openPartner.error||people.members.error||people.agents.error||people.squads.error}/>
                 </div>}
-                <div className="wb-composer-scope"><span><Folder size={14}/>当前协作空间</span><span><KeyRound size={13}/>默认权限</span>
-                <small role="status">{runtimeNotice || (data?.mock ? "Work · Mock 模型适配器" : "")}</small></div>
-              </form>
+                <WorkScopePicker key={composerScopeKey} value={composerScope} onChange={selectScope}
+                  projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending}
+                  error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} />
+                {(runtimeNotice || data?.mock) && <small className="wb-model-status" role="status">{runtimeNotice || "Work · Mock 模型适配器"}</small>}
+              </ConversationComposer>
             )}
             {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与 Work 一起工作</span><i/><button onClick={()=>setPartners(!partners)}><Users size={15}/>@ 伙伴，开始协作<ChevronRight size={13}/></button></div>}
-          </>
+            </div>
+            {isPrivateWork && selectedBoard?.result && <ConversationViewPreview boards={conversationBoards} versions={selectedVersions} selected={selectedBoard}
+              onSelect={openBoard} error={boardError || (send.error?.message ?? "")} generating={previewRequest?.revision === true}
+              onPin={() => pinAction.mutate({messageId:(selectedVersions.at(-1) ?? selectedBoard).id})} pinDisabled={pinAction.isPending}
+              onRefresh={() => send.mutate({regenerate:selectedVersions.at(-1) ?? selectedBoard})}
+              refreshDisabled={!!active || send.isPending || !data?.modelReady}
+              onEdit={() => {
+                selectScope({projectId:selectedBoard.projectId, permission:selectedBoard.permission});
+                setEditBoard({conversation, message:selectedBoard.id});
+                composerInput.current?.focus();
+              }}>
+              <View key={selectedBoard.id} result={selectedBoard.result} onEvidence={setEvidence} onEntity={openEvidence} onFollowUp={prefill}/>
+            </ConversationViewPreview>}
+            {isPrivateWork && openConversationPanel === "search" && <RoomSearch key={conversation} ws={workspace.id} id={conversation}
+              contextKind="workbench" close={() => setConversationPanel(null)}
+              privateMessages={(data?.messages ?? []).map(message => ({id:message.id,title:message.prompt,kind:"message"}))}
+              onMessage={id => {
+                const entry = document.getElementById("work-message-" + id);
+                entry?.scrollIntoView({block:"center"}); entry?.focus({preventScroll:true});
+              }} openIssue={id => navigate("/team/"+workspace.slug+"/issue/"+id)} />}
+            {isPrivateWork && openConversationPanel === "work" && <SidePanel key={conversation} ws={workspace.id} id={conversation}
+              kind="workbench" close={() => setConversationPanel(null)}/>}
+          </div>
         )}
       </main>
       {evidence &&

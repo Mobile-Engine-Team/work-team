@@ -176,9 +176,14 @@
   color: var(--mw-brand);
   margin-top: 3px;
 }
-.project-goal h3 {
+.pd-project-body .project-goal h3 {
   font-weight: 600;
   margin-bottom: 8px;
+}
+.project-goal-copy .team-prose p {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  line-height: 1.65;
 }
 .project-goal > div {
   min-width: 0;
@@ -199,7 +204,7 @@
 }
 .project-counts strong {
   font-size: 28px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .project-counts span {
   font-size: 12px;
@@ -217,15 +222,22 @@
 .project-get-started > div {
   flex: 1;
 }
-.project-get-started svg {
+.pd-project-body .project-get-started svg {
+  display: inline-block;
+  vertical-align: baseline;
   color: var(--mw-brand);
 }
-.project-get-started h3 {
+.pd-project-body .project-get-started h3 {
+  display: block;
+  font-size: 14px;
+  line-height: 22px;
   font-weight: 600;
   margin: 8px 0;
 }
-.project-get-started p {
+.pd-project-body .project-get-started p {
+  margin: 0;
   font-size: 13px;
+  line-height: 22px;
   color: var(--muted-foreground);
 }
 .project-overview-grid {

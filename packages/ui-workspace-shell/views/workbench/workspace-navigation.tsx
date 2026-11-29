@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   Bot, ChevronDown, ChevronRight,
-  Folder, LayoutGrid, List, MessageSquare, MessagesSquare, Network, PanelsTopLeft, Users,
+  Folder, LayoutGrid, MessageSquare, Network, PanelsTopLeft, Users,
 } from "lucide-react";
 import { useTeam } from "../team/client";
 import { Failure } from "../team/ui";
@@ -81,13 +81,13 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
     </nav>
     <div className="wb-sidebar-scroll mw-sidebar-regions">
       <section aria-label="最近会话">
-        <header><span>最近会话</span><button className="mw-room-browser" aria-label="全部会话" title="全部会话" onClick={()=>openPage({view:"rooms"})}><MessagesSquare size={14}/></button></header>
+        <header><span>最近会话</span></header>
         {visible(recent,5,allRecent).map(row)}
         {recent.length>5&&<button className="mw-nav-more" onClick={()=>setAllRecent(!allRecent)}>{allRecent?"收起":"查看全部会话"}<ChevronDown size={12}/></button>}
         {items.data&&!recent.length&&<p>没有匹配的会话</p>}
         <Failure error={items.error} retry={()=>void items.refetch()}/>
       </section>
-      <section aria-label="看板视图"><header><span>看板视图</span>{showTasks&&<button aria-label="浏览全部视图" title="浏览全部视图" onClick={()=>openPage({view:"tasks",directory:"1"})}><List size={14}/></button>}</header>
+      <section aria-label="看板视图"><header><span>看板视图</span></header>
         {showTasks&&<button className="mw-nav-row" aria-current={view==="tasks"&&!params.has("scope")&&!params.has("directory")?"page":undefined} onClick={()=>openPage({view:"tasks"})}><LayoutGrid size={15}/><span>全部任务</span></button>}
         <button className="mw-nav-row" aria-current={view==="projects"?"page":undefined} onClick={()=>openPage({view:"projects"})}><Folder size={15}/><span>全部项目</span></button>
         {(allPins?pins:pins.slice(0,3)).map(p=><button className="mw-nav-row" key={p.id} aria-current={params.get("pin")===p.id?"page":undefined} onClick={()=>openPage({view:"workbench",pin:p.id})}><PanelsTopLeft size={15}/><span>{p.name}</span></button>)}

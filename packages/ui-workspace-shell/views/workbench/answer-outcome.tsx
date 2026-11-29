@@ -3,6 +3,7 @@ import type { Result } from "./schemas";
 
 export function hasAnswerBody(result: Result | null): boolean {
   if (!result) return false;
+  if (result.markdown?.trim()) return true;
   if (!result.dynamic) return result.view.blocks.length > 0;
   return !!result.dynamic.plan?.sections.some((s) => result.dynamic?.sections[s.id]);
 }

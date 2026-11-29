@@ -20,7 +20,17 @@ export const newNode = (title: string): BlueprintNode => ({
   position: { x: 80, y: 80 },
 });
 export function graphEqual(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+      a.every((value, index) => graphEqual(value, b[index]));
+  }
+  if (!record(a) || !record(b)) return false;
+  // Draft round trips and schema parsing can reorder fields or omit undefined
+  // optional values. Neither is a concurrent edit; compare JSON data, not its encoding.
+  const keys = Object.keys(a).filter((key) => a[key] !== undefined);
+  return keys.length === Object.keys(b).filter((key) => b[key] !== undefined).length &&
+    keys.every((key) => Object.hasOwn(b, key) && graphEqual(a[key], b[key]));
 }
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

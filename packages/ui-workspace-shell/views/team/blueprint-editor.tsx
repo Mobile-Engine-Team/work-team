@@ -33,6 +33,7 @@ import {
   Input,
   Modal,
   Picker,
+  SearchPicker,
   Status,
   Textarea,
 } from "./ui";
@@ -125,6 +126,8 @@ export function BlueprintEditor({
     [redo, setRedo] = useState<
       { before: BlueprintGraph; after: BlueprintGraph }[]
     >([]);
+  const reviewTrigger = useRef<HTMLElement | null>(null);
+  const publishReason = useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = useState<BlueprintPreview | null>(null),
     [publishBody, setPublishBody] = useState<PublishBlueprintRequest | null>(
       null,
@@ -152,7 +155,7 @@ export function BlueprintEditor({
   }
   const canEditDraft = draft?.status === "active" && !!people.role;
   const editable = canEditDraft && !viewVersion;
-  const displayedAuthor = viewVersion?.published_by ?? (canEditDraft ? draft.updated_by : current?.published_by);
+  const displayedAuthor = viewVersion?.published_by ?? (canEditDraft ? draft.updated_by : current?.published_by || project.lead_id);
   const unpublished =
     !!current && draft?.status === "active" && !planEqual(graph, current.graph);
   const dirty = !!draft && !graphEqual(graph, baseRef.current?.graph);
@@ -652,7 +655,10 @@ export function BlueprintEditor({
                 <Action
                   primary
                   disabled={saving || !!conflict || action.isPending}
-                  onClick={() => action.mutate("preview")}
+                  onClick={(e) => {
+                    reviewTrigger.current = e.currentTarget;
+                    action.mutate("preview");
+                  }}
                 >
                   {text("project.reviewPublish")}
                 </Action>
@@ -1010,12 +1016,12 @@ export function BlueprintEditor({
                           n.issue_id ? "project.existing" : "project.proposed",
                         )}
                     </span>
-                    {issue && <Status value={issue.status} />}
+                    {issue && <Status value={issue.status} label={issue.status === "blocked" ? "阻塞" : undefined} />}
                   </div>
                   <strong>{n.title}</strong>
                   <p>
                     {text("project.assignee")}：
-                    {people.name(n.assignee_id || null)}
+                    {n.assignee_id ? people.name(n.assignee_id) : "无负责人"}
                   </p>
                   <p>{text("project.dueDate")}：{n.due_date || text("notSet")}</p>
                   {editable && (
@@ -1076,17 +1082,18 @@ export function BlueprintEditor({
                 </details>
               )}
               <Field label={text("project.assignee")}>
-                <Picker
+                <SearchPicker
                   disabled={!editable}
                   label={text("project.assignee")}
+                  searchLabel="搜索负责人"
                   value={
                     node.assignee_id
                       ? `${node.assignee_type}:${node.assignee_id}`
                       : "none"
                   }
-                  options={people.options}
+                  options={people.assigneeOptions}
                   onChange={(v) => {
-                    const [type, id] = v.split(":");
+                    const [type, id] = v === "none" ? ["", ""] : v.split(":");
                     patchNode({
                       assignee_type: id ? type : "",
                       assignee_id: id || "",
@@ -1264,10 +1271,11 @@ export function BlueprintEditor({
       {preview && (
         <Modal
           wide
-          focusClose
+          initialFocus={() => publishReason.current}
+          finalFocus={() => reviewTrigger.current}
           className="mw-blueprint-dialog mw-blueprint-preview"
           title={`${text("project.reviewPublish")} V${preview.version}`}
-          onClose={() => setPreview(null)}
+          onClose={() => { if (!action.isPending) setPreview(null); }}
         >
           <div className="mw-blueprint-dialog-body">
             <p>{text("project.publishHint")}</p>
@@ -1289,6 +1297,7 @@ export function BlueprintEditor({
             </div>
             <Field label={text("project.publishReason")}>
               <Textarea
+                ref={publishReason}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />

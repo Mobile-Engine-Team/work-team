@@ -102,7 +102,7 @@ function EditorBridge({
             const prefix = anchor
               .getTextContent()
               .slice(0, selection.anchor.offset);
-            const typed = prefix.match(/(?:^|\s)(@[^\s@]*)$/u)?.[1];
+            const typed = prefix.match(/(?:^|\s)(@+[^\s@]*)$/u)?.[1];
             if (typed) selection.anchor.offset -= typed.length;
           }
           selection.insertNodes([

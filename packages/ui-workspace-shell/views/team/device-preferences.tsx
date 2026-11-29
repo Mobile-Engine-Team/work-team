@@ -41,7 +41,7 @@ export function useDevicePreferences() {
 }
 export function DevicePanel({ tab }: { tab: string }) {
   const device = useDevicePreferences();
-  const daemon = useTeamQuery(["daemon"], readTeamDaemon, tab === "守护进程");
+  const daemon = useTeamQuery(["daemon-diagnostics"], () => readTeamDaemon(true), tab === "守护进程");
   const [layer, setLayer] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -59,9 +59,7 @@ export function DevicePanel({ tab }: { tab: string }) {
       | "guard"
       | "fileProtection"
       | "autoLaunch"
-      | "modelProtection"
-      | "daemonAutoStart"
-      | "daemonAutoStop",
+      | "modelProtection",
     label: string,
   ) => {
     return (
@@ -219,19 +217,38 @@ export function DevicePanel({ tab }: { tab: string }) {
           ))}
         </>
       )}
-      {tab === "守护进程" && (
-        <>
-          {toggle("daemonAutoStart", "自动启动守护进程")}
-          {toggle("daemonAutoStop", "自动停止守护进程")}
-          <SettingsRow
-            title="当前执行端"
-            description={daemon.data?.daemonId || "本机尚未登记执行端"}
-          >
-            {daemonStateLabel[daemon.data?.state ?? ""] || "正在读取"}
-          </SettingsRow>
-          <Failure error={daemon.error} />
-        </>
-      )}
+      {tab === "守护进程" && (() => {
+        const status = daemon.data;
+        const diagnostics = status?.diagnostics;
+        const preferenceRows = [
+          ["daemonAutoStart", "启动应用时自动运行"],
+          ["daemonAutoStop", "退出应用时自动停止"],
+        ] as const;
+        const facts = [
+          ["状态", <span className="mw-daemon-state"><i aria-hidden="true" data-running={status?.state === "running"} />{status ? daemonStateLabel[status.state] || "未知" : daemon.error ? "无法读取" : "正在读取"}</span>],
+          ["运行时长", diagnostics?.uptime],
+          ["PID", diagnostics?.pid, true],
+          ["守护进程 ID", status?.daemonId, true],
+          ["配置档案", diagnostics?.profile],
+          ["服务器 URL", diagnostics?.serverUrl, true],
+          ["设备名称", diagnostics?.deviceName],
+          ["工作区", diagnostics?.workspaceCount],
+        ] as const;
+        return <div className="mw-daemon-settings" aria-label="守护进程设置">
+          <div className="mw-daemon-card">
+            {preferenceRows.map(([key, label]) => <div className="mw-daemon-setting" key={key}>
+              <div><strong>{label}</strong><p>仅保存本机偏好，不操作系统进程。</p></div>
+              <button type="button" role="switch" aria-label={label} aria-checked={settings[key]} disabled={save.isPending} onClick={() => save.mutate({ [key]: !settings[key] })}><span /></button>
+            </div>)}
+            <div className="mw-daemon-setting"><div><strong>CLI 状态</strong><p>{diagnostics ? diagnostics.cliAvailable ? `multica CLI 已就绪${diagnostics.cliVersion ? ` · ${diagnostics.cliVersion}` : ""}` : "本机执行端未提供 multica CLI。" : daemon.error ? "无法读取 CLI 状态。" : "正在检查…"}</p></div></div>
+          </div>
+          <section className="mw-daemon-diagnostics" aria-labelledby="mw-daemon-diagnostics-heading">
+            <h2 id="mw-daemon-diagnostics-heading">诊断信息</h2>
+            <dl className="mw-daemon-card">{facts.map(([label, value, mono]) => <div key={label}><dt>{label}</dt><dd className={mono ? "mw-daemon-mono" : undefined}>{value ?? "—"}</dd></div>)}</dl>
+            <Failure error={daemon.error} retry={() => void daemon.refetch()} />
+          </section>
+        </div>;
+      })()}
       {tab === "安全与审计" && (
         <>
           {toggle("guard", "安全防护")}

@@ -29,17 +29,27 @@ import { TeamMarkdown } from "./markdown";
 import type { useTeamPeople } from "./tasks";
 export function UploadFiles({
   files,
+  presentation,
+  dropTarget,
   onChange,
   onPendingChange,
   onFailureChange,
   chatSessionId,
   inputRef,
   buttonLabel,
+  buttonIcon,
+  stageFile,
+  maxFiles,
   disabled = false,
   children,
 }: {
+  presentation?: "task-composer";
+  dropTarget?: RefObject<HTMLElement | null>;
   inputRef?: RefObject<HTMLInputElement | null>;
   buttonLabel?: string;
+  buttonIcon?: ReactNode;
+  stageFile?: (file: File) => Attachment;
+  maxFiles?: number;
   chatSessionId?: string;
   files: Attachment[];
   onChange: (v: Attachment[]) => void;
@@ -48,12 +58,18 @@ export function UploadFiles({
   disabled?: boolean;
   children?: ReactNode;
 }) {
+  const taskComposer = presentation === "task-composer";
+  const [fileLimit, setFileLimit] = useState(false);
   const fallbackInput = useRef<HTMLInputElement>(null);
   const input = inputRef || fallbackInput;
   const busy = useRef(false);
   const [failedFiles, setFailedFiles] = useState<File[]>([]);
   const upload = useTeamAction(async (selected: File[]) => {
-    if (busy.current) return;
+    if (disabled || busy.current || !selected.length) return;
+    const oversized = taskComposer && selected.some(file => file.size > 3 * 1024 * 1024);
+    setFileLimit(oversized);
+    if (oversized) selected = selected.filter(file => file.size <= 3 * 1024 * 1024);
+    if (!selected.length) return;
     busy.current = true;
     onPendingChange(true);
     const result = [...files];
@@ -62,7 +78,8 @@ export function UploadFiles({
       for (const file of selected) {
         try {
           if(chatSessionId && file.size>3*1024*1024)throw Error("单个附件不能超过 3 MB");
-          const attachment = await teamApi.uploadFile(file,chatSessionId ? {chatSessionId} : undefined);
+          if (maxFiles !== undefined && result.length >= maxFiles) throw Error("附件数量超过限制");
+          const attachment = stageFile ? stageFile(file) : await teamApi.uploadFile(file,chatSessionId ? {chatSessionId} : undefined);
           if (!attachment.id) throw new Error(text("uploadFailed"));
           result.push(attachment);
           onChange([...result]);
@@ -85,12 +102,29 @@ export function UploadFiles({
     },
     [upload.isPending, failedFiles.length, onPendingChange, onFailureChange],
   );
+  useEffect(() => {
+    const target = dropTarget?.current;
+    if (!target) return;
+    const over = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    const drop = (event: DragEvent) => {
+      const files = Array.from(event.dataTransfer?.files || []);
+      if (!files.length) return;
+      event.preventDefault();
+      upload.mutate(files);
+    };
+    target.addEventListener("dragover", over);
+    target.addEventListener("drop", drop);
+    return () => { target.removeEventListener("dragover", over); target.removeEventListener("drop", drop); };
+  }, [dropTarget, upload.mutate]);
   return (
-    <div className="team-upload">
+    <div className={taskComposer ? "wb-task-upload" : "team-upload"}>
       <input
         ref={input}
         type="file"
         multiple
+        aria-label={taskComposer ? "添加任务文件" : undefined}
         hidden
         onChange={(e) => {
           upload.mutate(Array.from(e.target.files || []));
@@ -101,13 +135,15 @@ export function UploadFiles({
         <div className="team-draft-files" aria-live="polite">
           {files.map((f) => (
             <span className="team-file-chip" key={f.id}>
+              {taskComposer && <Paperclip size={13} />}
               <span>
                 {f.filename}
-                <small>{chatSessionId ? "待发送 · 仅当前会话可见" : text("draftAttachment")}</small>
+                {!taskComposer && <small>{chatSessionId ? "待发送 · 仅当前会话可见" : text("draftAttachment")}</small>}
               </span>
               <button
+                type="button"
                 disabled={disabled || upload.isPending}
-                aria-label={text("removeFile")}
+                aria-label={taskComposer ? `移除任务附件 ${f.filename}` : text("removeFile")}
                 onClick={() => onChange(files.filter((x) => x.id !== f.id))}
               >
                 <X size={12} />
@@ -118,6 +154,7 @@ export function UploadFiles({
             <span className="team-file-chip" key={index}>
               {f.name} · {text("uploadFailed")}
               <button
+                type="button"
                 disabled={disabled || upload.isPending}
                 aria-label={text("removeFile")}
                 onClick={() => {
@@ -133,18 +170,22 @@ export function UploadFiles({
         </div>
       )}
       <Failure error={upload.error} />
-      <div className="team-composer-footer">
-        <Action
+      {fileLimit && <p role="alert" className="wb-task-file-error">单个附件不能超过 3 MB</p>}
+      <div className={taskComposer ? "wb-task-upload-actions" : "team-composer-footer"}>
+        {taskComposer ? <button type="button" className="wb-task-add-file" disabled={disabled || upload.isPending} onClick={() => input.current?.click()}>
+          <Paperclip size={15} />{upload.isPending ? "正在添加…" : buttonLabel || "添加文件"}{!buttonLabel && <span>参考资料、图片或文档</span>}
+        </button> : <Action
           aria-label={buttonLabel}
           title={buttonLabel}
           disabled={disabled || upload.isPending}
           onClick={() => input.current?.click()}
         >
-          <Paperclip size={15} />
+          {buttonIcon || <Paperclip size={15} />}
           {!buttonLabel && text("attach")}
-        </Action>
+        </Action>}
         {!!failedFiles.length && (
           <Action
+            type="button"
             disabled={disabled || upload.isPending}
             onClick={() => upload.mutate(failedFiles)}
           >

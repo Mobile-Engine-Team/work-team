@@ -201,14 +201,13 @@
   font-size: 11px;
   opacity: 0.45;
 }
-.wb-question {
-  margin: 8px 0 24px;
-  padding: 14px 18px;
-  background: var(--mw-row-active-bg);
-  border-radius: 14px;
-  white-space: pre-wrap;
-  line-height: 1.7;
-}
+.wb-user-turn {display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin:8px 0 26px}
+.wb-user-turn>header,.wb-assistant-turn>header {display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mw-gray-2)}
+.wb-user-turn strong,.wb-assistant-turn strong {font-weight:550}
+.wb-user-turn time {font-size:11px;color:var(--mw-gray-4)}
+.wb-question {max-width:88%;padding:12px 16px;background:var(--mw-home-page);border-radius:16px 0 16px 16px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
+.wb-assistant-turn>header img {width:32px;height:32px;border-radius:50%;object-fit:cover}
+.wb-assistant-body {margin-left:40px;margin-top:6px;min-width:0}
 .wb-messages > section {
   margin-bottom: 42px;
 }
@@ -382,3 +381,22 @@
 .wb-answer-failure p { margin: 0 0 12px; }
 .wb-answer-failure button { padding: 8px 14px; border: 1px solid var(--border, #d1d5db); border-radius: 8px; background: var(--background, white); cursor: pointer; }
 .wb-answer-failure button:disabled { opacity: .5; cursor: default; }
+
+/* Work and collaboration use the same conversation header and transcript grid. */
+.wb-workspace-layout { display:contents; }
+.wb-conversation { flex:1; min-height:0; }
+.wb-conversation .wb-user-turn { gap:0; margin:0 0 36px; }
+.wb-conversation .wb-user-turn>header { min-height:30px; margin-bottom:6px; gap:8px; }
+.wb-conversation .wb-user-turn strong { font-size:12px; font-weight:400; color:var(--mw-gray-3); }
+.wb-conversation .wb-assistant-turn>header { min-height:30px; gap:10px; }
+.wb-conversation .wb-assistant-turn>header img { width:30px; height:30px; }
+.wb-conversation .wb-assistant-turn>header strong { font-size:15px; font-weight:500; }
+.wb-conversation .wb-assistant-turn time { font-size:11px; color:var(--mw-gray-3); }
+.wb-conversation .wb-assistant-body { margin:10px 0 0 40px; }
+.wb-conversation .wb-answer-failure { margin:0; padding:12px 16px; }
+.wb-conversation .wb-composer { margin:0 max(32px,calc((100% - 862px)/2)) 28px; }
+.wb-conversation .wb-composer textarea { min-height:96px; }
+@container (max-width:525px){
+  .wb-conversation .wb-composer { margin-inline:10px; }
+  .wb-conversation .wb-assistant-body { margin-left:0; }
+}

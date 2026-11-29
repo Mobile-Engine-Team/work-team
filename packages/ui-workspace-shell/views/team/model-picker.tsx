@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { RuntimeModel } from "@multica/core/types";
 import { ChevronDown } from "lucide-react";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,6 +24,7 @@ export function ModelPicker({
   local,
   value,
   onChange,
+  onResolvedModel,
 }: {
   runtimeId: string;
   online: boolean;
@@ -30,6 +32,7 @@ export function ModelPicker({
   local: boolean;
   value: string;
   onChange: (id: string) => void;
+  onResolvedModel?: (model: RuntimeModel | undefined) => void;
 }) {
   const { workspace } = useTeam();
   const client = useQueryClient();
@@ -57,6 +60,8 @@ export function ModelPicker({
   const query = useQuery(catalogOptions);
   const supported = query.data?.supported !== false;
   const models = query.data?.models ?? [];
+  const selectedModel = value ? models.find((model) => model.id === value) : models.find((model) => model.default);
+  useEffect(() => { onResolvedModel?.(selectedModel); }, [onResolvedModel, selectedModel]);
   const filtered = models.filter((model) =>
     `${model.id} ${model.label}`.toLowerCase().includes(search.toLowerCase()),
   );

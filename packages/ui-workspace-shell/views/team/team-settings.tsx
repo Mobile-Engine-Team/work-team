@@ -1,9 +1,8 @@
 import {useWorkModelAvailability} from "../workbench/model-availability";
-import { AssignedWork, ObjectLinks } from "./assigned-work";
-import { WorkspaceAvatar } from "./workspace-avatar";
-import { RuntimeDirectory } from "./runtime-directory";
+import { AssignedWork } from "./assigned-work";
+import { AvatarArtwork, WorkspaceAvatar } from "./workspace-avatar";
+import { machineKey, RuntimeDirectory } from "./runtime-directory";
 import { Directory, type DirectoryItem } from "./directory";
-import { AgentEnvironment } from "./agent-environment";
 import { ChatEntry } from "./agent-chat";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -11,7 +10,7 @@ import {
   settingsRuntimeList,
   isWorkspaceShared,
 } from "./settings-scope";
-import { providerDisplayName } from "@multica/core/runtimes/display";
+import { AgentCreate } from "./agent-create";
 import { AgentDelete } from "./agent-delete";
 import { AgentProbe } from "./agent-probe";
 import type { Agent, AgentRuntime } from "@multica/core/types";
@@ -32,7 +31,16 @@ import {
   Avatar,
 } from "./ui";
 import { useTeamPeople } from "./tasks";
+import { RoomTaskComposer } from "./room-task";
+import { Archive, ChevronLeft, ChevronRight, Copy, Link2, MessageCircle, MoreHorizontal, PanelRight, Pencil, SlidersHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { readTeamDaemon } from "./desktop";
+const agentSettingsTabs = [
+  ["general", "通用"], ["access", "访问权限"], ["env", "环境变量"], ["args", "自定义参数"],
+] as const;
+type AgentSettingsTab = typeof agentSettingsTabs[number][0];
+type EnvironmentRow = { id: string; name: string; value: string };
+
 export function TeamSettings({
   section,
   embedded = false,
@@ -95,6 +103,14 @@ export function TeamSettings({
           (accessible.has(a.id) || a.system_key === "mobilework"),
       );
   const current = agents.find((a) => a.id === selected);
+  const activity = useTeamQuery(["agents", "activity-30d"],
+    () => teamApi.getWorkspaceAgentActivity30d(), section === "agents" && !!current && showProperties);
+  // The API buckets terminal runs by UTC completion date, including today.
+  const week = new Date();
+  week.setUTCHours(0, 0, 0, 0);
+  week.setUTCDate(week.getUTCDate() - 6);
+  const weekCount = activity.data?.reduce((sum, bucket) =>
+    bucket.agent_id === current?.id && Date.parse(bucket.bucket_at) >= week.getTime() ? sum + bucket.task_count : sum, 0);
   const ownerName = (id: string | null) =>
     people.members.data?.find((m) => m.user_id === id)?.name ||
     text("unknownOwner");
@@ -106,9 +122,10 @@ export function TeamSettings({
     const groups=await Promise.all(partial.map(async s=>[s.id,await teamApi.listSquadMembers(s.id)] as const));
     return Object.fromEntries(groups);
   },section==="agents"&&partial.length>0);
-  const squadCount=(agentId:string)=>partial.length&&!memberships.data?undefined:squads.filter(s=>
-    s.leader_id===agentId||(memberships.data?.[s.id]||s.member_preview)?.some(m=>m.member_type==="agent"&&m.member_id===agentId)
-  ).length;
+  const squadsFor = (agentId: string) => squads.filter(s =>
+    s.leader_id === agentId || (memberships.data?.[s.id] || s.member_preview)?.some(m => m.member_type === "agent" && m.member_id === agentId)
+  );
+  const squadCount = (agentId: string) => partial.length && !memberships.data ? undefined : squadsFor(agentId).length;
   const entries: DirectoryItem[] = agents.map((a) => {
     const rt = runtimeOf(a),
       builtin = a.system_key === "mobilework";
@@ -133,20 +150,8 @@ export function TeamSettings({
   });
   const here = (id?: string, group = scope) =>
     setParams({ view: "agents", scope: group, ...(id ? { agent: id } : {}) });
-  const newAgent = () => {
-    setAvatar("");
-    setConcurrency(6);
-    setStarters([]);
-    setEditId(null);
-    setName("");
-    setInstructions("");
-    setRuntime("");
-    setModel("");
-    setAccess("private");
-    setGrants([]);
-    setDescription("");
-    setMode("agent");
-  };
+  const [createTrigger, setCreateTrigger] = useState<{ target: HTMLElement | null } | null>(null);
+  const newAgent = (target: HTMLElement) => setCreateTrigger({ target });
   const endpointMismatch = !!endpointOwner && endpointOwner !== user.id;
   const runtimeLabel = (r: AgentRuntime) =>
     `${r.custom_name || r.name} · ${ownerName(r.owner_id)} · ${r.daemon_id === daemon.data?.daemonId ? text("thisClient") : text("otherEndpoint")} · ${text(`status.${r.status}`)}`;
@@ -161,32 +166,48 @@ export function TeamSettings({
   const [access, setAccess] = useState("private");
   const [grants, setGrants] = useState<string[]>([]);
   const [description, setDescription] = useState("");
-  const openAgent = (agent: Agent, copy = false) => {
+  const [tab, setTab] = useState<AgentSettingsTab>("general");
+  const [assign, setAssign] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState<string | null>(null);
+  const [avatarTarget, setAvatarTarget] = useState<Agent | null>(null);
+  const [instructionsTarget, setInstructionsTarget] = useState<Agent | null>(null);
+  const [settingsName, setSettingsName] = useState("");
+  const [args, setArgs] = useState("");
+  const [env, setEnv] = useState<EnvironmentRow[] | null>(null);
+  const [envDirty, setEnvDirty] = useState(false);
+  const [validated, setValidated] = useState(false);
+  const [discardSettings, setDiscardSettings] = useState(false);
+  const [initialSettings, setInitialSettings] = useState("");
+  const fingerprint = (...fields: unknown[]) => JSON.stringify(fields);
+  const clipboard = useTeamAction((value: string) => navigator.clipboard.writeText(value));
+  const unlock = useTeamAction(async (id: string) => {
+    const data = await teamApi.getAgentEnv(id);
+    return Object.entries(data.custom_env || {}).map(([name, value]) => ({ id: crypto.randomUUID(), name, value }));
+  });
+  const openAgent = (agent: Agent, copy = false, page: AgentSettingsTab = "general") => {
+    save.reset();
+    unlock.reset();
+    const initialName = agent.name + (copy ? " 副本" : "");
+    const initialAccess = copy ? "private" : isWorkspaceShared(agent) ? "workspace" : agent.permission_mode === "public_to" ? "members" : "private";
+    const initialGrants = copy ? [] : agent.invocation_targets.flatMap(t => t.target_type === "member" && t.target_id ? [t.target_id] : []);
+    setInitialSettings(fingerprint(initialName, agent.description || "", agent.avatar_url || "", agent.max_concurrent_tasks || 6, agent.conversation_starters || [], agent.runtime_id || "", agent.model || "", initialAccess, [...initialGrants].sort(), (agent.custom_args || []).join("\n")));
+    setSettingsName(agent.name);
+    setTab(page);
+    setArgs((agent.custom_args || []).join("\n"));
+    setEnv(null);
+    setEnvDirty(false);
+    setValidated(false);
     setAvatar(agent.avatar_url || "");
     setConcurrency(agent.max_concurrent_tasks || 6);
     setStarters(agent.conversation_starters || []);
     setEditId(copy ? null : agent.id);
-    setName(agent.name + (copy ? " 副本" : ""));
+    setName(initialName);
     setInstructions(agent.instructions || "");
     setDescription(agent.description || "");
     setRuntime(agent.runtime_id || "");
     setModel(agent.model || "");
-    setAccess(
-      copy
-        ? "private"
-        : isWorkspaceShared(agent)
-          ? "workspace"
-          : agent.permission_mode === "public_to"
-            ? "members"
-            : "private",
-    );
-    setGrants(
-      copy
-        ? []
-        : agent.invocation_targets.flatMap((t) =>
-            t.target_type === "member" && t.target_id ? [t.target_id] : [],
-          ),
-    );
+    setAccess(initialAccess);
+    setGrants(initialGrants);
     setMode("agent");
   };
   const role = people.members.data?.find((m) => m.user_id === user.id)?.role;
@@ -196,6 +217,33 @@ export function TeamSettings({
     role === "owner" || role === "admin",
   );
   const [invited, setInvited] = useState("");
+  const closeSettings = () => {
+    setDiscardSettings(false);
+    setMode(null);
+    setEnv(null);
+    unlock.reset();
+  };
+  const requestCloseSettings = () => {
+    if (save.isPending || unlock.isPending) return;
+    const dirty = envDirty || initialSettings !== fingerprint(name, description, avatar, concurrency, starters, runtime, model, access, [...grants].sort(), args);
+    if (mode === "agent" && dirty) setDiscardSettings(true);
+    else closeSettings();
+  };
+  const envNames = (env || []).map(row => row.name.trim());
+  const envError = envDirty && (
+    envNames.some(key => !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) ? "变量名只能使用字母、数字和下划线，且不能以数字开头" :
+    new Set(envNames).size !== envNames.length ? "变量名不能重复" : ""
+  );
+  const editProblem = !name.trim() ? "请输入名称" :
+    !Number.isInteger(concurrency) || concurrency < 1 || concurrency > 50 ? "并发数必须为 1–50 的整数" :
+    starters.some(s => !s.label.trim() || !s.prompt.trim()) ? "请填写完整的对话开场" :
+    !runtime && !editId ? "请选择运行时" :
+    access === "members" && !grants.length ? "请选择至少一位成员" : envError || "";
+  const identitySave = useTeamAction(async ({id, field}: {id:string; field:"avatar"|"instructions"}) => {
+    await teamApi.updateAgent(id, field === "avatar" ? {avatar_url: avatar} : {instructions});
+    setAvatarTarget(null);
+    setInstructionsTarget(null);
+  });
   const save = useTeamAction(async () => {
     if (mode === "invite") {
       const inviteEmail =
@@ -229,10 +277,34 @@ export function TeamSettings({
                 }))
               : [],
       };
-      if (editId) await teamApi.updateAgent(editId, data);
-      else await teamApi.createAgent({ ...data, runtime_id: runtime });
+      const custom_args = args.split("\n").map(arg => arg.trim()).filter(Boolean);
+      if (editId) {
+        const original = agents.find(a => a.id === editId);
+        const patch = {
+          ...(original?.avatar_url !== (avatar || null) ? { avatar_url: avatar } : {}),
+          ...(original?.max_concurrent_tasks !== concurrency ? { max_concurrent_tasks: concurrency } : {}),
+          ...(JSON.stringify(original?.conversation_starters || []) !== JSON.stringify(starters) ? { conversation_starters: starters } : {}),
+          ...(original?.name !== name.trim() ? { name: name.trim() } : {}),
+          ...(original?.description !== data.description ? { description: data.description } : {}),
+          ...(runtime && original?.runtime_id !== runtime ? { runtime_id: runtime } : {}),
+          ...(original?.model !== data.model ? { model: data.model } : {}),
+          ...(JSON.stringify(original?.custom_args || []) !== JSON.stringify(custom_args) ? { custom_args } : {}),
+          ...(original?.permission_mode !== data.permission_mode ||
+            (access === "workspace" && (!original || !isWorkspaceShared(original))) ||
+            (access === "members" && (!original || isWorkspaceShared(original) ||
+              JSON.stringify([...grants].sort()) !== JSON.stringify(original.invocation_targets.map(x => x.target_id).sort())))
+            ? { permission_mode: data.permission_mode, invocation_targets: data.invocation_targets } : {}),
+        };
+        if (Object.keys(patch).length) await teamApi.updateAgent(editId, patch);
+        if (envDirty && env) {
+          await teamApi.updateAgentEnv(editId, {custom_env: Object.fromEntries(env.map((row, i) => [envNames[i], row.value]))});
+        }
+      } else {
+        const created = await teamApi.createAgent({ ...data, custom_args, runtime_id: runtime });
+        here(created.id, "全部智能体");
+      }
     }
-    setMode(null);
+    closeSettings();
     setName("");
     setInstructions("");
   });
@@ -327,152 +399,115 @@ export function TeamSettings({
                   : "未找到智能体"}
               </Empty>
             </div>
-          ) : (
-            <section className="directory-detail">
-              <div className="team-toolbar">
-                <Action onClick={() => here()}>← 智能体</Action>
-                <span>{current.name}</span>
-                <span className="team-spacer" />
-                <ObjectLinks id={current.id} />
-                <Action onClick={() => setShowProperties(!showProperties)}>
-                  {showProperties ? "隐藏属性" : "显示属性"}
-                </Action>
+          ) : (() => {
+            const manageable = !current.archived_at && !current.system_key && current.owner_id === user.id;
+            const item = entries.find(i => i.id === current.id);
+            const rt = runtimeOf(current);
+            const provider = rt?.provider;
+            const providerLabel = provider === "codex" ? "Codex" : rt?.name;
+            const teams = squadsFor(current.id);
+            const permission = current.system_key === "mobilework" || isWorkspaceShared(current) ? "整个工作区" : current.permission_mode === "public_to" ? "指定成员" : "仅自己";
+            const openAvatar = () => { identitySave.reset(); setAvatar(current.avatar_url || ""); setAvatarTarget(current); };
+            const openInstructions = () => { identitySave.reset(); setInstructions(current.instructions || ""); setInstructionsTarget(current); };
+            const assignWork = () => setAssign(current.id);
+            return <section className="team-squad-detail team-agent-detail" key={current.id}>
+              <div className="team-squad-toolbar">
+                <div className="team-squad-breadcrumb"><button type="button" onClick={() => here()}><ChevronLeft size={15}/>智能体</button><span>/</span><strong>{current.name}</strong></div>
+                <div className="team-actions">
+                  {current.archived_at ? <Action size="sm" disabled={restore.isPending} onClick={() => restore.mutate(current.id, {onSuccess:() => here(undefined, "全部智能体")})}>恢复</Action> : <>
+                    {current.system_key === "mobilework" ? <Action size="sm" aria-label="发起对话" onClick={() => setParams({ view: "workbench", from: "agent" })}><MessageCircle size={15}/>对话</Action> : <ChatEntry agent={current.id} title={current.name} compact/>}
+                    {manageable && <button type="button" className="team-squad-icon" aria-label="设置" title="设置" onClick={() => openAgent(current)}><SlidersHorizontal size={16}/></button>}
+                    <Action size="sm" primary onClick={assignWork}><Plus size={16}/>分配工作</Action>
+                  </>}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger render={<button type="button" className="team-squad-icon" aria-label="更多操作"/>}><MoreHorizontal size={17}/></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => clipboard.mutate(location.href)}><Link2 size={15}/>复制链接</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => clipboard.mutate(current.id)}><Copy size={15}/>复制 ID</DropdownMenuItem>
+                      {manageable && <>
+                        <DropdownMenuItem onClick={() => openAgent(current, true)}><Copy size={15}/>复制智能体</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setArchiving(current.id)}><Archive size={15}/>归档智能体</DropdownMenuItem>
+                      </>}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <button type="button" className="team-squad-icon" aria-label={showProperties ? "隐藏属性" : "显示属性"} aria-pressed={showProperties} onClick={() => setShowProperties(v => !v)}><PanelRight size={16}/></button>
+                </div>
               </div>
-              <div
-                className="directory-detail-layout"
-                style={
-                  showProperties ? undefined : { gridTemplateColumns: "1fr" }
-                }
-              >
-                <main>
-                  <div className="directory-card-top">
-                    <b className="directory-icon">
-                      {current.avatar_url ? (
-                        <img
-                          width={24}
-                          height={24}
-                          src={current.avatar_url}
-                          alt=""
-                        />
-                      ) : (
-                        <Bot size={24} />
-                      )}
-                    </b>
-                    <h1>{current.name}</h1>
+              <Failure error={clipboard.error}/>
+              {clipboard.isSuccess && <span className="sr-only" role="status">已复制</span>}
+              <div className="team-squad-detail-grid" data-properties={showProperties}>
+                <main className="team-squad-main">
+                  <div className="team-squad-heading">
+                    {manageable ? <button type="button" className="team-workspace-icon" aria-label="更换头像" onClick={openAvatar}><AvatarArtwork value={current.avatar_url} size={48} fallback={<Bot size={25} strokeWidth={1.7}/>}/></button>
+                      : <span className="team-workspace-icon"><AvatarArtwork value={current.avatar_url} size={48} fallback={<Bot size={25} strokeWidth={1.7}/>}/></span>}
+                    <div><h1>{current.name}</h1>{manageable ? <button type="button" className="team-squad-description" aria-label="编辑描述" onClick={() => openAgent(current)}>{current.description || "添加描述…"}</button> : current.description && <p className="team-squad-description">{current.description}</p>}</div>
                   </div>
-                  <p>{current.description || "尚未添加描述"}</p>
-                  {current.archived_at ? (
-                    <Action
-                      disabled={restore.isPending}
-                      onClick={() =>
-                        restore.mutate(current.id, {
-                          onSuccess: () => here(undefined, "全部智能体"),
-                        })
-                      }
-                    >
-                      恢复
-                    </Action>
-                  ) : (
-                    <>
-                      <div className="team-actions">
-                        {current.system_key === "mobilework" ? (
-                          <Action
-                            onClick={() =>
-                              setParams({ view: "workbench", from: "agent" })
-                            }
-                          >
-                            发起对话
-                          </Action>
-                        ) : (
-                          <ChatEntry agent={current.id} title={current.name} />
-                        )}
-                        <Action
-                          onClick={() =>
-                            setParams({
-                              view: "tasks",
-                              create: "1",
-                              owner: "agent:" + current.id,
-                            })
-                          }
-                        >
-                          分配工作
-                        </Action>
-                      </div>
-                      <AssignedWork key={current.id} id={current.id} />
-                    </>
-                  )}
+                  {!current.archived_at && <AssignedWork key={current.id} id={current.id} recent showCurrent onAssign={assignWork}/>}
+                  <section className="team-squad-section">
+                    <div className="team-squad-section-title"><h2>指令</h2>{manageable && <Action size="sm" aria-label="编辑指令" onClick={openInstructions}><Pencil size={15}/>编辑</Action>}</div>
+                    <p className="team-agent-instructions">{current.instructions || "还没有指令。为智能体描述职责、工作方式和交付标准。"}</p>
+                  </section>
+                  <section className="team-squad-section">
+                    <div className="team-squad-section-title"><h2>参与的小队</h2></div>
+                    <Failure error={memberships.error} retry={() => void memberships.refetch()}/>
+                    {teams.map(team => <button type="button" key={team.id} className="team-squad-work-row" onClick={() => setParams({view:"squads",squad:team.id})}>
+                      <span><i className="team-agent-squad-avatar"><AvatarArtwork value={team.avatar_url} size={30} fallback={<Users size={17}/>}/></i>{team.name}</span><small>{team.leader_id === current.id ? "队长" : "成员"}<ChevronRight size={14}/></small>
+                    </button>)}
+                    {!teams.length && !memberships.isError && <p className="team-agent-squads-empty">{partial.length && memberships.isPending ? "加载中…" : "尚未加入小队"}</p>}
+                  </section>
                 </main>
-                {showProperties && (
-                  <aside>
-                    <h2>属性</h2>
-                    <dl>
-                      <dt>状态</dt>
-                      <dd>
-                        {entries.find((i) => i.id === current.id)?.status}
-                      </dd>
-                      <dt>所有者</dt>
-                      <dd>
-                        {current.system_key === "mobilework"
-                          ? "系统"
-                          : ownerName(current.owner_id)}
-                      </dd>
-                      <dt>运行时</dt>
-                      <dd>{entries.find((i) => i.id === current.id)?.first}</dd>
-                      <dt>模型</dt>
-                      <dd>{current.model || text("modelDefault")}</dd>
-                      <dt>访问权限</dt>
-                      <dd>
-                        {current.system_key === "mobilework" ||
-                        isWorkspaceShared(current)
-                          ? "整个工作区"
-                          : current.permission_mode === "public_to"
-                            ? "指定成员"
-                            : "仅自己"}
-                      </dd>
-                    </dl>
-                    {!current.archived_at &&
-                      !current.system_key &&
-                      current.owner_id === user.id && (
-                        <AgentProbe
-                          agent={current}
-                          endpointHint={
-                            runtimeOf(current)?.daemon_id ===
-                              daemon.data?.daemonId && endpointMismatch
-                              ? "endpointMismatch"
-                              : undefined
-                          }
-                          remote={
-                            runtimeOf(current)?.daemon_id !==
-                            daemon.data?.daemonId
-                          }
-                          provider={runtimeOf(current)?.provider}
-                        >
-                          <Action onClick={() => openAgent(current)}>
-                            {text("editAgent")}
-                          </Action>
-                          <AgentEnvironment agent={current} />
-                          <Action onClick={() => openAgent(current, true)}>
-                            复制智能体
-                          </Action>
-                          <AgentDelete
-                            agent={current}
-                            onArchived={() => here(undefined, "已归档")}
-                          />
-                        </AgentProbe>
-                      )}
-                  </aside>
-                )}
+                {showProperties && <aside className="team-squad-properties" aria-label="智能体属性">
+                  <h2>属性</h2>
+                  <dl>
+                    <dt>状态</dt><dd><span className="team-agent-presence" data-online={item?.status === "在线"}>{item?.status}</span></dd>
+                    <dt>所有者</dt><dd>{current.system_key ? "系统" : current.owner_id === user.id ? <><span className="team-agent-owner-mark">我</span>我</> : ownerName(current.owner_id)}</dd>
+                    <dt>运行时</dt><dd>{rt && rt.daemon_id === daemon.data?.daemonId ? "本机 · " : ""}{item?.first}</dd>
+                    <dt>Harness</dt><dd>{providerLabel || (current.runtime_id ? "不可见或未注册" : "未绑定")}</dd>
+                    <dt>模型</dt><dd>{current.model || text("modelDefault")}</dd>
+                    <dt>访问权限</dt><dd>{manageable && workspace.kind !== "personal" ? <button type="button" aria-label="编辑访问权限" onClick={() => openAgent(current, false, "access")}>{permission}</button> : permission}</dd>
+                    <dt title="含今天在内，按 UTC 日期统计已结束的运行">运行（7 天）</dt>
+                    <dd>{activity.isError ? <button type="button" onClick={() => void activity.refetch()}>重试</button> : weekCount === undefined ? "—" : `${weekCount} 次`}</dd>
+                    <dt>创建者</dt><dd>{current.system_key ? "系统" : current.owner_id === user.id ? "我" : ownerName(current.owner_id)}</dd>
+                    <dt>创建时间</dt><dd>{new Date(current.created_at).toLocaleDateString("sv-SE")}</dd>
+                  </dl>
+                  {manageable && <button type="button" className="team-agent-all-settings" onClick={() => openAgent(current)}>全部设置<ChevronRight size={14}/></button>}
+                </aside>}
               </div>
-            </section>
-          )}
+              {archiving === current.id && manageable && <AgentDelete key={current.id} agent={current} onClose={() => setArchiving(null)} onArchived={() => here(undefined, "已归档")}/>}
+              {assign === current.id && <RoomTaskComposer initialOwner={"agent:" + assign} onClose={() => setAssign(null)} onCreated={(_id, keepOpen) => { if (!keepOpen) setAssign(null); }}/>}
+            </section>;
+          })()}
         </>
       )}
+      {section === "agents" && createTrigger && <AgentCreate
+        runtimes={availableRuntimes}
+        unavailableMachineCount={new Set((runtimes.data ?? []).filter(r => r.provider !== "qoder_cloud").map(machineKey)).size - new Set(availableRuntimes.filter(r => r.provider !== "qoder_cloud").map(machineKey)).size}
+        loading={runtimes.isPending}
+        error={runtimes.error}
+        retry={() => { void runtimes.refetch(); }}
+        members={(people.members.data ?? []).filter(m => m.user_id !== user.id).map(m => ({ id: m.user_id, name: m.name || m.email }))}
+        ownerName={ownerName}
+        daemonId={daemon.data?.daemonId}
+        manage={workspace.kind === "personal" || role === "owner" || role === "admin"}
+        trigger={createTrigger.target}
+        close={() => setCreateTrigger(null)}
+        openAgent={(id) => { setCreateTrigger(null); here(id, "全部智能体"); }}
+      />}
+      {avatarTarget && <Modal title="更换头像" onClose={() => { if (!identitySave.isPending) setAvatarTarget(null); }}>
+        <WorkspaceAvatar label="智能体头像" name={avatarTarget.name} value={avatar} onChange={setAvatar} reading={loadingAvatar} setReading={setLoadingAvatar}/>
+        <Failure error={identitySave.error}/>
+        <div className="team-agent-settings-actions"><Action onClick={() => setAvatarTarget(null)} disabled={identitySave.isPending}>取消</Action><Action primary disabled={loadingAvatar || identitySave.isPending} onClick={() => identitySave.mutate({id:avatarTarget.id,field:"avatar"})}>保存</Action></div>
+      </Modal>}
+      {instructionsTarget && <Modal title="编辑指令" onClose={() => { if (!identitySave.isPending) setInstructionsTarget(null); }}>
+        <Field label="指令"><Textarea rows={8} value={instructions} onChange={e => setInstructions(e.target.value)}/></Field><Failure error={identitySave.error}/>
+        <div className="team-agent-settings-actions"><Action onClick={() => setInstructionsTarget(null)} disabled={identitySave.isPending}>取消</Action><Action primary disabled={identitySave.isPending} onClick={() => identitySave.mutate({id:instructionsTarget.id,field:"instructions"})}>保存</Action></div>
+      </Modal>}
       {mode && (
         <Modal
-          title={text(
-            mode === "agent" ? (editId ? "editAgent" : "newAgent") : "invite",
-          )}
-          onClose={() => setMode(null)}
+          title={mode === "agent" ? (editId ? "设置" : "复制智能体") : text("invite")}
+          subtitle={mode === "agent" ? settingsName : undefined}
+          className={mode === "agent" ? "team-agent-settings-dialog" : ""}
+          onClose={requestCloseSettings}
         >
           {mode === "invite" ? (
             <Field label={text(demoAuth ? "demoUsername" : "email")}>
@@ -483,7 +518,14 @@ export function TeamSettings({
               />
             </Field>
           ) : (
-            <>
+            <div className="team-agent-settings-layout">
+              <nav aria-label="智能体设置"><span>设置</span>{agentSettingsTabs.filter(([key]) => (key !== "access" || workspace.kind !== "personal") && (key !== "env" || !!editId)).map(([key, label]) =>
+                <button type="button" key={key} aria-current={tab === key ? "page" : undefined} onClick={() => { setTab(key); setValidated(false); }}>{label}</button>)}</nav>
+              <section className="team-agent-settings-body" aria-label={agentSettingsTabs.find(([key]) => key === tab)?.[1]} key={tab}>
+                <h2>{agentSettingsTabs.find(([key]) => key === tab)?.[1]}</h2>
+                {tab === "general" && <>
+                <h3>资料</h3>
+                <div className="team-agent-settings-card team-agent-settings-fields">
               <WorkspaceAvatar
                 label="智能体头像"
                 name={name}
@@ -495,71 +537,10 @@ export function TeamSettings({
               <Field label={text("name")}>
                 <Input value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
-              <Field label={text("runtime")}>
-                <Picker
-                  label={text("chooseRuntime")}
-                  value={runtime}
-                  options={[
-                    ...availableRuntimes.map((r) => ({
-                      value: r.id,
-                      label: runtimeLabel(r),
-                      disabled: r.status !== "online" && r.id !== runtime,
-                    })),
-                    ...(editId &&
-                    runtime &&
-                    !availableRuntimes.some((r) => r.id === runtime)
-                      ? [
-                          {
-                            value: runtime,
-                            label: text("boundOtherEndpoint"),
-                            disabled: true,
-                          },
-                        ]
-                      : []),
-                  ]}
-                  onChange={(id) => {
-                    setRuntime(id);
-                    setModel("");
-                  }}
-                />
-              </Field>
-              {!availableRuntimes.length && <p>{text("enableFirst")}</p>}
-              <div className="team-field">
-                <span>{text("model")}</span>
-                <ModelPicker
-                  key={runtime}
-                  runtimeId={runtime}
-                  online={selectedRuntime?.status === "online"}
-                  provider={selectedRuntime?.provider}
-                  local={
-                    !!daemon.data?.daemonId &&
-                    selectedRuntime?.daemon_id === daemon.data.daemonId &&
-                    selectedRuntime?.owner_id === user.id
-                  }
-                  value={model}
-                  onChange={setModel}
-                />
-              </div>
               <Field label="描述">
                 <Textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                />
-              </Field>
-              <Field label={text("instructions")}>
-                <Textarea
-                  rows={6}
-                  value={instructions}
-                  onChange={(e) => setInstructions(e.target.value)}
-                />
-              </Field>
-              <Field label="并发任务数">
-                <Input
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={concurrency}
-                  onChange={(e) => setConcurrency(Number(e.target.value))}
                 />
               </Field>
               <fieldset>
@@ -609,68 +590,112 @@ export function TeamSettings({
                   </Action>
                 )}
               </fieldset>
-              {workspace.kind !== "personal" && (
-                <>
-                  <Field label="访问范围">
-                    <Picker
-                      label="访问范围"
-                      value={access}
-                      onChange={setAccess}
-                      options={[
-                        { value: "private", label: "仅自己" },
-                        { value: "workspace", label: "整个协作空间" },
-                        { value: "members", label: "指定成员" },
-                      ]}
-                    />
-                  </Field>
-                  {access === "members" && (
-                    <fieldset>
-                      <legend>可调用成员</legend>
-                      {people.members.data
-                        ?.filter((m) => m.user_id !== user.id)
-                        .map((m) => (
-                          <label className="team-checkbox" key={m.user_id}>
-                            <input
-                              type="checkbox"
-                              checked={grants.includes(m.user_id)}
-                              onChange={(e) =>
-                                setGrants(
-                                  e.target.checked
-                                    ? [...grants, m.user_id]
-                                    : grants.filter((id) => id !== m.user_id),
-                                )
-                              }
-                            />
-                            {m.name || m.email}
-                          </label>
-                        ))}
-                      {!grants.length && <p>请选择至少一位成员</p>}
-                    </fieldset>
-                  )}
-                </>
-              )}
-            </>
+              </div>
+              <h3>执行配置</h3>
+              <div className="team-agent-settings-card team-agent-settings-fields">
+              <Field label={text("runtime")}>
+                <Picker
+                  label={text("chooseRuntime")}
+                  value={runtime}
+                  options={[
+                    ...availableRuntimes.map((r) => ({
+                      value: r.id,
+                      label: runtimeLabel(r),
+                      disabled: r.status !== "online" && r.id !== runtime,
+                    })),
+                    ...(editId &&
+                    runtime &&
+                    !availableRuntimes.some((r) => r.id === runtime)
+                      ? [
+                          {
+                            value: runtime,
+                            label: text("boundOtherEndpoint"),
+                            disabled: true,
+                          },
+                        ]
+                      : []),
+                  ]}
+                  onChange={(id) => {
+                    setRuntime(id);
+                    setModel("");
+                  }}
+                />
+              </Field>
+              {!availableRuntimes.length && <p>{text("enableFirst")}</p>}
+              <div className="team-field">
+                <span>{text("model")}</span>
+                <ModelPicker
+                  key={runtime}
+                  runtimeId={runtime}
+                  online={selectedRuntime?.status === "online"}
+                  provider={selectedRuntime?.provider}
+                  local={
+                    !!daemon.data?.daemonId &&
+                    selectedRuntime?.daemon_id === daemon.data.daemonId &&
+                    selectedRuntime?.owner_id === user.id
+                  }
+                  value={model}
+                  onChange={setModel}
+                />
+              </div>
+              <Field label="并发任务数">
+                <Input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={concurrency}
+                  onChange={(e) => setConcurrency(Number(e.target.value))}
+                />
+              </Field>
+              </div>
+              {editId && current?.id === editId && <div className="team-agent-settings-actions team-agent-diagnostics"><AgentProbe agent={current} endpointHint={runtimeOf(current)?.daemon_id === daemon.data?.daemonId && endpointMismatch ? "endpointMismatch" : undefined} remote={runtimeOf(current)?.daemon_id !== daemon.data?.daemonId} provider={runtimeOf(current)?.provider}/></div>}
+              </>}
+              {tab === "access" && <>
+                <h3>谁可以运行该智能体</h3>
+                <div className="team-agent-settings-card team-agent-access-options" role="radiogroup" aria-label="访问范围">
+                  {[["private", "仅自己", "只有你可以运行该智能体"], ["workspace", "整个工作区", "默认允许工作区内所有成员运行该智能体"], ["members", "指定成员", "只有你选择的人可以运行该智能体"]].map(([value,label,hint]) =>
+                    <label key={value}><input type="radio" name="agent-access" value={value} checked={access === value} onChange={() => { setAccess(value); setValidated(false); }}/><span><strong>{label}</strong><small>{hint}</small></span></label>)}
+                </div>
+                {access === "members" && <div className="team-agent-settings-card team-agent-access-members" aria-label="可调用成员">
+                  {people.members.data?.filter(m => m.user_id !== user.id).map(m => <label key={m.user_id}>
+                    <input type="checkbox" checked={grants.includes(m.user_id)} onChange={e => setGrants(e.target.checked ? [...grants,m.user_id] : grants.filter(id => id !== m.user_id))}/>
+                    <Avatar name={m.name}/><span>{m.name || m.email}<small>{m.email}</small></span>
+                  </label>)}
+                </div>}
+              </>}
+              {tab === "env" && editId && <>
+                <h3>环境变量</h3><p className="team-squad-help">仅在此智能体运行时注入。变量值默认隐藏。</p>
+                {!env ? <Action disabled={unlock.isPending} onClick={() => unlock.mutate(editId, {onSuccess: setEnv})}>解锁环境变量</Action> : <>
+                  <div className="team-agent-env-list">{env.map(row => <div key={row.id}>
+                    <Input aria-label="变量名" placeholder="变量名" value={row.name} onChange={e => { setEnv(env.map(x => x.id === row.id ? {...x,name:e.target.value} : x)); setEnvDirty(true); }}/>
+                    <Input aria-label="变量值" placeholder="变量值" type="password" autoComplete="off" value={row.value} onChange={e => { setEnv(env.map(x => x.id === row.id ? {...x,value:e.target.value} : x)); setEnvDirty(true); }}/>
+                    <Action onClick={() => { setEnv(env.filter(x => x.id !== row.id)); setEnvDirty(true); }}>移除</Action>
+                  </div>)}</div>
+                  <Action onClick={() => { setEnv([...env,{id:crypto.randomUUID(),name:"",value:""}]); setEnvDirty(true); }}><Plus size={15}/>添加变量</Action>
+                </>}
+                <Failure error={unlock.error}/>
+              </>}
+              {tab === "args" && <Field label="额外的命令行参数 · 每行一个参数"><Textarea rows={6} value={args} onChange={e => setArgs(e.target.value)}/></Field>}
+              {editProblem && validated && <p role="alert" className="tm-error">{editProblem}</p>}
+              <Failure error={save.error}/>
+              </section>
+            </div>
           )}
-          <Failure error={save.error} />
-          <Action
-            primary
-            disabled={
-              save.isPending ||
-              (mode === "agent"
-                ? !name.trim() ||
-                  loadingAvatar ||
-                  !Number.isInteger(concurrency) ||
-                  concurrency < 1 ||
-                  concurrency > 50 ||
-                  starters.some((s) => !s.label.trim() || !s.prompt.trim()) ||
-                  (!runtime && !editId) ||
-                  (access === "members" && !grants.length)
-                : !email)
-            }
-            onClick={() => save.mutate()}
-          >
-            {text("save")}
-          </Action>
+          <div className={mode === "agent" ? "team-agent-settings-footer team-agent-settings-actions" : "team-agent-settings-actions"}>
+            {mode === "invite" && <Failure error={save.error}/>}
+            <Action onClick={requestCloseSettings} disabled={save.isPending || unlock.isPending}>{mode === "agent" ? "取消更改" : "取消"}</Action>
+            <Action primary disabled={save.isPending || (mode === "agent" ? loadingAvatar || unlock.isPending : !email)} onClick={() => {
+              if (mode === "agent" && editProblem) { setValidated(true); if (envError && editProblem === envError) setTab("env"); else if (editProblem === "请选择至少一位成员") setTab("access"); else setTab("general"); return; }
+              save.mutate();
+            }}>{text("save")}</Action>
+          </div>
+          {discardSettings && <Modal title="放弃未保存的更改？" onClose={() => setDiscardSettings(false)}>
+            <p className="team-squad-help">当前设置的修改尚未保存。</p>
+            <div className="team-agent-settings-actions">
+              <Action onClick={() => setDiscardSettings(false)}>继续编辑</Action>
+              <Action onClick={closeSettings}>放弃更改</Action>
+            </div>
+          </Modal>}
         </Modal>
       )}
     </>

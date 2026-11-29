@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { UpdateIssueRequest } from "@multica/core/types";
 import { z } from "zod";
 import { IssueTableRowsResponseSchema } from "@multica/core/api/schemas";
 import { MoreHorizontal, Pin, Pencil, Copy, Trash2, Columns3, List, Download, ListTodo, Table2, Ban, Circle, CircleCheck, CircleDot, Flag, Folder, Layers, Check, ChevronDown, ChevronRight, Plus, Search, ArrowUpDown, X } from "../icons";
-import { ClipboardCheck, ListFilter, Waves } from "lucide-react";
+import { ClipboardCheck, ListFilter, UserRound, Waves } from "lucide-react";
 import {
   teamApi,
   teamServer,
@@ -15,13 +15,14 @@ import {
 } from "./client";
 import { teamFetch } from "./request-transport";
 import { useTeamPeople, useStatuses } from "./tasks";
-import { Action, Empty, Failure, Field, Input, Modal, Picker, Status } from "./ui";
+import { Action, Empty, Failure, Field, Input, Modal, Picker } from "./ui";
 import type { TeamDraft } from "./draft";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { copyIssue } from "./task-properties";
 import { splitProjectRequirements } from "./project-requirements";
 import { TaskDate } from "./task-date";
 import { TaskTableLabels } from "./task-table-labels";
+import { archivedTaskPins, setArchivedTaskPreference, archivedTaskLabels, isArchivedTask, deleteArchivedTask, readArchivedTask, updateArchivedTask } from "./task-history";
 import "./task-board.css";
 
 const statusColors: Record<string, string> = {
@@ -38,7 +39,7 @@ const columns = [
   ["status", "状态"],
   ["priority", "优先级"],
   ["assignee", "负责人"],
-  ["project", "所属项目"],
+  ["project", "项目"],
   ["start_date", "开始日期"],
   ["due_date", "截止日期"],
 ] as const;
@@ -153,7 +154,11 @@ export function TaskBoard({
     [params, setParams] = useSearchParams();
   const projects = useTeamQuery(["projects"], () => teamApi.listProjects());
   const pins = useTeamQuery(["task-pins", user.id], () => teamApi.listPins());
-  const pinnedIds = new Set(pins.data?.filter(pin => pin.item_type === "issue").map(pin => pin.item_id));
+  const historyPins = useTeamQuery(["archived-task-pins", user.id], () => archivedTaskPins(workspace.id), params.get("scope") !== "mine");
+  const pinnedIds = new Set([
+    ...(pins.data?.filter(pin => pin.item_type === "issue").map(pin => pin.item_id) || []),
+    ...(historyPins.data || []),
+  ]);
   const labels = useTeamQuery(["labels"], () => teamApi.listLabels());
   const mine = params.get("scope") === "mine",
     layout = params.get("layout") || "board",
@@ -247,7 +252,7 @@ export function TaskBoard({
   };
   const query = { scope, filters, search, sort: { field: sort, direction } };
   async function fetchRows(cursor: string | null) {
-    const res = await teamFetch(teamServer + "/api/issues/table/rows", {
+    const res = await teamFetch(teamServer + (mine ? "/api/issues/table/rows" : "/api/workbench/task-table/rows"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -277,17 +282,38 @@ export function TaskBoard({
     );
   const rows = issues.data?.rows.map(r => r.issue) || [];
   type Row = (typeof rows)[number];
+  const archivedSelections = useRef(new Map<string, number | undefined>());
   const selectionScope = JSON.stringify([workspace.id, user.id, query]);
   useEffect(() => {
     setSelection([]);
     setDeleteMode(false);
+    archivedSelections.current.clear();
   }, [selectionScope]);
+  useEffect(() => {
+    const selected = new Set(selection);
+    for (const id of archivedSelections.current.keys()) if (!selected.has(id)) archivedSelections.current.delete(id);
+    for (const row of rows) if (selected.has(row.id) && isArchivedTask(row)) archivedSelections.current.set(row.id, row.revision);
+  }, [issues.data, selection]);
+  const archiveRevision = (id: string) => {
+    const row = rows.find(row => row.id === id);
+    return row && isArchivedTask(row) ? row.revision : archivedSelections.current.get(id);
+  };
+  const patchRow = async (id: string, patch: UpdateIssueRequest, checkRevision = true) => {
+    const archivedRevision = archiveRevision(id);
+    if (archivedRevision === undefined) await teamApi.updateIssue(id, { ...patch, ...(checkRevision ? { expected_revision: rows.find(row => row.id === id)?.revision } : {}), suppress_run: true });
+    else await updateArchivedTask(workspace.id, id, { ...patch, expected_revision: archivedRevision });
+  };
+  const deleteRow = (id: string) => {
+    const revision = archiveRevision(id);
+    return revision === undefined ? teamApi.deleteIssue(id) : deleteArchivedTask(workspace.id, id, revision);
+  };
   const open = (id: string, edit = false) =>
-    navigate(`/team/${workspace.slug}/issue/${id}`, {
+    navigate(`/team/${workspace.slug}/issue/${id}${archiveRevision(id) !== undefined ? "?history=1" : ""}`, {
       state: {
         editTask: edit ? id : undefined,
         taskListSearch: params.toString(),
         taskIds: rows.map((r) => r.id),
+        archivedTaskIds: rows.filter(isArchivedTask).map(r => r.id),
       },
     });
   const value = (r: Row, col: Column | "labels") => {
@@ -315,7 +341,7 @@ export function TaskBoard({
     const [type, id] = owner.split(":");
     const updates = await Promise.allSettled(
       selection.map((idToUpdate) =>
-        teamApi.updateIssue(
+        patchRow(
           idToUpdate,
           owner === "none"
             ? { suppress_run: true, assignee_type: null, assignee_id: null }
@@ -324,6 +350,7 @@ export function TaskBoard({
                 assignee_type: type as "member" | "agent" | "squad",
                 assignee_id: id,
               },
+          false,
         ),
       ),
     );
@@ -336,8 +363,8 @@ export function TaskBoard({
     const results = await Promise.allSettled(
       selection.map((id) =>
         status === "delete"
-          ? teamApi.deleteIssue(id)
-          : teamApi.updateIssue(id, { status, suppress_run: true }),
+          ? deleteRow(id)
+          : patchRow(id, { status }, false),
       ),
     );
     const failed = selection.filter((_, i) => results[i].status === "rejected");
@@ -467,9 +494,9 @@ export function TaskBoard({
       before: string | null;
     }) => {
       const row = rows.find((r) => r.id === id);
-      if (!row || groupValue(row) !== target || before === id) return;
+      if (!row || isArchivedTask(row) || groupValue(row) !== target || before === id) return;
       const neighbors = rows
-        .filter((r) => r.id !== id && groupValue(r) === target)
+        .filter((r) => r.id !== id && !isArchivedTask(r) && groupValue(r) === target)
         .sort((a, b) => a.position - b.position);
       const index = before
         ? neighbors.findIndex((r) => r.id === before)
@@ -503,7 +530,7 @@ export function TaskBoard({
     }: {
       id: string;
       patch: UpdateIssueRequest;
-    }) => teamApi.updateIssue(id, { ...patch, expected_revision: rows.find(row => row.id === id)?.revision, suppress_run: true }),
+    }) => patchRow(id, patch),
   );
   const dateField = (row: Row, column: "start_date" | "due_date", className: string) =>
     <TaskDate label={row.identifier + (column === "start_date" ? " 开始日期" : " 截止日期")}
@@ -551,14 +578,19 @@ export function TaskBoard({
   };
   const [removeTarget, setRemoveTarget] = useState<Row | null>(null);
   const rowAction = useTeamAction(async ({id, action}: {id: string; action: "pin" | "unpin" | "copy" | "delete"}) => {
-    if (action === "copy") { open((await copyIssue(await teamApi.getIssue(id))).id); return; }
+    if (action === "copy") {
+      const source = archiveRevision(id) === undefined ? await teamApi.getIssue(id) : await readArchivedTask(workspace.id, id);
+      open((await copyIssue(source)).id);
+      return;
+    }
     if (action === "delete") {
-      await teamApi.deleteIssue(id);
+      await deleteRow(id);
       setRemoveTarget(null);
       setSelection(ids => ids.filter(selected => selected !== id));
       return;
     }
-    if (action === "pin") await teamApi.createPin({item_type: "issue", item_id: id});
+    if (archiveRevision(id) !== undefined) await setArchivedTaskPreference(workspace.id, id, "pin", action === "pin");
+    else if (action === "pin") await teamApi.createPin({item_type: "issue", item_id: id});
     else await teamApi.deletePin("issue", id);
     changes({});
   });
@@ -568,7 +600,7 @@ export function TaskBoard({
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
       <DropdownMenuItem onClick={() => open(r.id, true)}><Pencil size={15}/>编辑任务</DropdownMenuItem>
-      <DropdownMenuItem disabled={!pins.data || rowAction.isPending} onClick={() => rowAction.mutate({id:r.id,action:pinnedIds.has(r.id) ? "unpin" : "pin"})}>
+      <DropdownMenuItem disabled={!(isArchivedTask(r) ? historyPins.data : pins.data) || rowAction.isPending} onClick={() => rowAction.mutate({id:r.id,action:pinnedIds.has(r.id) ? "unpin" : "pin"})}>
         <Pin size={15}/>{pinnedIds.has(r.id) ? "取消置顶" : "置顶任务"}
       </DropdownMenuItem>
       <DropdownMenuItem disabled={rowAction.isPending} onClick={() => rowAction.mutate({id:r.id,action:"copy"})}><Copy size={15}/>复制任务</DropdownMenuItem>
@@ -827,7 +859,9 @@ export function TaskBoard({
         )}
         <div>
           {mine && searchBox}
-          <Action
+          <button
+            type="button"
+            className="v3-display-trigger"
             data-task-display=""
             aria-expanded={display}
             aria-label="显示"
@@ -835,7 +869,7 @@ export function TaskBoard({
             onClick={() => setDisplay(!display)}
           >
             <DisplayIcon size={16} />
-          </Action>
+          </button>
           <Action primary onClick={() => onCreate()}>
             <Plus size={16} />
             新建任务
@@ -931,7 +965,7 @@ export function TaskBoard({
                 )
               }
             >
-              清除全部
+              清除筛选
             </Action>
           }
         </div>
@@ -945,7 +979,7 @@ export function TaskBoard({
           reorder.error ||
           bulk.error ||
           bulkOwner.error ||
-          pins.error || rowAction.error || exported.error
+          pins.error || historyPins.error || rowAction.error || exported.error
         }
       />
       {selection.length > 0 && (
@@ -1072,7 +1106,7 @@ export function TaskBoard({
                         <div className="v3-table-title"><small>{r.identifier}</small>
                           <button onClick={() => open(r.id)}>{r.title}</button></div>
                       ) : (
-                        col === "labels" ? <TaskTableLabels id={r.id} identifier={r.identifier} revision={r.revision} names={(r.labels || []).map(l => l.name)} /> : tableField(r, col, label)
+                        col === "labels" ? <TaskTableLabels id={r.id} identifier={r.identifier} archived={isArchivedTask(r)} revision={r.revision} names={isArchivedTask(r) ? archivedTaskLabels(r) : (r.labels || []).map(l => l.name)} /> : tableField(r, col, label)
                       )}
                     </td>
                   ))}
@@ -1093,10 +1127,12 @@ export function TaskBoard({
                 <input type="checkbox" checked={selection.includes(row.id)} aria-label={"选择"+row.title}
                   onChange={() => toggleRows([row])} />
                 <small>{row.identifier}</small><button className="v3-list-title" onClick={() => open(row.id)}>{row.title}{!attrs.includes("description") && row.preview && <small>{row.preview}</small>}</button>
+                {!attrs.includes("priority") && row.priority !== "none" && tableField(row, "priority", "优先级")}
+                {!attrs.includes("project") && row.project_id && tableField(row, "project", "项目")}
+                {!attrs.includes("start_date") && row.start_date && dateField(row, "start_date", "v3-table-field")}
+                {!attrs.includes("due_date") && row.due_date && dateField(row, "due_date", "v3-table-field")}
                 {!attrs.includes("labels") && row.labels.map(l => <span className="v3-list-label" key={l.name}>{l.name}</span>)}
-                {columns.map(([key,label]) => key !== "title" && key !== "status" && !attrs.includes(key) &&
-                  (key === "priority" ? row.priority !== "none" : key === "project" ? !!row.project_id :
-                   key === "assignee" ? !!row.assignee_id : !!row[key]) && <Fragment key={key}>{tableField(row,key,label)}</Fragment>)}
+                {!attrs.includes("assignee") && row.assignee_id && tableField(row, "assignee", "负责人")}
                 {rowMenu(row)}
               </div>) : <p className="v3-no-tasks">无任务</p>)}
           </section>)}</div>
@@ -1122,9 +1158,17 @@ export function TaskBoard({
           {groups.map((s) => (
             <section
               key={s.value}
-              onDragOver={(e) => e.preventDefault()}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes("text/plain")) return;
+                e.preventDefault();
+                e.currentTarget.classList.add("is-over");
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) e.currentTarget.classList.remove("is-over");
+              }}
               onDrop={(e) => {
                 e.preventDefault();
+                e.currentTarget.classList.remove("is-over");
                 const id = e.dataTransfer.getData("text/plain");
                 const row = rows.find((r) => r.id === id);
                 if (!row) return;
@@ -1142,7 +1186,10 @@ export function TaskBoard({
               }}
             >
               <h3>
-                {grouping === "status" ? <Status value={s.value} /> : s.label}
+                {grouping === "status" ? <BoardStatusMark status={s.value} /> : grouping === "assignee" ?
+                  <UserRound size={14} aria-hidden="true"/> : grouping === "project" ?
+                  <Folder size={14} aria-hidden="true"/> : <Flag size={14} aria-hidden="true"/>}
+                <strong>{s.value === "blocked" && grouping === "status" ? "已阻塞" : s.label}</strong>
                 <small>
                   {rows.filter((r) => groupValue(r) === s.value).length}
                 </small>
@@ -1153,7 +1200,7 @@ export function TaskBoard({
                     setColumnMenu(columnMenu === s.value ? "" : s.value)
                   }
                 >
-                  ···
+                  <MoreHorizontal size={13} />
                 </button>
                 <button
                   className="v3-column-add"

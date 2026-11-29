@@ -1,4 +1,6 @@
-import { contribute } from '@team-workbench/ui-workspace-shell/contract'
-import { TeamInbox } from './view'
+import { contributePage } from '@team-workbench/ui-workspace-shell/contract'
+
 export const inject = ['slots']
-export function apply(ctx) { contribute(ctx, 'inbox', '收件箱', 20, TeamInbox) }
+export function apply(ctx) {
+  contributePage(ctx, 'inbox', '收件箱', 20)
+}

@@ -1,6 +1,12 @@
 import React, { useSyncExternalStore } from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import TeamPage from './views/team/team-page'
+import { Tasks } from './views/team/tasks-page'
+import { TeamInbox } from './views/team/inbox'
+import { SquadsPage } from './views/team/squads'
+import { TeamSettings } from './views/team/team-settings'
+import { AgentChat } from './views/team/agent-chat'
+import { SpacePage } from './views/team/space'
 import { Pages } from './views/pages'
 import { PAGE_SLOT } from './contract'
 import projectDesk from './views/team/project-desk.css?inline'
@@ -13,6 +19,7 @@ import spaceStyles from './views/team/space-overview.css?inline'
 import managementStyles from "./views/team/team-management.css?inline"
 import noticeStyles from "./views/team/notification-center.css?inline"
 import homeStyles from './views/workbench/home.css?inline'
+import agentChatStyles from './views/team/agent-chat.css?inline'
 import resizeStyles from './views/workbench/sidebar-resize.css?inline'
 import v3Shell from './views/team/v3-shell.css?inline'
 import sheet from './views/shell.css?inline'
@@ -22,6 +29,8 @@ import projectStyles from './views/team/projects.css?inline'
 import workbenchStyles from './views/workbench/workbench.css?inline'
 import dynamicStyles from './views/workbench/dynamic.css?inline'
 import surfaceStyles from './views/workbench/a2ui.css?inline'
+import conversationComposerStyles from './views/team/conversation-composer.css?inline'
+import conversationPreviewStyles from './views/workbench/conversation-view-preview.css?inline'
 
 // Page plugins share the router, query cache and business context of this root.
 export { queryOptions, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -29,11 +38,23 @@ export { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 export { teamApi, teamServer, text, useTeam, useTeamQuery, useTeamAction } from './views/team/client'
 export { api, getApi, ApiError, dispatchReasonCode, errorCode } from '@multica/core/api'
 
+const builtinPages = new Map([
+  ['tasks', Tasks], ['inbox', TeamInbox], ['squads', SquadsPage],
+  ['agent-chat', AgentChat], ['settings', SpacePage],
+  ['runtime', () => <TeamSettings section="runtime" />],
+  ['agents', () => <TeamSettings section="agents" />],
+])
+
+function renderBuiltinPage(key, props) {
+  const Page = builtinPages.get(key)
+  return Page ? <Page {...props} /> : null
+}
+
 function Workbench({ renderSlot, pageStore }) {
   const entries = useSyncExternalStore(pageStore.subscribe, pageStore.snapshot)
   const assembly = {
     entries: new Set(entries.map(entry => entry.options.key)),
-    renderPage: (key, props) => renderSlot(PAGE_SLOT, props, { entryKey: key }),
+    renderPage: (key, props) => renderSlot(PAGE_SLOT, { ...props, renderBuiltinPage }, { entryKey: key }),
   }
   return <Pages.Provider value={assembly}><HashRouter>
     <div className="mw-mac-top-base titlebar-drag pointer-events-auto fixed inset-x-0 top-0 z-[24] h-8 bg-[var(--mw-home-page)]" />
@@ -58,7 +79,7 @@ export function apply(ctx) {
   root.lang = 'zh-CN'
   document.title = '团队工作台'
   const style = document.createElement('style')
-  style.textContent = [baseStyles, surfaceStyles, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, spaceStyles, resizeStyles, homeStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles].join('\n')
+  style.textContent = [baseStyles, surfaceStyles, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, spaceStyles, resizeStyles, homeStyles,agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles].join('\n')
   document.head.append(style)
   ctx.effect(() => () => {
     style.remove()

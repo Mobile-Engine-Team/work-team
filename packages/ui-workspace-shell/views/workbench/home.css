@@ -2,7 +2,7 @@
 .wb-home .wb-chat-content,.wb-home .wb-composer { width:min(862px,calc(100% - 80px)); flex:none; }
 .wb-home .wb-chat-content { padding:0; overflow:visible; }
 .wb-home .wb-welcome { padding:0; text-align:center; }
-.wb-home-title,.wb-home-guides,.wb-home-guides span,.wb-home-guides button,.wb-composer-actions,.wb-home-tabs,.wb-home-tabs button,.wb-composer-scope,.wb-composer-scope span,.wb-input-files,.wb-input-files button,.wb-question button { display:flex;align-items:center; }
+.wb-home-title,.wb-home-guides,.wb-home-guides span,.wb-home-guides button,.wb-composer-actions,.wb-home-tabs,.wb-home-tabs button,.wb-composer-scope,.wb-input-files,.wb-input-files button,.wb-question button { display:flex;align-items:center; }
 .wb-home-title { justify-content:center;gap:12px; }
 .wb-home-title img { width:40px;height:40px; }
 .wb-home .wb-welcome h1 { font-size:30px;line-height:42px;letter-spacing:-.6px;font-weight:600;margin:0; }
@@ -14,15 +14,36 @@
 .wb-composer-actions .wb-fill { margin-left:auto; color:var(--muted-foreground);font-size:11px; }
 .wb-composer-actions .wb-fill+.wb-send { margin-left:0; }
 .wb-composer .wb-composer-scope { gap:18px;border-radius:0 0 17px 17px;background:var(--muted);color:var(--muted-foreground);min-height:41px;padding:6px 18px;margin:0 -18px -12px;font-size:12px; }
-.wb-composer-scope span {gap:4px;}
-.wb-composer-scope small {margin-left:auto;font-size:10px;}
+.wb-composer-scope>button {display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:230px;padding:3px 2px;cursor:pointer;white-space:nowrap;border-radius:5px;}
+.wb-composer-scope>button:hover,.wb-composer-scope>button[aria-expanded=true] {color:var(--mw-brand);}
+.wb-composer-scope>button[data-unavailable] {color:var(--destructive);}
+.wb-composer-scope>button span,.wb-scope-options button span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.wb-composer-scope svg,.wb-scope-options svg {flex:none;}
+.wb-main .wb-composer {position:relative;}
+.wb-model-status {position:absolute;right:17px;bottom:-19px;max-width:calc(100% - 34px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;color:var(--muted-foreground);}
+.wb-main:not(.wb-home) .wb-composer:has(.wb-model-status) {margin-bottom:30px;}
+.wb-scope-popup[data-slot] {width:min(280px,calc(100vw - 24px));padding:7px;gap:6px;border-radius:12px;}
+.wb-scope-popup.wb-permission-popup[data-slot] {width:min(240px,calc(100vw - 24px));}
+.wb-scope-search {display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;}
+.wb-scope-search input {flex:1;min-width:0;outline:0;background:transparent;}
+.wb-scope-options {max-height:min(235px,38vh);overflow:auto;display:grid;gap:2px;}
+.wb-scope-options button {display:flex;align-items:center;width:100%;min-width:0;gap:8px;text-align:left;padding:6px 8px;border-radius:6px;cursor:pointer;}
+.wb-scope-options button[aria-pressed=true] svg:last-child {margin-left:auto;}
+.wb-scope-options button:hover,.wb-scope-options button:focus-visible,.wb-scope-options button[aria-pressed=true] {background:var(--accent);}
+.wb-scope-popup p {margin:2px 8px;font-size:11px;color:var(--muted-foreground);}
+@media (max-width:600px) {
+  .wb-home .wb-home-guides>span,.wb-home .wb-home-guides>i {display:none;}
+  .wb-composer .wb-composer-scope {gap:8px;padding-inline:14px;}
+  .wb-composer-scope>button:first-child {max-width:calc(100% - 100px);}
+  .wb-home .wb-model-status {right:0;bottom:-16px;}
+}
 .wb-main .wb-composer {padding-right:18px;}
 .wb-home .wb-composer { position:relative;padding:18px 26px 0;margin:0;border:1px solid color-mix(in srgb,var(--mw-brand) 22%, var(--card));border-radius:24px;background:var(--card);box-shadow:0 2px 5px #2639540d inset; }
 .wb-home .wb-composer-scope { margin:0 -26px;min-height:43px;border-radius:0 0 23px 23px;padding:8px 26px; }
 .wb-home .wb-composer-actions { min-height:59px; }
-.wb-home-tabs {display:inline-flex;padding:3px;border-radius:9px;background:var(--muted);gap:2px;margin-bottom:12px;}
-.wb-home-tabs button {border-radius:7px;gap:6px;justify-content:center;padding:7px 15px;font-size:13px;color:var(--muted-foreground);}
-.wb-home-tabs button[aria-pressed=true] {background:var(--card);color:var(--mw-brand);box-shadow:0 1px 4px #26395412;}
+.wb-home-tabs {display:inline-flex;padding:4px;border-radius:10px;background:var(--mw-composer-shell);gap:3px;margin-bottom:12px;}
+.wb-home-tabs button {border-radius:7px;gap:6px;justify-content:center;min-width:81px;height:31px;padding:0 14px;font-size:13px;color:var(--mw-gray-3);}
+.wb-home-tabs button[aria-selected=true] {background:var(--mw-home-pane);color:var(--mw-brand);box-shadow:0 1px 4px #26395412;font-weight:600;}
 .wb-home .wb-composer textarea { display:block; min-height:96px; padding:8px 0; font-size:15px; }
 .wb-home .wb-composer textarea::placeholder {color:var(--muted-foreground);opacity:.55;}
 .wb-home-robot {position:absolute;bottom:100%;right:6%;width:150px;pointer-events:none;}
@@ -40,36 +61,10 @@
 @media (max-height:600px) { .team-root .wb-main.wb-home{justify-content:flex-start}.wb-home .wb-welcome p{margin-bottom:14px}.wb-home-robot{display:none} }
 .wb-home:has(.wb-home-task-wrap) {justify-content:safe center;}
 .wb-home-task-wrap {width:min(862px,calc(100% - 48px));margin:auto;}
-.wb-home-task {border:1px solid var(--mw-divider);border-radius:20px;background:var(--card);padding:20px 24px;box-shadow:0 2px 6px #26395409;}
-.wb-home-task>header {display:flex;align-items:center;gap:14px;}
-.wb-home-task>header>span {margin-left:auto;font-size:12px;color:var(--muted-foreground);}
-.wb-home-task .wb-home-tabs {margin:0;}
-.wb-home-task .team-toolbar,.wb-home-task .team-create-tabs {display:none;}
-.wb-home-task .team-create-fields {margin:18px 0;}
-.wb-home-task .team-create-footer {border-top:1px solid var(--mw-divider);padding-top:12px;}
 .team-root .team-header {z-index:25;}
 .team-root .wb-main.wb-home {padding-bottom:70px;}
-.wb-home .wb-composer,.wb-home-tabs button[aria-pressed=true],.wb-home-task {background:var(--mw-home-pane);}
+.wb-home .wb-composer,.wb-home-tabs button[aria-selected=true] {background:var(--mw-home-pane);}
 html:not([data-mw-theme="dark"]) .wb-home .wb-composer-scope,html:not([data-mw-theme="dark"]) .wb-home-tabs {background:#f5f7fa;}
-.team-root .wb-main>.team-content:has(.v3-agent-chat){padding:0;max-width:none;overflow:hidden;}
-.v3-agent-chat {height:100%;min-height:0;display:flex;flex-direction:column;}
-.v3-agent-chat>header {display:flex;align-items:center;gap:10px;padding:12px 24px;border-bottom:1px solid var(--mw-divider);}
-.v3-agent-chat h1 {margin:0;font-size:17px;font-weight:600;}
-.agent-chat-avatar {display:inline-grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--mw-row-active-bg);color:var(--mw-brand);}
-.agent-chat-scroll {min-height:0;flex:1;overflow:auto;padding:20px max(24px,calc((100% - 824px) / 2));}
-.agent-chat-empty {height:100%;display:grid;align-content:center;justify-items:center;gap:7px;}
-.agent-chat-empty h2 {font-size:18px;font-weight:600;}
-.agent-chat-empty p,.v3-chat-message time {color:var(--muted-foreground);font-size:12px;}
-.v3-chat-message {max-width:88%;padding:14px 0;margin:0;}
-.v3-chat-message time {margin-left:8px;}
-.v3-chat-message p {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;}
-.v3-chat-message.agent-chat-mine {margin-left:auto;background:var(--mw-row-active-bg);border-radius:14px;padding:12px 16px;width:fit-content;}
-.agent-chat-input {width:min(862px,calc(100% - 48px));margin:12px auto 24px;border:1px solid var(--mw-divider);border-radius:17px;background:var(--mw-home-pane);padding:14px 18px;box-shadow:0 2px 12px #2639540c;}
-.agent-chat-input textarea {display:block;width:100%;margin:8px 0;border:0;resize:vertical;min-height:58px;}
-.agent-chat-recipient,.agent-chat-recipient small {display:flex;align-items:center;gap:6px;}
-.agent-chat-recipient {margin-bottom:9px;}
-.agent-chat-recipient small {color:var(--muted-foreground);font-size:11px;}
-.agent-chat-input .team-composer-footer {justify-content:space-between;}
 .team-root .wb-main>.team-content:has(.v3-room){padding:0;max-width:none;overflow:hidden;}
 .v3-room {height:100%;min-height:0;display:flex;flex-direction:column;position:relative;}
 .room-header,.room-header-actions,.room-actions,.room-search header,.room-search label,.room-search nav {display:flex;align-items:center;gap:9px;}
@@ -98,3 +93,83 @@ html:not([data-mw-theme="dark"]) .wb-home .wb-composer-scope,html:not([data-mw-t
 .room-results small {display:block;}
 .room-search .v3-side-chat {position:static;width:100%;height:auto;max-height:55vh;box-shadow:none;border:0;}
 @media(max-width:760px){.room-header{padding:8px;gap:5px;flex-wrap:wrap;}.room-header-actions{gap:2px;}.room-history{padding:14px;}}
+
+.team-task-extra-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:10px;margin-top:10px;}
+@media (min-width:761px) and (max-width:950px) {
+  .team-root .wb-shell:has(.wb-home)>.wb-sidebar { width:258px; }
+  .wb-home .wb-chat-content,.wb-home .wb-composer { width:calc(100% - 48px); }
+  .wb-home .wb-welcome h1 { font-size:27px; }
+}
+@media (max-width:760px) {
+  .wb-home .wb-chat-content,.wb-home .wb-composer { width:calc(100% - 36px); }
+  .wb-home .wb-home-title { gap:8px; }
+  .wb-home .wb-welcome h1 { font-size:23px; }
+  .wb-home .wb-home-title img { width:31px;height:31px; }
+  .wb-home .wb-welcome p { font-size:13px;margin-bottom:30px; }
+  .wb-home .wb-composer-actions { min-height:50px; }
+  .team-root .wb-main.wb-home { padding-bottom:78px; }
+}
+
+/* V3 — home task creation. The 3px shell surrounds the full-width footer. */
+.wb-home-task {padding:3px;border-radius:24px;background:var(--mw-composer-shell);color:var(--mw-gray-2);}
+.wb-home-task:focus-within {box-shadow:0 0 0 1px color-mix(in srgb,var(--mw-brand) 24%,transparent);}
+.wb-home-task>header {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 21px 0;border-radius:22px 22px 0 0;background:var(--mw-home-pane);}
+.wb-home-task .wb-home-tabs {margin:0;flex:none;}
+.wb-home-task>form {background:var(--mw-home-pane);border-radius:0 0 22px 22px;}
+.wb-task-header-actions,.wb-task-creator,.wb-task-mode {display:flex;align-items:center;min-width:0;}
+.wb-task-header-actions {gap:12px;}
+.wb-task-creator {gap:7px;color:var(--mw-gray-3);font-size:12px;}
+.wb-task-creator .team-avatar {width:22px;height:22px;min-width:22px;font-size:10px;border-radius:50%;background:#eeeafa;color:#7555a3;}
+.wb-task-creator strong {max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mw-gray-2);font-weight:500;}
+.wb-home-task .wb-task-mode {flex:none;gap:6px;padding:5.5px 9px;border:1px solid var(--mw-gray-7);border-radius:8px;color:var(--mw-gray-2);font-size:12px;line-height:18px;background:var(--mw-surface);}
+.wb-home-task .wb-task-mode:is(:hover,[aria-label="切换到手动"]) {color:var(--mw-brand);background:var(--mw-row-active-bg);}
+.wb-task-content {padding:25px 26px 17px;}
+.wb-home-task .wb-task-title {display:block;width:100%;padding:0;border:0;outline:0;background:transparent;color:var(--mw-gray-1);font-size:22px;font-weight:500;line-height:32px;letter-spacing:-.4px;}
+.wb-home-task .wb-task-title::placeholder {color:var(--mw-gray-4);font-weight:400;opacity:1;}
+.wb-task-agent-hint {margin:5px 0 0;color:var(--mw-gray-3);font-size:12px;line-height:20px;}
+.wb-home-task .wb-task-content textarea {display:block;resize:none;width:100%;height:88px;padding:12px 0 8px;background:transparent;border:0;outline:0;color:var(--mw-gray-1);font-size:14px;line-height:24px;}
+.wb-home-task .wb-task-content textarea::placeholder {color:var(--mw-gray-3);opacity:1;}
+.wb-task-upload-actions {display:flex;align-items:center;gap:10px;}
+.wb-home-task .wb-task-add-file {display:flex;align-items:center;gap:7px;padding:5px 0;color:var(--mw-gray-2);font-size:13px;line-height:19.5px;}
+.wb-home-task .wb-task-add-file:hover {color:var(--mw-brand);}
+.wb-task-add-file>span {margin-left:4px;font-size:12px;color:var(--mw-gray-4);}
+.wb-task-upload .team-draft-files {gap:6px;margin:0 0 10px;}
+.wb-task-upload .team-file-chip {gap:7px;max-width:100%;border:1px solid var(--mw-gray-7);background:var(--mw-home-pane);border-radius:7px;padding:6px 9px;color:var(--mw-gray-2);font-size:12px;}
+.wb-task-upload .team-file-chip>span {max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.wb-task-file-error,.wb-home-task>form>.team-failure {color:var(--mw-danger);font-size:12px;}
+.wb-home-task>form>.team-failure {margin:0 25px 12px;}
+.wb-task-properties {display:flex;align-items:start;flex-wrap:wrap;gap:8px;padding:0 25px 21px;}
+.wb-home-task .wb-task-properties .team-select-trigger {display:flex;align-items:center;gap:7px;width:auto;max-width:100%;height:auto;min-height:32px;padding:6px 10px;border:1px solid var(--mw-gray-7);border-radius:8px;background:var(--mw-home-pane);color:var(--mw-gray-2);font-size:12px;font-weight:400;line-height:18px;box-shadow:none;}
+.wb-task-properties .team-select-trigger>span {max-width:152px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.wb-task-properties .team-select-trigger>svg {flex:none;width:14px;height:14px;color:var(--mw-gray-3);}
+.wb-task-properties .team-select-trigger>svg:last-child {width:12px;height:12px;}
+.wb-home-task .wb-task-properties .team-select-trigger:is(:hover,[aria-expanded=true]) {border-color:var(--mw-brand);background:var(--mw-composer-shell);}
+.wb-task-label-popup[data-slot] {width:min(240px,calc(100vw - 24px));border-radius:9px;gap:5px;padding:6px;}
+.wb-task-label-options {max-height:200px;overflow:auto;display:grid;gap:2px;}
+.wb-task-label-options label {display:flex;align-items:center;gap:7px;padding:6px 8px;font-size:12px;border-radius:6px;cursor:pointer;}
+.wb-task-label-options label:hover {background:var(--mw-hover,#f7f8fa);}
+.wb-task-label-options input {accent-color:var(--mw-brand,#1890ff);}
+.wb-task-footer {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px;border-top:1px solid var(--mw-divider);background:var(--mw-composer-shell);border-radius:0 0 19px 19px;}
+.wb-task-footer>span {display:flex;align-items:center;gap:6px;color:var(--mw-gray-3);font-size:12px;}
+.wb-task-footer>div {display:flex;align-items:center;gap:14px;}
+.wb-task-footer kbd {font:inherit;font-size:11px;color:var(--mw-gray-4);white-space:nowrap;}
+.wb-home-task .wb-task-submit {display:flex;align-items:center;justify-content:center;gap:9px;min-height:36px;padding:0 16px;background:var(--mw-brand);border-radius:9px;color:white;font-size:13px;font-weight:500;white-space:nowrap;box-shadow:0 2px 5px #3266ca20;}
+.wb-task-submit:enabled:hover {filter:brightness(1.06);}
+.wb-home-task .wb-task-submit:disabled {opacity:.45;cursor:default;box-shadow:none;}
+.wb-home-tabs>button:focus-visible,.wb-home-task button:focus-visible {outline:2px solid var(--mw-brand);outline-offset:3px;}
+@media(max-width:760px) {
+  .wb-home-task>header {padding:14px 14px 0;gap:8px;}
+  .wb-home-tabs>button {min-width:68px;padding:0 10px;}
+  .wb-task-creator {gap:5px;font-size:11px;}
+  .wb-task-creator>span:first-child,.wb-task-add-file>span,.wb-task-footer kbd {display:none;}
+  .wb-task-creator strong {max-width:77px;}
+  .wb-task-content {padding:22px 18px 14px;}
+  .wb-home-task .wb-task-title {font-size:19px;line-height:29px;}
+  .wb-home-task .wb-task-content textarea {height:93px;font-size:13px;}
+  .wb-task-properties {padding:0 17px 17px;gap:7px;}
+  .wb-home-task .wb-task-properties .team-select-trigger {font-size:11px;padding:6px 8px;gap:5px;}
+  .wb-task-footer {padding:12px 17px;gap:8px;}
+  .wb-task-footer>span {font-size:10px;max-width:145px;line-height:17px;}
+  .wb-home-task .wb-task-submit {padding:0 12px;}
+}
+@media(max-width:480px) {.wb-task-header-actions {gap:6px;}.wb-task-header-actions .wb-task-creator {display:none;}}

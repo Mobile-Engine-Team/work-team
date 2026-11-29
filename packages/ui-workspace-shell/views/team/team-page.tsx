@@ -6,7 +6,8 @@ import { LoginShell } from "../auth/login-shell";
 import { PasswordLoginForm } from "../auth/password-login-form";
 import { WorkbenchShell } from "../workbench/workbench";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Workspace } from "@multica/core/types";
 import { Plus, Users, ArrowRight, ChevronDown, Check, Search, FlaskConical, Settings, ShieldCheck } from "lucide-react";
 import {
   TeamQueryProvider,
@@ -36,6 +37,8 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const { slug, issueId } = useParams();
   const navigate = useNavigate();
   const session = useTeamSession();
+  const queryClient = useQueryClient();
+  const workspacesKey = ["team", "workspaces"] as const;
   const [routeParams]=useSearchParams();
   const [switching,setSwitching]=useState(false),[filter,setFilter]=useState("");
   const switchRoot=useRef<HTMLDivElement>(null);
@@ -61,14 +64,18 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
       const demo=mode==="demo";
       const body={name:demo ? "本地演示工作区" : workspaceName.trim(),slug:"team-"+crypto.randomUUID(),description:demo ? "弱网上传 · 蓝图、任务与协作样例" : description.trim(),avatar_url:demo?"":avatar,demo};
       const ws=await teamApi.createWorkspace(body);
-      await spaces.refetch();setWorkspaceName("");setDescription("");
+      // Enter using the committed response, even if refreshing the directory fails.
+      await queryClient.cancelQueries({ queryKey: workspacesKey, exact: true });
+      queryClient.setQueryData<Workspace[]>(workspacesKey, (items = []) =>
+        [...items.filter((item) => item.id !== ws.id), ws],
+      );
       closeCreate();
       navigate(`/team/${ws.slug}?view=projects`);
       if(!demo)setCreated(ws.slug);
     }
   });
   const spaces = useQuery({
-    queryKey: ["team", "workspaces"],
+    queryKey: workspacesKey,
     queryFn: () => teamApi.listWorkspaces(),
     enabled: !!session.user.data,
   });
@@ -146,7 +153,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
         </TeamScope>
       ) : (
         <div className="team-content">
-          {spaces.isPending ? (
+          {spaces.isPending || (!slug && spaces.data?.length) ? (
             <Empty>{text("loading")}</Empty>
           ) : spaces.data?.length === 0 ? (
             <section className="team-welcome">
@@ -159,7 +166,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
               </Action>
             </section>
           ) : (
-            <h1>{text("chooseWorkspace")}</h1>
+            <h1>{slug ? "此工作区不存在或你没有访问权限" : text("chooseWorkspace")}</h1>
           )}
           {!!spaces.data?.length && (
             <div className="team-workspace-grid">

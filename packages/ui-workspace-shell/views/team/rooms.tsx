@@ -1,14 +1,20 @@
-import {MessageCircle, MessageSquare, Users as MemberIcon} from "lucide-react";
-import workAvatar from "../../../../mloop/design-v3/ai-message-avatar.svg?inline";
-import { ArrowLeft, ArrowUpRight, AtSign, Bot, ChevronRight, Copy, FileText, Folder, ListTodo, Plus, Search, Settings, Users, Send, X } from "../icons";
+import { TeamMarkdown } from "./markdown";
+import { ConversationComposer, ConversationTools } from "./conversation-composer";
+import {MessageCircle, MessageSquare, Network, Users as MemberIcon} from "lucide-react";
+import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
+import { ArrowLeft, ArrowUpRight, AtSign, Bot, ChevronRight, Copy, FileText, Folder, Link2, ListTodo, Plus, Search, Settings, Users, Send, X } from "../icons";
+import {RoomTaskComposer} from "./room-task";
 import {RoomSearch} from "./room-search";
+import {ConversationHeader} from "./conversation-header";
+import {useRoomRead} from "./room-read";
+import {locate, messageExcerpt} from "./relations";
 import {readAttachment} from "../workbench/composer-files";
 import { SidePanel } from "./work-tools";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { IDSchema, request } from "../workbench/api";
+import { IDSchema, request, WorkbenchAccessError } from "../workbench/api";
 import {
   teamApi,
   teamServer,
@@ -33,6 +39,14 @@ function avatarTone(name:string) {
   return Array.from(name).reduce((sum,char)=>sum+char.charCodeAt(0),0)%4;
 }
 
+const conversationTaskPrompt="@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。";
+const proposalPrefix="room-task-proposal:";
+const proposalSchema=z.object({title:z.string().min(1).max(400),description:z.string().min(1).max(36000)});
+function roomTaskProposal(content:string,answer:string|undefined){
+  if(content.trim().split("\n",1)[0].trim().toLowerCase()!==conversationTaskPrompt.toLowerCase() || !answer?.startsWith(proposalPrefix))return;
+  try {return proposalSchema.safeParse(JSON.parse(answer.slice(proposalPrefix.length))).data;}catch{return;}
+}
+
 const Room = z.object({
   id: z.string(),
   title: z.string(),
@@ -43,7 +57,7 @@ const Detail = Room.extend({
   revision: z.number(),
   owner_id: z.string(),
   project_title: z.string().nullable(),
-  linked_tasks: z.array(z.object({id:z.string(),title:z.string()})),
+  linked_tasks: z.array(z.object({id:z.string(),title:z.string(),manual:z.boolean().optional()})),
   members: z.array(z.string()),
   messages: z.array(
     z.object({
@@ -65,30 +79,74 @@ const Detail = Room.extend({
       content: z.string(),
       created_at: z.string(),
       filename: z.string(),
+      invited: z.array(z.string()).optional(),
       files:z.array(z.object({id:z.string(),filename:z.string()})),
       tasks: z.array(z.string()),
     }),
   ),
 });
-export function IssueSource({ id }: { id: string }) {
+const issueConversation = z.object({
+  id:z.string(), title:z.string(), message_id:z.string(), kind:z.string().optional(),
+  origin:z.boolean().optional(), preview:z.string().optional(),
+});
+export function useIssueSource(id:string, enabled:boolean) {
   const { workspace, user } = useTeam();
-  const navigate = useNavigate();
   const query = useQuery({
     queryKey:["team",workspace.id,"source",user.id,id],
-    queryFn:()=>request(workspace.id, "/issue-source/"+id, z.object({
-      source:z.object({id:z.string(), title:z.string(), message_id:z.string(), kind:z.string().optional()}).nullable(),
-    })),
-    staleTime:0, refetchOnMount:"always", refetchOnWindowFocus:"always", refetchInterval:2500,
+    queryFn:()=>request(workspace.id, "/issue-source/"+id+"?include=conversations", z.object({conversations:z.array(issueConversation)})),
+    enabled, staleTime:0, refetchOnMount:"always", refetchOnWindowFocus:"always", refetchInterval:2500,
   });
-  const result = query.isFetchedAfterMount && !query.isError ? query.data : undefined;
-  const source = result?.source;
-  return <section className="v3-issue-source">
-    <h3>任务来源</h3><Failure error={query.error}/>
-    {source ? <button className="v3-open-source" aria-label={source.title} onClick={()=>navigate(
-      "/team/"+workspace.slug+"?"+(source.kind==="work" ? "view=workbench&conversation=" : "view=rooms&room=")+source.id+"&message="+source.message_id
-    )}><MessageCircle size={15}/><span><strong>{source.title}</strong><small>创建此任务的会话</small></span><ChevronRight size={13}/></button>
-    : result && <p>没有来源会话</p>}
+  return { conversations: enabled && query.isFetchedAfterMount && !query.isError ? query.data?.conversations : undefined, error: query.error };
+}
+export function IssueSource({ data, mode = "inspector" }: { data: ReturnType<typeof useIssueSource>; mode?:"inspector" | "list" | "activity" }) {
+  const { workspace } = useTeam();
+  const navigate = useNavigate();
+  const {conversations,error} = data;
+  const open = (source:z.infer<typeof issueConversation>) => {
+    const params=new URLSearchParams(source.kind==="work" ? {view:"workbench",conversation:source.id} : source.kind==="agent-chat" ? {view:"agent-chat",chat:source.id} : {view:"rooms",room:source.id});
+    if (source.message_id) params.set("message",source.message_id);
+    navigate(`/team/${workspace.slug}?${params}`);
+  };
+  return <section className={mode === "inspector" ? "v3-issue-source" : "v3-task-conversation-list"} data-mode={mode} aria-label={mode === "inspector" ? "任务来源" : "关联会话列表"}>
+    {mode === "inspector" && <h3>关联会话 <small>{conversations?.length ?? "—"}</small></h3>}
+    <Failure error={error}/>
+    {conversations?.map(source=>{
+      const preview = source.preview ? messageExcerpt(source.preview) : "";
+      return <button type="button" key={`${source.kind}:${source.id}`} className="v3-open-source" aria-label={source.title} onClick={()=>open(source)}>
+        <MessageCircle size={15}/>{mode === "activity" && <small>关联会话</small>}
+        <span><strong>{source.title}</strong>{mode !== "activity" && (preview || source.origin) && <small>{preview || "创建此任务的会话"}</small>}</span><ChevronRight size={13}/>
+      </button>;
+    })}
+    {conversations?.length === 0 && <p>没有来源会话</p>}
   </section>;
+}
+
+const roomIssueLinkResult=z.object({ok:z.literal(true)});
+function RoomIssuePicker({room, linked, onClose}: {room:string; linked:string[]; onClose:()=>void}) {
+  const {workspace}=useTeam();
+  const [term,setTerm]=useState("");
+  const [page,setPage]=useState(0);
+  const size=20;
+  const tasks=useTeamQuery(["room-issue-picker",term.trim(),page],()=>teamApi.listIssues({workspace_id:workspace.id,q:term.trim(),limit:size,offset:page*size}));
+  const attach=useTeamAction((id:string)=>request(workspace.id,`/rooms/${room}/tasks/${id}`,roomIssueLinkResult,undefined,"PUT"));
+  return <Modal title="关联已有任务" className="directory-all-work" onClose={onClose}>
+    <div className="directory-all-work-body">
+      <label className="directory-search"><Search size={15}/><input aria-label="搜索任务" placeholder="搜索任务名称或编号" value={term} maxLength={200} onChange={event=>{setTerm(event.target.value);setPage(0);}}/></label>
+      <Failure error={tasks.error || attach.error}/>
+      {tasks.isPending && <p role="status">正在查找任务…</p>}
+      {tasks.data?.issues.length === 0 && <p>没有找到任务</p>}
+      {tasks.data?.issues.map(issue=><button type="button" className="team-squad-work-row" key={issue.id} disabled={attach.isPending || linked.includes(issue.id)}
+        onClick={()=>attach.mutate(issue.id,{onSuccess:onClose})}>
+        <span><small>{issue.identifier}</small>{issue.title}</span><small>{linked.includes(issue.id) ? "已关联" : "关联"}</small>
+      </button>)}
+      {!!tasks.data && tasks.data.total>size && <div className="team-actions">
+        <Action disabled={!page} onClick={()=>setPage(page-1)}>上一页</Action>
+        <span>{page+1} / {Math.ceil(tasks.data.total/size)}</span>
+        <Action disabled={(page+1)*size>=tasks.data.total} onClick={()=>setPage(page+1)}>下一页</Action>
+      </div>}
+    </div>
+    <div className="directory-all-work-footer"><Action onClick={onClose}>关闭</Action></div>
+  </Modal>;
 }
 export function RoomPage() {
   const { workspace, user } = useTeam();
@@ -233,13 +291,18 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     queryKey: ["team", workspace.id, "rooms", user.id, id],
     queryFn: () => request(workspace.id, "/rooms/" + id, Detail),
     refetchInterval: 2000,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     retry: false,
   });
   const members = useTeamQuery(["members"], () =>
     teamApi.listMembers(workspace.id),
   );
   const [params] = useSearchParams();
-  const [settings,setSettings]=useState(false);
+  const [management,setManagement]=useState<"" | "members" | "settings">("");
+  const settings=management === "settings";
+  const [linkPicker,setLinkPicker]=useState(false);
+  const detachIssue=useTeamAction((issue:string)=>request(workspace.id,`/rooms/${id}/tasks/${issue}`,roomIssueLinkResult,undefined,"DELETE"));
   const [nextTitle,setNextTitle]=useState("");
   const [composingTitle,setComposingTitle]=useState(false);
   const projects=useTeamQuery(["projects"],()=>teamApi.listProjects(),settings);
@@ -283,27 +346,20 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     const timer=window.setTimeout(saveTitle,500);
     return ()=>window.clearTimeout(timer);
   },[settings,nextTitle,composingTitle,room.data?.owner_id,user.id]);
-  const client=useQueryClient();
   const lastMessage = room.data?.messages.at(-1)?.id;
-  useEffect(() => {
-    if (lastMessage)
-      void request(
-        workspace.id,
-        "/rooms/" + id + "/read",
-        z.object({ count: z.number() }),
-        { last: lastMessage },
-      ).then(()=>client.invalidateQueries({queryKey:["team",workspace.id,"navigation"]})).catch(() => {});
-  }, [id, workspace.id, lastMessage,client]);
   const scrollTo = params.get("message");
   useEffect(() => {
-    if (scrollTo && room.data)
-      document
-        .getElementById("msg-" + scrollTo)
-        ?.scrollIntoView({ block: "center" });
-  }, [scrollTo, room.data?.id]);
-  const [panel, setPanel] = useState<"" | "search" | "work" | "members">("");
+    if (scrollTo && room.data && room.isFetchedAfterMount && !room.error)
+      locate("msg-" + scrollTo);
+  }, [scrollTo, room.data?.id, room.isFetchedAfterMount, room.error]);
+  const [panel, setPanel] = useState<"" | "search" | "work">("");
   const [copied,setCopied]=useState("");
   const [mention,setMention]=useState<"" | "all" | "people" | "agents">("");
+  const [mentionTerm,setMentionTerm]=useState("");
+  const squads=useTeamQuery(["squads"],()=>teamApi.listSquads(),!!mention);
+  const [mentionIndex,setMentionIndex]=useState(0);
+  const mentionBox=useRef<HTMLDivElement>(null);
+  const mentionRange=useRef<{start:number;end:number}|null>(null);
   const draftKey = ["mobilework","room-draft",workspace.id,user.id,id].join(":");
   const [content, setDraft] = useState(() => sessionStorage.getItem(draftKey) || ""),
 
@@ -311,18 +367,28 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const [fileError,setFileError] = useState("");
   const input=useRef<HTMLTextAreaElement>(null);
   const history=useRef<HTMLDivElement>(null);
+  const authorized=!!room.data&&!room.error&&room.isFetchedAfterMount;
+  useRoomRead(id,history,authorized,lastMessage);
   const followLatest=useRef(true);
   useEffect(()=>{
     if (!scrollTo && followLatest.current && history.current)
       history.current.scrollTop=history.current.scrollHeight;
-  },[lastMessage,scrollTo]);
+  },[lastMessage,scrollTo,authorized]);
   useEffect(()=>{
     const close=(event: KeyboardEvent)=>{
       if (event.key!=="Escape" || event.defaultPrevented || document.querySelector('[aria-modal="true"],[data-slot="select-content"]')) return;
-      if(mention){setMention("");return}
-      setPanel("");setSettings(false);
+      if(mention){setMention("");input.current?.focus();return}
+      setPanel("");setManagement("");
     };
     window.addEventListener("keydown",close);return ()=>window.removeEventListener("keydown",close);
+  },[mention]);
+  useEffect(()=>{
+    if(!mention)return;
+    const dismiss=(e:PointerEvent)=>{
+      if(e.target instanceof Node && !mentionBox.current?.contains(e.target) && !input.current?.contains(e.target) && !(e.target instanceof Element && e.target.closest("[data-room-mention-trigger]")))setMention("");
+    };
+    document.addEventListener("pointerdown",dismiss);
+    return ()=>document.removeEventListener("pointerdown",dismiss);
   },[mention]);
   const agentTargetSchema=z.object({id:z.string().uuid(),name:z.string(),builtin:z.boolean()});
   const agents=useQuery({
@@ -330,7 +396,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     queryFn:()=>request(workspace.id,"/rooms/"+id+"/mentions",agentTargetSchema.extend({joined:z.boolean()}).array()),
     enabled:!!room.data && !room.error,
     refetchOnWindowFocus:"always",
-    refetchInterval:settings || panel==="members" || !!mention ? 2500 : false,
+    refetchInterval:settings || !!mention ? 2500 : false,
   });
   const targetKey=draftKey+":agent";
   const [target,setTarget]=useState(()=>{
@@ -340,44 +406,50 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     setTarget(t);
     if(t) sessionStorage.setItem(targetKey,JSON.stringify(t));else sessionStorage.removeItem(targetKey);
   }
+  const inviteKey=draftKey+":invites";
+  const inviteSchema=z.object({id:z.string().uuid(),name:z.string(),insert:z.string(),kind:z.enum(["member","squad"])}).array();
+  const [invites,setInvites]=useState(()=>{
+    try{return inviteSchema.parse(JSON.parse(sessionStorage.getItem(inviteKey)||"[]"))}catch{return []}
+  });
+  const saveInvites=(value:typeof invites)=>{
+    setInvites(value);
+    if(value.length) sessionStorage.setItem(inviteKey,JSON.stringify(value));else sessionStorage.removeItem(inviteKey);
+  };
+  const retainedInvites=(value:string)=>invites.filter(invite=>{
+    const token="@"+invite.insert;
+    return value.split(token).slice(1).some(tail=>!tail || /^[\s@，。！？,:：!；;、]/.test(tail));
+  });
   const setContent=(value:string)=>{
     setDraft(value);
+    const retained=retainedInvites(value);
+    if(retained.length!==invites.length) saveInvites(retained);
     if(target && !value.includes("@"+target.name))selectTarget(null);
     if(value) sessionStorage.setItem(draftKey,value);
     else sessionStorage.removeItem(draftKey);
   };
-  const [task, setTask] = useState<{ msg: string; key: string } | null>(null);
-  const [title, setTitle] = useState(""),
-    [description, setDescription] = useState("");
+  const [task, setTask] = useState<{ msg: string; description: string; title?:string } | null>(null);
   const send = useTeamAction(async () => {
     const attachments = await Promise.all(files.map(file=>readAttachment(file,file.name)));
     const key=draftKey+":pending";
-    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([content,attachments,target?.id||""])))),b=>b.toString(16).padStart(2,"0")).join("");
+    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([content,attachments,target?.id||"",...invites.map(i=>[i.kind,i.id])])))),b=>b.toString(16).padStart(2,"0")).join("");
     const [priorFingerprint,priorId]=(sessionStorage.getItem(key)||"").split(":");
     const messageKey=priorFingerprint===fingerprint && priorId ? priorId : crypto.randomUUID();
     sessionStorage.setItem(key,fingerprint+":"+messageKey);
     await request(workspace.id, "/rooms/" + id + "/messages", IDSchema, {
       content,
-      files: attachments, agent_id: target?.id,
+      files: attachments,
+      agent_id: target?.id,
+      invite_members: invites.filter(i => i.kind === "member").map(i => i.id).sort(),
+      invite_squads: invites.filter(i => i.kind === "squad").map(i => i.id).sort(),
       request_id: messageKey,
     });
+    await room.refetch();
     setContent("");
     setFiles([]);setFileError("");
     sessionStorage.removeItem(key);
   });
   const openIssue = (issue: string) =>
     navigate(`/team/${workspace.slug}/issue/${issue}`);
-  const convert = useTeamAction(async () => {
-    if (!task) return;
-    const result = await request(
-      workspace.id,
-      "/room-messages/" + task.msg + "/task",
-      IDSchema,
-      { title, description, request_id: task.key },
-    );
-    setTask(null);
-    openIssue(result.id);
-  });
   const download = useTeamAction(
     async ({ msg, name }: { msg: string; name: string }) => {
       const r = await teamFetch(
@@ -393,6 +465,12 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
   );
+  const confirmProposal=useTeamAction(async({msg,proposal}:{msg:string;proposal:z.infer<typeof proposalSchema>})=>{
+    await request(workspace.id,`/room-messages/${msg}/task`,IDSchema,{
+      ...proposal, project_id:room.data?.project_id ?? null, request_id:crypto.randomUUID(), status:"todo", priority:"medium"
+    });
+    await room.refetch();
+  });
   const retryWork = useTeamAction(async (msg: string) => {
     await request(
       workspace.id,
@@ -402,58 +480,116 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     );
     await room.refetch();
   });
-  if (room.error || !room.data)
-    return (
-      <>
-        <Action onClick={back}>返回会话</Action>
-        <Failure error={room.error} />
-      </>
-    );
+  if(room.error instanceof WorkbenchAccessError)return <section className="v3-room-unavailable" aria-label="会话详情">
+    <div role="alert"><h3>无法访问此会话</h3><p>你不是该会话的参与者，请联系会话成员。</p></div>
+    <Action onClick={back}><ArrowLeft size={14}/>返回会话</Action>
+  </section>;
+  if(room.error)return <section className="v3-room-unavailable"><Failure error={room.error} retry={()=>void room.refetch()}/><Action onClick={back}>返回会话</Action></section>;
+  if(!authorized || !room.data)return <section className="v3-room-unavailable" role="status">正在读取会话…</section>;
   const visibleMembers=(members.data || []).filter(m=>room.data.members.includes(m.user_id));
   const participantName=(uid:string)=>visibleMembers.find(m=>m.user_id===uid)?.name || "成员";
   const canEdit=room.data.owner_id===user.id;
   const availableAgents=agents.data || [];
   const joinedAgents=availableAgents.filter(agent=>agent.joined);
+  const isDirect=room.data.kind === "direct";
+  const isMixed=!isDirect && joinedAgents.length > 0;
+  const directPeer=visibleMembers.find(member=>member.user_id!==user.id);
+  const memberSummary=`${room.data.members.length} 位成员${isMixed ? ` · ${joinedAgents.length} 位智能体` : ""}`;
+  const placeholder=isDirect ? `发送消息给 ${directPeer?.name || "对方"}…` : isMixed ? "发送消息，@ 提及成员或智能体…" : "发送消息，@ 提及成员…";
+  const ownWork=room.data.owner_id===user.id ? availableAgents.find(agent=>agent.builtin && !agent.joined) : undefined;
   const memberAgentName=(agent:typeof availableAgents[number])=>agent.builtin ? participantName(room.data.owner_id)+"的 Work 助手" : agent.name;
   const addInvitee=()=>{
     const agent=invitee.startsWith("agent:") ? availableAgents.find(row=>row.id===invitee.slice(6)) : undefined;
     if(invitee && (!invitee.startsWith("agent:") || agent)) configure.mutate({add:agent ? {id:agent.id,name:memberAgentName(agent),agent:true} : {id:invitee,name:participantName(invitee),agent:false}});
   };
-  const openSettings=()=>{
+  const openSettings=(next: "members" | "settings")=>{
+    if(management===next){setManagement("");return;}
     const current=room.data;
     openedRoom.current={revision:current.revision,title:current.title,project:current.project_id || "",members:current.members};
-    setPanel("");setSettings(true);setInvitee("");setNewProject("");setComposingTitle(false);setNextTitle(current.title);setRemoveTarget(null);configure.reset();
+    setPanel("");setMention("");setManagement(next);setInvitee("");setNewProject("");setComposingTitle(false);setNextTitle(current.title);setRemoveTarget(null);setLinkPicker(false);detachIssue.reset();configure.reset();
   };
-  const togglePanel=(next:typeof panel)=>{setSettings(false);setMention("");setPanel(current=>current===next ? "" : next);};
+  const togglePanel=(next:typeof panel)=>{setManagement("");setMention("");setPanel(current=>current===next ? "" : next);};
+  const summarizeDiscussion=()=>{
+    if(!lastMessage) return;
+    // Direct conversations are private; don't prefill their content into a team task.
+    const description = room.data.kind === "group" ? room.data.messages
+      .filter(message=>message.content.trim())
+      .slice(-8)
+      .map(message=>`${participantName(message.sender_id)}：${message.content.trim()}`)
+      .join("\n\n").slice(0,18000) : "";
+    setTask({msg:lastMessage,description});
+  };
   const copyLink=async()=>{try{await navigator.clipboard.writeText(location.href);setCopied("已复制")}catch{setCopied("请从地址栏复制")}};
-  const chooseMention=(name:string,agent?:NonNullable<typeof target>)=>{
-    const el=input.current, end=el?.selectionStart ?? content.length, tail=el?.selectionEnd ?? end;
-    const before=content.slice(0,end).replace(/@[^@\s]*$/u,"");
-    const prefix=before+(before && !/\s$/.test(before) ? " " : "")+"@"+name+" ";
-    setContent(prefix+content.slice(tail));if(agent)selectTarget(agent);setMention("");
+  const people=members.data || [];
+  const mentionOptions = [
+    ...(mention!=="agents" ? [...people].sort((a,b)=>Number(room.data.members.includes(b.user_id))-Number(room.data.members.includes(a.user_id))).map(m=>({
+      id:m.user_id,name:m.name || m.email,insert:people.filter(other=>other.name===m.name).length>1 || m.name==="Work" ? m.email : m.name || m.email,
+      joined:room.data.members.includes(m.user_id),detail:m.email,kind:"member" as const,agent:undefined,
+    })) : []),
+    ...(mention!=="people" ? availableAgents.map(agent=>({id:agent.id,name:agent.name,insert:agent.name,joined:agent.joined,detail:"",kind:"agent" as const,agent})) : []),
+    ...(mention!=="people" ? (squads.data || []).filter(s=>!s.archived_at).map(s=>({id:s.id,name:s.name,insert:s.name,joined:false,detail:"",kind:"squad" as const,agent:undefined})) : []),
+  ].filter(option=>(option.name+" "+option.detail).toLocaleLowerCase().includes(mentionTerm.toLocaleLowerCase()));
+  const chooseMention=(option:typeof mentionOptions[number])=>{
+    const el=input.current, start=mentionRange.current?.start ?? el?.selectionStart ?? content.length;
+    const end=mentionRange.current?.end ?? el?.selectionEnd ?? start;
+    const before=content.slice(0,start);
+    const prefix=before+(before && !/\s$/.test(before) ? " " : "")+"@"+option.insert+" ";
+    const value=prefix+content.slice(end);
+    setContent(value);
+    if(option.agent) selectTarget(option.agent);
+    if(option.kind!=="agent" && !option.joined) saveInvites([...retainedInvites(value).filter(i=>i.kind!==option.kind || i.id!==option.id),{id:option.id,name:option.name,insert:option.insert,kind:option.kind}]);
+    setMention("");
     requestAnimationFrame(()=>{el?.focus();el?.setSelectionRange(prefix.length,prefix.length)});
   };
+  function handleMentionKey(e:ReactKeyEvent<HTMLInputElement|HTMLTextAreaElement>){
+    if(!mention || e.nativeEvent.isComposing) return false;
+    if(e.key==="Escape"){
+      e.preventDefault();setMention("");input.current?.focus();return true;
+    }
+    if(e.key==="ArrowDown" || e.key==="ArrowUp"){
+      e.preventDefault();const count=mentionOptions.length;
+      if(count){
+        const next=(mentionIndex+(e.key==="ArrowDown"?1:count-1))%count;
+        setMentionIndex(next);
+        mentionBox.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({block:"nearest"});
+      }
+      return true;
+    }
+    if(e.key==="Enter"&&!e.shiftKey){
+      e.preventDefault();const option=mentionOptions[mentionIndex];if(option)chooseMention(option);return true;
+    }
+    return false;
+  }
+  const openMention=(kind:"people"|"agents")=>{
+    mentionRange.current=null;setMentionTerm("");setMentionIndex(0);setMention(mention===kind?"":kind);requestAnimationFrame(()=>mentionBox.current?.querySelector("input")?.focus());
+  };
+  const readMention=(el:HTMLTextAreaElement)=>{
+    const fragment=el.value.slice(0,el.selectionStart).match(/(?:^|\s)@([^@\s]*)$/u);
+    if(!fragment){mentionRange.current=null;setMention("");return;}
+    const suffix=el.value.slice(el.selectionEnd).match(/^[^@\s]*/u)?.[0] || "";
+    mentionRange.current={start:el.selectionStart-fragment[1].length-1,end:el.selectionEnd+suffix.length};
+    setMentionTerm(fragment[1]);setMentionIndex(0);setMention("all");
+  };
   return (
-    <section className={"v3-room"+(panel || settings ? " room-with-panel" : "")}>
+    <section className={"v3-room"+(panel || management ? " room-with-panel" : "")}>
       <div className="room-main">
-      <header className="room-header">
-        <div className="room-topic">
-          {room.data.project_id && <><button className="room-project" onClick={()=>navigate("/team/"+workspace.slug+"?view=projects&project="+room.data.project_id+"&section=overview")}><Folder size={14}/>{room.data.project_title}</button><ChevronRight size={13}/></>}
-          <h1>{room.data.title}</h1></div>
-        <div className="room-header-actions">
-          <button aria-label="搜索会话消息" aria-expanded={panel==="search"} onClick={()=>togglePanel("search")}><Search size={17}/></button>
-          <button aria-label="打开临时 Work 聊天" aria-expanded={panel==="work"} onClick={()=>togglePanel("work")}><MessageSquare size={17}/></button>
-          <button aria-label="查看参与成员" className="room-people" aria-expanded={panel==="members"} onClick={()=>togglePanel("members")}>
-            <span>{visibleMembers.slice(0,3).map(m=><i key={m.id} data-tone={avatarTone(m.name || "")}>{m.name?.slice(0,1)}</i>)}</span>{room.data.members.length+joinedAgents.length}
-          </button>
-          <button aria-label="会话设置" aria-expanded={settings} onClick={openSettings}><Settings size={17}/></button>
-        </div>
-      </header>
+      <ConversationHeader title={room.data.title} badge={isDirect ? "私聊" : "群聊"} panel={panel} onPanel={togglePanel}
+        leading={isDirect ? <i className="room-avatar" data-tone={avatarTone(directPeer?.name || "")}>{directPeer?.name?.slice(0,1) || <MessageCircle size={19}/>}</i> : <i className="room-identity-avatar"><MemberIcon size={20}/></i>}
+        detail={<>{isDirect ? directPeer?.name || "仅参与者可见" : memberSummary}{room.data.project_id && <button className="room-project" onClick={()=>navigate("/team/"+workspace.slug+"?view=projects&project="+room.data.project_id+"&section=overview")}><Folder size={12}/>{room.data.project_title}<ChevronRight size={11}/></button>}</>}
+        actions={<>
+        <button aria-label="查看参与成员" className="room-people" aria-expanded={management === "members"} onClick={()=>openSettings("members")}>
+          <span>{visibleMembers.slice(0,isMixed ? 2 : 3).map(m=><i key={m.id} data-tone={avatarTone(m.name || "")}>{m.name?.slice(0,1)}</i>)}{isMixed && <i><img src={workAvatar} alt=""/></i>}</span>{room.data.members.length+joinedAgents.length}
+        </button>
+        <button aria-label="会话设置" aria-expanded={settings} onClick={()=>openSettings("settings")}><Settings size={17}/></button>
+      </>}/>
       {!!room.data.linked_tasks.length && <nav className="room-linked" aria-label="关联任务"><span>关联任务</span>{room.data.linked_tasks.map(t=><button key={t.id} onClick={()=>openIssue(t.id)}><ListTodo size={14}/>{t.title}<ChevronRight size={12}/></button>)}</nav>}
       <div className="room-history" ref={history} onScroll={e=>{const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<90;}}>
       {!room.data.messages.length&&<Empty>暂无消息</Empty>}
-      {room.data.messages
-        .map((m) => (
+      {room.data.messages.map((m) => {
+        const proposal=roomTaskProposal(m.content,m.work?.answer);
+        return (
+          <Fragment key={m.id}>
+          {!!m.invited?.length && <p className="room-system-message">{participantName(m.sender_id)} 邀请 {m.invited.join("、")} 加入会话</p>}
           <article
             className={"room-message"+(m.sender_id===user.id?" room-mine":"")}
             tabIndex={-1} key={m.id}
@@ -463,23 +599,17 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               {m.sender_id!==user.id && <i className="room-avatar" data-tone={avatarTone(participantName(m.sender_id))}>{participantName(m.sender_id).slice(0,1)}</i>}
               <strong>{participantName(m.sender_id)}</strong><time dateTime={m.created_at}>{new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", hour12:false})}</time>
             </header><div className="room-message-body">
-            {m.content && <p className="v3-chat-message">{m.content}</p>}
+            <div className="room-message-payload">
+            {m.content && <TeamMarkdown content={m.content} images={false}/>}
             {m.files.map(f=><button key={f.id} className="room-file" aria-label={f.filename} onClick={()=>download.mutate({msg:f.id,name:f.filename})}><i><FileText size={20}/></i><span><strong>{f.filename}</strong><small>附件 · 点击下载</small></span><ArrowUpRight size={13}/></button>)}
-            <Action className="room-message-action"
-              onClick={() => {
-                setTitle("");
-                setDescription("");
-                setTask({ msg: m.id, key: crypto.randomUUID() });
-              }}
-            >
-              将此消息整理为任务
-            </Action>
+            <button type="button" className="room-message-action" title="将此消息整理为任务" aria-label="将此消息整理为任务"
+              onClick={() => setTask({msg:m.id,description:room.data.kind==="group" ? m.content.slice(0,18000) : ""})}><ListTodo size={15}/></button>
+            </div>
             {m.agent && (
               <section>
                 <strong>{m.agent.name}</strong>
-                <p>
-                  {m.agent.answer ||
-                    m.agent.error ||
+                {m.agent.answer ? <TeamMarkdown content={m.agent.answer} images={false}/> : <p>
+                  {m.agent.error ||
                     {
                       pending: "等待派发",
                       dispatching: "正在请求执行",
@@ -489,7 +619,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
                       failed: "执行失败",
                     }[m.agent.status] ||
                     m.agent.status}
-                </p>
+                </p>}
                 {m.agent.error &&
                   m.agent.status === "failed" &&
                   m.sender_id === user.id && (
@@ -505,15 +635,23 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
             {m.work && (
               <section aria-label="Work 回复">
                 <strong>Work</strong>
-                <p>
+                {m.work.status === "completed" && !proposal ? <TeamMarkdown content={m.work.answer || ""} images={false}/> : <p>
                   {m.work.status === "completed"
-                    ? m.work.answer
+                    ? "已根据会话整理出以下任务建议。"
                     : m.work.status === "failed"
                       ? m.work.failure
                       : m.work.status === "running"
                         ? "正在处理"
                         : "已排队"}
-                </p>
+                </p>}
+                {proposal && <div className="room-task-proposal">
+                  <small>任务建议</small><h3>{proposal.title}</h3><p>{proposal.description}</p>
+                  {room.data.kind==="direct" && !m.tasks.length && <small>创建后的任务在协作空间可见，请确认不要包含私聊敏感信息。</small>}
+                  {!m.tasks.length && <div className="room-task-proposal-actions">
+                    <Action disabled={confirmProposal.isPending} onClick={()=>setTask({msg:m.id,...proposal})}>编辑后创建</Action>
+                    <Action primary disabled={confirmProposal.isPending} onClick={()=>confirmProposal.mutate({msg:m.id,proposal})}>创建任务</Action>
+                  </div>}
+                </div>}
                 {m.work.status === "failed" && m.sender_id === user.id && (
                   <Action
                     disabled={retryWork.isPending}
@@ -530,8 +668,9 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               </Action>
             ))}
           </div></article>
-        ))}
-      </div><div className="room-composer-wrap"><form className="room-composer"
+          </Fragment>
+        );})}
+      </div><div className="room-composer-wrap"><ConversationComposer as="form" className="room-composer"
         onSubmit={(e) => {
           e.preventDefault();
           if (!send.isPending && (content.trim() || files.length)) send.mutate();
@@ -540,11 +679,15 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         {!!files.length && <div className="room-file-queue">{files.map((f,i)=><button type="button" key={i} disabled={send.isPending} aria-label={"移除附件 "+f.name} onClick={()=>{setFiles(files.filter((_,index)=>index!==i));}}><FileText size={14}/>{f.name}<X size={12}/></button>)}</div>}
         {fileError && <small role="alert">{fileError}</small>}
         <Textarea
-          ref={input} placeholder="发送消息。@成员协作，@智能体参与工作" aria-label="会话消息"
+          ref={input} placeholder={placeholder} aria-label="会话消息"
           value={content}
           disabled={send.isPending}
-          onChange={(e) => {const value=e.target.value;setContent(value);setMention(/(?:^|\s)@[^@\s]*$/.test(value.slice(0,e.target.selectionStart))?"all":"");}}
+          aria-expanded={!!mention} aria-controls={mention ? "room-mention-options" : undefined}
+          onChange={(e) => {setContent(e.target.value);readMention(e.currentTarget);}}
+          onClick={e=>{if(mention)readMention(e.currentTarget);}}
           onKeyDown={(e) => {
+            if(e.nativeEvent.isComposing)return;
+            if(handleMentionKey(e))return;
             if (
               e.key === "Enter" &&
               !e.shiftKey &&
@@ -555,43 +698,41 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
             }
           }}
         />
-        <div className="room-actions"><label title="添加附件"><Plus size={18}/><input hidden type="file" multiple aria-label="添加附件" disabled={send.isPending} onChange={e=>{
+        <ConversationTools className="room-actions"><label title="添加附件"><Plus size={18}/><input hidden type="file" multiple aria-label="添加附件" disabled={send.isPending} onChange={e=>{
           const added=Array.from(e.target.files || []);e.target.value="";
           if(files.length+added.length>4 || added.some(f=>f.size>3*1024*1024)){setFileError("每条消息最多四个附件，单个文件上限 3 MB");return}
           setFiles([...files,...added]);setFileError("");
         }}/></label>
-      <button type="button" onClick={()=>setMention(mention==="people"?"":"people")}><AtSign size={15}/>成员</button>
-      <button type="button" onClick={()=>setMention(mention==="agents"?"":"agents")}><Bot size={15}/>智能体</button>
-      <button type="button"
-        onClick={() => {setMention("");
-          setContent(
-            "@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。\n\n",
-          );
-          requestAnimationFrame(() =>
-            document
-              .querySelector<HTMLTextAreaElement>('[aria-label="会话消息"]')
-              ?.focus(),
-          );
-        }}
-      >
-        <ListTodo size={15}/>转为任务
-      </button>
-
-        {mention && <div className="room-mentions" role="dialog" aria-label="选择提及对象">
-          {mention!=="agents" && visibleMembers.map(m=><button key={m.id} type="button" onClick={()=>chooseMention(m.email)}><Users size={15}/>{m.name}<small>{m.email}</small></button>)}
-          {mention!=="people" && (agents.data || []).map(a=><button key={a.id} type="button" onClick={()=>chooseMention(a.name,a)}><Bot size={15}/>{a.name}</button>)}
-          {mention==="agents" && agents.data?.length===0 && <small>当前会话没有可提及的智能体。</small>}
-          <Failure error={agents.error}/>
-        </div>}
+      <button type="button" data-room-mention-trigger aria-label="提及成员" title="提及成员" onClick={()=>openMention("people")}><AtSign size={16}/></button>
+      <button type="button" data-room-mention-trigger aria-label="智能体" title={isMixed ? "提及智能体" : "加入智能体协作"} onClick={()=>openMention("agents")}><Bot size={16}/>{isMixed && <span>智能体</span>}</button>
+      <button type="button" onClick={() => {
+        setMention("");
+        const prompt=conversationTaskPrompt;
+        if(!content.startsWith(prompt))setContent(prompt+(content.trim()?"\n\n"+content:""));
+        requestAnimationFrame(()=>{const el=input.current;el?.focus();el?.setSelectionRange(el.value.length,el.value.length);});
+      }}><ListTodo size={15}/>转为任务</button>
         <button className="room-send" aria-label="发送消息" disabled={send.isPending || (!content.trim() && !files.length)}>
           <Send size={16}/>
-        </button></div>
-      </form><div className="room-caption"><span>@成员协作，@智能体参与工作</span><span>Enter 发送 · Shift Enter 换行</span></div></div>
-      <Failure error={send.error || download.error || retryWork.error} /></div>
+        </button></ConversationTools>
+      {mention && <div className="room-mentions" role="dialog" aria-label="提及成员、智能体或小队" ref={mentionBox}>
+        <header><Search size={15}/><input aria-label="搜索协作者" placeholder="搜索成员、智能体与小队" value={mentionTerm} onChange={e=>{setMentionTerm(e.target.value);setMentionIndex(0);}} onKeyDown={handleMentionKey}/><button type="button" aria-label="关闭成员选择" onClick={()=>{setMention("");input.current?.focus();}}><X size={15}/></button></header>
+        <nav aria-label="协作者类型">{([['all','全部'],['people','成员'],['agents','智能体']] as const).map(([kind,label])=><button key={kind} type="button" aria-pressed={mention===kind} onClick={()=>{setMention(kind);setMentionIndex(0);}}>{label}</button>)}</nav>
+        <div id="room-mention-options" className="room-mention-options" role="listbox" aria-label="协作者">
+          {mentionOptions.map((option,i)=><button key={option.kind+":"+option.id} type="button" role="option" aria-selected={mentionIndex===i} onMouseEnter={()=>setMentionIndex(i)} onMouseDown={e=>e.preventDefault()} onClick={()=>chooseMention(option)}>
+            {option.kind==="agent" ? <Bot size={16}/> : option.kind==="squad" ? <Network size={16}/> : <i className="room-avatar" data-tone={avatarTone(option.name)}>{option.name.slice(0,1)}</i>}
+            <span>{option.name}<small>{option.joined ? "已在会话" : option.kind==="member" ? "发送后邀请加入" : option.kind==="squad" ? "小队 · 邀请全队加入" : "智能体 · 邀请加入"}</small></span>
+          </button>)}
+          {!mentionOptions.length && <p>没有可提及的协作者</p>}
+        </div><Failure error={agents.error || members.error || squads.error}/>
+        <footer>发送后邀请加入 · 其他成员的 Work 助手需由本人邀请</footer>
+      </div>}
+      </ConversationComposer>{!!invites.length && <div className="room-invite-summary" role="status">发送后邀请 {invites.map(i=>i.name).join("、")} 加入当前会话。新成员可以查看历史消息和附件。</div>}<div className="room-caption"><span>{isDirect ? "仅参与者可见" : "群内所有成员均可查看消息"}</span><span>Enter 发送 · Shift Enter 换行</span></div></div>
+      <Failure error={send.error || download.error || retryWork.error || confirmProposal.error} /></div>
       {panel==="search" && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}/>}
       {panel==="work" && <SidePanel key={id} ws={workspace.id} kind="room" id={id} close={()=>setPanel("")}/>}
-      {(settings || panel==="members") && <aside className="room-management" role="dialog" aria-label={settings?"会话设置":"参与成员"}>
-        <header><h2>{settings?"会话设置":"参与成员"}</h2><button aria-label="关闭" onClick={()=>{setSettings(false);setPanel("")}}><X size={16}/></button></header>
+      {management && <aside className="room-management" role="dialog" aria-label={settings ? "会话设置" : "参与成员"}>
+        <header><h2>{settings ? "会话设置" : "参与成员"}</h2><button aria-label={settings ? "关闭会话设置" : "关闭参与成员"} onClick={()=>{setManagement("");setPanel("")}}><X size={16}/></button></header>
+        <div className="room-management-scroll">
         {settings && <><section>
           <h3><MessageSquare size={16}/>会话信息</h3>
           <Field label="会话名称"><Input value={nextTitle} disabled={!canEdit} maxLength={100} onChange={e=>setNextTitle(e.target.value)}
@@ -600,9 +741,9 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
             {!nextTitle.trim() && <small role="alert">请输入会话名称</small>}</Field>
           <div className="room-setting-inline room-share"><small>邀请伙伴加入这段讨论</small><Action onClick={copyLink}>复制会话链接</Action></div>{copied&&<small role="status">{copied}</small>}
         </section><section><h3><Folder size={16}/>所属项目</h3>
-          <select className="room-project-select" aria-label="所属项目" value={room.data.project_id || ""}
+          <select className="room-project-select" aria-label="会话所属项目" value={room.data.project_id || ""}
             onChange={e=>configure.mutate({project:e.target.value})} disabled={!canEdit || projects.isPending || configure.isPending}>
-            <option value="">无关联项目</option>
+            <option value="">未关联项目</option>
             {room.data.project_id && !projects.data?.projects.some(project=>project.id===room.data.project_id) &&
               <option value={room.data.project_id}>{room.data.project_title}</option>}
             {(projects.data?.projects || []).map(project=><option key={project.id} value={project.id}>{project.title}</option>)}
@@ -610,11 +751,12 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           {canEdit&&<div className="room-setting-inline"><Input aria-label="新项目名称" placeholder="或创建一个项目" value={newProject} onChange={e=>setNewProject(e.target.value)}/>
             <Action disabled={!newProject.trim() || !nextTitle.trim() || configure.isPending} onClick={()=>configure.mutate({createProject:newProject.trim(),title:nextTitle})}>创建并关联</Action></div>}
         </section></>}
-        <section><h3><MemberIcon size={16}/>参与成员<small>{room.data.members.length+joinedAgents.length}</small></h3>
+        <section><h3><MemberIcon size={16}/>参与成员<small>{memberSummary}</small></h3>
           <div className="room-member-list">{(members.data || []).filter(m=>room.data.members.includes(m.user_id)).map(m=><div key={m.id}>
             <i className="room-avatar" data-tone={avatarTone(m.name || "")}>{m.name?.slice(0,1)}</i><span>{m.name}<small>协作成员</small></span>
             {settings && canEdit && room.data.kind==="group" && m.user_id!==user.id && <button aria-label={"移除 "+m.name} onClick={()=>setRemoveTarget({id:m.user_id,name:m.name || "成员",agent:false})}><X size={14}/></button>}
           </div>)}
+          {isMixed && <h4 className="room-member-category">智能体 · {joinedAgents.length}</h4>}
           {joinedAgents.map(agent=><div key={agent.id}><i className="room-avatar"><img src={workAvatar} alt=""/></i>
             <span>{memberAgentName(agent)}<small>智能体</small></span>
             {settings && canEdit && room.data.kind==="group" && <button aria-label={"移除 "+memberAgentName(agent)} onClick={()=>setRemoveTarget({id:agent.id,name:memberAgentName(agent),agent:true})}><X size={14}/></button>}
@@ -623,7 +765,13 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
             <Picker label="邀请空间成员" value={invitee} onChange={setInvitee} options={[{value:"",label:"邀请空间成员"},...(members.data || []).filter(m=>!room.data.members.includes(m.user_id)).map(m=>({value:m.user_id,label:m.name+" · "+m.email})),
               ...availableAgents.filter(agent=>!agent.joined).map(agent=>({value:"agent:"+agent.id,label:memberAgentName(agent)}))]}/>
             <Action disabled={!invitee || configure.isPending} onClick={addInvitee}>邀请</Action></div>}
-          {settings && canEdit && room.data.kind==="group" && <p className="room-invite-hint">可邀请自己的 Work 助手。成员能否调用智能体取决于各自的权限。</p>}
+          {settings && canEdit && room.data.kind==="group" && <>
+            {ownWork && <button className="room-setting-action" disabled={configure.isPending}
+              onClick={()=>configure.mutate({add:{id:ownWork.id,name:memberAgentName(ownWork),agent:true}})}>
+              <i className="room-avatar"><img src={workAvatar} alt=""/></i>带入我的 Work 助手<Plus size={14}/>
+            </button>}
+            <p className="room-invite-hint">每位成员可以带入自己的 Work 助手。成员能否调用智能体取决于各自的权限。</p>
+          </>}
           {removeTarget && <Modal title="移除会话成员" onClose={()=>setRemoveTarget(null)}>
             <p>从本次会话移除「{removeTarget.name}」？</p>
             <div className="team-actions"><Action disabled={configure.isPending} onClick={()=>setRemoveTarget(null)}>取消</Action>
@@ -632,39 +780,22 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           </Modal>}
           <Failure error={configure.error || projects.error || members.error || agents.error}/>
         </section>
-        {settings && <section><h3><ListTodo size={16}/>关联任务</h3>
-          {room.data.linked_tasks.map(t=><Action key={t.id} onClick={()=>openIssue(t.id)}>{t.title}</Action>)}
-          <Action disabled={!lastMessage} onClick={()=>{if(lastMessage){setTitle("");setDescription("");setTask({msg:lastMessage,key:crypto.randomUUID()});}}}>将讨论整理为任务</Action>
+        {settings && <section><h3><Link2 size={16}/>关联任务</h3>
+          {room.data.linked_tasks.map(t=><div key={t.id} className="room-setting-task-row">
+            <a className="room-setting-task" href={`#/team/${workspace.slug}/issue/${t.id}`}>{t.title}<ArrowUpRight size={13}/></a>
+            {canEdit && t.manual && <button type="button" aria-label={"解除关联 "+t.title} title="解除关联" disabled={detachIssue.isPending} onClick={()=>detachIssue.mutate(t.id)}><X size={14}/></button>}
+          </div>)}
+          {canEdit && <button type="button" className="room-setting-action" onClick={()=>setLinkPicker(true)}>关联已有任务<Plus size={14}/></button>}
+          <button type="button" className="room-setting-action" disabled={!lastMessage} onClick={summarizeDiscussion}>将讨论整理为任务<Plus size={14}/></button>
+          <Failure error={detachIssue.error}/>
+          {canEdit && linkPicker && <RoomIssuePicker room={id} linked={room.data.linked_tasks.map(task=>task.id)} onClose={()=>setLinkPicker(false)}/>}
         </section>}
-        <Action onClick={back}><ArrowLeft size={15}/>返回会话</Action>
+        </div>
       </aside>}
-      {task && (
-        <Modal title="转为任务" onClose={() => setTask(null)}>
-          <Field label="任务标题">
-            <Input
-              value={title}
-              maxLength={200}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </Field>
-          <Field label="任务描述">
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </Field>
-          <p>任务标题和描述对工作区成员可见。</p>
-          <Failure error={convert.error} />
-          <Action onClick={() => setTask(null)}>取消</Action>
-          <Action
-            primary
-            disabled={!title.trim() || convert.isPending}
-            onClick={() => convert.mutate()}
-          >
-            创建任务
-          </Action>
-        </Modal>
-      )}
+      {task && <RoomTaskComposer message={task.msg} title={task.title} description={task.description} projectID={room.data.project_id}
+        direct={room.data.kind === "direct"} onClose={() => setTask(null)} onCreated={(id, keepOpen) => {
+          if (!keepOpen) { setTask(null); openIssue(id); }
+        }}/>}
     </section>
   );
 }

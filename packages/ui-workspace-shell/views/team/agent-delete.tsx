@@ -5,8 +5,9 @@ import type { Agent } from "@multica/core/types";
 import { teamApi, text, useTeamAction, useTeamQuery } from "./client";
 import { Action, Modal, Failure } from "./ui";
 
-export function AgentDelete({ agent, onArchived }: { agent: Pick<Agent, "id" | "name">; onArchived?: () => void }) {
-  const [open, setOpen] = useState(false);
+export function AgentDelete({ agent, onArchived, onClose }: { agent: Pick<Agent, "id" | "name">; onArchived?: () => void; onClose?: () => void }) {
+  const [open, setOpen] = useState(!!onClose);
+  const dismiss = () => { setOpen(false); onClose?.(); };
   const [, navigate] = useSearchParams();
   const squads = useTeamQuery(["squads"], () => teamApi.listSquads(), open);
   const led = (squads.data || []).filter(s => !s.archived_at && s.leader_id === agent.id);
@@ -17,22 +18,22 @@ export function AgentDelete({ agent, onArchived }: { agent: Pick<Agent, "id" | "
       await squads.refetch();
       throw error;
     }
-    setOpen(false);
+    dismiss();
     onArchived?.();
   });
   const blocked = led.length > 0;
   return (
     <>
-      <Action onClick={() => { remove.reset(); setOpen(true); }}>{text("archiveAgent")}</Action>
+      {!onClose && <Action onClick={() => { remove.reset(); setOpen(true); }}>{text("archiveAgent")}</Action>}
       {open && (
         <Modal className="directory-archive-dialog"
           title={text(blocked ? "replaceSquadLeader" : "archiveAgent")}
-          onClose={() => { if (!remove.isPending) setOpen(false); }}>
+          onClose={() => { if (!remove.isPending) dismiss(); }}>
           <div className="directory-archive-body">
             {blocked ? <>
               <p>{text("replaceSquadLeaderHint").replace("{name}", agent.name)}</p>
               <div className="directory-led-squads">{led.map(s =>
-                <Action key={s.id} onClick={() => { setOpen(false); navigate({view:"squads", squad:s.id}); }}>
+                <Action key={s.id} onClick={() => { dismiss(); navigate({view:"squads", squad:s.id}); }}>
                   {s.name}<ArrowRight size={15} aria-hidden="true" />
                 </Action>
               )}</div>
@@ -45,7 +46,7 @@ export function AgentDelete({ agent, onArchived }: { agent: Pick<Agent, "id" | "
             <Failure error={remove.error} />
           </div>
           <div className="directory-archive-footer">
-            <Action disabled={remove.isPending} onClick={() => setOpen(false)}>
+            <Action disabled={remove.isPending} onClick={dismiss}>
               {text(blocked ? "close" : "cancel")}
             </Action>
             {!blocked && <Action primary disabled={remove.isPending || squads.isFetching || !squads.isSuccess}

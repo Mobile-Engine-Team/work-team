@@ -730,6 +730,7 @@ export function DynamicView({
   onEntity,
   onFollowUp,
   onStateChange,
+  boardActions,
 }: {
   result: Result;
   generating?: boolean;
@@ -737,6 +738,7 @@ export function DynamicView({
   onEntity: Context["onEvidence"];
   onFollowUp: Context["onFollowUp"];
   onStateChange?: LayoutStateChange;
+  boardActions?: ReactNode;
 }) {
   const [uiStore] = useState(createAnswerUiStore);
   const answer = result.dynamic;
@@ -808,6 +810,7 @@ export function DynamicView({
             ))}
           </div>
         )}
+        {boardActions && <footer className="wb-board-actions">{boardActions}</footer>}
       </div>
     </Profiler></AnswerUiContext.Provider>
   );

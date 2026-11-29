@@ -1,4 +1,5 @@
-import { Cpu, Palette } from "../icons";
+import { Palette } from "../icons";
+import { Server } from "lucide-react";
 import {
   MwSettingsAccountIcon,
   MwSettingsSystemIcon,
@@ -8,7 +9,7 @@ import {
   MwSettingsSecurityIcon,
   MwSettingsHelpIcon,
 } from "@/react-app/domains/settings/mobilework/nav-icons";
-import manual from "../../../../mloop/design-v3/docs/使用与实现手册.md?raw";
+import manual from "../../../../desktop/renderer/guides/使用与实现手册.md?raw";
 import { SettingsInfo, SettingsRow } from "./settings-row";
 import { TeamMarkdown } from "./markdown";
 import { DevicePanel, useDevicePreferences } from "./device-preferences";
@@ -27,6 +28,16 @@ const Pref = z.object({
   generate_memory: z.boolean(),
   version: z.number(),
 });
+function PreferenceSwitch({ label, checked, disabled, onChange }: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return <button type="button" className="mw-preference-switch" role="switch" aria-label={label}
+    aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
+}
+
 export function PersonalSettings({
   open,
   close,
@@ -102,7 +113,7 @@ export function PersonalSettings({
     模型: MwSettingsModelsIcon,
     个性化: Palette,
     软件配置: MwSettingsChainIcon,
-    守护进程: Cpu,
+    守护进程: Server,
     安全与审计: MwSettingsSecurityIcon,
     帮助与反馈: MwSettingsHelpIcon,
   };
@@ -113,7 +124,7 @@ export function PersonalSettings({
     "关于 MobileWork": "MobileWork V3",
   };
   return (
-    <Modal title="设置" onClose={close} className="mw-preferences">
+    <Modal title="设置" onClose={close} overlayClassName="mw-preferences-overlay" className={`mw-preferences${tab === "守护进程" ? " mw-daemon-preferences" : ""}`}>
       <nav aria-label="设置菜单">
         {Object.entries(sections).map(([name, Icon]) => (
           <button
@@ -132,7 +143,7 @@ export function PersonalSettings({
         ))}
       </nav>
       <section className="mw-preferences-body">
-        <h2>{tab}</h2>
+        {tab !== "守护进程" && <h2>{tab}</h2>}
         <Failure error={pref.error || save.error} />
         {tab === "账户管理" && (
           <>
@@ -179,17 +190,10 @@ export function PersonalSettings({
           <>
             <SettingsRow
               title="生成对话记忆"
-              description="按身份保存对话记忆偏好。"
+              description="只保存偏好，不会提取、注入或同步对话记忆。"
             >
-              <input
-                type="checkbox"
-                aria-label="生成对话记忆"
-                checked={draft.generate_memory}
-                disabled={actionsDisabled}
-                onChange={(e) =>
-                  save.mutate({ generate_memory: e.target.checked })
-                }
-              />
+              <PreferenceSwitch label="生成对话记忆" checked={draft.generate_memory} disabled={actionsDisabled}
+                onChange={(checked) => save.mutate({ generate_memory: checked })} />
             </SettingsRow>
             <SettingsRow
               action
@@ -225,15 +229,8 @@ export function PersonalSettings({
               title="加载提示"
               description="按当前身份记录加载提示偏好。"
             >
-              <input
-                type="checkbox"
-                aria-label="加载提示"
-                checked={draft.loading_hints}
-                disabled={actionsDisabled}
-                onChange={(e) =>
-                  save.mutate({ loading_hints: e.target.checked })
-                }
-              />
+              <PreferenceSwitch label="加载提示" checked={draft.loading_hints} disabled={actionsDisabled}
+                onChange={(checked) => save.mutate({ loading_hints: checked })} />
             </SettingsRow>
             <Field label="自定义指令">
               <small>清空后保存可删除指令。</small>

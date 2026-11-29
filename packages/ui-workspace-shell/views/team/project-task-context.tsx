@@ -1,3 +1,4 @@
+import { isArchivedTask } from "./task-history";
 import { allProjectIssues } from "./project-issues";
 import {taskRequirementsBody} from "./project-requirements";
 import { CollapsibleMessage } from "./collapsible-message";
@@ -8,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import type { Issue } from "@multica/core/types";
 import { teamApi, text, useTeam, useTeamQuery } from "./client";
 import { Action, Failure } from "./ui";
+import { Pencil } from "lucide-react";
 export function TaskProjectContext({ issue }: { issue: Issue }) {
   const [handoff, setHandoff] = useState(false);
   const people = useTeamPeople();
@@ -34,7 +36,8 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
     return {id:edge.from, title:task?.title || source?.title, task};
   });
   const waiting = upstream.filter(({task}) => task?.status !== "done");
-  if(!node) return <Failure error={versions.error}/>;
+  if (!node) return <Failure error={versions.error}/>;
+  const downstream = (state.data?.items || []).filter(i => i.predecessor_ids.includes(issue.id));
   return (
     <div className="project-task-context" aria-label="项目交付关系">
       {inputs.length>0 && <section className="project-task-handoff"><h3>前置交付</h3>
@@ -49,29 +52,15 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
       {issue.status === "done" && issue.project_id && (
         <section className="project-task-handoff">
           <h3>{text("project.directDownstream")}</h3>
-          {(state.data?.items || [])
-            .filter((i) => i.predecessor_ids.includes(issue.id))
-            .map((i) => (
-              <div key={i.issue_id}>
-                <Action onClick={()=>openTask(i.issue_id)}>{i.title}</Action>
-                <span>
-                  {text("project.assignee")}：
-                  {people.name(i.assignee_id || null)}
-                </span>
-                <small>{i.reason || text("project.readyToStart")}</small>
-              </div>
-            ))}
-          {state.data &&
-            !state.data.items.some((i) =>
-              i.predecessor_ids.includes(issue.id),
-            ) && <p>{text("project.noDownstream")}</p>}
-          {state.data?.items.some((i) =>
-            i.predecessor_ids.includes(issue.id),
-          ) && (
-            <Action onClick={() => setHandoff(true)}>
-              {text("project.viewHandoff")}
-            </Action>
-          )}
+          {downstream.length > 0 ? <>
+            <ul>{downstream.map(i => (
+              <li key={i.issue_id}>
+                <button type="button" onClick={() => openTask(i.issue_id)}>{i.title}</button>
+                <small>{text("project.assignee")}：{people.name(i.assignee_id || null)} · {i.reason || text("project.downstreamReady")}</small>
+              </li>
+            ))}</ul>
+            <Action onClick={() => setHandoff(true)}>{text("project.viewHandoff")}</Action>
+          </> : state.data && <p>{text("project.noDownstream")}</p>}
         </section>
       )}
       {handoff && issue.project_id && (
@@ -85,9 +74,9 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
   );
 }
 
-export function TaskRequirements({ issue }: { issue: Issue }) {
+export function TaskRequirements({ issue, onEdit }: { issue: Issue; onEdit: () => void }) {
   const topics = useTeamQuery(["topics", "issue", issue.id], () =>
-    teamApi.listIssueProjectTopics(issue.id),
+    teamApi.listIssueProjectTopics(issue.id), !isArchivedTask(issue),
   );
   const content = taskRequirementsBody(
     issue.description || "",
@@ -95,5 +84,13 @@ export function TaskRequirements({ issue }: { issue: Issue }) {
       topic.adopted_versions.map((v) => v.content),
     ),
   );
-  return <CollapsibleMessage content={content || text("noDescription")} />;
+  if (!content) {
+    return <button type="button" className="v3-issue-description-empty" aria-label="编辑任务描述" onClick={onEdit}>
+      <Pencil size={15}/>添加描述…
+    </button>;
+  }
+  return <>
+    <CollapsibleMessage content={content}/>
+    <button type="button" className="v3-issue-description-edit" aria-label="编辑任务描述" onClick={onEdit}><Pencil size={14}/></button>
+  </>;
 }

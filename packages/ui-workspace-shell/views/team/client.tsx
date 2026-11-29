@@ -183,7 +183,7 @@ export function TeamScope({
         kind === "activity" ||
         kind === "issue_attachments"
       )
-        refresh(["timeline", "attachments", "issue", "issues", "projectMessages"]);
+        refresh(["timeline", "issue-comments", "attachments", "issue", "issues", "projectMessages"]);
       else if (kind === "agent" || kind === "daemon")
         refresh(["agents", "runtimes", "daemon", "taskSnapshot", "runs", "squadStatus"]);
       else if (kind === "squad" || kind === "squad_member")

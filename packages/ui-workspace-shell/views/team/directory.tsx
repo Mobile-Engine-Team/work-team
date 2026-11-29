@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowRight, Bot, Crown, List, Monitor, Plus, Search, Sparkles, Users } from "../icons";
 import { Grid2X2 } from "lucide-react";
 import { Action } from "./ui";
+import { AvatarArtwork } from "./workspace-avatar";
 import "./directory.css";
 
 export interface DirectoryItem {
@@ -34,7 +35,7 @@ export function Directory({
   items: DirectoryItem[];
   scope: string;
   onScope: (scope: string) => void;
-  onCreate: () => void;
+  onCreate: (target: HTMLElement) => void;
   onOpen: (id: string) => void;
   loading: boolean;
 }) {
@@ -69,7 +70,7 @@ export function Directory({
     <section className="mw-directory">
       <header>
         <h1>{squads ? "智能体小队" : kind}</h1>
-        <Action primary onClick={onCreate}>
+        <Action primary onClick={(event) => onCreate(event.currentTarget)}>
           <Plus size={16} />
           创建{kind}
         </Action>
@@ -155,7 +156,7 @@ export function Directory({
                   ? "试试其他关键词，或清除筛选条件。"
                   : "创建你的协作者，开始组织工作。"}
               </p>
-              <Action onClick={filtered ? clear : onCreate}>
+              <Action onClick={(event) => filtered ? clear() : onCreate(event.currentTarget)}>
                 {filtered ? "清除筛选" : "创建" + kind}
               </Action>
             </div>
@@ -169,11 +170,7 @@ export function Directory({
                 >
                   <div className="directory-card-top">
                     <b className="directory-icon">
-                      {i.avatar ? (
-                        <img src={i.avatar} width={22} height={22} alt="" />
-                      ) : (
-                        <Icon size={22} />
-                      )}
+                      <AvatarArtwork value={i.avatar} size={22} fallback={<Icon size={22} />}/>
                     </b>
                     <h2>{i.name}</h2>
                     <small data-status={squads?undefined:i.status}>
@@ -219,7 +216,7 @@ export function Directory({
                     <tr key={i.id}>
                       <td>
                         <button onClick={() => onOpen(i.id)}>
-                          <Icon size={18} />
+                          <AvatarArtwork value={i.avatar} size={18} fallback={<Icon size={18} />}/>
                           {i.name}
                         </button>
                         <small>{i.description}</small>

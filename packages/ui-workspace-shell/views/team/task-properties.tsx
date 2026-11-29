@@ -7,9 +7,11 @@ import { Action, Field, Failure, Modal, Picker } from "./ui";
 
 import { TaskTableLabels } from "./task-table-labels";
 import { TaskDate } from "./task-date";
+import { archivedTaskPins, setArchivedTaskPreference, archivedTaskLabels, isArchivedTask, deleteArchivedTask, updateArchivedTask } from "./task-history";
 
 export async function copyIssue(issue: Issue) {
-    const current = await teamApi.listLabelsForIssue(issue.id);
+    const archived = isArchivedTask(issue);
+    const labels = archived ? { label_names: archivedTaskLabels(issue) } : { label_ids: (await teamApi.listLabelsForIssue(issue.id)).labels.map(l => l.id) };
     return teamApi.createIssue({
       title: issue.title + "（副本）",
       description: issue.description || "",
@@ -20,24 +22,23 @@ export async function copyIssue(issue: Issue) {
       assignee_id: issue.assignee_id || undefined,
       start_date: issue.start_date || undefined,
       due_date: issue.due_date || undefined,
-      label_ids: current.labels.map((l) => l.id),
+      ...labels,
       suppress_run: true,
     });
 }
 
 export function TaskProperties({issue}: {issue: Issue}) {
+  const { workspace } = useTeam();
+  const archived = isArchivedTask(issue);
   const [expanded, setExpanded] = useState(false);
   const projects = useTeamQuery(["projects"], () => teamApi.listProjects());
   const assigned = useTeamQuery(["issue-labels", issue.id], () =>
-    teamApi.listLabelsForIssue(issue.id),
+    teamApi.listLabelsForIssue(issue.id), !archived,
   );
-  const update = useTeamAction((patch: UpdateIssueRequest) =>
-    teamApi.updateIssue(issue.id, {
-      ...patch,
-      suppress_run: true,
-      expected_revision: issue.revision,
-    }),
-  );
+  const update = useTeamAction(async (patch: UpdateIssueRequest) => {
+    if (archived) await updateArchivedTask(workspace.id, issue.id, { ...patch, expected_revision: issue.revision });
+    else await teamApi.updateIssue(issue.id, { ...patch, suppress_run: true, expected_revision: issue.revision });
+  });
   return (
     <section className="team-task-properties" aria-label="任务属性与操作">
       <div className="team-two-fields">
@@ -93,8 +94,8 @@ export function TaskProperties({issue}: {issue: Issue}) {
           />
         </Field>
         <Field label="标签">
-          <TaskTableLabels id={issue.id} identifier={issue.identifier} revision={assigned.data ? issue.revision : undefined}
-            names={assigned.data?.labels.map(label => label.name) || []} label="详情任务标签" placeholder="用逗号分隔"/>
+          <TaskTableLabels id={issue.id} identifier={issue.identifier} archived={archived} revision={archived || assigned.data ? issue.revision : undefined}
+            names={archived ? archivedTaskLabels(issue) : assigned.data?.labels.map(label => label.name) || []} label="详情任务标签" placeholder="用逗号分隔"/>
         </Field>
       </div>}
       <Failure
@@ -111,18 +112,22 @@ export function TaskProperties({issue}: {issue: Issue}) {
 export function TaskDetailMenu({issue, onEdit, onWake, onCopy, onDelete}: {
   issue: Issue; onEdit: () => void; onWake: () => void; onCopy: (id:string) => void; onDelete: () => void;
 }) {
-  const { user } = useTeam();
+  const { user, workspace } = useTeam();
+  const archived = isArchivedTask(issue);
   const [deleting, setDeleting] = useState(false);
-  const pins = useTeamQuery(["task-pins",user.id], () => teamApi.listPins());
-  const pinned = pins.data?.some(p => p.item_type === "issue" && p.item_id === issue.id);
+  const pins = useTeamQuery(["task-pins",user.id], () => teamApi.listPins(), !archived);
+  const historyPins = useTeamQuery(["archived-task-pins",user.id], () => archivedTaskPins(workspace.id), archived);
+  const pinned = archived ? historyPins.data?.includes(issue.id) : pins.data?.some(p => p.item_type === "issue" && p.item_id === issue.id);
   const pin = useTeamAction(async () => {
-    if (pinned) await teamApi.deletePin("issue",issue.id);
+    if (archived) await setArchivedTaskPreference(workspace.id, issue.id, "pin", !pinned);
+    else if (pinned) await teamApi.deletePin("issue",issue.id);
     else await teamApi.createPin({item_type:"issue",item_id:issue.id});
-    await pins.refetch();
+    await (archived ? historyPins : pins).refetch();
   });
   const copy = useTeamAction(async () => onCopy((await copyIssue(issue)).id));
   const remove = useTeamAction(async () => {
-    await teamApi.deleteIssue(issue.id);
+    if (archived) await deleteArchivedTask(workspace.id, issue.id, issue.revision);
+    else await teamApi.deleteIssue(issue.id);
     onDelete();
   });
   const clipboard = useTeamAction(() =>
@@ -133,14 +138,14 @@ export function TaskDetailMenu({issue, onEdit, onWake, onCopy, onDelete}: {
       <DropdownMenuTrigger render={<button aria-label="任务操作" title="任务操作"/>}><MoreHorizontal size={16}/></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={onEdit}><Pencil size={15}/>编辑任务</DropdownMenuItem>
-        <DropdownMenuItem disabled={!pins.data || pin.isPending} onClick={()=>pin.mutate()}><Pin size={15}/>{pinned ? "取消置顶" : "置顶任务"}</DropdownMenuItem>
+        <DropdownMenuItem disabled={!(archived ? historyPins.data : pins.data) || pin.isPending} onClick={()=>pin.mutate()}><Pin size={15}/>{pinned ? "取消置顶" : "置顶任务"}</DropdownMenuItem>
         <DropdownMenuItem disabled={copy.isPending} onClick={()=>copy.mutate()}><Copy size={15}/>复制任务</DropdownMenuItem>
         <DropdownMenuItem onClick={()=>clipboard.mutate()}><Copy size={15}/>{clipboard.isSuccess ? "已复制任务编号" : "复制任务编号"}</DropdownMenuItem>
-        <DropdownMenuItem onClick={onWake}><Bell size={15}/>添加唤醒</DropdownMenuItem>
+        {!archived && <DropdownMenuItem onClick={onWake}><Bell size={15}/>添加唤醒</DropdownMenuItem>}
         <DropdownMenuItem onClick={()=>setDeleting(true)}><Trash2 size={15}/>删除任务</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <Failure error={pins.error || pin.error || copy.error || clipboard.error}/>
+    <Failure error={pins.error || historyPins.error || pin.error || copy.error || clipboard.error}/>
       {deleting && (
         <Modal title="删除任务" onClose={() => setDeleting(false)}>
           <p>确认删除「{issue.title}」？下属任务将保留。</p>

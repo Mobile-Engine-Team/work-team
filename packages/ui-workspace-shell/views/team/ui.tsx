@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { text } from "./client";
 import { TeamNetworkError, isRecoverableTeamRead } from "./request-transport";
+import { ChevronDown } from "lucide-react";
 import { Combobox } from "@base-ui/react/combobox";
 export { Input, Textarea };
 export function SearchPicker({
@@ -27,9 +28,15 @@ export function SearchPicker({
   options,
   onChange,
   label,
+  searchLabel = text("searchProject"),
+  disabled,
+  icon,
 }: {
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean }[];
+  searchLabel?: string;
+  disabled?: boolean;
+  icon?: ReactNode;
   onChange: (value: string) => void;
   label: string;
 }) {
@@ -37,11 +44,12 @@ export function SearchPicker({
   return (
     <Combobox.Root
       items={options}
+      disabled={disabled}
       value={options.find((o) => o.value === value) || null}
       itemToStringLabel={(o) => o.label}
       isItemEqualToValue={(a, b) => a.value === b.value}
       onValueChange={(o) => {
-        if (o) onChange(o.value);
+        if (o && !o.disabled) onChange(o.value);
       }}
       open={open}
       onOpenChange={setOpen}
@@ -50,23 +58,25 @@ export function SearchPicker({
         className="team-select-trigger team-search-trigger"
         aria-label={label}
       >
+        {icon}
         <span>{options.find((o) => o.value === value)?.label || label}</span>
-        <span aria-hidden>⌄</span>
+        {icon ? <ChevronDown size={12} aria-hidden /> : <span aria-hidden>⌄</span>}
       </Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={4} className="team-search-positioner">
           <Combobox.Popup className="team-search-popup">
             <Combobox.Input
-              aria-label={text("searchProject")}
-              placeholder={text("searchProject")}
+              aria-label={searchLabel}
+              placeholder={searchLabel}
               className="team-search-input"
             />
             <Combobox.Empty>{text("noOptions")}</Combobox.Empty>
             <Combobox.List>
-              {(o: { value: string; label: string }) => (
+              {(o: (typeof options)[number]) => (
                 <Combobox.Item
                   key={o.value}
                   value={o}
+                  disabled={o.disabled}
                   className="team-search-option"
                 >
                   {o.label}
@@ -116,6 +126,7 @@ export function Picker({
   disabled,
   emptyLabel,
   selectedLabel,
+  icon,
 }: {
   value: string;
   options: { value: string; label: string; disabled?: boolean }[];
@@ -124,6 +135,7 @@ export function Picker({
   disabled?: boolean;
   emptyLabel?: string;
   selectedLabel?: string;
+  icon?: ReactNode;
 }) {
   return (
     <Select
@@ -133,10 +145,12 @@ export function Picker({
       }}
       disabled={disabled}
     >
-      <SelectTrigger className="team-select-trigger" aria-label={label}>
+      <SelectTrigger className="team-select-trigger" aria-label={label} showIndicator={!icon}>
+        {icon}
         <SelectValue>
           {selectedLabel || options.find((o) => o.value === value)?.label || label}
         </SelectValue>
+        {icon && <ChevronDown size={12} aria-hidden />}
       </SelectTrigger>
       <SelectContent className="team-select-popup" align="start">
         {options.length === 0 && (
@@ -160,18 +174,24 @@ export function Picker({
 }
 export function Modal({
   title,
+  subtitle,
   children,
   onClose,
   wide,
   className = "",
-  focusClose = false,
+  overlayClassName,
+  initialFocus,
+  finalFocus,
 }: {
   title: string;
-  focusClose?: boolean;
+  subtitle?: string;
+  initialFocus?: () => HTMLElement | null;
+  finalFocus?: () => HTMLElement | null;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
   className?: string;
+  overlayClassName?: string;
 }) {
   const popup=useRef<HTMLDivElement>(null);
   return (
@@ -181,7 +201,7 @@ export function Modal({
         if (!open) onClose();
       }}
     >
-      <DialogContent ref={popup} initialFocus={() => {
+      <DialogContent closeLabel="关闭" overlayClassName={overlayClassName} ref={popup} finalFocus={finalFocus} initialFocus={initialFocus ?? (() => {
         const dialog = popup.current;
         if (dialog && !dialog.contains(document.activeElement)) {
           // Apply focus now. A deferred animation frame can otherwise steal
@@ -189,15 +209,15 @@ export function Modal({
           const first = Array.from(dialog.querySelectorAll<HTMLElement>(
             'input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), button:not(:disabled), a[href], [tabindex="0"]'
           )).find(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
-          const close = focusClose && dialog.querySelector<HTMLElement>('[data-slot="dialog-close"]');
-          (close || first || dialog).focus({preventScroll:true});
+          (first || dialog).focus({preventScroll:true});
         }
         return false;
-      }}
+      })}
         className={`${wide ? "team-modal team-modal-wide" : "team-modal"} ${className}`}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
+          {subtitle && <p className="team-dialog-subtitle">{subtitle}</p>}
         </DialogHeader>
         {children}
       </DialogContent>
@@ -263,8 +283,8 @@ export function Failure({
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="team-empty">{children}</div>;
 }
-export function Status({ value }: { value: string }) {
-  const translated = text(`status.${value}`);
+export function Status({ value, label }: { value: string; label?: string }) {
+  const translated = label ?? text(`status.${value}`);
   return (
     <span className={`team-status team-status-${value}`}>
       {translated.startsWith("team.") ? value : translated}

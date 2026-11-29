@@ -15,27 +15,39 @@ import { teamApi, text, useTeam, useTeamQuery, useTeamAction } from "./client";
 import { MentionEditor, type MentionEditorHandle } from "./mention-editor";
 import { excerpt, locate } from "./relations";
 import { EventSummary } from "./event-summary";
-import { Action, Avatar, Empty, Failure } from "./ui";
+import { Action, Avatar, Empty, Failure, Modal } from "./ui";
+import { archiveAgentRuns, archivedTaskFile, historyAttachment, isArchivedTask, postHistoryComment, retryHistoryCommentAgent } from "./task-history";
 import { UploadFiles, FileButton } from "./task-files";
 import type { useTeamPeople } from "./tasks";
+const taskTimelineDate = new Intl.DateTimeFormat(undefined, {month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+
 export function TimelineComposer({
   issue,
   entries,
   people,
   runs,
-  heading, children, subscription, fileInput,
+  heading, children, subscription, fileInput, sections, activityContext, linkedActivityCount = 0, sectionId = "activity", onSectionChange,
 }: {
   heading?: string;
   children?: ReactNode;
   subscription?: ReactNode;
+  activityContext?: ReactNode;
+  linkedActivityCount?: number;
+  sections?: {id:string; title:string; count?:number; body:ReactNode}[];
+  sectionId?: string;
+  onSectionChange?: (id: string) => void;
   fileInput?: RefObject<HTMLInputElement | null>;
   issue: Issue;
   entries: TimelineEntry[];
   runs: AgentTask[];
   people: ReturnType<typeof useTeamPeople>;
 }) {
+  const activityCount = entries.length + linkedActivityCount;
   const { workspace } = useTeam();
- const commentRows=useTeamQuery(["issue-comments",issue.id],()=>teamApi.listComments(issue.id));
+  const archived = isArchivedTask(issue);
+  const commentRows = useTeamQuery(["issue-comments",issue.id],()=>teamApi.listComments(issue.id), !archived);
+  const retryAgent=useTeamAction((id:string)=>retryHistoryCommentAgent(workspace.id,issue.id,id));
+  const staged = useRef(new Map<string, File>());
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState<TimelineEntry | null>(null);
   const [menu, setMenu] = useState(false);
@@ -59,7 +71,9 @@ export function TimelineComposer({
       requestID.current = crypto.randomUUID();
     requestPayload.current = payload;
     try {
-      const posted = await saveTaskComment(workspace.id,"issues/"+issue.id+"/comments","POST",{
+      const posted = archived
+        ? await postHistoryComment(workspace.id, issue.id, { content:draft,parent_id:reply?.id,request_id:requestID.current }, files.map(file => staged.current.get(file.id)!))
+        : await saveTaskComment(workspace.id,"issues/"+issue.id+"/comments","POST",{
         content:draft,type:"comment",parent_id:reply?.id,attachment_ids:files.map(file=>file.id),request_id:requestID.current
       });
       requestID.current = crypto.randomUUID();
@@ -68,6 +82,7 @@ export function TimelineComposer({
       setDraft("");
       setReply(null);
       setFiles([]);
+      staged.current.clear();
       return posted;
     } finally {
       sending.current = false;
@@ -138,6 +153,7 @@ export function TimelineComposer({
       : excerpt(entry);
   };
   const detail = Boolean(children);
+  const activeSection=sections?.find(section=>section.id===sectionId);
   const canSend = !send.isPending && !uploading && Boolean(draft.trim() || files.length);
   const replying = reply ? entries.find((e) => e.id === reply.id) : null;
   return (
@@ -145,7 +161,7 @@ export function TimelineComposer({
       className="team-timeline"
       onKeyDownCapture={(e) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-        if (detail && !menu && e.key === "Enter" && (e.metaKey || e.ctrlKey) &&
+        if (detail && !activeSection && !menu && e.key === "Enter" && (e.metaKey || e.ctrlKey) &&
             e.target instanceof Element && e.target.closest(".team-editor-wrap")) {
           e.preventDefault();
           if (canSend) send.mutate();
@@ -183,15 +199,58 @@ export function TimelineComposer({
     >
       <div className={detail ? "v3-issue-scroll" : undefined}>
       {children}
-      {detail ? <header className="v3-activity-heading"><h2>{heading} <small>{entries.length}</small></h2>{subscription}</header>
+      {sections && <nav className="v3-task-sections" aria-label="任务内容">
+        {[{id:"activity",title:heading || "动态",count:activityCount},...sections].map(section=><button key={section.id} type="button" aria-pressed={(activeSection?.id || "activity") === section.id} onClick={()=>onSectionChange?.(section.id)}>{section.title}{section.count !== undefined && <small>{section.count}</small>}</button>)}
+      </nav>}
+      {activeSection ? activeSection.body : <>
+      {detail ? <header className="v3-activity-heading"><h2>{heading}{!sections && <> <small>{activityCount}</small></>}</h2>{subscription}</header>
         : <h3>{heading || text("collaboration")}</h3>}
+      {activityContext}
       {!detail && entries.length === 0 && <Empty>{text("noComments")}</Empty>}
       {entries.map((entry) => {
         const failedRun = failureForEntry(entry, runs);
+        const archiveRuns=archiveAgentRuns.safeParse(entry.details?.archive_agent_runs).data || [];
         const parent = entries.find((e) => e.id === entry.parent_id);
+        const comment = entry.type === "comment" && !entry.deleted_at ? commentRows.data?.find(c => c.id === entry.id) : undefined;
+        const replyTo = () => { setReply(entry); editor.current?.focus(); };
+        const commentContent = entry.type === "comment" ? (
+          <>
+            {isRecoveryNotice(entry) && !entry.deleted_at ? (
+              <div><p>{text("delegatedFailureNotice")}</p><details><summary>{text("diagnostics")}</summary><pre>{entry.content}</pre></details></div>
+            ) : failedRun ? (
+              <div>
+                <p>
+                  {text(
+                    runFailureHint(
+                      failedRun.error,
+                      failedRun.failure_reason,
+                    ),
+                  )}
+                </p>
+                <details>
+                  <summary>{text("diagnostics")}</summary>
+                  <pre>{entry.content}</pre>
+                </details>
+              </div>
+            ) : (
+              <CollapsibleMessage
+                content={
+                  entry.deleted_at
+                    ? text("deletedComment")
+                    : entry.content || ""
+                }
+              />
+            )}
+            <div className="team-comment-files">
+              {entry.attachments?.map((f) => (
+                archived ? <ArchiveCommentFile key={f.id} file={f} /> : <FileButton key={f.id} file={f} />
+              ))}
+            </div>
+          </>
+        ) : null;
         return (
           <article
-            className={`team-entry-row ${entry.type === "activity" ? "team-activity" : ""}`}
+            className={`team-entry-row ${entry.type === "activity" ? "team-activity" : "team-comment-entry"}`}
             id={`comment-${entry.id}`}
             key={entry.id}
           >
@@ -201,7 +260,7 @@ export function TimelineComposer({
                 <strong>
                   {entryName(entry)}
                 </strong>
-                <time>{new Date(entry.created_at).toLocaleString()}</time>
+                <time dateTime={entry.created_at}>{detail ? taskTimelineDate.format(new Date(entry.created_at)) : new Date(entry.created_at).toLocaleString()}</time>
               </div>
               {entry.parent_id && (
                 <button
@@ -226,38 +285,9 @@ export function TimelineComposer({
                 </button>
               )}
               {entry.type === "comment" ? (
-                <>
-                  {isRecoveryNotice(entry) && !entry.deleted_at ? (
-                    <div><p>{text("delegatedFailureNotice")}</p><details><summary>{text("diagnostics")}</summary><pre>{entry.content}</pre></details></div>
-                  ) : failedRun ? (
-                    <div>
-                      <p>
-                        {text(
-                          runFailureHint(
-                            failedRun.error,
-                            failedRun.failure_reason,
-                          ),
-                        )}
-                      </p>
-                      <details>
-                        <summary>{text("diagnostics")}</summary>
-                        <pre>{entry.content}</pre>
-                      </details>
-                    </div>
-                  ) : (
-                    <CollapsibleMessage
-                      content={
-                        entry.deleted_at
-                          ? text("deletedComment")
-                          : entry.content || ""
-                      }
-                    />
-                  )}
-                  <div className="team-comment-files">
-                    {entry.attachments?.map((f) => (
-                      <FileButton key={f.id} file={f} />
-                    ))}
-                  </div>
+                comment ? <CommentActions comment={comment} onReply={replyTo}>{commentContent}</CommentActions> : <>
+                  {commentContent}
+                  {!entry.deleted_at && <button className="v3-comment-reply" type="button" onClick={replyTo}>{text("reply")}</button>}
                 </>
               ) : (
                 <EventSummary
@@ -267,28 +297,19 @@ export function TimelineComposer({
                   waiting={waitingAtEvaluation(entry, runs)}
                 />
               )}
-              <div className="team-related-runs">
-                {entry.type==="comment"&&!entry.deleted_at&&commentRows.data?.filter(c=>c.id===entry.id).map(c=><CommentActions key={c.id} comment={c}/>)}
-                {entry.type === "comment" && !entry.deleted_at && (
-                  <button
-                    className="team-text-action"
-                    onClick={() => {
-                      setReply(entry);
-                      editor.current?.focus();
-                    }}
-                  >
-                    {text("reply")}
-                  </button>
-                )}
 
-              </div>
+              {!!archiveRuns.length && <div className="archive-comment-agent-runs">
+                {archiveRuns.map(run=><p key={run.id} role={run.status==="failed"?"alert":"status"}>{run.name} · {run.status==="failed" ? run.failure : run.status==="running" ? "正在回复…" : "等待回复…"}{run.status==="failed" && run.can_retry && <Action disabled={retryAgent.isPending} onClick={()=>retryAgent.mutate(run.id)}>重试</Action>}</p>)}
+                <Failure error={retryAgent.error}/>
+              </div>}
               <MemberExecutions entry={entry} runs={runs} name={people.name} />
             </div>
           </article>
         );
       })}
+      </>}
       </div>
-      <div className={detail ? "v3-fixed-comment" : undefined}><div className="team-composer">
+      <div hidden={!!activeSection} className={detail ? "v3-fixed-comment" : undefined}><div className="team-composer">
         {replying && (
           <div className="team-reply-target">
             <button
@@ -328,12 +349,26 @@ export function TimelineComposer({
           />
         </div>
         <Failure error={send.error || people.squads.error} />
+        {!archived && send.data && "trigger_outcomes" in send.data && send.data.trigger_outcomes.some(outcome => outcome.status === "blocked") && (
+          <p role="status" className="team-muted">评论已发送，部分智能体未启动：{send.data.trigger_outcomes.filter(outcome => outcome.status === "blocked").map(outcome => people.name(outcome.target_id)).join("、")}。请检查调用权限或运行时。</p>
+        )}
         <UploadFiles
           inputRef={fileInput}
           buttonLabel={detail ? "评论添加附件" : undefined}
           onPendingChange={setUploading}
           files={files}
-          onChange={setFiles}
+          onChange={next => {
+            const retained = new Set(next.map(f => f.id));
+            for (const id of staged.current.keys()) if (!retained.has(id)) staged.current.delete(id);
+            setFiles(next);
+          }}
+          maxFiles={archived ? 4 : undefined}
+          stageFile={archived ? file => {
+            if (!file.size || file.size > 3 * 1024 * 1024 || new TextEncoder().encode(file.name).length > 255) throw Error("单个附件须在 3 MB 以内");
+            const id = crypto.randomUUID();
+            staged.current.set(id, file);
+            return historyAttachment(workspace.id, issue.id, id, file.name, file.size);
+          } : undefined}
           disabled={send.isPending}
         >
           <div className="team-mention-container">
@@ -389,4 +424,22 @@ export function TimelineComposer({
       </div></div>
     </section>
   );
+}
+
+function ArchiveCommentFile({file}: {file: Attachment}) {
+  const { workspace } = useTeam();
+  const [open, setOpen] = useState(false);
+  const download = useTeamAction(async () => {
+    if (!file.issue_id) return;
+    const blob = await archivedTaskFile(workspace.id, file.issue_id, file.id);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  });
+  return <><button className="team-file-link" onClick={() => setOpen(true)}>{file.filename}</button>
+    {open && <Modal title={file.filename} onClose={() => setOpen(false)}><Action disabled={download.isPending} onClick={() => download.mutate()}>{text("download")}</Action><Failure error={download.error}/></Modal>}
+  </>;
 }

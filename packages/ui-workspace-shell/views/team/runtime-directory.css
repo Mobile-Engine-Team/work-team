@@ -27,10 +27,19 @@
   padding: 4px 6px;
   border-radius: 5px;
 }
-.mw-runtime .rt-toolbar select {
-  color: var(--mw-gray-1);
+.mw-runtime .rt-scope-icon { color: var(--mw-gray-3); }
+.mw-runtime .rt-scope > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 0;
+  border-radius: 5px;
   font-size: 14px;
+  font-weight: 500;
 }
+.mw-runtime .rt-scope > summary svg { color: var(--mw-gray-3); }
+.mw-runtime .rt-tools summary.rt-add-trigger { justify-content: center; width: 28px; height: 28px; padding: 0; }
+.mw-runtime .rt-tools details[open] > summary { background: var(--mw-hover); }
 .mw-runtime .rt-tools {
   margin-left: auto;
   display: flex;
@@ -47,7 +56,7 @@
 .mw-runtime .rt-menu {
   position: absolute;
   right: 12px;
-  top: 38px;
+  top: calc(100% - 3px);
   z-index: 4;
   display: grid;
   min-width: 170px;
@@ -57,6 +66,29 @@
   background: var(--mw-home-pane);
   box-shadow: 0 4px 16px #10274420;
 }
+.mw-runtime .rt-add-menu { width: min(224px, calc(100% - 24px)); right: 8px; }
+.mw-runtime .rt-scope-menu { left: 37px; right: auto; }
+.mw-runtime .rt-menu button {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 5px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+}
+.mw-runtime .rt-menu button > svg { flex: none; }
+.mw-runtime .rt-menu button:disabled { opacity: .5; cursor: default; background: transparent; }
+.mw-runtime .rt-menu button > small { flex: none; white-space: nowrap; font-size: 10px; }
+.mw-runtime .rt-menu-copy { flex: 1; min-width: 0; }
+.mw-runtime .rt-menu-copy small { display: block; font-size: 11px; line-height: 15px; }
+.mw-runtime .rt-menu-heading { padding: 6px 8px 4px; color: var(--mw-gray-3); font-size: 11px; font-weight: 500; }
+.mw-runtime .rt-menu-divider { border-top: 1px solid var(--mw-gray-7); margin-top: 4px; padding-top: 6px; }
+.mw-runtime .rt-menu-extension { padding-top: 4px; }
+.mw-runtime .rt-menu-unselected { visibility: hidden; }
 .mw-runtime .rt-list-scroll {
   overflow: auto;
   flex: 1;
@@ -268,10 +300,6 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.team-root .wb-main > .team-content:has(.v3-space) {
-  padding: 20px 24px 48px;
-  scrollbar-width: none;
-}
 .mw-runtime .rt-object-body {
   padding: 32px;
 }
@@ -361,9 +389,6 @@
   padding: 8px 0;
 }
 @media (max-width: 760px) {
-  .team-root .wb-main > .team-content:has(.v3-space) {
-    padding-inline: 12px;
-  }
   .mw-runtime .rt-object-body {
     padding: 12px;
   }
@@ -399,3 +424,50 @@
   background: #f5ecd780;
   color: #d5a63c;
 }
+.mw-runtime .rt-identity {gap:12px;margin-bottom:28px;}
+.mw-runtime .rt-identity h2 {font-size:22px;line-height:30px;letter-spacing:-.4px;font-weight:600;overflow-wrap:anywhere;}
+.mw-runtime .rt-agent-item {border:1px solid var(--mw-divider);border-radius:8px;margin-bottom:6px;}
+.mw-runtime .rt-agent-item strong {flex:1;min-width:0;overflow-wrap:anywhere;font-weight:500;}
+.mw-runtime .rt-agent-item small,.mw-runtime .rt-agent-item > svg {color:var(--mw-gray-3);}
+.mw-runtime .rt-agent-empty {display:grid;justify-items:center;gap:12px;padding:36px 16px;border:1px solid var(--mw-divider);border-radius:8px;}
+.rt-access-members {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;}
+.rt-member-options {display:grid;gap:4px;max-height:240px;overflow:auto;}
+.rt-member-options label {display:flex;align-items:center;gap:10px;padding:8px;border-radius:6px;}
+.rt-member-options label:hover {background:var(--mw-gray-9);}
+
+/* Keep the catalog and object views aligned to the same runtime geometry. */
+.mw-runtime .rt-table-head > :nth-child(3),
+.mw-runtime .rt-grid > .rt-agent-count { justify-content: flex-end; }
+.mw-runtime .rt-grid > .rt-name { gap: 8px; }
+.mw-runtime .rt-name > svg { color: var(--mw-gray-3); flex: none; }
+.mw-runtime .rt-name strong { font-size: 14px; }
+.mw-runtime .rt-grid > .rt-load { display: block; color: var(--mw-gray-3); }
+.mw-runtime .rt-group small { margin-left: 8px; }
+.mw-runtime .rt-cloud-row[aria-disabled="true"] .rt-name { color: var(--mw-gray-3); }
+.mw-runtime .rt-properties { padding: 24px 16px; }
+.mw-runtime .rt-properties h3 { font-size: 12px; font-weight: 500; margin: 0 0 16px; }
+.mw-runtime .rt-properties dl { grid-template-columns: 72px minmax(0, 1fr); align-items: center; grid-auto-rows: minmax(36px, auto); gap: 0 4px; margin: 0; }
+.mw-runtime .rt-object-icon { border-radius: 12px; background: var(--mw-home-pane); }
+.mw-runtime .rt-identity h2 { margin: 0 0 4px; }
+.mw-runtime .rt-identity small:not(.rt-local-tag) { display: block; line-height: 16px; }
+.mw-runtime .rt-identity h2 .rt-local-tag { margin: 0; }
+@media (max-width: 1050px) {
+  .mw-runtime .rt-grid { grid-template-columns: minmax(240px, 1fr) 82px 42px 82px 86px; gap: 10px; padding-inline: 10px; }
+  .mw-runtime .rt-properties { width: 180px; padding: 20px 12px; }
+}
+@media (max-width: 760px) {
+  .mw-runtime .rt-properties { width: min(145px, 38%); }
+  .mw-runtime .rt-properties dl { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 4px; }
+  .mw-runtime .rt-properties dd { margin-bottom: 8px; }
+}
+
+.team-modal.rt-connect-dialog { width: min(540px, calc(100vw - 32px)); }
+.rt-connect-dialog .rt-connect-intro { font-size: 13px; color: var(--mw-gray-3); line-height: 21px; margin: 0 0 16px; }
+.rt-connect-dialog .rt-connect-fields { display: grid; gap: 10px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.rt-connect-dialog .rt-connect-fields > small { margin: -4px 0 0; color: var(--mw-gray-3); font-size: 11px; }
+.rt-connect-dialog .rt-connect-host { display: grid; grid-template-columns: minmax(0, 1fr) minmax(73px, 100px); gap: 12px; }
+.rt-connect-dialog .rt-connect-fields .team-field { margin: 0; }
+.rt-connect-dialog .rt-connect-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--mw-gray-7); }
+.rt-connect-dialog .rt-connect-success { margin: 8px 0; padding: 14px; color: var(--mw-gray-2); background: var(--mw-gray-9); border-radius: 8px; }
+.rt-connect-dialog .rt-connect-verify { display: flex; justify-content: flex-end; margin: -2px 0 10px; }
+.rt-connect-dialog .rt-connect-footer { flex-wrap: wrap; }

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@multica/core/api";
 import { RuntimeAccessRevocationPlanSchema } from "@multica/core/api/schemas";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { request } from "../workbench/api";
 import { useSearchParams } from "react-router-dom";
-import { SquareTerminal, Bot, ChevronRight, MoreHorizontal, RefreshCw, ScrollText, Square, Cpu, Laptop, PanelRight, Plus, Server, Wifi, WifiOff } from "../icons";
+import { SquareTerminal, Bot, Check, ChevronDown, ChevronRight, Pencil, MoreHorizontal, RefreshCw, ScrollText, Square, Cpu, Laptop, PanelRight, Plus, Server, Wifi, WifiOff } from "../icons";
 import type { Agent, AgentRuntime } from "@multica/core/types";
 import { teamApi, text, useTeam, useTeamAction, useTeamQuery } from "./client";
 import {
@@ -18,14 +18,16 @@ import { Action, Failure, Field, Input, Modal } from "./ui";
 import { QoderConnection } from "./qoder-connection";
 import { RuntimeProfileForm } from "./runtime-profiles";
 import { RemoteHost } from "./remote-host";
+import { AvatarArtwork } from "./workspace-avatar";
+import { Users } from "lucide-react";
 
-import codexLogo from "../../../../mloop/design-v3/assets/runtime-providers/codex.svg?inline";
-import claudeLogo from "../../../../mloop/design-v3/assets/runtime-providers/claude.svg?inline";
-import cursorLogo from "../../../../mloop/design-v3/assets/runtime-providers/cursor.svg?inline";
-import qoderLogo from "../../../../mloop/design-v3/assets/runtime-providers/qoder.svg?inline";
+import codexLogo from "../../../../desktop/renderer/assets/codex.svg?inline";
+import claudeLogo from "../../../../desktop/renderer/assets/claude.svg?inline";
+import cursorLogo from "../../../../desktop/renderer/assets/cursor.svg?inline";
+import qoderLogo from "../../../../desktop/renderer/assets/qoder.svg?inline";
 
 const providerLogos: Record<string,string>={codex:codexLogo,claude:claudeLogo,cursor:cursorLogo,qoder:qoderLogo};
-function ProviderLogo({provider,size=16}:{provider:string;size?:number}) {
+export function ProviderLogo({provider,size=16}:{provider:string;size?:number}) {
   const image=providerLogos[provider];
   return <span className="rt-provider-icon" role="img" aria-label={provider} title={provider}>
     {image ? <img src={image} alt="" width={size} height={size}/> : <Cpu size={size}/>}
@@ -39,10 +41,10 @@ type Props = {
   manage: boolean;
   loading: boolean;
 };
-function machineKey(r: Runtime) {
+export function machineKey(r: Runtime) {
   return r.daemon_id || r.id;
 }
-function machineName(rows: Runtime[]) {
+export function machineName(rows: Runtime[]) {
   const first = rows[0];
   const shared =
     first.custom_name && rows.every((r) => r.custom_name === first.custom_name);
@@ -53,7 +55,7 @@ function machineName(rows: Runtime[]) {
     first.name
   );
 }
-function runtimeName(r: Runtime) {
+export function runtimeName(r: Runtime) {
   return r.name.replace(/\s+\([^)]+\)$/, "");
 }
 function ConnectionState({ online }: { online: boolean }) {
@@ -135,10 +137,20 @@ function RuntimeSettings({
       max_concurrent_tasks: limit ? Number(limit) : null,
     });
   });
+  const {workspace,user} = useTeam();
+  const [sharing, setSharing] = useState(false);
+  const [memberQuery,setMemberQuery] = useState("");
+  const [allowed,setAllowed] = useState<string[]>([]);
+  const members = useTeamQuery(["members"],() => teamApi.listMembers(workspace.id),sharing);
+  const visibility = runtime.visibility === "public" ? "public" : runtime.shared_with?.length ? "members" : "private";
+  const openMembers = () => { setAllowed(runtime.shared_with || []);setMemberQuery("");setSharing(true); };
   const [plan, setPlan] =
     useState<z.output<typeof RuntimeAccessRevocationPlanSchema>>();
+  const [pendingAllowed,setPendingAllowed] = useState<string[]>([]);
   const share = useTeamAction(
-    async (choice: "private" | "public" | "confirm") => {
+    async (choice: "private" | "public" | "members" | "confirm") => {
+      const sharedWith = choice === "confirm" ? pendingAllowed : choice === "members" ? allowed : [];
+      setPendingAllowed(sharedWith);
       try {
         if (choice === "confirm") {
           if (!plan) return;
@@ -146,11 +158,13 @@ function RuntimeSettings({
             runtime.id,
             plan.agents.map((a) => a.id),
             plan.activeTaskIds,
+            sharedWith,
           );
         } else {
-          await teamApi.updateRuntime(runtime.id, { visibility: choice });
+          await teamApi.updateRuntime(runtime.id, { visibility: choice === "public" ? "public" : "private", shared_with:sharedWith });
         }
         setPlan(undefined);
+        setSharing(false);
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
           const parsed = RuntimeAccessRevocationPlanSchema.safeParse(
@@ -176,13 +190,15 @@ function RuntimeSettings({
             <select
               aria-label="运行时可见性"
               disabled={!editable || share.isPending}
-              value={runtime.visibility}
-              onChange={(e) =>
-                share.mutate(e.target.value === "public" ? "public" : "private")
-              }
+              value={visibility}
+              onChange={(e) => {
+                if (e.target.value === "members") openMembers();
+                else share.mutate(e.target.value === "public" ? "public" : "private");
+              }}
             >
               <option value="private">私有</option>
-              <option value="public">工作区共享</option>
+              <option value="public">公开</option>
+              <option value="members">指定成员</option>
             </select>
           </Field>
           <small>
@@ -192,6 +208,7 @@ function RuntimeSettings({
                 ? "仅所有者与获授权成员可以使用此运行时。"
                 : "仅所有者可以使用此运行时。"}
           </small>
+          {visibility === "members" && editable && <div className="rt-access-members"><span>共享给成员 · {runtime.shared_with?.length} 位成员</span><Action size="sm" onClick={openMembers}>编辑</Action></div>}
         </div>
         {!plan && <Failure error={share.error} />}
       </section>
@@ -207,12 +224,14 @@ function RuntimeSettings({
               placeholder="未限制"
               disabled={!editable}
               value={limit}
+              onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing && !saveLimit.isPending) saveLimit.mutate(); }}
               onChange={(e) => {
                 setLimit(e.target.value);
                 setError("");
               }}
             />
           </Field>
+          <small>此运行时上所有智能体同时运行的上限（1–50）。留空表示不限制。</small>
           {editable && (
             <Action
               disabled={
@@ -228,6 +247,16 @@ function RuntimeSettings({
           <Failure error={saveLimit.error} />
         </div>
       </section>
+      {sharing && !plan && <Modal title="共享给成员" onClose={() => { if(!share.isPending) setSharing(false); }}>
+        <Input aria-label="搜索成员" placeholder="搜索成员" value={memberQuery} onChange={e => setMemberQuery(e.target.value)}/>
+        <div className="rt-member-options">
+          {members.data?.filter(m => m.user_id !== user.id && `${m.name} ${m.email}`.toLowerCase().includes(memberQuery.trim().toLowerCase())).map(m =>
+            <label key={m.user_id}><input type="checkbox" checked={allowed.includes(m.user_id)} onChange={e => setAllowed(e.target.checked ? [...allowed,m.user_id] : allowed.filter(id => id !== m.user_id))}/><span>{m.name || m.email}</span></label>)}
+          {!members.isPending && !members.data?.some(m => m.user_id !== user.id && `${m.name} ${m.email}`.toLowerCase().includes(memberQuery.trim().toLowerCase())) && <p>没有匹配的成员。</p>}
+        </div>
+        <Failure error={members.error || share.error}/>
+        <div className="team-actions"><Action disabled={share.isPending} onClick={() => setSharing(false)}>取消</Action><Action primary disabled={share.isPending || !allowed.length} onClick={() => share.mutate("members")}>完成</Action></div>
+      </Modal>}
       {plan && (
         <Modal title="收回运行时访问权限" onClose={() => setPlan(undefined)}>
           <p>
@@ -297,16 +326,20 @@ export function RuntimeDirectory({
     );
   }
   const menu = useRef<HTMLDetailsElement>(null);
+  const scopeMenu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function dismiss(event: PointerEvent | KeyboardEvent) {
-      if (!menu.current?.open || document.querySelector('[role="dialog"]'))
-        return;
-      if (
-        event instanceof KeyboardEvent
-          ? event.key === "Escape"
-          : event.target instanceof Node && !menu.current.contains(event.target)
-      )
-        menu.current.open = false;
+      if (document.querySelector('[role="dialog"]')) return;
+      for (const disclosure of [menu.current, scopeMenu.current]) {
+        if (!disclosure?.open) continue;
+        if (event instanceof KeyboardEvent) {
+          if (event.key !== "Escape") continue;
+          disclosure.open = false;
+          disclosure.querySelector("summary")?.focus({ preventScroll: true });
+        } else if (event.target instanceof Node && !disclosure.contains(event.target)) {
+          disclosure.open = false;
+        }
+      }
     }
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", dismiss);
@@ -388,6 +421,18 @@ export function RuntimeDirectory({
   const bound = (rs: Runtime[]) =>
     agents.filter((a) => rs.some((r) => r.id === a.runtime_id));
   const config = runtimes.find((r) => r.provider === "qoder_cloud");
+  const registeredLocal = !!daemon.data?.daemonId && groups.has(daemon.data.daemonId);
+  const onlineCount = [...groups.values()].filter((rs) => rs.some((r) => r.status === "online")).length;
+  const filters = [
+    { value: "all", label: "全部运行时", count: groups.size },
+    { value: "online", label: "在线", count: onlineCount },
+    { value: "offline", label: "离线", count: groups.size - onlineCount },
+  ];
+  const focusAdd = () => menu.current?.querySelector("summary") ?? null;
+  function closeAdd() { if (menu.current) menu.current.open = false; }
+  function menuCopy(label: string, hint?: string): ReactNode {
+    return <span className="rt-menu-copy">{label}{hint && <small>{hint}</small>}</span>;
+  }
   function localAction(compact=false) {
     return (
       <Action
@@ -408,7 +453,7 @@ export function RuntimeDirectory({
       <header className="rt-toolbar">
         {mid ? (
           <>
-            <button onClick={() => navigate()}>运行时</button>
+            <button className="rt-back" onClick={() => navigate()}>运行时</button>
             <ChevronRight size={13} />
             {group && (
               <button onClick={() => navigate(mid)}>
@@ -424,37 +469,64 @@ export function RuntimeDirectory({
             )}
           </>
         ) : (
-          <><Server size={16}/><select
-            aria-label="筛选运行时"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="all">全部运行时</option>
-            <option value="online">在线</option>
-            <option value="offline">离线</option>
-          </select></>
+          <>
+            <Server size={16} className="rt-scope-icon" />
+            <details className="rt-scope" ref={scopeMenu}>
+              <summary aria-label="筛选运行时">
+                {filters.find((option) => option.value === filter)?.label}<ChevronDown size={13}/>
+              </summary>
+              <div className="rt-menu rt-scope-menu" role="group" aria-label="运行时范围">
+                {filters.map(({value, label, count}) => (
+                  <button key={value} type="button" aria-pressed={filter === value} onClick={() => {
+                    setFilter(value);
+                    if (scopeMenu.current) scopeMenu.current.open = false;
+                    scopeMenu.current?.querySelector("summary")?.focus({ preventScroll: true });
+                  }}>
+                    <span className="rt-menu-copy">{label}</span><small>{count}</small>
+                    <Check size={14} className={filter === value ? "" : "rt-menu-unselected"}/>
+                  </button>
+                ))}
+              </div>
+            </details>
+          </>
         )}
         <div className="rt-tools">
           {!mid ? (
             <details ref={menu}>
-              <summary aria-label="添加运行时">
+              <summary className="rt-add-trigger" aria-label="添加运行时" title="添加运行时">
                 <Plus size={17} />
               </summary>
-              <div className="rt-menu">
-                {localAction()}
-                <RemoteHost />
-                {manage && (
-                  <Action onClick={() => setEditProfile("new")}>
-                    添加自定义运行时
-                  </Action>
-                )}
+              <div className="rt-menu rt-add-menu" role="group" aria-label="运行时连接方式">
+                <div className="rt-menu-heading">机器</div>
+                <button type="button" disabled={enabled || daemon.isPending || daemon.data?.state === "unavailable" || control.isPending}
+                  aria-label={enabled ? "这台电脑，已连接" : text("enableLocal")}
+                  onClick={() => { closeAdd(); focusAdd()?.focus({ preventScroll: true }); control.mutate("enable"); }}>
+                  <Laptop size={16}/>{menuCopy("这台电脑", enabled ? undefined : "启用本机执行端")}
+                  {enabled && <Check size={14}/>}
+                </button>
+                {enabled && !registeredLocal && <button type="button" disabled={control.isPending}
+                  onClick={() => { closeAdd(); focusAdd()?.focus({ preventScroll: true }); control.mutate("stop"); }}>
+                  <Square size={14}/>{menuCopy(text("stopLocal"))}
+                </button>}
+                <RemoteHost trigger={(open) => <button type="button" onClick={() => { closeAdd(); open(); }}>
+                  <SquareTerminal size={16}/>{menuCopy("其他机器或服务器", "通过 SSH 连接远程执行端")}
+                </button>} finalFocus={focusAdd}/>
+                <div className="rt-menu-heading rt-menu-divider">云服务</div>
+                {manage ? <QoderConnection manage trigger={(open) => <button type="button" onClick={() => { closeAdd(); open(); }}>
+                  <Server size={16}/>{menuCopy("Qoder Cloud Agents")}
+                </button>} finalFocus={focusAdd}/> : <button type="button" disabled><Server size={16}/>{menuCopy("Qoder Cloud Agents")}<small>需管理员</small></button>}
+                <button type="button" disabled><Server size={16}/>{menuCopy("Cursor Cloud Agents")}<small>即将推出</small></button>
+                <button type="button" disabled><Server size={16}/>{menuCopy("Claude Managed Agents")}<small>即将推出</small></button>
+                {manage && <div className="rt-menu-divider rt-menu-extension"><button type="button" onClick={() => { closeAdd(); setEditProfile("new"); }}>
+                  <Plus size={16}/>{menuCopy("添加自定义运行时")}
+                </button></div>}
               </div>
             </details>
           ) : (
             <>
               {group && !selected && mine && (
                 <details ref={menu}><summary aria-label="机器操作"><MoreHorizontal size={16}/></summary><div className="rt-menu">
-                  <button onClick={()=>{if(menu.current) menu.current.open=false;setName(machineName(group));setRename(true);}}>重命名机器</button>
+                  <button onClick={()=>{if(menu.current) menu.current.open=false;setName(machineName(group));setRename(true);}}><Pencil size={15}/>重命名机器</button>
                 </div></details>
               )}
               <button
@@ -479,11 +551,11 @@ export function RuntimeDirectory({
                 </span>
               ))}
             </div>
-            <div className="rt-group" role="row">
+            {(visible.length > 0 || filter === "all") && <div className="rt-group" role="row">
               <span role="rowheader">
                 机器 <small>{visible.length}</small>
               </span>
-            </div>
+            </div>}
             {visible.map(([key, rs]) => (
               <button
                 key={key}
@@ -491,22 +563,20 @@ export function RuntimeDirectory({
                 role="row"
                 onClick={() => navigate(key)}
               >
-                <span role="gridcell">
+                <span role="gridcell" className="rt-name">
                   {rs[0].daemon_id === daemon.data?.daemonId ? <Laptop size={16}/> : <SquareTerminal size={16}/>}
                   <strong>{machineName(rs)}</strong>
                   {rs[0].daemon_id === daemon.data?.daemonId && (
-                    <small>本机</small>
+                    <small className="rt-local-tag">本机</small>
                   )}
-                  <small>{ownerName(rs[0].owner_id)}</small>
+                  <small>{rs[0].owner_id === user.id ? "你" : ownerName(rs[0].owner_id)}</small>
                 </span>
-                <span role="gridcell">
+                <span role="gridcell" className="rt-harness">
                   {[...new Set(rs.map((r) => r.provider))].map(provider=><ProviderLogo key={provider} provider={provider}/>)}
                 </span>
-                <span role="gridcell">{bound(rs).length}</span>
-                <span role="gridcell">{loadText(rs)}</span>
-                <ConnectionState
-                  online={rs.some((r) => r.status === "online")}
-                />
+                <span className="rt-agent-count" role="gridcell">{bound(rs).length}</span>
+                <span className="rt-load" role="gridcell" title={loadText(rs)}>{loadText(rs)}</span>
+                <span role="gridcell"><ConnectionState online={rs.some((r) => r.status === "online")}/></span>
               </button>
             ))}
             {!visible.length && (
@@ -518,52 +588,54 @@ export function RuntimeDirectory({
                     : "没有符合此状态的机器"}
               </p>
             )}
-            <div className="rt-group" role="row">
-              <span role="rowheader">
-                云服务 <small>{qoder.data?.enabled || config ? 1 : 0}</small>
-              </span>
-            </div>
-            <div className="rt-grid rt-cloud-row" role="row">
-              <span role="gridcell">
-                <ProviderLogo provider="qoder"/>Qoder Cloud Agents<small>Qoder 提供</small>
-                {manage && <QoderConnection manage/>}
-              </span>
-              <span>—</span>
-              <span>{config ? bound([config]).length : "—"}</span>
-              <span>—</span>
-              <span>
-                {config ? (
-                  <ConnectionState online={config.status === "online"} />
-                ) : qoder.isError ? (
-                  "状态不可用"
-                ) : qoder.data?.hasToken ? (
-                  qoder.data.enabled ? (
-                    "等待注册"
-                  ) : (
-                    "已停用"
-                  )
-                ) : manage ? (
-                  <small className="rt-badge rt-warning">未连接</small>
-                ) : (
-                  "无可用连接"
-                )}
-              </span>
-            </div>
-            {["Cursor Cloud Agents", "Claude Managed Agents"].map((v, i) => (
-              <div
-                key={v}
-                role="row"
-                aria-disabled="true"
-                className="rt-grid rt-cloud-row"
-              >
-                <span role="gridcell">
-                  <ProviderLogo provider={i ? "claude" : "cursor"}/>
-                  {v}
-                  <small>{i ? "Anthropic" : "Cursor"} 提供</small>
+            {filter === "all" && <>
+              <div className="rt-group" role="row">
+                <span role="rowheader">
+                  云服务 <small>{qoder.data?.enabled || config ? 1 : 0}</small>
                 </span>
-                <span className="rt-cloud-status"><small className="rt-badge">即将推出</small></span>
               </div>
-            ))}
+              <div className="rt-grid rt-cloud-row" role="row">
+                <span role="gridcell" className="rt-name">
+                  <ProviderLogo provider="qoder"/><strong>Qoder Cloud Agents</strong><small>Qoder 提供</small>
+                  {manage && <QoderConnection manage/>}
+                </span>
+                <span>—</span>
+                <span className="rt-agent-count">{config ? bound([config]).length : "—"}</span>
+                <span>—</span>
+                <span>
+                  {config ? (
+                    <ConnectionState online={config.status === "online"} />
+                  ) : qoder.isError ? (
+                    "状态不可用"
+                  ) : qoder.data?.hasToken ? (
+                    qoder.data.enabled ? (
+                      "等待注册"
+                    ) : (
+                      "已停用"
+                    )
+                  ) : manage ? (
+                    <small className="rt-badge rt-warning">未连接</small>
+                  ) : (
+                    "无可用连接"
+                  )}
+                </span>
+              </div>
+              {["Cursor Cloud Agents", "Claude Managed Agents"].map((v, i) => (
+                <div
+                  key={v}
+                  role="row"
+                  aria-disabled="true"
+                  className="rt-grid rt-cloud-row"
+                >
+                  <span role="gridcell" className="rt-name">
+                    <ProviderLogo provider={i ? "claude" : "cursor"}/>
+                    <strong>{v}</strong>
+                    <small>{i ? "Anthropic" : "Cursor"} 提供</small>
+                  </span>
+                  <span className="rt-cloud-status"><small className="rt-badge">即将推出</small></span>
+                </div>
+              ))}
+            </>}
             {!!profiles.data?.length && (
               <>
                 <div className="rt-group">
@@ -697,15 +769,15 @@ export function RuntimeDirectory({
                 {tab === "智能体" ? (
                   <section className="rt-section">
                     <header>
-                      <h3>关联智能体</h3>
+                      <h3>智能体</h3>
                     </header>
                     {bound([selected]).map((a) => (
-                      <div className="rt-endpoint" key={a.id}>
-                        <Bot size={16} />
-                        {a.name}
-                      </div>
+                      <button type="button" className="rt-card rt-endpoint rt-agent-item" key={a.id} onClick={() => setParams({view:"agents",agent:a.id})}>
+                        <AvatarArtwork value={a.avatar_url} size={26} fallback={<Bot size={17}/>}/><strong>{a.name}</strong>
+                        <small>{a.owner_id === user.id ? "我" : ownerName(a.owner_id)}</small><ChevronRight size={14}/>
+                      </button>
                     ))}
-                    {!bound([selected]).length && <p>暂无关联智能体</p>}
+                    {!bound([selected]).length && <div className="rt-empty rt-agent-empty"><Users size={26}/><p>还没有智能体绑定到这个运行时。</p></div>}
                   </section>
                 ) : tab === "用量" ? (
                   <RuntimeUsage id={selected.id} />
@@ -737,7 +809,7 @@ export function RuntimeDirectory({
                 <dd>{ownerName(group[0].owner_id)}</dd>
                 {selected ? <>
                   <dt>运行时</dt><dd>{runtimeName(selected)}</dd>
-                  <dt>可见性</dt><dd>{selected.visibility==="public"?"工作区共享":"私有"}</dd>
+                  <dt>可见性</dt><dd>{selected.visibility==="public"?"公开":selected.shared_with?.length?"指定成员":"私有"}</dd>
                   <dt>CLI</dt><dd>{typeof selected.metadata?.cli_version==="string"?selected.metadata.cli_version:"未上报"}</dd>
                 </> : <>
                   <dt>设备</dt><dd>{group[0].device_info || "未上报"}</dd>
@@ -782,7 +854,8 @@ export function RuntimeDirectory({
         />
       )}
       {rename && (
-        <Modal title="重命名机器" onClose={() => setRename(false)}>
+        <Modal title="重命名机器" finalFocus={focusAdd} onClose={() => setRename(false)}>
+          <p className="rt-connect-intro">用于这台机器及其所有运行时。</p>
           <Field label="机器名称">
             <Input
               aria-label="机器名称"

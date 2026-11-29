@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ImagePlus } from "lucide-react";
 
 const colors = [
@@ -7,6 +7,20 @@ const colors = [
   ["绿色", "#49a58b"],
   ["橙色", "#d0a04d"],
 ];
+export function AvatarArtwork({value, fallback, size, alt = ""}: {
+  value?: string | null;
+  fallback: ReactNode;
+  size?: number;
+  alt?: string;
+}) {
+  if (!value) return <>{fallback}</>;
+  if (value.startsWith("emoji:")) {
+    const glyph = value.slice("emoji:".length);
+    return glyph ? <span data-avatar-emoji aria-hidden={!alt} aria-label={alt || undefined} role={alt ? "img" : undefined}>{glyph}</span> : <>{fallback}</>;
+  }
+  return <img src={value} width={size} height={size} alt={alt}/>;
+}
+
 export function WorkspaceAvatar({
   value,
   name,
@@ -92,11 +106,7 @@ export function WorkspaceAvatar({
           onClick={() => input.current?.click()}
         >
           <span className="tm-avatar">
-            {value ? (
-              <img src={value} alt="头像预览" />
-            ) : (
-              [...name.trim()][0] || "团"
-            )}
+            <AvatarArtwork value={value} alt="头像预览" fallback={[...name.trim()][0] || "团"}/>
           </span>
           <span>
             <ImagePlus size={15} />

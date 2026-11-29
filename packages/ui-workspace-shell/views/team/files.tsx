@@ -43,7 +43,7 @@ function FilePreview({file,workspaceId}:{file:z.infer<typeof FileRow>;workspaceI
     }
     return ()=>{controller.abort();if(generated) URL.revokeObjectURL(generated)};
   },[file.id,file.kind,file.filename,file.size,workspaceId]);
-  return url ? <img alt={file.filename} src={url} style={{maxWidth:"100%",maxHeight:"50vh",objectFit:"contain"}}/> : null;
+  return url ? <img alt={file.filename} src={url} className="v3-file-preview"/> : <p>本地保留文件内容，可下载查看。</p>;
 }
 const fileTypes: Record<string,string> = {
   md:"文档", txt:"文档", docx:"文档", csv:"表格", xlsx:"表格", pptx:"演示",
@@ -127,10 +127,11 @@ export function FilesPage() {
       <p>当前无法访问此文件。</p><Action onClick={()=>setSelected("")}>返回文件列表</Action>
     </Modal>}
     {file && <Modal title={file.filename} onClose={()=>setSelected("")} className="v3-file-dialog">
-      <p>来源：{file.source_title} · {uploader(file)}</p>
-      <p>{file.size} 字节 · {fileType(file.filename)}</p>
-      {file.downloadable ? <FilePreview file={file} workspaceId={workspace.id}/> : <p>此记录只有附件名称，没有可下载的文件内容。</p>}
-      <Failure error={download.error}/>
+      <div className="v3-file-dialog-body">
+        <p>来源：{file.source_title} · {uploader(file)}</p>
+        {file.downloadable ? <FilePreview file={file} workspaceId={workspace.id}/> : <p>此记录只有附件名称，没有可下载的文件内容。</p>}
+        <Failure error={download.error} retry={()=>download.mutate()}/>
+      </div>
       <footer><button onClick={()=>showSource(file)}>查看来源</button>
         {file.downloadable && <Action primary disabled={download.isPending} onClick={()=>download.mutate()}><Download size={15}/>下载文件</Action>}</footer>
     </Modal>}

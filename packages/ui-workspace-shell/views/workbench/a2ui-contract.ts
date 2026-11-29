@@ -137,14 +137,27 @@ export function validateA2ui(raw: unknown, data: unknown) {
   return definition;
 }
 
-/** Presentation follows the actual components, without a separate intent route. */
+// A2UI is also the transport for plain chat. Only content widgets make a board;
+// prose and layout wrappers do not, even when the model queried workspace data.
+const textAndLayout = new Set(["Prose", "Stack", "Section", "Split", "Grid", "Disclosure"]);
+
+function sectionPresentation(answer: DynamicAnswer, id: string): "prose" | "board" | undefined {
+  const section = answer.sections[id];
+  if (section?.sdk !== A2UI_SDK) return;
+  try {
+    const { components } = validateA2ui(section.surface, a2uiData(answer, section));
+    if (components.some((node) => !textAndLayout.has(node.component))) return "board";
+    if (components.some((node) => node.component === "Prose")) return "prose";
+  } catch {
+    // The renderer shows a fallback for this surface, not a board.
+  }
+}
+
 export function isProseAnswer(answer: DynamicAnswer): boolean {
-  const sections = Object.values(answer.sections);
-  return sections.length > 0 && sections.every((section) => {
-    const parsed = a2uiSurfaceSchema.safeParse(section.surface);
-    return section.sdk === A2UI_SDK && parsed.success &&
-      parsed.data.components.some((node) => node.component === "Prose") &&
-      parsed.data.components.every((node) =>
-        ["Prose", "Stack", "Section", "Split", "Grid", "Disclosure"].includes(node.component));
-  }) && Object.keys(answer.datasets).length === 0;
+  const sections = answer.plan?.sections.filter(({ id }) => answer.sections[id]) ?? [];
+  return sections.length > 0 && sections.every(({ id }) => sectionPresentation(answer, id) === "prose");
+}
+
+export function hasBoardSurface(answer: DynamicAnswer): boolean {
+  return answer.plan?.sections.some(({ id }) => sectionPresentation(answer, id) === "board") ?? false;
 }

@@ -1,19 +1,19 @@
 import { useState } from "react";
 import { IDSchema, request } from "../workbench/api";
 import { useTeam, useTeamAction } from "./client";
+import { updateArchivedTask } from "./task-history";
 import { Failure } from "./ui";
 
-export function TaskTableLabels({ id, identifier, revision, names, label, placeholder="—" }: {
-  id: string; identifier: string; revision?: number; names: string[]; label?: string; placeholder?: string;
+export function TaskTableLabels({ id, identifier, revision, names, label, archived = false, placeholder="—" }: {
+  id: string; identifier: string; revision?: number; names: string[]; archived?: boolean; label?: string; placeholder?: string;
 }) {
   const {workspace} = useTeam();
   const [draft, setDraft] = useState<{ text: string; revision: number } | null>(null);
-  const saved = names.join(", ");
+  const saved = names.join(archived ? "，" : ", ");
   const update = useTeamAction(async (edit: {text: string; revision: number}) => {
-    await request(workspace.id, "/issues/" + id + "/labels", IDSchema, {
-      names: edit.text.split(/[,，]/).map(s => s.trim()).filter(Boolean),
-      expected_revision: edit.revision,
-    }, "PUT");
+    const names = edit.text.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    if (archived) await updateArchivedTask(workspace.id, id, { label_names: names, expected_revision: edit.revision });
+    else await request(workspace.id, "/issues/" + id + "/labels", IDSchema, { names, expected_revision: edit.revision }, "PUT");
     setDraft(null);
   });
   return <>

@@ -1,0 +1,66 @@
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer {
+  --conversation-edge: var(--mw-gray-7);
+  min-width: 0;
+  position: relative;
+  background: var(--mw-home-pane);
+  border: 1px solid var(--conversation-edge);
+  border-radius: 16px;
+  box-shadow: none;
+}
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer:focus-within {
+  border-color: color-mix(in srgb,var(--mw-brand) 36%, var(--conversation-edge));
+  box-shadow: none;
+}
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > textarea {
+  width: 100%;
+  padding: 13px 16px 9px;
+  min-height: 82px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--mw-text);
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  resize: none;
+}
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > textarea::placeholder {
+  color: var(--mw-gray-4);
+}
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > .mw-conversation-tools,
+.v3-agent-chat .mw-conversation-composer > .team-upload > .team-composer-footer {
+  width: auto;
+  min-height: 40px;
+  margin: 0 12px;
+  padding: 4px 2px;
+  border-top: 1px solid color-mix(in srgb,var(--mw-gray-7) 55%,transparent);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer :is(.wb-send,.room-send,.agent-chat-send,.v3-side-send) {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mw-brand);
+  color: white;
+}
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer :is(.wb-send,.room-send,.agent-chat-send,.v3-side-send):disabled {
+  opacity: 1;
+  background: var(--mw-gray-8);
+  color: var(--mw-gray-4);
+}
+:is(.wb-question,.room-message-payload,.v3-side-question) .team-prose { overflow-wrap: anywhere; white-space: normal; }
+:is(.wb-question,.room-message-payload,.v3-side-question) .team-prose > :first-child { margin-top: 0; }
+:is(.wb-question,.room-message-payload,.v3-side-question) .team-prose > :last-child { margin-bottom: 0; }
+:is(.wb-question,.room-message-payload,.v3-side-question) .team-prose :is(pre,table) { max-width: 100%; overflow-x: auto; }
+
+.v3-agent-chat .mw-conversation-composer > .team-upload { padding: 0; }
+.v3-agent-chat .mw-conversation-composer .team-composer-footer::before { content: none; }

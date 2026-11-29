@@ -7,6 +7,13 @@ export function contribute(ctx, key, label, order, component) {
   ctx.slots.inject(PAGE_SLOT, () => ctx.slots.register({ name: PAGE_SLOT, key, label, order }, component))
 }
 
+// A registered page is enabled by its plugin, but is rendered by the
+// mounted shell. No plugin loader generation owns a copy of its contexts.
+export function contributePage(ctx, key, label, order) {
+  contribute(ctx, key, label, order, ({ renderBuiltinPage, ...props }) =>
+    renderBuiltinPage(key, props))
+}
+
 export function useQuery(call, dependencies) {
   const [revision, setRevision] = useState(0)
   const [state, setState] = useState({ loading: true })

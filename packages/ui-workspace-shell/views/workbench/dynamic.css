@@ -540,3 +540,10 @@ button.wb-bound-value {
  .wb-comparison-head,.wb-record { min-width:490px; }
  .wb-comparison > .wb-check-item > div { grid-template-columns:1fr; gap:4px; }
 }
+
+.wb-board-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}

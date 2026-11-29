@@ -17,5 +17,16 @@
 .v3-files li button:hover {background:var(--mw-hover)}
 .v3-files .v3-files-empty {margin:0;padding:48px 0;text-align:center;font-size:14px}
 .v3-files-empty svg {margin:0 auto 12px}
-.v3-file-dialog footer {display:flex;align-items:center;justify-content:flex-end;gap:12px}
+[data-slot="dialog-overlay"]:has(~ .v3-file-dialog){background:#18181b1a;backdrop-filter:blur(5px)}
+.team-modal.v3-file-dialog{width:min(480px, calc(100vw - 48px));max-height:85dvh;gap:0;padding:0;overflow:hidden;border:1px solid var(--mw-gray-7);border-radius:12px;background:var(--mw-dialog-surface);color:var(--mw-gray-1);box-shadow:0 16px 40px #0f172a24;font-family:"PingFang SC",sans-serif}
+.v3-file-dialog>[data-slot="dialog-header"]{flex:none;min-height:52px;justify-content:center;text-align:left;padding:12px 56px 12px 20px;border-bottom:1px solid var(--mw-divider)}
+.v3-file-dialog [data-slot="dialog-title"]{font-size:16px;line-height:24px;font-weight:600;overflow-wrap:anywhere}
+.v3-file-dialog>[data-slot="dialog-close"]{top:12px;right:20px;width:28px;height:28px;border-radius:4px;background:transparent;color:var(--mw-gray-3)}
+.v3-file-dialog>[data-slot="dialog-close"]:hover{background:var(--mw-hover)}
+.v3-file-dialog-body{min-height:0;padding:20px;overflow:auto;scrollbar-width:thin;line-height:20px;overflow-wrap:anywhere}
+.v3-file-preview{max-width:100%;max-height:50vh;object-fit:contain}
+.v3-file-dialog footer{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--mw-divider);font-size:14px}
+.v3-file-dialog footer>.team-primary[data-slot="button"]{height:28px;gap:7px;padding:0 10px;background:#18181b;border:1px solid #18181b;border-radius:5px;color:#fff;font-size:13px;line-height:18px;font-weight:500}
+.v3-file-dialog footer>.team-primary[data-slot="button"]:hover{background:#303035}
+.v3-file-dialog footer>button:not(.team-primary):hover{text-decoration:underline}
 @media(max-width:760px) {.v3-files {padding:24px 18px 40px}}

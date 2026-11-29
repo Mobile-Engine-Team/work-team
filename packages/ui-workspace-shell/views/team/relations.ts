@@ -36,8 +36,14 @@ export function relatedRuns(
 
 export function excerpt(entry: TimelineEntry): string {
   if (entry.deleted_at) return "";
-  return (entry.content ?? "")
-    .replace(/\[([^\]]+)\]\(mention:\/\/[^)]+\)/g, "$1")
+  return messageExcerpt(entry.content ?? "");
+}
+
+export function messageExcerpt(content: string): string {
+  return content
+    .replace(/!?\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^(?:\s*#{1,6} |\s*[-+*] |\s*> )/gm, "")
+    .replace(/(\*\*\*|___|\*\*|__|~~|`|\*)\s*(.+?)\s*\1/g, "$2")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 150);

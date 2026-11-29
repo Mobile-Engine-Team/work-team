@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
 import { access, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { createTeamModelAuth } from './team-model-auth.js'
@@ -56,8 +57,13 @@ function cliEnv(directory, identity) {
       MULTICA_CODEX_PATH: fixture(), MULTICA_CODEX_MODEL: 'workbench-fixture',
       MULTICA_AGENT_RUNTIME_NAME: 'Workbench Fixture', MULTICA_DAEMON_DEVICE_NAME: 'Workbench Fixture',
     })
-  } else if (managedPi()) {
-    Object.assign(env, {
+  } else {
+    // MobileWork uses Mobile Coder. Reuse Multica's native mc provider and
+    // keep this config confined to the real, authenticated daemon profile.
+    for (const key of ['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG']) {
+      if (process.env[key]?.trim()) env[key] = process.env[key].trim()
+    }
+    if (managedPi()) Object.assign(env, {
       MULTICA_PI_PATH: managedPi(),
       PI_CODING_AGENT_DIR: piSettings(directory),
       PI_OFFLINE: '1',
@@ -103,15 +109,28 @@ async function cli(directory, identity, args) {
   }
 }
 
-async function state(directory, identity) {
-  if (!identity) return { state: 'stopped' }
+async function state(directory, identity, includeDiagnostics = false) {
+  const cliAvailable = includeDiagnostics && !!binary() && await access(binary(), constants.X_OK).then(() => true, () => false)
+  const diagnostics = includeDiagnostics ? { cliAvailable, serverUrl: origin() ? new URL(origin()).origin : undefined } : undefined
+  if (!identity) return { state: 'stopped', diagnostics }
+  if (includeDiagnostics && !cliAvailable) return { state: 'unavailable', daemonId: identity.daemonId, diagnostics }
   const health = JSON.parse(await cli(directory, identity, ['status', '--output', 'json']))
   if (health.port_conflict || (['running', 'starting'].includes(health.status) &&
       (health.daemon_id !== identity.daemonId || health.launched_by !== 'team-workbench' ||
        health.server_url !== identity.origin || health.profile !== profileName(identity)))) {
     throw new WorkbenchError(409, '本机执行端身份或端口冲突。')
   }
-  return { state: health.status, daemonId: identity.daemonId }
+  return {
+    state: health.status, daemonId: identity.daemonId,
+    diagnostics: diagnostics && {
+      ...diagnostics, profile: profileName(identity),
+      cliVersion: typeof health.cli_version === 'string' ? health.cli_version : undefined,
+      deviceName: typeof health.device_name === 'string' ? health.device_name : undefined,
+      uptime: typeof health.uptime === 'string' ? health.uptime : undefined,
+      pid: Number.isSafeInteger(health.pid) && health.pid > 0 ? health.pid : undefined,
+      workspaceCount: Array.isArray(health.workspaces) ? health.workspaces.length : undefined,
+    },
+  }
 }
 
 // The same device log can include commands and conversation payloads. Expose
@@ -245,7 +264,7 @@ export function daemonController(root) {
     const previous = locks.get(userId) || Promise.resolve()
     const job = previous.catch(() => {}).then(async () => {
       let identity = await verify(directory, userId)
-      if (operation === 'daemon.status') return state(directory, identity)
+      if (operation === 'daemon.status') return state(directory, identity, args.includeDiagnostics === true)
       if (operation === 'daemon.logs') return lifecycleLog(directory, identity, args.daemonId)
       if (operation === 'daemon.stop') {
         agents.get(userId)?.cancel()

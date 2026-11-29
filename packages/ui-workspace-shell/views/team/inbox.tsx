@@ -2,10 +2,12 @@ import {
   deduplicateInboxItems,
   deduplicateArchivedInboxItems,
 } from "@multica/core/inbox/queries";
-import { EventSummary } from "../ui-workspace-shell/views/team/event-summary";
+import { EventSummary } from "./event-summary";
 import { useState } from "react";
-import { useQuery, useNavigate, teamApi, text, useTeam, useTeamAction } from "@team-workbench/ui-workspace-shell/client";
-import { Action, Failure, Empty } from "../ui-workspace-shell/views/team/ui";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { teamApi, text, useTeam, useTeamAction } from "./client";
+import { Action, Failure, Empty } from "./ui";
 export function TeamInbox({
   onOpen,
 }: {

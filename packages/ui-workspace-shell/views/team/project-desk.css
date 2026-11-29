@@ -77,14 +77,22 @@ html.openwork-electron .mw-handoff-body .project-start-list {scrollbar-width:aut
   border:1px solid var(--mw-divider);border-radius:12px;background:var(--mw-dialog-surface,var(--mw-surface));font-size:14px;
 }
 .mw-project-form-dialog>[data-slot="dialog-header"] {display:flex;justify-content:center;min-height:66px;padding:16px 22px}
-.mw-project-form-dialog h2 {font-size:18px;line-height:26px;margin:0;font-weight:600}
+.mw-project-form-dialog h2 {font-size:16px;line-height:24px;margin:0;font-weight:600}
+.mw-project-form-dialog>[data-slot="dialog-close"] {
+  width:34px;height:34px;border-radius:6px;background:transparent;color:var(--mw-gray-3);
+}
+.mw-project-form-dialog>[data-slot="dialog-close"]:hover {background:var(--mw-hover)}
 .mw-project-form-body {padding:22px;overflow:auto}
-.mw-project-form-dialog .pd-form label {font-size:13px;line-height:16px;font-weight:500}
-.mw-project-form-dialog .pd-form input,.mw-project-form-dialog .pd-form textarea {display:block;height:36px;min-height:36px;padding:9px 11px;font-size:13px;line-height:16px;font-weight:400}
+.mw-project-form-dialog .pd-form label {gap:0;font-size:13px;line-height:22px;font-weight:400}
+.mw-project-form-dialog .pd-form input,.mw-project-form-dialog .pd-form textarea {display:block;height:36px;min-height:36px;padding:6px 11px;font-size:14px;line-height:22px;font-weight:400}
 .mw-project-form-dialog .pd-form>p {margin:0;font-size:12px;line-height:20px}
-.mw-project-form-dialog footer {display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--mw-divider)}
+.mw-project-form-dialog footer {display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:14px 22px;border-top:1px solid var(--mw-divider)}
 .mw-project-form-dialog .pd-danger {margin-right:auto}
-.mw-project-form-dialog footer button {min-height:34px}
+.mw-project-form-dialog footer button {min-height:36px;font-size:14px;font-weight:400;box-shadow:none}
+.mw-project-form-dialog footer button:not(.pd-danger) {min-width:88px;border-radius:6px}
+.mw-project-form-dialog footer .team-primary:not(:disabled) {background:#1890ff;border-color:#1890ff;color:white}
+.mw-project-form-dialog footer .team-primary:hover:not(:disabled) {background:#0879db;border-color:#0879db}
+.mw-project-form-dialog .pd-form :is(input,textarea):focus {border-color:#1890ff;box-shadow:0 0 0 2px rgb(24 144 255 / .12)}
 
 [data-slot="dialog-overlay"]:has(~ :is(.mw-project-form-dialog,.mw-handoff-dialog,.mw-blueprint-dialog)) {
   background:rgba(24,39,62,.22);backdrop-filter:blur(2px);
@@ -227,7 +235,7 @@ html.openwork-electron .mw-handoff-body .project-start-list {scrollbar-width:aut
   width:12px; height:12px;
 }
 .mw-blueprint .project-canvas-tools button {
-  height:32px; min-height:32px; padding:5px 9px; font-size:12px;
+  height:32px; min-height:32px; padding:5px 8.5px; font-size:12px;
 }
 .mw-blueprint .project-canvas-tools .team-select-trigger {
   height:36px; min-height:36px; padding:0 12px; gap:9px; max-width:100%;
