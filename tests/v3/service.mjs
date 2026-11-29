@@ -357,6 +357,27 @@ await api(c, rooms + "/" + group.id + "/messages", {
   request_id: randomUUID(),
   content: "本次验收编号 " + stamp,
 });
+// Only explicitly linked rooms are returned, and each room is individually permission checked.
+const relatedRooms=source+"?include=conversations";
+const groupDetail=rooms+"/"+group.id;
+const attachTask=groupDetail+"/tasks/"+task.id;
+assert.deepEqual((await api(a,relatedRooms)).conversations.map(row=>row.id),[room.id]);
+assert.deepEqual(await api(c,relatedRooms),{conversations:[]});
+await api(b,attachTask,undefined,{method:"PUT",denied:[404]});
+await api(a,attachTask,undefined,{method:"PUT"});
+await api(a,attachTask,undefined,{method:"PUT"});
+assert.deepEqual((await api(a,relatedRooms)).conversations.map(row=>row.id).sort(),[room.id,group.id].sort());
+const publicSource=(await api(c,relatedRooms)).conversations;
+assert.deepEqual(publicSource.map(row=>row.id),[group.id]);
+assert.equal(publicSource[0].message_id,"");
+assert.ok(publicSource[0].preview.includes(stamp));
+assert.deepEqual((await api(c,groupDetail)).linked_tasks.filter(row=>row.id===task.id).map(row=>row.manual),[true]);
+assert.ok((await api(c,groupDetail+"/search?q="+encodeURIComponent(spec.title))).some(row=>row.id===task.id));
+await api(b,attachTask,undefined,{method:"DELETE",denied:[404]});
+await api(a,attachTask,undefined,{method:"DELETE"});
+assert.deepEqual(await api(c,relatedRooms),{conversations:[]});
+assert.deepEqual((await api(a,relatedRooms)).conversations.map(row=>row.message_id),[message.id]);
+console.log("PASS 跨会话关联、幂等、房主写入、逐会话可见性、双向读取、解除关联后保留来源消息");
 const groupFileMessage=await api(a,rooms+"/"+group.id+"/messages",{...withFiles,request_id:randomUUID()});
 const groupFile=(await api(c,rooms+"/"+group.id)).messages.find(m=>m.id===groupFileMessage.id).files[2].id;
 assert.equal(await api(c,"/workbench/room-files/"+groupFile),"乙");
@@ -372,6 +393,24 @@ const groupDone = await waitResult(
 );
 assert.match(groupDone.messages.find(m=>m.id===mention.id).work.answer, new RegExp(stamp));
 assert.equal(groupDone.messages[0].work, null);
+const roomNoticesPath="/workbench/room-notices";
+const groupNotices=(await api(b,"/inbox")).filter(n=>n.details?.room_id===group.id);
+const workNotice=groupNotices.find(n=>n.details?.message_id===mention.id);
+const groupContext=await api(b,roomNoticesPath);
+assert.equal(groupContext[workNotice.id].source,"三人群聊");
+assert.equal(groupContext[workNotice.id].preview,mentioned.content);
+assert.ok(groupContext[workNotice.id].actor);
+assert.equal((await api(a,roomNoticesPath))[workNotice.id],undefined);
+assert.equal((await api(outsider,roomNoticesPath))[workNotice.id],undefined);
+assert.equal((await api(outsider,roomNoticesPath,undefined,{ws:privateScope.id}))[workNotice.id],undefined);
+await api(c,roomNoticesPath,undefined,{ws:privateScope.id,denied:[403,404]});
+assert.equal((await api(b,rooms+"/"+group.id+"/read",{message_ids:[mention.id]})).count,1);
+const afterExactRead=(await api(b,"/inbox")).filter(n=>n.details?.room_id===group.id);
+assert.ok(afterExactRead.find(n=>n.id===workNotice.id)?.read);
+assert.ok(afterExactRead.some(n=>n.id!==workNotice.id&&!n.read));
+const cGroupNotice=(await api(c,"/inbox")).find(n=>n.details?.message_id===mention.id);
+assert.ok((await api(c,roomNoticesPath))[cGroupNotice.id]);
+console.log("PASS 通知摘要仅向当前参与者解析，单条消息阅读不会标记更早会话历史");
 const conversation = await api(a, "/workbench/conversations", {
   title: "验收",
 });
@@ -440,6 +479,19 @@ for (let i = 0; i < 2; i++) {
   assert.deepEqual([sampleRoom.unread,sampleRoom.tag],[2,"@"]);
   assert.equal(sampleNav.filter(i=>i.kind==="room")[0].id,sampleRoom.id);
   assert.equal(sampleNav.filter(i=>i.project_id===sampleRoom.project_id).reduce((sum,i)=>sum+i.unread,0),3);
+  const seedNotices = (await query("/inbox")).filter(n => !n.read);
+  assert.deepEqual(seedNotices.map(n => n.type), ["new_comment", "room_message", "room_message", "room_message"]);
+  const [seedComment, seedPrivate, seedMention, seedFollowUp] = seedNotices;
+  assert.equal(seedComment.issue_id, seedIssues.find(row => row.identifier === "ANDR-101").id);
+  assert.equal(seedComment.body, "已复现；以下是核对清单。");
+  assert.match(seedComment.details.comment_id, /^[a-f0-9-]{36}$/);
+  const seedContexts = await query("/workbench/room-notices");
+  assert.equal(seedContexts[seedPrivate.id].source, "灰度发布私下确认");
+  assert.match(seedContexts[seedMention.id].preview, /已确认复现条件，请核对验收清单。/);
+  assert.equal(seedContexts[seedFollowUp.id].preview, "修复完成后，我会回归慢速连接和多次重试。");
+  const roomDetail = await query("/workbench/rooms/" + sampleRoom.id);
+  assert.deepEqual(roomDetail.linked_tasks.map(task => task.id), [seedComment.issue_id]);
+  assert.deepEqual(roomDetail.messages.find(msg => msg.id === seedMention.details.message_id).tasks, []);
   const list = (await query("/projects")).projects;
   assert.equal(list.length, 3);
   assert.equal(
@@ -454,6 +506,81 @@ for (let i = 0; i < 2; i++) {
       (i) => i.title === "已归档的旧排查记录",
     ),
   );
+  const tablePath = "/workbench/task-table/rows";
+  const tableBody = {
+    query: { scope: { kind: "workspace" }, filters: { include_sub_issues: true },
+      sort: { field: "updated_at", direction: "desc" } },
+    group: { kind: "none" }, hierarchy: { enabled: false }, page: { limit: 3 },
+  };
+  const seen = [];
+  let cursor = null;
+  do {
+    const page = await query(tablePath, {
+      ...tableBody, page: { ...tableBody.page, cursor },
+    });
+    if (!cursor) assert.equal(page.total, 11);
+    seen.push(...page.rows.map(row => row.issue));
+    cursor = page.next_cursor;
+    assert.ok(seen.length <= 11, "归档分页必须前进且不可重复");
+  } while (cursor);
+  assert.equal(seen.length, 11);
+  assert.equal(new Set(seen.map(row => row.id)).size, 11);
+  const archive = seen.find(row => row.identifier === "ANDR-110");
+  assert.ok(archive.metadata.workbench_archived_at);
+  assert.deepEqual([archive.status, archive.priority, archive.assignee_id], ["done", "medium", a.user.id]);
+  const history = "/workbench/task-history/" + archive.id;
+  assert.equal((await query(history)).revision, archive.revision);
+  assert.equal((await query("/issues?project_id=" + archive.project_id)).issues.some(row => row.id === archive.id), false);
+  assert.equal((await query("/projects/" + archive.project_id + "/start-tasks")).items.some(row => row.issue_id === archive.id), false);
+  await query("/issues/" + archive.id, undefined, { denied: [404] });
+  await api(a, history, undefined, { denied: [404] });
+  await call(outsider, "/api" + history, undefined, { ws: sample.id, denied: [403, 404] });
+  const filtered = await query(tablePath, { ...tableBody, query: { ...tableBody.query,
+    search: "归档的旧排查", filters: { project_ids: [archive.project_id], statuses: ["done"], priorities: ["medium"] },
+  }});
+  assert.deepEqual(filtered.rows.map(row => row.issue.id), [archive.id]);
+  await query(history, { priority: "high", expected_revision: archive.revision }, { method: "PUT" });
+  assert.equal((await query(history)).priority, "high");
+  await query(history, { priority: "medium", expected_revision: archive.revision }, { method: "PUT", denied: [409] });
+  assert.deepEqual(await query(history + "/comments"), []);
+  const payload = { content: "归档验证", request_id: randomUUID() };
+  const data = new FormData();
+  const bytes = new Uint8Array([0, 130, 255, 10]);
+  data.set("comment", JSON.stringify(payload));
+  data.append("files", new Blob([bytes]), "归档证据.bin");
+  const historyFetch = (suffix, options = {}) => fetch(base + "/api" + history + suffix, {
+    ...options, headers: { authorization: "Bearer " + a.token, "x-workspace-id": sample.id },
+  });
+  const upload = await historyFetch("/comments", { method: "POST", body: data });
+  assert.ok(upload.ok, "上传归档附件: " + upload.status);
+  const comment = await upload.json();
+  assert.deepEqual(await (await historyFetch("/comments", { method: "POST", body: data })).json(), comment);
+  const reply = await query(history + "/comments", { request_id: randomUUID(), content: "回复", parent_id: comment.id });
+  const timeline = await query(history + "/comments");
+  assert.equal(timeline.length, 2);
+  assert.equal(timeline.find(row => row.id === reply.id).parent_id, comment.id);
+  const file = timeline[0].attachments[0];
+  const binary = await historyFetch("/files/" + file.id);
+  assert.equal(binary.status, 200);
+  assert.deepEqual(new Uint8Array(await binary.arrayBuffer()), bytes);
+  const linkPath = history + "/followup";
+  const linkURL = "https://example.test/review";
+  await query(linkPath, { action: "link", url: "file:///etc/hosts" }, { denied: [422] });
+  const { id: linkId } = await query(linkPath, { action: "link", url: linkURL, title: "归档参考" });
+  assert.deepEqual(await query(linkPath), { links: [{ id: linkId, url: linkURL, title: "归档参考" }], reminders: [] });
+  await api(a, linkPath, { action: "unlink", id: linkId }, { denied: [404] });
+  await call(outsider, "/api" + linkPath, undefined, { ws: sample.id, denied: [403, 404] });
+  await query(linkPath, { action: "unlink", id: linkId });
+  assert.deepEqual((await query(linkPath)).links, []);
+  const archivedSide = { kind: "archived-issue", id: archive.id, prompt: "读取任务" };
+  const result = await query("/workbench/side-work", archivedSide);
+  assert.equal(result.mock, true);
+  assert.match(result.answer, /已归档的旧排查记录/);
+  await query("/workbench/side-work", { ...archivedSide, kind: "issue" }, { denied: [403, 404] });
+  await api(a, "/workbench/side-work", archivedSide, { denied: [403, 404] });
+  await call(outsider, "/api/workbench/side-work", archivedSide, { ws: sample.id, denied: [403, 404] });
+  assert.deepEqual(await query(history + "/comments"), timeline);
+  if (i === 0) console.log("PASS 归档分页、跨空间拒绝、版本冲突、评论回复、附件字节、链接及只读临时会话（Mock）");
   const release = list.find((p) => p.title === "新版发布准备");
   const draft = (
     await query("/projects/" + release.id + "/blueprint/draft", {})
@@ -590,36 +717,51 @@ console.log(
 const sample = samples[0],
   suggest = (body, options) =>
     call(a, "/api/workbench/suggestions", body, { ws: sample.ws, ...options });
+assert.deepEqual(await suggest({ action: "pending" }), {});
 const offer = await suggest({ action: "check" });
-assert.ok(offer.id && offer.reason);
-assert.deepEqual(await suggest({ action: "check" }), {});
+assert.equal(offer.tone, "risk");
+assert.equal(offer.title, "移动端弱网上传可能需要您关注");
+assert.match(offer.summary, /发现 1 项阻塞或逾期事项/);
+assert.equal(offer.evidence.length, 2);
+assert.equal(offer.fresh, true);
+assert.deepEqual(await suggest({ action: "pending" }), { ...offer, fresh: false });
+assert.deepEqual(await suggest({ action: "check" }), { ...offer, fresh: false });
 await suggest({ action: "snooze", id: offer.id });
+assert.deepEqual(await suggest({ action: "pending" }), {});
 labSql(
-  "UPDATE work_suggestion SET shown_at=now()-interval '4 minutes' WHERE workspace_id=:'ws'",
+  "UPDATE work_project_insight SET shown_at=now()-interval '4 minutes' WHERE workspace_id=:'ws'",
   { ws: sample.ws },
 );
 assert.deepEqual(await suggest({ action: "check" }), {});
-await call(
-  a,
-  "/api/issues/" + offer.id,
-  { status: "done" },
-  { ws: sample.ws, method: "PUT" },
-);
 await suggest({ action: "open", id: offer.id }, { denied: [409] });
 labSql(
-  "UPDATE work_suggestion SET quiet_until=now()-interval '1 minute' WHERE workspace_id=:'ws'",
+  "UPDATE work_project_insight SET quiet_until=now()-interval '1 minute' WHERE workspace_id=:'ws'",
   { ws: sample.ws },
 );
 const nextOffer = await suggest({ action: "check" });
 assert.notEqual(nextOffer.id, offer.id);
 const opened = await suggest({ action: "open", id: nextOffer.id });
-assert.ok(
-  opened.conversationId &&
-    opened.requestId &&
-    opened.prompt.includes(nextOffer.title),
-);
+assert.ok(opened.conversationId && opened.requestId);
+assert.equal(opened.prompt, nextOffer.query);
 assert.deepEqual(await suggest({ action: "open", id: nextOffer.id }), opened);
-console.log("PASS 建议依据、自动展示间隔、延后、候选失效和重复打开");
+await suggest({ action: "complete", id: nextOffer.id }, { denied: [409] });
+await call(a, "/api/workbench/messages", opened, { ws: sample.ws });
+await suggest({ action: "complete", id: nextOffer.id });
+assert.deepEqual(await suggest({ action: "pending" }), {});
+assert.deepEqual(await suggest({ action: "check" }), {});
+const freshWorkspace = samples[1].ws;
+const secondSuggest = (body, options) => call(a, "/api/workbench/suggestions", body, { ws: freshWorkspace, ...options });
+const sampleIssues = (await call(a, "/api/issues", undefined, { ws: freshWorkspace })).issues;
+const seedRisk = sampleIssues.find(i => i.identifier === "ANDR-105");
+const expiredTask = sampleIssues.find(i => i.identifier === "ANDR-106");
+await call(a, "/api/issues/" + expiredTask.id, { due_date: "2020-01-01" }, { ws: freshWorkspace, method: "PUT" });
+const oldRisk = await secondSuggest({ action: "check" });
+assert.equal(oldRisk.tone, "risk");
+assert.match(oldRisk.summary, /发现 2 项阻塞或逾期事项/);
+await call(a, "/api/issues/" + seedRisk.id, { status: "done" }, { ws: freshWorkspace, method: "PUT" });
+await secondSuggest({ action: "open", id: oldRisk.id }, { denied: [409] });
+assert.deepEqual(await secondSuggest({ action: "pending" }), {});
+console.log("PASS 项目风险汇总、待处理恢复、自动展示间隔、延后、候选失效和重复打开");
 
 const follow = "/workbench/issues/" + t1.id + "/followup";
 await api(a, follow, { action: "link", url: "incomplete" }, { denied: [422] });
@@ -724,6 +866,8 @@ assert.ok(
 );
 await api(c,"/workbench/room-files/"+groupFile,undefined,{denied:[404]});
 assert.ok(!(await api(c,"/workbench/files")).some(f=>f.id===groupFile));
+assert.equal((await api(c,roomNoticesPath))[cGroupNotice.id],undefined);
+assert.ok(!(await api(c,"/inbox")).some(n=>n.id===cGroupNotice.id));
 console.log("PASS 群成员移除立即撤销历史与搜索权限，过期编辑拒绝");
 
 const seeded = (path, body, options) =>
@@ -980,7 +1124,7 @@ assert.equal(
   "群聊项目 " + stamp,
 );
 const instruction =
-  "@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。\n\n核对私聊验收安排";
+  "@Work 创建任务\n核对私聊验收安排";
 const results = await Promise.all(
   [a, b].map((actor) =>
     api(actor, rooms + "/" + room.id + "/messages", {
@@ -1005,6 +1149,30 @@ assert.ok(cards.every((c) => c.work.status === "completed"));
 console.log(
   "PASS 会话创建并关联项目、双身份同时发送同题转任务、双向来源及私聊不可见",
 );
+
+const proposalMessage = await api(a, rooms + "/" + room.id + "/messages", {
+  request_id: randomUUID(),
+  content: "@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。\n\n核对私聊验收安排",
+});
+const proposalCard = await waitResult(
+  async () => (await api(a, rooms + "/" + room.id)).messages.find(m => m.id === proposalMessage.id),
+  message => ["completed", "failed"].includes(message?.work?.status),
+);
+assert.equal(proposalCard.work.status, "completed");
+assert.deepEqual(proposalCard.tasks, [], "conversation analysis must not publish a shared issue before confirmation");
+const prefix = "room-task-proposal:";
+assert.ok(proposalCard.work.answer.startsWith(prefix));
+const draftIssue = JSON.parse(proposalCard.work.answer.slice(prefix.length));
+assert.ok(draftIssue.title && draftIssue.description);
+const confirmProposal = "/workbench/room-messages/" + proposalMessage.id + "/task";
+const confirmAs = (actor, options) => api(actor, confirmProposal, {...draftIssue, request_id:randomUUID()}, options);
+await confirmAs(c, {denied:[403,404]});
+const [confirmed, concurrentConfirmation] = await Promise.all([confirmAs(a), confirmAs(b)]);
+assert.equal(confirmed.id, concurrentConfirmation.id);
+assert.equal((await api(c, "/issues/" + confirmed.id)).project_id, roomAfter.project_id);
+assert.deepEqual((await api(a, rooms + "/" + room.id)).messages.find(m => m.id === proposalMessage.id).tasks, [confirmed.id]);
+assert.deepEqual(await api(c, "/workbench/issue-source/" + confirmed.id), {source:null});
+console.log("PASS Work 会话分析先给草稿，显式确认后再建任务，并发确认去重且不暴露私聊来源");
 const labRuntime = labSql(
   `INSERT INTO agent_runtime(workspace_id,name,runtime_mode,provider,status,visibility,owner_id)
  VALUES(:'ws','队长验收执行端','local','codex','offline','private',:'owner') RETURNING id`,
@@ -1129,7 +1297,31 @@ assert.ok((await navigation(b)).some(i=>i.kind==="agent" && i.id===chat.id));
 assert.ok(!(await navigation(a)).some(i=>i.id===chat.id));
 await api(a,"/attachments/"+chatFile.id+"/download",undefined,{denied:[403,404]});
 assert.equal(await api(b,"/attachments/"+chatFile.id+"/download"),"智能体私聊附件");
+const sideChat={kind:"agent-chat",id:chat.id,prompt:"总结对话"};
+assert.match((await api(b,"/workbench/side-work",sideChat)).answer,/核对三项标准/);
+await api(c,"/workbench/side-work",sideChat,{denied:[403,404]});
+const sourceTaskPath=`/workbench/agent-chat/${chat.id}/task`;
+const sourceListPath=`/workbench/agent-chat/${chat.id}/tasks`;
+const taskBody={title:"团队可见标题 "+stamp,description:"可分享说明",request_id:randomUUID()};
+await api(c,sourceTaskPath,taskBody,{denied:[403,404]});
+await api(c,sourceListPath,undefined,{denied:[403,404]});
+const safeTask=await api(b,sourceTaskPath,taskBody);
+assert.deepEqual(await api(b,sourceTaskPath,taskBody),safeTask);
+await api(b,sourceTaskPath,{...taskBody,description:"修改"},{denied:[409]});
+assert.deepEqual((await api(b,sourceListPath)).map(x=>x.id),[safeTask.id]);
+assert.equal((await api(c,"/issues/"+safeTask.id)).description,taskBody.description);
+assert.deepEqual(await api(b,"/workbench/issue-source/"+safeTask.id),{source:{id:chat.id,title:chat.title,kind:"agent-chat",message_id:""}});
+assert.deepEqual(await api(c,"/workbench/issue-source/"+safeTask.id),{source:null});
+const newGroupBody={title:"仅分享新群 "+stamp,kind:"group",members:[c.user.id],agent_ids:[ownAgent.id],request_id:randomUUID()};
+const sharedChatGroup=await api(b,rooms,newGroupBody);
+assert.deepEqual(await api(b,rooms,newGroupBody),sharedChatGroup);
+assert.deepEqual((await api(c,rooms+"/"+sharedChatGroup.id)).messages,[]);
+assert.ok((await api(b,rooms+"/"+sharedChatGroup.id+"/mentions")).some(agent=>agent.id===ownAgent.id&&agent.joined));
+console.log("PASS 私聊临时 Work 调用、转任务幂等及来源隔离、新群不复制私聊内容");
 await api(a,"/agents/"+ownAgent.id,{permission_mode:"private"},{method:"PUT"});
+await api(b,"/workbench/side-work",sideChat,{denied:[403,404]});
+await api(b,sourceListPath,undefined,{denied:[403,404]});
+assert.deepEqual(await api(b,"/workbench/issue-source/"+safeTask.id),{source:null});
 assert.ok(!(await api(b,mentionsURL)).some(agent=>agent.id===ownAgent.id));
 assert.equal((await api(b,turnsURL,pickedAgent)).id,chosen.id);
 await api(b,turnsURL,{...pickedAgent,request_id:randomUUID()},{denied:[404]});

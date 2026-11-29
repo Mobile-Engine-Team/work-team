@@ -12,10 +12,4 @@
 
 ## 重建
 
-在产品目录运行 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm check:types`。编译使用用户冻结的 MobileWork 客户端及其离线依赖，默认位于研究仓 `.local/demo-v2/src/mobile-work-client`。工作副本在其他位置时，将 `WORKBENCH_V2_SRC` 指向含 `apps/app/node_modules` 及 `packages/multica-core` 的冻结 checkout。
-
-[构建脚本](../scripts/build.mjs)检查 Git HEAD `dbf36f4d2a9b69779c18cb5fec22ce3ee6302a69` 及共享源码，再解析同一依赖树内的 Vite、Tailwind、基础组件、中文词条、Multica TypeScript SDK、A2UI 和 QuickJS。React 使用 DSH 提供的实例。页面插件共享根模块导出的查询、路由及工作区上下文；模型目录与其他 API 查询共用已绑定的 Multica 实例。3 条 hash 路由取自冻结的 `team-pilot.tsx`。macOS 的 32 px 标题区、14 px 滚动轨和团队样式级联按冻结桌面还原。
-
-每个 UI 包输出独立的 `dist/client.js` 和 `dist/THIRD-PARTY-NOTICES.txt`，打包脚本收集全部 `dist` 文件。后者包含[上游客户端许可](../packages/ui-workspace-shell/assets/LICENSE.upstream)、[Multica 许可](../packages/ui-workspace-shell/assets/LICENSE.multica)、[Multica NOTICE](../packages/ui-workspace-shell/assets/NOTICE.multica)及解析到的第三方包声明。编译期将冻结 SDK 上传方法接入产品 Host。冻结 checkout 和已安装依赖仅用于重建。桌面产品运行依赖详见[本机运行说明](desktop-runtime.md)。
-
-[类型检查](../scripts/check-renderer-types.mjs)按五个 DSH 客户端入口遍历实际引用的 TS/TSX，使用冻结依赖的包导出和类型声明，以 strict、noEmit 检查。原生、业务结果和角色权限的运行证据见验收总表。
+在产品目录运行 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm check:types`。构建使用 [仓库内的渲染基础源码](../desktop/renderer/README.md)以及根目录锁文件，不读取冻结 checkout。插件各自生成 `dist/client.js` 和 `dist/THIRD-PARTY-NOTICES.txt`。桌面启动器和浏览器共同加载这些插件。

@@ -5,15 +5,33 @@
 ```sh
 brew install node@24 go postgresql@18 pgvector
 ./scripts/deploy setup
-./scripts/deploy model
-./scripts/deploy open
+./scripts/deploy desktop
 ```
 
-`setup` 校验 PostgreSQL 的 pgvector，安装锁定的 DSH 及工作台依赖，重建本产品使用的 Multica API、迁移工具和执行端。浏览器插件从仓库中的构建产物安装。详见 [部署依赖来源](../deploy/README.md)。
+`setup` 校验 PostgreSQL 的 pgvector，安装锁定的 DSH 及工作台依赖，重建本产品使用的 Multica API、迁移工具和执行端。浏览器插件从当前工作区源码编译；不需要另一个源码仓库。详见 [部署依赖来源](../deploy/README.md)。
 
-`model` 在终端隐式读取自己的 DeepSeek API Key，写入 `.local/standalone/model.private.json`。工作台问答、视图刷新和新启用的本机 Pi 执行端使用这份配置。真实调用由试用者在界面主动发起。更换 Key 后先运行 `./scripts/deploy stop`，再打开客户端并重新启用执行端。省略此步时可以体验登录、工作区、任务及收件箱等协作功能。 [DeepSeek 配置说明](https://api-docs.deepseek.com/zh-cn/api_samples/chat_curl/)
+`model` 在终端隐式读取自己的 DeepSeek API Key，写入 `.local/standalone/model.private.json`。内置 Work 对话、A2UI 查询与视图刷新，以及新启用的本机 Pi 执行端使用这份配置。真实调用由试用者在界面主动发起。更换 Key 后先运行 `./scripts/deploy stop`，再打开客户端并重新启用执行端。省略此步时可以体验登录、工作区、任务及收件箱等协作功能。 [DeepSeek 配置说明](https://api-docs.deepseek.com/zh-cn/api_samples/chat_curl/)
 
-`open` 启动本产品的 PostgreSQL、Multica API 和 DSH Host，然后用默认浏览器打开登录页。注册新账号后，在「成员与智能体」启用本机执行端，再选择 Pi 新建智能体。可用智能体上的「测试模型调用」核对配置，随后把任务分派给它。若安装了 Codex，可在 Codex 智能体的模型设置里登录，授权保存于该执行端资料。
+`desktop` 构建并打开原生 `.app`；它只指向本机当前 checkout，不是跨机器分发包。`open` 启动本产品的 PostgreSQL、Multica API 和 DSH Host，然后用默认浏览器打开登录页。注册新账号后，在「协作空间 → 运行时」启用本机执行端，再选择 Pi 新建智能体。可用智能体上的「测试模型调用」核对配置，随后把任务分派给它。若安装了 Codex，可在 Codex 智能体的模型设置里登录，授权保存于该执行端资料。
+
+## 内置 Work 与 Mobile Coder 执行器
+
+MobileWork 与 Multica 的 Mobile Coder (`mc`) 运行时共用执行协议。内置 Work 是默认助手，不需要新建智能体或绑定到某个成员的机器；其普通回复渲染 Markdown，协作空间检索和看板生成由已有的权限检查和 A2UI 查询链执行。
+
+源码部署或未打入执行器的安装包，需要登记 MobileWork 同源的 Mobile Coder 构建产物，或使用已安装且可信任的 `mobile-coder`：
+
+```sh
+./scripts/deploy stop
+./scripts/deploy executor /绝对路径/mobile-coder
+./scripts/deploy model
+./scripts/deploy desktop
+```
+
+`executor` 只保存在本机运行目录的绝对路径，不复制配置或凭据。终端启动也可通过 `MULTICA_MC_PATH` 指定执行器；它优先于已登记路径，其次才检查运行目录中的 `bin/mobile-coder`、`bin/mc` 和 `PATH` 中的 `mobile-coder`。不自动把路径中的 `mc`（也可能是 Midnight Commander）当成 Mobile Coder。
+
+构建独立 macOS 安装包时，可通过 `WORKBENCH_PACKAGE_MC_BINARY=/绝对路径/mobile-coder ./scripts/deploy package` 将受信任且有权分发的原生可执行文件打入包内。需与包架构匹配，且不能依赖包外的非系统动态库；不支持指向 Node 启动脚本。此构建输入不会打入账号、模型配置或 API Key。带执行器的安装包首次运行不必登记 CLI，仍需配置模型。
+
+成员仍可在「协作空间 → 运行时」启用本机执行端，把独立智能体绑定到 Mobile Coder、Codex、Pi 等原生运行时。成员执行端的 `MOBILE_CODER_CONFIG` 和 `MULTICA_MC_MODEL` 是可选设置，**不用于内置 Work**。内置 Work 使用独立临时配置并禁止模型访问本机工具，这不是操作系统沙箱，只能登记受信任的 CLI。
 
 ## 管理本地服务
 

@@ -1,58 +1,37 @@
-# MobileWork V3
+# Work Team · MobileWork V3
 
-产品以 DSH Client 装配工作区、任务、成员、智能体小队和收件箱。DSH Host 管理本机连接、登录会话和执行端，[Multica](https://github.com/multica-ai/multica) 保存协作、计划版本、私人会话与执行回执。
+只需要这个仓库。首次准备会安装锁定的 npm 依赖、验证并下载 Multica 上游源码，再从当前工作区编译前端和服务端；不需要 V2、Multica 或 DSH 的源码仓库。
 
-[V3 首版开发与测试交接](docs/v3/首版交接.md) · [启动、测试与样例](docs/v3/运行与复验.md) · [逐项验收与差异](docs/v3/验收矩阵.md)
+## 在 macOS 上运行
 
-## 同事在 macOS 上试用
-
-用具有组织仓库读取权限的账号克隆。需要 Git、Python 3 和 Homebrew。首次部署会下载并编译 Multica 服务端、准备 DSH Host 和本机执行端依赖，并安装浏览器客户端。
+需要 Git、Python 3.9+ 和 Homebrew：
 
 ```sh
 brew install node@24 go postgresql@18 pgvector
 ./scripts/deploy setup
-./scripts/deploy model
-./scripts/deploy open
+./scripts/deploy desktop
 ```
 
-`model` 用来输入试用者自己的 DeepSeek API Key。可以跳过并先体验注册、工作区和协作。浏览器打开后注册一个新账号，到 **账户菜单 → 运行时 → 启用本机执行端**，然后选择 Pi 新建智能体。查看服务和执行端说明见[本机部署与验证](docs/local-deployment.md)。
+`desktop` 生成并打开原生 `.app`，同时启动本机数据库、API 和 Host。也可以运行 `./scripts/deploy open` 在浏览器打开同一产品。首次进入时注册新账号即可体验协作。内置 Work 使用 Multica 的原生 `mc` 执行器。要启用它，先用 `./scripts/deploy executor /绝对路径/mobile-coder` 登记受信任的 Mobile Coder CLI，再用 `./scripts/deploy model` 配置模型。Codex、Pi 等可继续按[本机部署说明](docs/local-deployment.md)启用。
 
-## 历史迁移和验收资料
+## 目录
 
-- [V2 历史交付与验收入口](docs/migration-evidence/README.md)
-- [冻结 Demo V2 桌面迁移基线](docs/demo-v2-baseline/README.md)
-- [逐项差异与复验记录](docs/migration-evidence/matrix.md)
-- [桌面包、运行资料、模型和回放配置](docs/desktop-runtime.md)
-- [迁移任务书](docs/demo-v2-migration-brief.md) · [首批设计](docs/design.md) · [早期实施计划](docs/implementation-plan.md) · [首批 A1–A8 历史记录](docs/acceptance.md)
-
-## 从冻结源码重建桌面包
-
-独立克隆后，先准备以下源码和工具。源码版本由 [准备脚本](scripts/prepare-multica.sh) 校验。
-
-| 环境变量 | 指向 |
+| 目录 | 内容 |
 |---|---|
-| `WORKBENCH_V2_SRC` | 已安装冻结前端依赖的 V2 客户端 checkout |
-| `WORKBENCH_MULTICA_SRC` | Multica 固定版本 checkout |
-| `WORKBENCH_DSH_SRC` | DSH 固定版本 checkout |
-| `WORKBENCH_DSH_BIN` | 本机 DSH CLI 可执行文件 |
-| `WORKBENCH_PG_BIN` | PostgreSQL 工具的 `bin` 目录，安装需包含 pgvector |
-| `WORKBENCH_STANDALONE_NODE` | 要随包部署的 Node 可执行文件 |
+| [`backend/`](backend/README.md) | Go 服务增量、数据库迁移和校验后的 Multica 上游组装 |
+| [`desktop/`](desktop/README.md) | Electron 主进程、原生交互和浏览器共用的渲染基础组件 |
+| [`packages/`](packages/) | 工作区、任务、成员等 DSH 插件，以及 Host 和执行桥 |
+| [`docs/`](docs/) | [部署](docs/local-deployment.md)、[设计稿及原型](docs/design/README.md)、[V3 验收](docs/v3/验收矩阵.md)和历史基线 |
+| `scripts/`、`tests/` | 构建、开发启动与验收 |
 
-桌面构建还需要在 macOS Electron 缓存中准备 35.7.5 的本机架构归档。详细配置见[桌面运行说明](docs/desktop-runtime.md)。
-
-```sh
-pnpm install --frozen-lockfile
-scripts/local prepare
-pnpm build
-pnpm check:types
-pnpm test
-scripts/build-desktop
-```
-
-## 复验
+## 开发与更新
 
 ```sh
-pnpm test:browser
+./scripts/deploy stop                 # 若本仓库的服务已在运行
+./scripts/deploy setup                # 从当前源码编译，不使用预构建前端
+./scripts/deploy pnpm check:types
+./scripts/deploy pnpm test
+./scripts/deploy desktop
 ```
 
-浏览器回放会在专用工作台资料中注册合成账号、生成协作和执行记录，并在最后重启本产品的 Host 与 API，验证插件缺席、服务恢复和会话过期。请在完成手工操作后执行。原生回放与测试身份准备见[验收入口](docs/migration-evidence/README.md)。
+只改前端时可用 `./scripts/deploy pnpm build` 生成插件，再重启对应本机 Host。`./scripts/deploy package` 只生成本机 `.app`，不打开它；该 `.app` 使用当前 checkout 和本机依赖，不是可单独拷走的安装包。本机账号、数据库、模型凭据、日志和下载缓存均不入 Git。更多见[运行与复验](docs/v3/运行与复验.md)和[桌面运行说明](docs/desktop-runtime.md)。

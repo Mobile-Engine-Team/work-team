@@ -53,11 +53,9 @@ export async function verifyTaskInspector(page,output) {
   await due.click();
   await enter("详情截止日期",originalDue);
   await due.filter({hasText:originalDue}).waitFor();
-  assert.deepEqual(await inspector.locator(":scope>details>summary").allInnerTexts(),["唤醒与提醒","执行日志"]);
-  const details = inspector.locator(":scope>details").last();
-  await details.locator(":scope>summary").click();
-  await details.getByRole("region",{name:"任务产物与输入材料"}).waitFor();
-  await details.locator(":scope>summary").click();
+  assert.deepEqual(await inspector.locator(":scope>details>summary").allInnerTexts(),["唤醒与提醒"]);
+  await inspector.getByRole("region",{name:"执行记录"}).waitFor();
+  await inspector.getByRole("region",{name:"任务产物与输入材料"}).waitFor();
 
   const address = page.url();
   await button(inspector,"发起会话").click();
@@ -107,4 +105,55 @@ export async function verifyTaskInspector(page,output) {
   await handle.press("ArrowRight");
   await button(side,"关闭").click();
   assert.equal(page.url(),address);
+}
+
+// Use a task assigned to a person (or unassigned), so this path never starts an agent.
+export async function verifyPersonalReminder(page, instruction) {
+  const button = (scope,name) => scope.getByRole("button",{name,exact:true});
+  const section = page.locator(".v3-issue-inspector>details").filter({
+    has: page.locator("summary",{hasText:"唤醒与提醒"}),
+  });
+  const summary = section.locator(":scope>summary");
+  const record = section.locator(".v3-wakeup").filter({hasText:instruction});
+  const picker = page.getByRole("dialog",{name:"添加唤醒"});
+  const future = new Date(Date.now()+864e5);
+  const dateValue = new Date(future.getTime()-future.getTimezoneOffset()*60e3).toISOString().slice(0,16);
+  await summary.click();
+  await button(section,"添加唤醒").click();
+  await picker.getByLabel("唤醒时间",{exact:true}).fill("2000-01-01T10:30");
+  await picker.getByLabel("唤醒提醒内容",{exact:true}).fill(instruction);
+  await button(picker,"保存").click();
+  await picker.getByText("请选择将来的时间",{exact:true}).waitFor();
+  assert.equal(await record.count(),0);
+  await picker.getByLabel("唤醒时间",{exact:true}).fill(dateValue);
+  await button(picker,"保存").click();
+  await picker.waitFor({state:"hidden"});
+  await record.waitFor();
+  await page.reload();
+  await summary.click();
+  await record.waitFor();
+  const menu = async (name) => {
+    await button(record,`提醒操作：${instruction}`).click();
+    await page.getByRole("menuitem",{name,exact:true}).click();
+  };
+  await menu("暂停提醒");
+  await record.filter({hasText:"已暂停"}).waitFor();
+  await page.reload();
+  await summary.click();
+  await record.filter({hasText:"已暂停"}).waitFor();
+  await menu("恢复提醒");
+  await record.filter({hasNotText:"已暂停"}).waitFor();
+  await menu("删除提醒");
+  const deletion = page.getByRole("dialog",{name:"删除提醒"});
+  await button(deletion,"取消").click();
+  await record.waitFor();
+  await menu("删除提醒");
+  await button(deletion,"确认删除").click();
+  await deletion.waitFor({state:"hidden"});
+  await record.waitFor({state:"hidden"});
+  await page.reload();
+  await summary.click();
+  await section.getByRole("heading",{name:"唤醒 0",exact:true}).waitFor();
+  assert.equal(await record.count(),0);
+  await summary.click();
 }

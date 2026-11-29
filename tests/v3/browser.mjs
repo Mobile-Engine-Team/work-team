@@ -1,6 +1,6 @@
 import {verifyBlueprintCandidates} from "./blueprint-candidates.mjs";
 import {verifyCanvasGestures} from "./blueprint-gestures.mjs";
-import {verifyTaskInspector} from "./task-inspector.mjs";
+import {verifyTaskInspector,verifyPersonalReminder} from "./task-inspector.mjs";
 import {verifyBlueprintRefresh,verifyHistoricalTaskMembership} from "./blueprint-refresh.mjs";
 import {captureThemeColors,captureRoomSettings,captureSwimlane,captureTaskControls,captureHandoff,captureFiles,captureBlueprintCandidates,captureVersionHistory,capturePublishPreview,captureTaskDetail,captureManagementGeometry,captureDirectoryGeometry,captureRuntimeGeometry,captureRuntimePanel,captureProjectControls} from "./layout-geometry.mjs";
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ await mkdir(artifacts, { recursive: true });
 const native = process.env.MW_V3_NATIVE_APP;
 const apps = [];
 const browser = await chromium.launch({
-  channel: process.env.MW_CHROME_CHANNEL || "chrome",
+  ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: process.env.MW_CHROME_CHANNEL || "chrome" }),
 });
 const stamp = randomUUID().slice(0, 8);
 const btn = (p, name) =>
@@ -146,6 +146,7 @@ try {
   await btn(a.getByRole("dialog").last(), "进入团队").click();
   await heading(a, "还没有项目").waitFor();
   await btn(a, "协作空间").click();
+  await heading(a, "协作空间").waitFor();
   await a.locator(".space-avatar img").waitFor();
   await btn(a, "编辑空间资料").click();
   dialog = a.getByRole("dialog").last();
@@ -241,7 +242,13 @@ try {
   await center.getByText("没有未读通知").waitFor();
   await center.getByRole("tab",{name:"全部",exact:true}).click();
   await center.locator(".mw-notice-item").filter({hasText:"uic"+stamp}).first().waitFor();
-  await btn(center,"关闭通知").click();
+  await a.keyboard.press("Escape");
+  await center.waitFor({state:"hidden"});
+  assert.equal(await a.getByRole("button",{name:"通知",exact:true}).evaluate(el=>document.activeElement===el),true);
+  await a.getByRole("button",{name:"通知",exact:true}).click();
+  await center.getByText("消息、回复与任务 · 实时同步",{exact:true}).waitFor();
+  await a.getByRole("button",{name:"通知",exact:true}).click();
+  await center.waitFor({state:"hidden"});
   await c.goto(invitationURL);await inviteLink.getByText("已接受邀请",{exact:true}).waitFor();
   await btn(inviteLink,"进入团队").click();
   await c.getByRole("combobox",{name:"工作区"}).filter({hasText:"联调团队"+stamp}).waitFor();
@@ -289,9 +296,11 @@ try {
     await btn(dialog, "取消").click();
     const runtimeUI = a.getByRole("region",{name:"运行时目录"});
     const filter = runtimeUI.getByLabel("筛选运行时");
-    await filter.selectOption("offline");
+    await filter.click();
+    await runtimeUI.getByRole("group",{name:"运行时范围"}).getByRole("button",{name:/^离线/}).click();
     await runtimeUI.getByText("没有符合此状态的机器").waitFor();
-    await filter.selectOption("all");
+    await filter.click();
+    await runtimeUI.getByRole("group",{name:"运行时范围"}).getByRole("button",{name:/^全部运行时/}).click();
     await runtimeUI.locator('summary[aria-label="添加运行时"]').click();
     await btn(runtimeUI,"添加自定义运行时").click();
     let profileDialog = a.getByRole("dialog",{name:"添加自定义运行时"});
@@ -376,7 +385,7 @@ try {
       await runtimeUI.getByLabel("运行时并发上限").fill("3");await btn(runtimeUI,"保存并发上限").click();
       await a.waitForFunction(()=>document.querySelector('input[aria-label="运行时并发上限"]')?.parentElement && Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="保存并发上限" && b.disabled));
       await a.reload();assert.equal(await runtimeUI.getByLabel("运行时并发上限").inputValue(),"3");
-      await runtimeUI.getByRole("tab",{name:"智能体"}).click();await runtimeUI.getByText("暂无关联智能体").waitFor();
+      await runtimeUI.getByRole("tab",{name:"智能体"}).click();await runtimeUI.getByText("还没有智能体绑定到这个运行时。").waitFor();
       await runtimeUI.getByRole("tab",{name:"用量"}).click();await runtimeUI.getByText("此期间没有用量记录").waitFor();
       await runtimeUI.getByLabel("统计周期").selectOption("30");
       await btn(runtimeUI,"运行时").click();await filter.selectOption("online");await machineRow.waitFor();
@@ -399,51 +408,50 @@ try {
       await a.screenshot({ path: resolve(artifacts, "agent-directory.png") });
       await btn(a, "创建智能体").first().click();
       dialog = a.getByRole("dialog").last();
-      await dialog.getByRole("combobox", { name: "选择执行端" }).click();
-      await a.getByRole("option", { name: /Codex/i }).first().click();
-      await dialog
-        .getByRole("textbox", { name: "名称", exact: true })
-        .fill("桌面验收员" + stamp);
-      await dialog.getByRole("spinbutton", { name: "并发任务数" }).fill("2");
-      await btn(dialog, "添加对话开场").click();
-      await dialog.getByLabel("开场名称 1").fill("核对回执");
-      await dialog.getByLabel("开场提示 1").fill("请核对实际运行回执");
-      await dialog.getByRole("combobox", { name: "访问范围" }).click();
-      await a.getByRole("option", { name: "整个协作空间" }).click();
-      await btn(dialog, "保存").click();
+      await dialog.getByRole("radio", { name: /Codex/i }).first().check();
+      await btn(dialog, "下一步").click();
+      const agentNameInput = dialog.getByRole("textbox", { name: "名称", exact: true });
+      await agentNameInput.fill("桌面验收员" + stamp);
+      await dialog.getByLabel("对话开场建议（可选）").fill("请核对实际运行回执");
+      await dialog.getByRole("combobox", { name: "访问权限" }).selectOption("workspace");
+      await btn(dialog, "上一步").click();
+      await btn(dialog, "下一步").click();
+      assert.equal(await agentNameInput.inputValue(), "桌面验收员" + stamp);
+      await btn(dialog, "创建智能体").click();
+      await heading(dialog, "智能体已准备就绪").waitFor();
+      await btn(dialog, "查看智能体").click();
       await dialog.waitFor({ state: "hidden" });
-      await a
-        .locator(".directory-card")
-        .filter({ hasText: "桌面验收员" + stamp })
-        .click();
-      await btn(a,"环境变量").click();
-      const environment=a.getByRole("dialog",{name:"环境与参数 · 桌面验收员"+stamp});
+      const environment=a.getByRole("dialog",{name:"设置",exact:true});
+      const openEnvironment=async()=>{await btn(a,"全部设置").click();await btn(environment,"环境变量").click();};
+      await openEnvironment();
       await btn(environment,"解锁环境变量").click();
       await btn(environment,"添加变量").click();
       await environment.getByLabel("变量名",{exact:true}).fill("1BAD");
       await btn(environment,"保存").click();
-      await environment.getByText(/变量名应唯一/).waitFor();
+      await environment.getByText("变量名只能使用字母、数字和下划线，且不能以数字开头").waitFor();
       await environment.getByLabel("变量名",{exact:true}).fill("MW_VALIDATION");
       await environment.getByLabel("变量值",{exact:true}).fill("acceptance-only");
       await btn(environment,"添加变量").click();
       await environment.getByLabel("变量名",{exact:true}).last().fill("MW_VALIDATION");
-      await btn(environment,"保存").click();await environment.getByText(/变量名应唯一/).waitFor();
+      await btn(environment,"保存").click();await environment.getByText("变量名不能重复").waitFor();
       await btn(environment,"移除").last().click();await btn(environment,"保存").click();
       await environment.waitFor({state:"hidden"});
-      await btn(a,"环境变量").click();await btn(environment,"解锁环境变量").click();
+      await openEnvironment();await btn(environment,"解锁环境变量").click();
       assert.equal(await environment.getByLabel("变量值",{exact:true}).inputValue(),"acceptance-only");
       await btn(environment,"移除").click();
-      await btn(environment,"关闭").click();
-      await btn(a.getByRole("dialog",{name:"保存更改？"}),"继续编辑").click();
+      await btn(environment,"取消更改").click();
+      await btn(a.getByRole("dialog",{name:"放弃未保存的更改？"}),"继续编辑").click();
       await btn(environment,"保存").click();await environment.waitFor({state:"hidden"});
       console.log("PASS 智能体环境变量解锁、非法名和重名拒绝、保存后重新读取、移除前继续编辑");
       const agentName = "桌面验收员" + stamp;
       const archiveDialog = a.getByRole("dialog",{name:"归档智能体",exact:true});
-      await btn(a,"归档智能体").click();
+      await btn(a,"更多操作").click();
+      await a.getByRole("menuitem",{name:"归档智能体",exact:true}).click();
       await archiveDialog.getByText("确定归档“"+agentName+"”吗？",{exact:true}).waitFor();
       await btn(archiveDialog,"取消").click();
       await heading(a,agentName).waitFor();
-      await btn(a,"归档智能体").click();
+      await btn(a,"更多操作").click();
+      await a.getByRole("menuitem",{name:"归档智能体",exact:true}).click();
       await btn(archiveDialog,"确认归档").click();
       const atScope = scope => url => new URLSearchParams(url.hash.split("?")[1]).get("scope") === scope;
       await a.waitForURL(atScope("已归档"));
@@ -458,19 +466,38 @@ try {
       console.log("PASS 自建智能体取消归档、确认归档、刷新已归档目录、恢复后重新发起对话");
       await btn(a, "发起对话").click();
       const msg = a.getByRole("textbox", { name: "会话消息" });
-      await btn(a, "核对回执").click();
+      await btn(a, "请核对实际运行回执").click();
       assert.equal(await msg.inputValue(), "请核对实际运行回执");
       await a.locator(".team-upload input[type=file]").setInputFiles({name:"智能体验收.txt",mimeType:"text/plain",buffer:Buffer.from("仅本人可读")});
       await a.locator(".team-file-chip").filter({hasText:"智能体验收.txt"}).waitFor();
       await msg.fill("核对回执");
-      await btn(a, "发送").click();
+      await btn(a, "发送消息").click();
       await a
         .getByText("WORKBENCH_FIXTURE_OK", { exact: true })
         .waitFor({ timeout: 90000 });
       await a.screenshot({ path: resolve(artifacts, "agent-receipt.png") });
+      const chatURL=a.url();
+      await msg.fill("保留私聊草稿");await a.reload();assert.equal(await msg.inputValue(),"保留私聊草稿");await msg.fill("");
+      await btn(a,"搜索会话消息").click();
+      await a.getByLabel("搜索当前会话").fill("不存在的私聊内容");await a.getByText("未找到消息",{exact:true}).waitFor();
+      await a.getByLabel("搜索当前会话").fill("核对回执");await a.getByRole("region",{name:"搜索会话消息"}).getByRole("button",{name:/核对回执/}).click();
+      await a.locator(".v3-chat-message.team-located").getByText("核对回执",{exact:true}).waitFor();
+      await btn(a,"会话设置").click();await a.getByLabel("会话名称",{exact:true}).fill("私聊验收改名 "+stamp);await btn(a,"保存名称").click();await heading(a,"私聊验收改名 "+stamp).waitFor();
+      await btn(a,"关闭会话设置").click();await btn(a,"打开临时 Work 聊天").click();
+      const temporary=a.getByRole("dialog",{name:"临时 Work 会话"});
+      await temporary.getByRole("textbox",{name:"临时会话消息"}).fill("复述验收上下文");await temporary.getByRole("textbox",{name:"临时会话消息"}).press("Enter");
+      await temporary.getByText(/已读取可见上下文/).waitFor();await btn(temporary,"关闭").click();
+      await btn(a,"更多会话操作").click();await btn(a,"转为任务").click();
+      const fromAgent=a.getByRole("dialog",{name:"转为任务"});await fromAgent.getByLabel("任务标题").fill("从私聊转为任务 "+stamp);await btn(fromAgent,"创建任务").click();
+      await heading(a,"从私聊转为任务 "+stamp).waitFor();
+      await a.goto(chatURL);await heading(a,"私聊验收改名 "+stamp).waitFor();
+      console.log("PASS 智能体私聊草稿、搜索定位、改名、真实临时 Work 请求及转任务");
       await a.locator(".v3-chat-message").getByRole("button",{name:"智能体验收.txt"}).click();
       const agentFile=a.getByRole("dialog",{name:"智能体验收.txt"});
-      await agentFile.getByText(/15 字节/).waitFor();
+      await agentFile.getByText("本地保留文件内容，可下载查看。",{exact:true}).waitFor();
+      const agentDownload = a.waitForEvent("download");
+      await btn(agentFile,"下载文件").click();
+      assert.equal(await readFile(await (await agentDownload).path(),"utf8"),"仅本人可读");
       await btn(agentFile,"查看来源").click();
       await a.locator(".v3-chat-message.team-located").getByText("智能体验收.txt",{exact:true}).waitFor();
       await a.getByText("WORKBENCH_FIXTURE_OK",{exact:true}).waitFor();
@@ -500,19 +527,26 @@ try {
     await btn(a, "创建小队").first().click();
     dialog = a.getByRole("dialog").last();
     await dialog.getByLabel("小队名称").fill("验收小队" + stamp);
-    await dialog.getByLabel("小队指令").fill("先记录证据，再通知团队");
-    await dialog.getByRole("combobox", { name: "选择队长" }).click();
-    await a.getByRole("option", { name: "桌面验收员" + stamp }).click();
+    await dialog.getByRole("combobox", { name: "队长智能体" }).selectOption({ label: "桌面验收员" + stamp });
+    await dialog.getByRole("textbox", { name: "搜索智能体或成员" }).fill("uib" + stamp);
+    await dialog.getByRole("checkbox", { name: new RegExp("uib" + stamp) }).check();
     await btn(dialog, "创建小队").click();
     await heading(a, "验收小队" + stamp).waitFor();
+    await btn(a, "编辑小队指引").click();
+    dialog = a.getByRole("dialog", { name: "编辑小队指引" });
+    await dialog.getByLabel("指令").fill("先记录证据，再通知团队");
+    const guideSaved = a.waitForResponse((r) => {
+      const url = new URL(r.url());
+      const request = r.request();
+      return url.pathname === "/api/workbench/transport" &&
+        /^\/api\/squads\/[^/?]+$/.test(url.searchParams.get("path") || "") &&
+        request.method() === "POST" && request.headers()["x-workbench-method"] === "PUT";
+    });
+    await btn(dialog, "保存指令").click();
+    assert((await guideSaved).ok());
+    await dialog.waitFor({state:"hidden"});
     await a.getByText("先记录证据，再通知团队", { exact: true }).waitFor();
-    await btn(a, "添加成员").click();
-    dialog = a.getByRole("dialog").last();
-    await dialog.getByRole("combobox").click();
-    await a.getByRole("option", { name: new RegExp("uib" + stamp) }).click();
-    await dialog.locator("textarea").fill("验收成员");
-    await dialog.locator(".team-modal-actions button").last().click();
-    await dialog.waitFor({ state: "hidden" });
+    await a.locator(".team-squad-member").filter({ hasText: "uib" + stamp }).waitFor();
     await btn(a, "用小队开聊").click();
     await a.getByRole("textbox", { name: "会话消息" }).waitFor();
     await btn(b, "智能体小队").click();
@@ -535,7 +569,8 @@ try {
     await b.getByText(squadMessage,{exact:true}).first().waitFor();
     await btn(a.getByLabel("空间导航"),"智能体").click();
     await a.locator(".directory-card").filter({hasText:"桌面验收员"+stamp}).click();
-    await btn(a,"归档智能体").click();
+    await btn(a,"更多操作").click();
+      await a.getByRole("menuitem",{name:"归档智能体",exact:true}).click();
     const leaderGuard = a.getByRole("dialog",{name:"请先更换小队队长"});
     await leaderGuard.waitFor();
     assert.equal(await btn(leaderGuard,"确认归档").count(),0);
@@ -543,11 +578,13 @@ try {
     await heading(a,"验收小队"+stamp).waitFor();
     console.log("PASS 在任队长归档前列出受影响小队，点击进入对应小队详情");
     const squadCard = a.locator(".directory-card").filter({hasText:"验收小队"+stamp});
-    await btn(a,"归档小队").click();
+    await btn(a,"更多操作").click();
+    await a.getByRole("menuitem",{name:"归档小队",exact:true}).click();
     const archiveSquad = a.getByRole("dialog",{name:"归档小队"});
     await btn(archiveSquad,"取消").click();
     await heading(a,"验收小队"+stamp).waitFor();
-    await btn(a,"归档小队").click();
+    await btn(a,"更多操作").click();
+    await a.getByRole("menuitem",{name:"归档小队",exact:true}).click();
     await btn(archiveSquad,"确认归档").click();
     await archiveSquad.waitFor({state:"hidden"});
     await heading(a,"智能体小队").waitFor();
@@ -708,12 +745,12 @@ try {
   await btn(a,"填入建议").click();
   assert.ok((await composer.inputValue()).length>0);
   await composer.fill("");
-  await a.locator(".wb-home-tabs").getByRole("button",{name:"任务",exact:true}).click();
+  await a.locator(".wb-home-tabs").getByRole("tab",{name:"任务",exact:true}).click();
   const homeTask=a.getByRole("region",{name:"新建任务"});
   await btn(homeTask,"切换到智能体").click();
   await btn(homeTask,"切换到手动").click();
-  await btn(homeTask,"会话").click();
-  await a.locator(".wb-home-tabs").getByRole("button",{name:"任务",exact:true}).click();
+  await homeTask.getByRole("tab",{name:"会话",exact:true}).click();
+  await a.locator(".wb-home-tabs").getByRole("tab",{name:"任务",exact:true}).click();
   await homeTask.locator('input:not([type]),input[type="text"]').first().fill("首页直接创建 "+stamp);
   await btn(homeTask,"创建任务").click();
   await a.waitForURL(/issue\//);
@@ -933,7 +970,8 @@ try {
   await openFor(c,a);
   await c.reload();
   await btn(c, "返回会话").waitFor();
-  await c.getByRole("alert").waitFor();
+  const inaccessible=c.getByRole("alert").filter({hasText:"无法访问此会话"});
+  await inaccessible.getByText("你不是该会话的参与者，请联系会话成员。",{exact:true}).waitFor();
   assert.equal(await heading(c, "弱网交付" + stamp).count(), 0);
   assert.ok(!(await c.locator("body").innerText()).includes("检查上传回执 " + stamp));
   await c.goto(groupTaskUrl);
@@ -950,12 +988,16 @@ try {
   await c.getByText("检查上传回执 " + stamp, {exact:true}).waitFor();
   console.log("PASS 会话设置取消移除、确认后撤权、任务保留且隐藏来源、重新邀请恢复原消息");
   await btn(a, "搜索会话与任务").click();
-  dialog = a.getByRole("dialog").last();
-  await dialog.getByRole("textbox").fill("查无此项" + stamp);
-  await dialog.getByText("没有搜索结果").waitFor();
-  await dialog.getByRole("textbox").fill("复核回归清单");
-  await btn(dialog, "复核回归清单").click();
+  dialog = a.getByRole("dialog", { name: "全局搜索", exact: true });
+  const globalSearch = dialog.getByRole("searchbox", { name: "全局搜索关键词" });
+  await globalSearch.fill("查无此项" + stamp);
+  await dialog.getByText("没有找到匹配结果", { exact: true }).waitFor();
+  await btn(dialog, "任务").click();
+  await globalSearch.fill("复核回归清单");
+  await btn(dialog, /^复核回归清单\s+任务/).click();
+  await a.waitForURL(url => new URL(url).hash.includes("/issue/" + currentId));
   await a.getByText("任务来源", { exact: true }).waitFor();
+  console.log("PASS 全局搜索空态、按类型筛选、打开同一任务 ID");
   async function settingsPage(page=a) {
     await btn(page,"账户菜单").click();
     await btn(page,"设置").click();
@@ -1147,7 +1189,10 @@ try {
   await a.locator(".wb-send").click();
   await a.locator(".wb-question button").filter({hasText:"冻结清单.txt"}).click();
   const ownFile=a.getByRole("dialog",{name:"冻结清单.txt"});
-  await ownFile.getByText(/9 字节/).waitFor();
+  await ownFile.getByText("本地保留文件内容，可下载查看。",{exact:true}).waitFor();
+  const ownDownload = a.waitForEvent("download");
+  await btn(ownFile,"下载文件").click();
+  assert.equal(await readFile(await (await ownDownload).path(),"utf8"),"版本一");
   await btn(ownFile,"查看来源").click();
   await a.locator(".wb-messages .team-located").getByText("冻结清单.txt",{exact:true}).waitFor();
   await a.reload();
@@ -1262,7 +1307,7 @@ try {
   console.log("PASS 全局和项目同一任务 ID、样例项目、画布和真实交接");
   await a.keyboard.press("Escape");
   await a.locator(".project-task-list").getByRole("button",{name:/实现上传重试去重/}).first().click();
-  await heading(a,"实现上传重试去重").waitFor();await a.getByText("任务来源",{exact:true}).waitFor();
+  await heading(a,"实现上传重试去重").waitFor();await a.getByRole("region",{name:"任务来源",exact:true}).waitFor();
   for(const [selector,expected] of [[".v3-issue-toolbar",[258,32,1182,56]],[".v3-issue-columns",[258,88,1182,812]],[".v3-issue-inspector",[1144,88,296,812]]]){
     const box=await a.locator(selector).boundingBox();assert.deepEqual([box.x,box.y,box.width,box.height].map(Math.round),expected,selector);
   }
@@ -1271,10 +1316,8 @@ try {
   await a.screenshot({path:resolve(artifacts,"demo-task-detail.png"),animations:"disabled"});
   await verifyTaskInspector(a,artifacts);
   console.log("PASS 任务日期校验、选择及清除后重载，执行日志材料入口，临时侧聊双轮、调整宽度、关闭清空和原地址保持");
-  const executionLog = a.locator(".v3-issue-inspector details").filter({has:a.locator("summary",{hasText:"执行日志"})}).first();
-  await executionLog.locator("summary").first().click();
+  const executionLog = a.getByRole("region",{name:"执行记录",exact:true});
   assert.equal(await btn(executionLog,"运行智能体").isDisabled(),true);
-  await executionLog.locator("summary").first().click();
   const detailMenu = btn(a,"任务操作");
   const itemAction = name => a.getByRole("menuitem",{name,exact:true});
   await detailMenu.click();
@@ -1291,7 +1334,9 @@ try {
   await heading(a,"实现上传重试去重").waitFor();
   await detailMenu.click();
   await itemAction("添加唤醒").click();
-  await btn(a.getByRole("dialog",{name:"安排提醒"}),"取消").click();
+  await btn(a.getByRole("dialog",{name:"添加唤醒"}),"取消").click();
+  await verifyPersonalReminder(a,"任务提醒验收"+stamp);
+  console.log("PASS 私有提醒拒绝过去时间、保存、刷新、暂停、恢复和确认删除");
   const subscribed = btn(a,"订阅");
   const unsubscribe = btn(a,"取消订阅");
   const alreadySubscribed = await unsubscribe.isVisible();
@@ -1303,7 +1348,7 @@ try {
   await btn(a,"任务订阅者").click();
   assert.ok(await a.getByRole("group",{name:"任务订阅者"}).getByRole("checkbox").count());
   await btn(a.getByRole("group",{name:"任务订阅者"}),"关闭").click();
-  await btn(a,"添加关联链接").click();
+  await btn(a,"添加任务链接").click();
   const linkForm=a.getByRole("dialog",{name:"关联链接"});
   await linkForm.getByLabel("链接名称").fill("复验文档");
   await linkForm.getByLabel("链接地址").fill("relative");
@@ -1503,7 +1548,7 @@ try {
   assert.match(csv, new RegExp("可筛选任务" + stamp));
   assert.equal(csv.trim().split(/\r?\n/).length, 2);
   assert.match(csv,/表内联调/);
-  await btn(a, "清除全部").click();
+  await btn(a, "清除筛选").click();
   await a.locator("tbody tr").filter({ hasText: "整理交付清单" }).waitFor();
   const layoutMenu=()=>btn(a,"显示").click();
   await layoutMenu();
@@ -1610,8 +1655,8 @@ try {
   await a.locator(".wb-send").click();
   await a.locator(".wb-question").getByRole("button",{name:"检验表.CsV"}).click();
   const sheet=a.getByRole("dialog",{name:"检验表.CsV"});
-  await sheet.getByText(/表格/).waitFor();
-  await a.reload();await sheet.getByText(/表格/).waitFor();
+  await sheet.getByText("本地保留文件内容，可下载查看。",{exact:true}).waitFor();
+  await a.reload();await sheet.getByText("本地保留文件内容，可下载查看。",{exact:true}).waitFor();
   await a.keyboard.press("Escape");
   await a.reload();assert.equal(await sheet.count(),0);
   for(const [kind,name] of [["表格","检验表.CsV"],["演示","审阅.pptx"],["PDF","文档.pdf"],["其他","其他.bin"]]){
@@ -1741,8 +1786,34 @@ try {
   await a.getByRole("combobox", {name:"工作区"}).click();
   await btn(a,"新建演示工作区").click();
   await a.waitForURL(url => url.hash !== previousTeamHash);
-  await heading(a, "移动端弱网上传").waitFor();
-  await btn(a,"全部任务").click();
+  await heading(a, "体验调研").click();
+  await heading(a, "从一张小蓝图开始").waitFor();
+  const demoTabs = a.getByRole("navigation", {name:"项目页面"});
+  await btn(demoTabs, "施工蓝图").click();
+  await btn(a, "编辑草案").waitFor();
+  assert.equal(await btn(a,"新增任务").count(),0,"只看蓝图不建草案");
+  await btn(demoTabs, "总览").click();
+  await btn(a, "绘制蓝图").click();
+  await btn(a, "新增任务").waitFor();
+  await a.reload();
+  await btn(a, "新增任务").waitFor();
+  await btn(demoTabs, "总览").click();
+  await heading(a, "继续完善计划草案").waitFor();
+  await btn(demoTabs, "任务 0").waitFor();
+  await a.locator(".pd-project-header").getByRole("button",{name:"全部项目",exact:true}).click();
+  await heading(a, "移动端弱网上传").click();
+  await a.locator(".v3-project-detail").getByText("确定弱网复现条件",{exact:true}).click();
+  const deliveryContext = a.getByLabel("项目交付关系");
+  await heading(deliveryContext,"直接下游任务").waitFor();
+  await btn(deliveryContext,"查看下游交接").click();
+  const downstream = a.getByRole("dialog",{name:"查看下游交接"});
+  await downstream.getByRole("checkbox",{name:"实现上传重试去重"}).waitFor();
+  await a.keyboard.press("Escape");
+  await downstream.waitFor({state:"hidden"});
+  await btn(deliveryContext,"实现上传重试去重").click();
+  await heading(a,"实现上传重试去重").waitFor();
+  await btn(a,"返回任务列表").click();
+  console.log("PASS 空项目一键打开可编辑草案、刷新读回且不建任务；下游交接及任务跳转");
   await heading(a,"全部任务").waitFor();
   for (const [label,selector,file] of [
     ["看板",".v3-task-card","task-board"],
@@ -1766,6 +1837,8 @@ try {
     await a.keyboard.press("Escape");
     await a.getByRole("dialog",{name:"显示选项"}).waitFor({state:"hidden"});
     await a.locator(selector).first().waitFor();
+    const archive = a.locator(selector).filter({ hasText: "已归档的旧排查记录" });
+    await archive.getByText("ANDR-110", { exact: true }).waitFor();
     assert.ok(!(await a.locator(".v3-tasks").innerText()).includes("可筛选任务"+stamp));
     if (label === "表格") assert.match(await a.locator(selector).first().innerText(),/ANDR-105/);
     if (label === "列表") {
@@ -1787,7 +1860,7 @@ try {
   await btn(a,"显示").click(); await btn(a,"恢复默认显示").click();
   await a.keyboard.press("Escape"); await a.getByLabel("任务泳道").waitFor();
   console.log("PASS 泳道全部状态列隐藏的提示与恢复默认显示");
-  console.log("PASS 第二个独立样例工作区的看板、表格、列表与项目泳道，未混入原团队新建任务");
+  console.log("PASS 第二个独立样例工作区的看板、表格、列表与项目泳道均含归档，不混入原团队新建任务");
   await btn(a,"新建").click();
   await box.fill("在哪里查看我的文件？");
   await box.press("Enter");
@@ -1818,8 +1891,7 @@ try {
   await heading(a,"移动端弱网上传").click();
   await btn(a,/^任务 ?\d/).click();
   await a.locator(".project-task-list").getByRole("button",{name:/整理交付清单/}).first().click();
-  const logPanel = a.locator(".v3-issue-inspector>details").filter({has:a.locator("summary",{hasText:"执行日志"})});
-  await logPanel.locator("summary").first().click();
+  const logPanel = a.getByRole("region",{name:"执行记录",exact:true});
   await btn(logPanel,"运行智能体").click();
   const executeDialog = a.getByRole("dialog",{name:"请求智能体执行"});
   await btn(executeDialog,"确认").click();
@@ -1831,7 +1903,6 @@ try {
   assert.match(receiptText,/请求编号 [0-9a-f-]{36}/);
   assert.match(receiptText,/入队失败|已加入执行队列/);
   await a.reload();
-  await logPanel.locator("summary").first().click();
   await requestRow.waitFor();
   assert.equal(await requestRow.innerText(),receiptText);
   if (receiptText.includes("入队失败")) {
