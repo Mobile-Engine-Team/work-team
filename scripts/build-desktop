@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Assemble one Finder application with its DSH, Multica, database and renderer runtimes."""
+"""Build a native launcher for this checkout using checksum-verified Electron."""
 import hashlib
+import runpy
 import json
 import os
 import platform
@@ -8,160 +9,114 @@ from pathlib import Path
 import plistlib
 import shutil
 import subprocess as sp
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-STATE = Path(os.environ.get('WORKBENCH_RUNTIME', ROOT / '.local/v2-runtime'))
-OUT = Path(os.environ.get('WORKBENCH_BUNDLE_OUTPUT', STATE / 'desktop'))
-NAME = 'Team Workbench.app'
-SRC = Path(os.environ.get('WORKBENCH_V2_SRC', ROOT.parents[1] / '.local/demo-v2/src/mobile-work-client'))
-MULTICA = Path(os.environ.get('WORKBENCH_MULTICA_SRC', ROOT.parents[1] / '.local/demo-v2/src/multica'))
-ELECTRON = SRC / 'node_modules/.pnpm/electron@35.7.5/node_modules/electron/dist'
-PG = Path(os.environ.get('WORKBENCH_PG_BIN', ROOT.parents[1] / '.local/mvp-single-mac-2026-11-05/state/pg-tools/bin')).parent
-DSH = Path(os.environ.get('WORKBENCH_DSH_BIN', Path.home() / '.local/dsh-cli/bin/dsh')).absolute().parents[1]
-NODE = Path(os.environ.get('WORKBENCH_STANDALONE_NODE', Path.home() / '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node'))
+STATE = Path(os.environ.get('WORKBENCH_RUNTIME', ROOT / '.local/standalone')).resolve()
+OUT = Path(os.environ.get('WORKBENCH_BUNDLE_OUTPUT', STATE / 'desktop')).resolve()
+CACHE = Path(os.environ.get('WORKBENCH_DOWNLOAD_CACHE', ROOT / '.local/downloads')).resolve()
+NATIVE = ROOT / 'desktop'
+VERSION = '35.7.5'
+CHECKSUMS = {
+    'arm64': '2fe3a3cfad607a8c1627f6f2bb9834f959c665ef575b663206db11929634b92f',
+    'x64': '48a426bb5df999dd46c0700261a1a7f572b17581c4c0d1c28afade5ae600cdc9',
+}
 
-def clone(source, target):
-    target.parent.mkdir(parents=True, exist_ok=True)
-    sp.run(['/bin/cp','-cR',str(source),str(target)], check=True)
 
-def package_files():
-    for package in sorted((ROOT/'packages').iterdir()):
-        if not (package/'package.json').exists():
-            continue
-        for source in sorted(package.rglob('*')):
-            parts = source.relative_to(package).parts
-            if 'node_modules' in parts or not source.is_file():
-                continue
-            if parts[0] == 'dist' or (len(parts) == 1 and source.suffix in {'.js','.json','.mjs','.yml'}):
-                yield source
-
-def fingerprint(files):
+def checksum(path):
     digest = hashlib.sha256()
-    digest.update(str(STATE).encode())
-    for f in files:
-        digest.update(f.name.encode())
-        digest.update(f.read_bytes())
-    for f in (NODE, STATE/'bin/api', STATE/'bin/multica', STATE/'bin/migrate',
-              ELECTRON/'version', DSH/'lib/node_modules/@deepseek-ai/dsh/package.json', PG/'bin/postgres',
-              MULTICA/'server/workbench-pi/main.mjs'):
-        digest.update(str((f, f.stat().st_mtime_ns, f.stat().st_size)).encode())
+    with path.open('rb') as file:
+        for block in iter(lambda: file.read(1024 * 1024), b''):
+            digest.update(block)
     return digest.hexdigest()
 
-def install_packages(product, files):
-    for f in files:
-        dest = product/f.relative_to(ROOT)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(f,dest)
-    # Runtime packages are regular Node modules. Keep their dependency links relative to the bundle.
-    scope = product/'node_modules/@team-workbench'
-    scope.mkdir(parents=True)
-    for package in (product/'packages').iterdir():
-        (scope/package.name).symlink_to('../../packages/'+package.name, target_is_directory=True)
-    modules = product/'node_modules'
-    seen = set()
-    def copy_dependency(name, installed):
-        if name in seen:
-            return
-        seen.add(name)
-        real = installed.resolve(strict=True)
-        clone(real,modules/name)
-        # Dependency distributions sometimes include mock SSH keys in their test suites.
-        for folder in ('test','tests','examples'):
-            shutil.rmtree(modules/name/folder,ignore_errors=True)
-        manifest = json.loads((real/'package.json').read_text())
-        for child in manifest.get('dependencies',{}):
-            copy_dependency(child,real.parent/child)
-    # ssh2 uses pure JS when its optional platform acceleration is absent.
-    installed = ROOT/'packages/execution-bridge/node_modules/ssh2'
-    copy_dependency('ssh2',installed if installed.exists() else SRC/'apps/desktop/node_modules/ssh2')
 
-def audit_payload(product):
-    forbidden = {'.env','entry.private','Cookies','Login Data','Local State','api-signing-key','db-password',
-                 'model.private.json','credential.json','team-daemon.json','team-ssh-hosts.json','PG_VERSION',
-                 'auth.json','.pgpass','id_rsa','id_ed25519','personal_access_token'}
-    hits, external = [], []
-    for f in product.rglob('*'):
-        if f.name in forbidden or f.suffix in {'.pem','.key','.p12','.pfx'}:
-            hits.append(str(f.relative_to(product)))
-        if f.is_symlink() and not f.resolve().is_relative_to(product.resolve()):
-            external.append(str(f.relative_to(product)))
-    if hits or external:
-        raise SystemExit('Bundle payload contains private data candidates or external links: ' + str(hits + external))
-    return {'runtimeRootEntries':sorted(f.name for f in product.iterdir()),
-            'privateStateMatches':hits,'externalDependencyLinks':external}
+def electron_archive():
+    arch = {'arm64': 'arm64', 'x86_64': 'x64'}.get(platform.machine())
+    if sys.platform != 'darwin' or arch is None:
+        raise SystemExit('桌面打包仅支持 arm64 / x86_64 macOS。')
+    name = f'electron-v{VERSION}-darwin-{arch}.zip'
+    archive = CACHE / name
+    CACHE.mkdir(parents=True, exist_ok=True)
+    for candidate in [archive, *(Path.home()/'Library/Caches/electron').glob('*/' + name)]:
+        if candidate.is_file() and checksum(candidate) == CHECKSUMS[arch]:
+            return candidate
+    with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+        download = Path(tmp) / name
+        sp.run(['curl', '--fail', '--silent', '--show-error', '--location', '--retry', '2',
+                '-o', download, f'https://github.com/electron/electron/releases/download/v{VERSION}/{name}'], check=True)
+        if checksum(download) != CHECKSUMS[arch]:
+            raise SystemExit('Electron 压缩包指纹不符')
+        download.replace(archive)
+    return archive
 
-def extract_electron(directory):
-    arch = {'arm64':'arm64','x86_64':'x64'}[platform.machine()]
-    archive = f'electron-v35.7.5-darwin-{arch}.zip'
-    expected = json.loads((ELECTRON.parent/'checksums.json').read_text())[archive]
-    candidates = list((Path.home()/'Library/Caches/electron').glob('*/'+archive))
-    if not candidates:
-        raise SystemExit('缺少冻结 Electron 压缩包 ' + archive)
-    with candidates[0].open('rb') as f:
-        digest = hashlib.sha256()
-        for block in iter(lambda:f.read(1024*1024),b''):
-            digest.update(block)
-    if digest.hexdigest() != expected:
-        raise SystemExit('Electron 压缩包指纹不符')
-    sp.run(['/usr/bin/unzip','-q',candidates[0], 'Electron.app/*', '-d',directory],check=True)
-    return Path(directory)/'Electron.app'
 
 def main():
-    prepare = ROOT/'scripts/prepare-multica.sh'
-    sp.run([prepare],check=True)
-    OUT.mkdir(parents=True,exist_ok=True)
-    files = list(package_files())
-    native = [ROOT/'desktop'/n for n in ['main.mjs','menu.mjs','application-menu-locale.mjs','package.json','AppIcon.icns']]
-    scripts = [ROOT/'scripts'/n for n in ['local','fixture-codex','fixture-cli']]
-    stamp = fingerprint([Path(__file__),*native,*scripts,ROOT/'pnpm-lock.yaml',*files])
-    target = OUT/NAME
-    info_file = target/'Contents/Info.plist'
-    if info_file.exists() and plistlib.loads(info_file.read_bytes()).get('WorkbenchBuild') == stamp:
+    if not (STATE/'bin/api').is_file() or not (STATE/'tools/node_modules/.bin/dsh').is_file():
+        raise SystemExit('请先运行 ./scripts/deploy setup。')
+    node = Path(os.environ.get('WORKBENCH_NODE_DIR', Path(shutil.which('node') or '/missing/node').parent))
+    pg_bin = os.environ.get('WORKBENCH_PG_BIN')
+    if not pg_bin and shutil.which('pg_config'):
+        pg_bin = sp.check_output(['pg_config', '--bindir'], text=True).strip()
+    if not pg_bin or not (Path(pg_bin)/'postgres').is_file() or not (node/'node').is_file():
+        raise SystemExit('未找到 PostgreSQL 或 Node.js，请使用 ./scripts/deploy package。')
+    standalone = "--standalone" in sys.argv[1:]
+    if standalone and not os.environ.get("WORKBENCH_STANDALONE_PYTHON"):
+        raise SystemExit("请提供可重定位的 WORKBENCH_STANDALONE_PYTHON 解释器。")
+    installation = {'runtime': str(STATE), 'checkout': str(ROOT), 'pgBin': pg_bin,
+                    'nodeDir': str(node), 'python': sys.executable,
+                    'testLab': os.environ.get('WORKBENCH_TEST_LAB') == '1',
+                    'portOffset': int(os.environ.get('WORKBENCH_PORT_OFFSET', '0'))}
+    if standalone:
+        installation = {"standalone": True}
+    files = [NATIVE/name for name in ('main.mjs', 'window-close.mjs', 'menu.mjs', 'application-menu-locale.mjs', 'package.json', 'AppIcon.icns')]
+    stamp = hashlib.sha256(json.dumps(installation, sort_keys=True).encode())
+    stamp.update(VERSION.encode())
+    for file in [Path(__file__), *files]:
+        stamp.update(file.read_bytes())
+    stamp = stamp.hexdigest()
+    target = OUT/'Team Workbench.app'
+    info = target/'Contents/Info.plist'
+    if not standalone and info.is_file() and plistlib.loads(info.read_bytes()).get('WorkbenchBuild') == stamp:
         print(target)
         return
-    with tempfile.TemporaryDirectory(prefix='build-', dir=OUT, ignore_cleanup_errors=True) as temp:
-        app = Path(temp)/NAME
-        extract_electron(temp).rename(app)
+    archive = electron_archive()
+    OUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='build-', dir=OUT) as temp:
+        temp = Path(temp)
+        sp.run(['/usr/bin/unzip', '-q', archive, '-d', temp], check=True)
+        app = temp/'Electron.app'
         contents = app/'Contents'
         resources = contents/'Resources'
         (resources/'default_app.asar').unlink(missing_ok=True)
-        # The frozen Mac shell has no top-level locale stubs: AppKit's injected items are English.
         for locale in resources.glob('*.lproj'):
             shutil.rmtree(locale)
-
         (resources/'app').mkdir()
-        for f in native:
-            shutil.copy2(f,resources if f.suffix == '.icns' else resources/'app')
-        sp.run(['/usr/bin/sips','-s','format','png','-z','36','36',ROOT/'desktop/AppIcon.icns',
-                '--out',resources/'tray.png'],check=True,stdout=sp.DEVNULL)
-        for f in ('LICENSE','LICENSES.chromium.html'):
-            shutil.copy2(ELECTRON/f,resources/('Electron-'+f))
-        product = resources/'product'
-        tools = product/'libexec'
-        for f in scripts:
-            clone(f,product/'scripts'/f.name)
-        for folder in ('bin','migrations'):
-            clone(STATE/folder,tools/folder)
-        clone(ROOT/'profiles',product/'profiles')
-        clone(PG,tools/'pg-tools')
-        clone(DSH,tools/'dsh-cli')
-        clone(NODE,tools/'bin/node')
-        clone(MULTICA/'server/workbench-pi',tools/'workbench-pi')
-        install_packages(product,files)
-        (resources/'payload-audit.json').write_text(json.dumps(audit_payload(product),indent=2))
-        (resources/'installation.json').write_text(json.dumps({'runtime':str(STATE)}))
-        file = contents/'Info.plist'
-        info = plistlib.loads(file.read_bytes())
-        info.pop('ElectronAsarIntegrity',None)
-        info.update(CFBundleName='团队工作台',CFBundleDisplayName='团队工作台',CFBundleIdentifier='com.mobilework.dsh-team-workbench',
-                    CFBundleIconFile='AppIcon.icns',CFBundleShortVersionString='0.2.0',CFBundleVersion='2',WorkbenchBuild=stamp)
-        file.write_bytes(plistlib.dumps(info))
-        sp.run(['/usr/bin/codesign','--force','--sign','-',app],check=True)
-        sp.run(['/usr/bin/codesign','--verify','--strict',app],check=True)
+        for file in files:
+            shutil.copy2(file, resources if file.suffix == '.icns' else resources/'app')
+        for name in ('LICENSE', 'LICENSES.chromium.html'):
+            if (temp/name).is_file():
+                shutil.copy2(temp/name, resources/('Electron-' + name))
+        sp.run(['/usr/bin/sips', '-s', 'format', 'png', '-z', '36', '36', NATIVE/'AppIcon.icns',
+                '--out', resources/'tray.png'], check=True, stdout=sp.DEVNULL)
+        if standalone:
+            runpy.run_path(str(ROOT/'scripts/standalone-payload.py'))['stage'](resources, STATE, node, Path(pg_bin))
+        (resources/'installation.json').write_text(json.dumps(installation))
+        info_path = contents/'Info.plist'
+        values = plistlib.loads(info_path.read_bytes())
+        values.pop('ElectronAsarIntegrity', None)
+        values.update(CFBundleName='团队工作台', CFBundleDisplayName='团队工作台',
+                      CFBundleIdentifier='com.mobilework.dsh-team-workbench', CFBundleIconFile='AppIcon.icns',
+                      CFBundleShortVersionString='0.2.0', CFBundleVersion='2', WorkbenchBuild=stamp)
+        info_path.write_bytes(plistlib.dumps(values))
+        sp.run(['/usr/bin/codesign', '--force', '--deep', '--sign', '-', app], check=True)
+        sp.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', app], check=True)
         if target.exists():
-            target.rename(Path(temp)/'previous.app')
+            target.rename(temp/'previous.app')
         app.rename(target)
     print(target)
+
+
 if __name__ == '__main__':
     main()

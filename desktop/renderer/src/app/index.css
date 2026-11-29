@@ -1,0 +1,2020 @@
+@import "tailwindcss" source(none);
+@source "../";
+@source "../../../../packages";
+@config "../../tailwind.config.ts";
+
+@import "../styles/colors.css";
+
+@import "katex/dist/katex.min.css";
+
+@import "tw-animate-css";
+
+@import "shadcn/tailwind.css";
+
+@import "@fontsource-variable/geist";
+
+@import "@fontsource-variable/ibm-plex-sans";
+
+@custom-variant dark (&:is(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+@custom-variant electron {
+  html.openwork-electron & {
+    @slot;
+  }
+}
+@custom-variant windows {
+  html.openwork-electron.openwork-platform-windows & {
+    @slot;
+  }
+}
+@custom-variant mac {
+  html.openwork-electron.openwork-platform-mac & {
+    @slot;
+  }
+}
+@custom-variant linux {
+  html.openwork-electron.openwork-platform-linux & {
+    @slot;
+  }
+}
+
+@utility titlebar-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+  user-select: none;
+}
+
+@utility titlebar-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+:root {
+  --mw-sidebar-width: 258px;
+  /* Module pages (专家 / 自动化): horizontal inset synced with sidebar
+     width transition — expanded 24px, collapsed 100px (px-25). */
+  --mw-module-pad-x: 1.5rem;
+  color-scheme: light;
+  /* MobileWork brand palette — 中移信息设计规范「蓝/C1/品牌色」= #1890FF.
+     Full blue scale + neutral grays mirror the MasterGo design-spec boards
+     (see apps/app/pr/mobilework-design-tokens.md). brand.ts is the JS mirror. */
+  --mw-brand-50: #f5faff;
+  --mw-brand-100: #cfe8ff;
+  --mw-brand-200: #a1d2ff;
+  --mw-brand-300: #73bcff;
+  --mw-brand-400: #45a6ff;
+  --mw-brand-500: #1890ff;
+  --mw-brand-600: #1675cc;
+  --mw-brand-700: #145999;
+  --mw-brand-800: #0f3d66;
+  --mw-brand-900: #091f33;
+  --mw-text-version: #2E81AC;
+  --mw-brand: var(--mw-brand-500);
+  --mw-brand-light: var(--mw-brand-400);
+  --mw-brand-dark: var(--mw-brand-600);
+  /* Tinted surfaces for selected/active rows and ghost-primary buttons. */
+  --mw-brand-surface: var(--mw-brand-50);
+  --mw-brand-bg: #e5f3ff;
+  /* MasterGo 303:68437：斜杠菜单浮层阴影。 */
+  --mw-slash-menu-shadow: 0px 12px 20px 0px rgba(159, 179, 216, 0.4);
+  --mw-compaction-chip-bg: rgba(82, 185, 249, 0.1);
+  /* Date range picker bar background (MasterGo hi-fi #F4FAFF). */
+  --mw-range-bg: #f4faff;
+  /* HITL panel header (执行步骤 / 权限审批 MasterGo #F1F9FF). */
+  --mw-panel-header-bg: #f1f9ff;
+  /* Tag pill background (MasterGo 自动化 hi-fi: #E7EFFE). */
+  --mw-tag-bg: #e7effe;
+  --mw-gradient: linear-gradient(135deg, #1890ff, #45a6ff);
+  /* Hero gradient for login / full-bleed brand canvases (中移信息设计规范
+     hi-fi 登录页 background — 深蓝 → 品牌蓝). */
+  --mw-brand-hero-gradient: linear-gradient(135deg, #003ba3 0%, #0052d9 40%, #1890ff 100%);
+  /* Login page decorative surfaces (MasterGo hi-fi login illustration).
+     These are design-asset tints; reference them instead of inlining raw hex. */
+  /* The login canvas remains light independently of the application theme. */
+  --mw-login-text: #121314;
+  --mw-login-muted: #7c8085;
+  --mw-login-field: rgba(255, 255, 255, 0.88);
+  --mw-login-border: #e7ebf0;
+  --mw-login-action-gradient: linear-gradient(270deg, #09c1ff, #1890ff);
+  --mw-login-action-text: #ffffff;
+  --mw-login-card-start: #d3f2ff;
+  --mw-login-card-end: rgba(255, 255, 255, 0.6);
+  --mw-login-glow-1: rgba(180, 255, 235, 0.5);
+  --mw-login-glow-2: rgba(183, 254, 255, 0.45);
+  --mw-login-glow-3: rgba(120, 239, 199, 0.2);
+  /* Text & icon grays — 中移信息设计规范 Gray1–Gray5. */
+  --mw-gray-1: #121314;
+  --mw-gray-2: #383c40;
+  --mw-gray-3: #7c8085;
+  --mw-gray-4: #aaaeb2;
+  /* color/Gray5 — 失效/禁用文案. */
+  --mw-gray-5: #cad0d6;
+  --mw-font-family-cn: "PingFang SC", sans-serif;
+  /* Neutral surfaces / borders (prototype + spec). */
+  --mw-page: #f0f2f5;
+  /* 首页-日常办公 page canvas — 中移信息设计规范 hi-fi 首页 底色 (#F3F4FC).
+     The new-task / welcome surface floats white cards (composer, scene rail,
+     chips) on this tinted lavender; never hardcode the literal at call sites. */
+  --mw-home-canvas: #f3f4fc;
+  /* 首页页面底色 — 《mobilework适配方案》page fill (#F8FAFF)：侧栏平涂此色，
+     白色主面板左上圆角弧外露出的角垫亦为此色——侧栏与角垫连成一片、白板浮上。
+     勿在调用点硬编码。深色见 [data-theme="dark"]（MasterGo 534:26537 #2F3034）。 */
+  --mw-home-page: #f8faff;
+  /* 会话/新建任务右侧主面板（容器 119023）：浅色白底；深色 #191B1F。 */
+  --mw-home-pane: #ffffff;
+  /* 首页左右留白：800px 窗口为 24px，1440px 为 160px，中间线性变化。
+     操作区达到 990px 上限后，新增宽度均分到两侧留白。 */
+  --mw-home-inline-padding: clamp(24px, calc(21.25vw - 146px), 160px);
+  /* 首页右侧主区 — MasterGo 435:30441 / 534:26537 */
+  --mw-welcome-title: var(--mw-gray-1);
+  --mw-welcome-subtitle: var(--mw-gray-4);
+  --mw-welcome-scene-rail: color-mix(in srgb, var(--mw-brand-bg) 40%, transparent);
+  --mw-welcome-tab-shadow: 0px 5px 12px 0px #d9ecff;
+  --mw-welcome-tab-active-bg: var(--mw-surface);
+  --mw-welcome-tab-active-fg: var(--mw-brand);
+  --mw-welcome-tab-idle-fg: var(--mw-gray-2);
+  --mw-welcome-chip-bg: var(--mw-surface);
+  --mw-welcome-chip-border: var(--mw-gray-7);
+  --mw-welcome-chip-fg: var(--mw-gray-2);
+  --mw-welcome-chip-hover-bg: var(--mw-brand-surface);
+  --mw-welcome-chip-hover-fg: var(--mw-brand);
+  --mw-welcome-chip-hover-border: var(--mw-brand);
+  --mw-composer-shell: var(--mw-gray-9);
+  --mw-composer-inner: #ffffff;
+  --mw-composer-footer-hover: var(--mw-brand);
+  --mw-composer-send-bg: var(--mw-brand);
+  --mw-composer-send-hover: var(--mw-brand-dark);
+  --mw-composer-send-disabled-bg: var(--mw-gray-8);
+  /* 会话右侧工作台：浅色玻璃拟态；深色平涂见 dark 块。 */
+  --mw-hover: #f7f8fa;
+  --mw-pill: #fbfcfe;
+  --mw-card-line: #e5e6eb;
+  --mw-divider: #f1f2f3; /* 侧栏分区线等同：浅 #F1F2F3 / 深 #444548 */
+  /* 专家工作区 hi-fi surfaces (中移信息设计规范 Gray6/Gray7/Gray9 + 页面底色). */
+  --mw-workspace-bg: #f6f9ff;
+  --mw-gray-6: #dce1e6;
+  --mw-gray-7: #e7ebf0;
+  --mw-gray-8: #eff3f8;
+  --mw-gray-9: #f5f7fa;
+  /* 技能卡建设类型标签（精选后的「外部生态」等）。深色见 dark 块 #494F5B。 */
+  --mw-construction-tag-bg: var(--mw-gray-9);
+  --mw-queue-drag-handle: #bcc0c4;
+  /* color/Gray10 — 会话工具详情内容卡底 */
+  --mw-gray-10: #f9fafc;
+  /* Elevated surfaces (dialogs, inputs, secondary buttons). */
+  --mw-surface: #ffffff;
+  /* 图表扇区上的百分比文字：压在彩色块上，不随主题变暗。 */
+  --mw-chart-label: #ffffff;
+  /* 专家工作区卡片 / 顶栏胶囊 /「已安装」标（浅色沿用白底+品牌选中；深色见 534:24142）。 */
+  --mw-workspace-card: var(--mw-surface);
+  /* 中移信息设计规范 Shadow/Shadow-1 基础投影 — 技能/专家/工具目录卡 hover（稿 1013:69808）。 */
+  --mw-shadow-1: 0px 1px 10px 0px rgba(0, 0, 0, 0.05), 0px 2px 4px -1px rgba(0, 0, 0, 0.12),
+    0px 4px 5px 0px rgba(0, 0, 0, 0.08);
+  --mw-workspace-tab-active-bg: var(--mw-brand);
+  --mw-workspace-tab-active-border: transparent;
+  --mw-workspace-tab-active-fg: var(--mw-gray-10);
+  --mw-workspace-tab-idle-bg: var(--mw-surface);
+  --mw-workspace-tab-idle-border: var(--mw-gray-7);
+  --mw-installed-badge-bg: #ecfcf4;
+  --mw-installed-badge-fg: #22ce76;
+  /* 中移信息设计规范 hi-fi 侧边栏底纹 (矩形 12661 fill) — a near-white linear
+     gradient. Composited over the --mw-home-canvas page color so it reads as the
+     hi-fi 渐变 (whitish top → canvas bottom), not glass over a backdrop. */
+  --mw-glass-gradient: linear-gradient(170deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0.6) 98%);
+  /* 会话右侧工作台（产物/待办）：浅色玻璃拟态。深色见 dark 块。 */
+  --mw-workbench-surface: var(--mw-glass-gradient);
+  /* 侧栏菜单/任务选中底：浅 #EFF4FE（MasterGo 918:64615）；深见 dark 块 #444549。 */
+  --mw-row-active-bg: #eff4fe;
+  --mw-knowledge-card-active-bg: var(--mw-row-active-bg);
+  --mw-text-title: var(--mw-gray-1);
+  --mw-text-body: var(--mw-gray-2);
+  --mw-text-muted: var(--mw-gray-3);
+  --mw-text-faint: var(--mw-gray-4);
+  /* 执行过程交互行（工具调用开关条/展开子项/深度思考标题行）hover 字色。 */
+  --mw-process-row-hover-text: var(--mw-gray-1);
+  /* 暗色聊天表面（消息行/代码块/深度思考卡）次级文字 #AAAEB2（MasterGo 326）。
+     亮色侧各宿主自行取 gray-3 / muted-foreground，故为静态值，仅供 dark: 变体
+     消费；透明度走 Tailwind v4 的 /60 color-mix 修饰符。 */
+  --mw-text-muted-dark: #aaaeb2;
+  /* chat 代码块标题栏分隔线 #383C40（MasterGo 699:29728，深底 #2F3034 上）；
+     亮色描边由调用方 borderClass 决定，仅供 dark: 变体消费。 */
+  --mw-codeblock-border: #383c40;
+  /* 会话提问弹窗面板描边：浅 #BBE5FF / 深 #333333（MasterGo 326:20495）。 */
+  --mw-question-panel-border: #bbe5ff;
+  /* 工作台结果预览 markdown 高保真「其他使用规范」专用色（MasterGo 文字规范）：
+     #252626 标题、#303133 列表正文，落在 Gray1(#121314)/Gray2(#383c40) 之间，
+     不在通用 gray 色阶内。dark 由组件 dark:text-dls-text 覆盖，此处只给 light 值。 */
+  --mw-preview-heading: #252626;
+  --mw-preview-list-text: #303133;
+  /* 结果预览 markdown 高保真画布白卡阴影（MasterGo 其他使用规范 card elevation）。 */
+  --mw-preview-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  /* MasterGo box-shadow-light — 资产安全认证 DID 卡（7:5001）。 */
+  --mw-shadow-12: 0px 0px 12px 0px rgba(0, 0, 0, 0.12);
+  /* MasterGo drop-shadow/0.15 — DID 悬停卡（7:4206）。 */
+  --mw-shadow-15: 0px 2px 8px 0px rgba(0, 0, 0, 0.15);
+  --mw-success: #00d68f;
+  --mw-browser-takeover-active: #22CE76;
+  /* MasterGo Color/success/normal + background — 8.27 交付画板成功绿（与
+     --mw-success #00d68f 并存：后者是规范功能色，前者是 hi-fi Color/success/*）。 */
+  --mw-success-normal: #22ce76;
+  --mw-success-normal-bg: #ecfcf4;
+  --mw-approval-caution: #b58105;
+  --mw-warning: #ff6b35;
+  --mw-file-presentation: #ff7861;
+  --mw-danger: #f53f3f;
+  /* 成功/告警的浅底：用对应语义色的半透明版本，浅色下近似原浅绿/浅橙，深色下
+     自动融入深底，无需为 [data-theme="dark"] 单独覆盖。 */
+  --mw-success-surface: rgba(0, 214, 143, 0.12);
+  --mw-warning-surface: rgba(255, 107, 53, 0.12);
+  /* Knowledge source status tags from the source-file hi-fi frame. */
+  --mw-knowledge-source-unparsed: #87a0cf;
+  --mw-knowledge-source-unparsed-bg: rgba(135, 160, 207, 0.1);
+  --mw-knowledge-source-success: #22ce76;
+  --mw-knowledge-source-success-bg: #ecfcf4;
+  --mw-knowledge-source-surface: #fafcff;
+  --mw-knowledge-empty-text: #8b8f92;
+  /* 知识中心日志：标签柔和底色与浮层投影。 */
+  --mw-knowledge-log-entity-bg: rgba(121, 123, 241, 0.1);
+  --mw-knowledge-log-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+  /* Knowledge graph node palette — MasterGo 649:47395 节点说明.
+     实体=紫色系、概念=蓝色系；深色=有来源、浅色=无来源。 */
+  --mw-knowledge-graph-entity: #797bf1;
+  --mw-knowledge-graph-concept: #1890ff;
+  --mw-knowledge-graph-missing-entity: #cbccff;
+  --mw-knowledge-graph-missing-concept: #cfe8ff;
+  --mw-knowledge-graph-entity-tag-bg: rgba(135, 160, 207, 0.1);
+  --mw-knowledge-graph-entity-tag-text: #87a0cf;
+  /* Selected-node rings/shadows — 三圈 0.1/0.5/1.0 + 投影；实体紫、概念蓝。 */
+  --mw-knowledge-graph-selected-concept-middle: rgba(24, 144, 255, 0.5);
+  --mw-knowledge-graph-selected-concept-outer: rgba(24, 144, 255, 0.1);
+  --mw-knowledge-graph-selected-concept-shadow: rgba(124, 192, 255, 0.41);
+  --mw-knowledge-graph-selected-entity-middle: rgba(121, 123, 241, 0.5);
+  --mw-knowledge-graph-selected-entity-outer: rgba(121, 123, 241, 0.1);
+  --mw-knowledge-graph-selected-entity-shadow: rgba(121, 123, 241, 0.47);
+  --mw-knowledge-index-shadow:
+    0 16px 24px 2px rgba(0, 0, 0, 0.04),
+    0 6px 30px 5px rgba(0, 0, 0, 0.05),
+    0 8px 10px -5px rgba(0, 0, 0, 0.08);
+  /* 中移信息设计规范 color/error/* — 危险确认（区别于 --mw-danger 的告警红）。 */
+  --mw-error: #e5616e;
+  --mw-error-hover: #d95866;
+  --mw-error-surface: #faedee;
+  --mw-error-border: #fad7da;
+  /* 会话内沙箱异常卡片（高保 331:13438）的投影；深色下换中性黑影，避免浅蓝投影在深底发灰。 */
+  --mw-error-card-shadow: 0px 12px 20px 0px rgba(159, 179, 216, 0.4);
+  /* 会话异常卡片（高保 mobile11.03 layer 354:45716）。设计只给了警告色这一版画板，
+     失败/超时/中止共用同一套配色，状态靠图标与文字区分（产品 20261028 口径）。 */
+  --mw-failure-border: rgba(248, 176, 45, 0.5);
+  --mw-failure-header-bg: #fffaf2;
+  --mw-failure-icon: #f8b02d;
+  --mw-failure-shadow: var(--mw-error-card-shadow);
+  /* MasterGo 安全扫描报告上传图标装饰红（hi-fi 982:34014）— error 色的 tint/accent 渐变，
+     仅装饰用途，不参与语义状态配色。 */
+  --mw-error-tint-bg: #ffeced;
+  --mw-error-tint: #febec0;
+  --mw-error-accent: #ff737a;
+  --mw-error-accent-deep: #ff4651;
+  /* 合规提示（内容被安全检测拦下）。刻意与 --mw-danger / --mw-error 分开：内容被
+     拦不是系统故障，用报错的红会让用户以为应用坏了、进而反复重试；这里用中性偏
+     提醒的琥珀色 + 极浅底，配合圆形感叹号图标。 */
+  --mw-notice: #f8b02d;
+  --mw-notice-surface: #fafafa;
+  --mw-notice-chip-bg: #fffaf2;
+  --mw-notice-line: #f0f0f0;
+  /* 「执行已中断」恢复卡片（会话流内，MasterGo 11:7731 警告卡）：卡片描边与图标色。 */
+  --mw-notice-border: #ffebc8;
+  --mw-notice-strong: #f6903d;
+  /* VenusGuard audit hi-fi tokens: MasterGo status palette and stat-card
+     surfaces. Keep these in the token center so audit tables do not scatter
+     raw design colors through JSX. */
+  --mw-audit-risk-normal: #22ce76;
+  --mw-audit-risk-normal-bg: #ecfcf4;
+  --mw-audit-risk-low: #1890ff;
+  --mw-audit-risk-low-bg: #e5f3ff;
+  --mw-audit-risk-medium: #f8b02d;
+  --mw-audit-risk-medium-bg: #fffaf2;
+  --mw-audit-risk-high: #f8b02d;
+  --mw-audit-risk-high-bg: #ffefe3;
+  --mw-audit-risk-critical: #e5616e;
+  --mw-audit-risk-critical-bg: #faedee;
+  --mw-audit-action-allowed: var(--mw-audit-risk-normal);
+  --mw-audit-action-allowed-bg: var(--mw-audit-risk-normal-bg);
+  --mw-audit-action-blocked: var(--mw-audit-risk-critical);
+  --mw-audit-action-blocked-bg: var(--mw-audit-risk-critical-bg);
+  --mw-audit-kind-behavior: #60d3d3;
+  --mw-audit-kind-behavior-bg: #f1ffff;
+  --mw-audit-kind-injection: var(--mw-brand);
+  --mw-audit-kind-injection-bg: var(--mw-brand-bg);
+  --mw-audit-direction-input: #7262fd;
+  --mw-audit-direction-input-bg: #f1efff;
+  --mw-audit-direction-output: #f6903d;
+  --mw-audit-direction-output-bg: #fff6ef;
+  --mw-audit-stat-total-bg: linear-gradient(180deg, #ddf6ff 0%, #f1fcff 99%);
+  --mw-audit-stat-total-accent: linear-gradient(134deg, rgba(221, 246, 255, 0) 35%, #d6f1fb 81%);
+  --mw-audit-stat-total-value: var(--mw-gray-1);
+  --mw-audit-stat-blocked-bg: linear-gradient(180deg, #ffe2da 0%, #fff5f2 100%);
+  --mw-audit-stat-blocked-accent: linear-gradient(129deg, rgba(255, 230, 223, 0) 31%, #ffdfd7 83%);
+  --mw-audit-stat-blocked-value: #f98240;
+  --mw-audit-stat-allowed-bg: linear-gradient(180deg, #d1ffea 0%, #eefff7 100%);
+  --mw-audit-stat-allowed-accent: linear-gradient(129deg, rgba(204, 255, 231, 0) 33%, #c7ffe5 83%);
+  --mw-audit-stat-allowed-value: var(--mw-gray-1);
+  --mw-audit-stat-critical-bg: linear-gradient(180deg, #fccccc 0%, #fff2f2 100%);
+  --mw-audit-stat-critical-accent: linear-gradient(129deg, rgba(255, 230, 223, 0) 31%, #ffd7d7 83%);
+  --mw-audit-stat-critical-value: #f16874;
+  --mw-audit-stat-high-bg: linear-gradient(180deg, #fce2cc 0%, #fff8f2 100%);
+  --mw-audit-stat-high-accent: linear-gradient(129deg, rgba(255, 230, 223, 0) 31%, #ffe6d7 83%);
+  --mw-audit-stat-high-value: #f6903d;
+  --mw-audit-stat-medium-bg: linear-gradient(180deg, #fceccc 0%, #fffaf2 100%);
+  --mw-audit-stat-medium-accent: linear-gradient(129deg, rgba(255, 230, 223, 0) 31%, #ffefd7 83%);
+  --mw-audit-stat-medium-value: #f6bf29;
+  --mw-audit-stat-low-bg: linear-gradient(180deg, #ccebfc 0%, #f2ffff 100%);
+  --mw-audit-stat-low-accent: linear-gradient(129deg, rgba(223, 255, 250, 0) 31%, #d7f5ff 83%);
+  --mw-audit-stat-low-value: #52b9f9;
+  --mw-audit-stat-normal-bg: linear-gradient(180deg, #d6fccc 0%, #f5fff2 100%);
+  --mw-audit-stat-normal-accent: linear-gradient(129deg, rgba(238, 255, 223, 0) 31%, #e0ffd7 83%);
+  --mw-audit-stat-normal-value: #22ce76;
+  --mw-audit-table-header-bg: #eff7ff;
+  /* 首页技能选择器 — MasterGo chart tokens + elevated panel shadow. */
+  /* MasterGo 上下文用量状态与分类色。 */
+  --mw-context-normal: #61ddaa;
+  --mw-context-warning: var(--mw-skill-accent-orange);
+  --mw-context-danger: #f16874;
+  --mw-context-pink: #f08bb4;
+  --mw-context-blue: #52b9f9;
+  --mw-skill-accent-orange: #f6903d;
+  --mw-skill-accent-purple: #7262fd;
+  --mw-skill-accent-blue: #52b9f9;
+  --mw-skill-accent-azure: #5b8ff9;
+  --mw-skill-accent-cyan: #60d3d3;
+  --mw-skill-tag-azure-bg: #eef4ff;
+  --mw-skill-tag-purple-bg: #f1efff;
+  --mw-skill-tag-orange-bg: #fff6ef;
+  --mw-skill-icon-text: #ffffff;
+  /* 无参数指令选中态与输入区轻提示：MasterGo 930:61442 / 930:61478。 */
+  --mw-command-chip-bg: #f2f9ff;
+  --mw-command-chip-border: #daedff;
+  --mw-command-hint-bg: rgba(18, 19, 20, 0.7);
+  --mw-command-hint-fg: #ffffff;
+  --mw-skill-picker-shadow: 0 6px 16px rgb(15 23 42 / 12%);
+  /* Sidebar action menus — MasterGo Base/Dropdown下拉菜单. */
+  --mw-sidebar-action-workspace-width: 184px;
+  --mw-sidebar-action-workspace-height: 164px;
+  --mw-sidebar-action-session-width: 124px;
+  --mw-sidebar-action-session-height: 164px;
+  --mw-sidebar-action-item-height: 26px;
+  --mw-sidebar-action-item-radius: 3px;
+  --mw-sidebar-action-menu-radius: 8px;
+  --mw-sidebar-action-menu-padding-block: 12px;
+  --mw-sidebar-action-menu-padding-inline: 8px;
+  --mw-sidebar-action-menu-gap: 12px;
+  --mw-sidebar-action-item-gap: 8px;
+  --mw-sidebar-action-font-family: "PingFang SC", sans-serif;
+  --mw-sidebar-action-font-size: 14px;
+  --mw-sidebar-action-line-height: 22px;
+  --mw-sidebar-action-surface: var(--mw-surface);
+  --mw-sidebar-action-border: var(--mw-card-line);
+  --mw-sidebar-action-text: var(--mw-gray-1);
+  --mw-sidebar-action-active-bg: var(--mw-brand-bg);
+  --mw-sidebar-action-active-text: var(--mw-brand);
+  /* 侧栏深色稿 1038:47769：浅色沿用现有品牌浅底；深色见 [data-theme="dark"]。 */
+  --mw-sidebar-surface: #f8faff;
+  --mw-new-task-bg: var(--mw-brand-bg);
+  --mw-new-task-fg: var(--mw-brand);
+  --mw-new-task-border: var(--mw-brand);
+  --mw-sidebar-nav-title: var(--mw-gray-1);
+  /* 侧栏一级菜单右侧简介、工作任务相对时间：MasterGo #AAAEB2 / PingFang SC。 */
+  --mw-sidebar-nav-hint: #AAAEB2;
+  --mw-sidebar-action-danger: #e5616e;
+  --mw-sidebar-action-shadow: var(--dls-shell-shadow);
+  /* 账户卡片的背景、文字和退出登录按钮随主题切换。 */
+  --mw-account-card-background: url("../assets/settings/account-card-background.png");
+  --mw-account-card-text: var(--mw-gray-1);
+  --mw-account-logout-bg: var(--mw-surface);
+  --mw-account-danger: #e5616e;
+  --mw-account-danger-hover: #d95866;
+  --mw-account-dialog-overlay: rgb(0 0 0 / 25%);
+  --mw-settings-overlay: rgb(0 0 0 / 25%);
+  /* 修改头像：头像悬停蒙层（627:27282）与取景框压暗/圆环/参考线（627:28947）。 */
+  --mw-avatar-overlay: rgb(40 113 185 / 80%);
+  --mw-avatar-crop-scrim: rgb(16 1 0 / 40%);
+  --mw-avatar-crop-ring: #87d3ff;
+  --mw-avatar-crop-guide: rgb(245 247 250 / 50%);
+  --mw-guide-backdrop: rgba(5, 27, 59, 0.22);
+  --mw-guide-highlight-start: #65b4fe;
+  --mw-guide-highlight-middle: #43d9f3;
+  --mw-guide-highlight-end: #db8dff;
+  --mw-guide-card-shadow: 0 14px 30px rgba(5, 27, 59, 0.14);
+  /* 新手指引步骤卡插画顶区：浅色 #C9D7FF；深色见 dark 块。 */
+  --mw-guide-card-art: #c9d7ff;
+  --mw-account-dialog-shadow: 0 24px 64px rgb(0 0 0 / 18%);
+  /* 设置弹窗 / 确认删除 Dialog：浅色白底。深色见 dark 块（534:26058 #2F3034）。 */
+  --mw-dialog-surface: #ffffff;
+  --mw-dialog-overlay: rgb(0 0 0 / 45%);
+  /* 添加自动化弹窗 581:50302：输入框 / 取消钮 / 指令胶囊。深色见 dark 块。 */
+  --mw-dialog-field-bg: var(--mw-surface);
+  --mw-dialog-field-border: var(--mw-gray-6);
+  --mw-dialog-chip-bg: transparent;
+  --mw-dialog-chip-border: var(--mw-gray-7);
+  --mw-dialog-chip-fg: var(--mw-gray-2);
+  --mw-dialog-cancel-bg: var(--mw-surface);
+  --mw-dialog-cancel-border: var(--mw-gray-6);
+  --mw-dialog-cancel-fg: var(--mw-gray-2);
+  --mw-dialog-submit-disabled-bg: var(--mw-brand-100);
+  --mw-dialog-submit-disabled-fg: #ffffff;
+  --mw-settings-nav-surface: var(--mw-dialog-surface);
+  /* 下拉面板底：浅色白底；深色见 dark 块 #444548。 */
+  --mw-dropdown-surface: var(--mw-settings-nav-surface);
+  /* 设置左栏选中条：浅色 primary/background；深色见 dark（534:25882 #444548）。 */
+  --mw-settings-nav-active: var(--mw-brand-bg);
+  /* 设置页内容卡片（记忆条目 / 软件配置 / 模型行等 Gray9 底）。深色见 dark 块。 */
+  --mw-settings-card-surface: var(--mw-gray-9);
+  --mw-font-slider-thumb-shadow: 0 3px 6px rgb(24 144 255 / 54%);
+  --mw-select-popup-shadow: 0 4px 10px rgb(0 0 0 / 10%);
+  /* Message 全局提示底：浅色白底；深色见 dark 块 #3A3B3F（与设置左栏分层同色）。 */
+  --mw-message-surface: #ffffff;
+  /* 中移信息设计规范 Shadow-3 上层投影 -- 用于 Message 全局提示等浮动反馈层。 */
+  --mw-message-shadow: 0px 16px 24px 2px rgba(0, 0, 0, 0.04), 0px 8px 10px -5px rgba(0, 0, 0, 0.08),
+    0px 6px 30px 5px rgba(0, 0, 0, 0.05);
+  /* 中移信息设计规范 组件shadow-2 -- 用于 Dialog 弹窗等中层浮层。 */
+  --mw-component-shadow-2: 0px 5px 12px 0px rgba(59, 64, 80, 0.1);
+  /* 消息渐变背景色 */
+  --mw-message-linear-bg: linear-gradient(90deg, rgba(24, 144, 255, 1) 4%, rgba(99, 195, 255, 1) 99%);
+  --dls-surface: var(--slate-1);
+  --dls-sidebar: var(--slate-2);
+  --dls-app-bg: var(--slate-1);
+  --dls-background: var(--slate-1);
+  --dls-canvas: var(--slate-2);
+  --dls-surface-muted: var(--slate-3);
+  --dls-border: #f3f4f6;
+  /* Brand accent drives primary buttons, the composer send button, focus
+     rings and active states across the shared chat + settings surfaces. */
+  --dls-accent: var(--mw-brand);
+  --dls-accent-hover: var(--mw-brand-dark);
+  --dls-accent-fg: #ffffff;
+  --dls-accent-rgb: 24 144 255;
+  --dls-secondary-rgb: 96 100 108;
+  --dls-text-primary: var(--slate-12);
+  --dls-text-secondary: var(--slate-11);
+  --dls-hover: var(--slate-3);
+  --dls-active: var(--slate-5);
+  --dls-radius: 16px;
+  --dls-radius-lg: 24px;
+  --dls-shell-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  --dls-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+  --background: var(--slate-1);
+  --foreground: var(--slate-12);
+  --card: var(--slate-1);
+  --card-foreground: var(--slate-12);
+  --popover: var(--slate-1);
+  --popover-foreground: var(--slate-12);
+  --popover-border: var(--slate-5);
+  --primary: var(--mw-brand);
+  --primary-foreground: white;
+  --secondary: var(--slate-3);
+  --secondary-foreground: var(--slate-12);
+  --muted: var(--slate-3);
+  --muted-foreground: var(--slate-11);
+  --accent: var(--slate-3);
+  --accent-foreground: var(--slate-12);
+  --destructive: var(--red-9);
+  --warning: var(--amber-11);
+  --border: var(--slate-5);
+  --input: var(--slate-6);
+  --ring: var(--mw-brand);
+  --chart-1: var(--mw-brand-light);
+  --chart-2: var(--mw-brand);
+  --chart-3: var(--indigo-9);
+  --chart-4: var(--violet-9);
+  --chart-5: var(--purple-9);
+  --radius: 0.45rem;
+  --sidebar: #f8faff;
+  --sidebar-foreground: var(--slate-12);
+  --sidebar-primary: var(--mw-brand);
+  --sidebar-primary-foreground: white;
+  --sidebar-accent: var(--slate-3);
+  --sidebar-accent-foreground: var(--slate-12);
+  --sidebar-border: var(--slate-6);
+  --sidebar-ring: var(--mw-brand);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  /* MobileWork hi-fi tokens — invert gray scale for readable text on dark surfaces.
+     深色整体走蓝灰（与品牌蓝同相位），并保证 页面 < 面板 < 卡片 三级明度递进，
+     避免大面积近纯黑导致的「一片黑块」。 */
+  --mw-gray-1: #f2f5f8;
+  --mw-gray-2: #c4cbd4;
+  --mw-gray-3: #939dab;
+  --mw-gray-4: #6b7686;
+  --mw-gray-5: #525c6a;
+  --mw-page: #12171f;
+  --mw-home-canvas: #121821;
+  --mw-home-page: #2f3034;
+  --mw-home-pane: #191b1f;
+  --mw-hover: #283340;
+  --mw-pill: #1a222c;
+  --mw-card-line: #33404f;
+  --mw-divider: #444548;
+  --mw-workspace-bg: #151b24;
+  --mw-gray-6: #3a4552;
+  --mw-gray-7: #303b48;
+  --mw-gray-8: #27303c;
+  --mw-gray-9: #1d242e;
+  /* 技能卡建设类型标签（精选后）。浅色仍是 Gray9。 */
+  --mw-construction-tag-bg: #494f5b;
+  --mw-queue-drag-handle: var(--mw-gray-4);
+  --mw-gray-10: #181f28;
+  --mw-surface: #1b2430;
+  /* 专家工作区 534:24142：卡片 #2F3034；选中 Tab #2C4056 + 品牌描边；已安装标 #35584A。 */
+  --mw-workspace-card: #2f3034;
+  --mw-workspace-tab-active-bg: #2c4056;
+  --mw-workspace-tab-active-border: var(--mw-brand);
+  --mw-workspace-tab-active-fg: #f9fafc;
+  --mw-workspace-tab-idle-bg: #2f3034;
+  --mw-workspace-tab-idle-border: #3a3b3f;
+  --mw-installed-badge-bg: #35584a;
+  --mw-installed-badge-fg: #22ce76;
+  --mw-brand-surface: rgba(24, 144, 255, 0.12);
+  --mw-brand-bg: rgba(24, 144, 255, 0.16);
+  /* 首页2 534:26537：欢迎标题白字、副文案 Gray5；场景轨 #3A3B3F、选中 #525256。 */
+  --mw-welcome-title: #ffffff;
+  --mw-welcome-subtitle: #cad0d6;
+  --mw-welcome-scene-rail: #3a3b3f;
+  --mw-welcome-tab-shadow: none;
+  --mw-welcome-tab-active-bg: #525256;
+  --mw-welcome-tab-active-fg: #ffffff;
+  --mw-welcome-tab-idle-fg: #7c8085;
+  --mw-welcome-chip-bg: transparent;
+  --mw-welcome-chip-border: #4b4c50;
+  --mw-welcome-chip-fg: #cad0d6;
+  --mw-welcome-chip-hover-bg: #2f3034;
+  --mw-welcome-chip-hover-fg: #ffffff;
+  --mw-welcome-chip-hover-border: #2f3034;
+  /* 深色输入卡主体用外壳色 #2F3034；--mw-composer-inner #3A3B3F 留给工作空间/默认权限条。 */
+  --mw-composer-shell: #2f3034;
+  --mw-composer-inner: #3a3b3f;
+  --mw-composer-footer-hover: #f9fafc;
+  --mw-composer-send-bg: #f9fafc;
+  --mw-composer-send-hover: #f9fafc;
+  --mw-composer-send-disabled-bg: #7c8085;
+  /* 产物空状态 534:24585 右侧边栏：与侧栏/页面底同色平涂 #2F3034。 */
+  --mw-workbench-surface: var(--mw-home-page);
+  --mw-range-bg: rgba(24, 144, 255, 0.08);
+  --mw-panel-header-bg: var(--mw-surface);
+  /* 浅色里 brand-50/200 是近白的品牌浅色（悬浮底/描边）；深色下改用
+     半透明品牌蓝，避免 hover 时闪白。 */
+  --mw-brand-50: rgba(24, 144, 255, 0.1);
+  --mw-brand-100: rgba(24, 144, 255, 0.2);
+  --mw-brand-200: rgba(24, 144, 255, 0.38);
+  --mw-skill-accent-orange: #e58a3b;
+  --mw-skill-accent-purple: #8174ee;
+  --mw-skill-accent-blue: #55a9dc;
+  --mw-skill-accent-azure: #6488df;
+  --mw-skill-accent-cyan: #58baba;
+  --mw-skill-tag-azure-bg: rgba(91, 143, 249, 0.16);
+  --mw-skill-tag-purple-bg: rgba(114, 98, 253, 0.16);
+  --mw-skill-tag-orange-bg: rgba(246, 144, 61, 0.16);
+  --mw-skill-icon-text: #ffffff;
+  --mw-skill-picker-shadow: 0 16px 36px rgb(0 0 0 / 45%);
+  --mw-account-card-background: url("../assets/settings/account-card-background-dark.svg");
+  --mw-account-logout-bg: #444548;
+  --mw-account-dialog-overlay: rgb(0 0 0 / 50%);
+  --mw-settings-overlay: rgb(0 0 0 / 50%);
+  --mw-account-dialog-shadow: 0 24px 64px rgb(0 0 0 / 45%);
+  /* 系统设置 534:26058 窗口 / Dialog 对话框：#2F3034，与侧栏同色。 */
+  --mw-dialog-surface: var(--mw-home-page);
+  --mw-dialog-overlay: rgb(0 0 0 / 55%);
+  /* 新手指引步骤卡插画顶区：压暗品牌蓝，避免浅紫白块顶在深色卡上。 */
+  --mw-guide-card-art: #2c4056;
+  --mw-guide-card-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+  --mw-guide-backdrop: rgba(0, 0, 0, 0.45);
+  /* 添加自动化 581:50302：输入透明+#444548 描边；胶囊/取消 #3A3B3F；禁用添加 #2C4056。 */
+  --mw-dialog-field-bg: transparent;
+  --mw-dialog-field-border: #444548;
+  --mw-dialog-chip-bg: var(--mw-composer-inner);
+  --mw-dialog-chip-border: #444548;
+  --mw-dialog-chip-fg: #cad0d6;
+  --mw-dialog-cancel-bg: var(--mw-settings-card-surface);
+  --mw-dialog-cancel-border: #444548;
+  --mw-dialog-cancel-fg: #ffffff;
+  --mw-dialog-submit-disabled-bg: var(--mw-workspace-tab-active-bg);
+  --mw-dialog-submit-disabled-fg: #5b5c60;
+  /* 矩形 12938 左栏：#3A3B3F，与右栏窗口底分层。 */
+  --mw-settings-nav-surface: #3a3b3f;
+  /* 下拉面板底 #444548。账户菜单 / 模式 / 技能 / 模型 / 工具浮层共用，不跟设置左栏 #3A3B3F。 */
+  --mw-dropdown-surface: #444548;
+  /* 下拉行：悬停 #525256，选中 #2C4056。浅色仍用分隔色 / 品牌底。 */
+  --mw-dropdown-row-hover: #525256;
+  --mw-dropdown-row-selected: #2c4056;
+  /* 深色提示框（名称气泡 / 使用须知）：#525256。浅色仍白底。 */
+  --mw-tooltip-surface: #525256;
+  --mw-command-chip-bg: var(--mw-brand-bg);
+  --mw-command-chip-border: var(--mw-divider);
+  /* 下拉内搜索框描边：面板已是 #444548，描边再亮一档才看得见。浅色仍用 --mw-divider。 */
+  --mw-dropdown-field-border: #525256;
+  /* 下拉内分割线：与面板 #444548 分开，含数智员工。浅色仍用原分割色。 */
+  --mw-dropdown-separator: #525256;
+  /* 设置菜单选中条 534:25882 矩形 239：#444548（非半透明品牌蓝）。 */
+  --mw-settings-nav-active: #444548;
+  /* 内容卡片框：与左栏同色 #3A3B3F，叠在窗口底 #2F3034 上。 */
+  --mw-settings-card-surface: var(--mw-settings-nav-surface);
+  --mw-font-slider-thumb-shadow: 0 3px 6px rgb(24 144 255 / 40%);
+  --mw-select-popup-shadow: 0 4px 10px rgb(0 0 0 / 35%);
+  /* Message 全局提示底 #3A3B3F（技能/专家加载失败、sonner Message、额度条等共用）。 */
+  --mw-message-surface: #3a3b3f;
+  --mw-message-shadow: 0px 16px 24px 2px rgba(0, 0, 0, 0.36), 0px 8px 10px -5px rgba(0, 0, 0, 0.50),
+    0px 6px 30px 5px rgba(0, 0, 0, 0.40);
+  --mw-component-shadow-2: 0px 5px 12px 0px rgba(59, 64, 80, 0.4);
+  --mw-shadow-1: 0px 1px 10px 0px rgba(0, 0, 0, 0.35), 0px 2px 4px -1px rgba(0, 0, 0, 0.45),
+    0px 4px 5px 0px rgba(0, 0, 0, 0.4);
+  --mw-text-title: var(--mw-gray-1);
+  --mw-text-body: var(--mw-gray-2);
+  --mw-text-muted: var(--mw-gray-3);
+  --mw-text-faint: var(--mw-gray-4);
+  /* 执行过程交互行 hover 字色 — MasterGo #EFF3F8。 */
+  --mw-process-row-hover-text: #eff3f8;
+  --mw-question-panel-border: #333333;
+  --dls-surface: var(--slate-1);
+  --dls-sidebar: var(--slate-2);
+  --dls-app-bg: var(--slate-1);
+  --dls-background: var(--slate-1);
+  --dls-canvas: var(--slate-2);
+  --dls-surface-muted: var(--slate-3);
+  --dls-border: #262626;
+  --dls-accent: var(--mw-brand);
+  --dls-accent-hover: var(--mw-brand-light);
+  --dls-accent-fg: #ffffff;
+  --dls-accent-rgb: 24 144 255;
+  --dls-secondary-rgb: 176 180 186;
+  --dls-text-primary: var(--slate-12);
+  --dls-text-secondary: var(--slate-11);
+  --dls-hover: var(--slate-3);
+  --dls-active: var(--slate-5);
+  --dls-shell-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --dls-card-shadow: 0 14px 36px rgba(0, 0, 0, 0.24);
+  --mw-glass-gradient: linear-gradient(170deg, rgba(21, 27, 36, 0.78) 0%, rgba(18, 23, 31, 0.62) 98%);
+  /* 侧栏菜单/任务选中底：深色 #444549 实色（不再用品牌蓝半透明）。 */
+  --mw-row-active-bg: #444549;
+  --mw-sidebar-action-danger: var(--red-9);
+  --mw-brand-bg: rgba(24, 144, 255, 0.16);
+  /* 自动化任务行的模型、时间标签深色底。 */
+  --mw-tag-bg: #2f3034;
+  --mw-error: #f2717e;
+  --mw-error-hover: #e5616e;
+  --mw-error-surface: rgba(229, 97, 110, 0.16);
+  --mw-error-border: rgba(229, 97, 110, 0.32);
+  --mw-error-card-shadow: 0px 12px 20px 0px rgb(0 0 0 / 45%);
+  /* 会话异常卡片三态（深色）：底色调成半透明，避免浅色块在深底刺眼。 */
+  --mw-failure-border: rgba(248, 176, 45, 0.4);
+  --mw-failure-header-bg: rgba(248, 176, 45, 0.16);
+  --mw-failure-icon: #ffc24d;
+  /* 合规提示：图标色提亮一档保证对比度；浅色下的 #fafafa 底/线在深色下会刺眼，
+     换成融入深底的半透明版本。 */
+  --mw-notice: #ffc24d;
+  --mw-notice-surface: rgba(255, 255, 255, 0.04);
+  --mw-notice-chip-bg: rgba(248, 176, 45, 0.16);
+  --mw-notice-line: rgba(255, 255, 255, 0.08);
+  --mw-notice-border: rgba(246, 144, 61, 0.35);
+  --mw-notice-strong: #f6903d;
+  /* 知识中心：浅色下面板底 (#fafcff) / 浅绿标签底 (#ecfcf4) / 卡片选中底 (#eff4fe)
+     在深色下会闪白，对齐 页面 < 面板 < 卡片 明度递进与半透明语义色。 */
+  --mw-knowledge-source-surface: #181f28;
+  --mw-knowledge-source-success-bg: rgba(34, 206, 118, 0.12);
+  --mw-knowledge-card-active-bg: rgba(24, 144, 255, 0.12);
+  --mw-knowledge-empty-text: var(--mw-gray-3);
+  /* 侧边栏 暗模 MasterGo 1038:47769：底 #2F3034，新建任务底 #2C4056，标题 Gray10。
+     曾两次被知识中心改动冲掉（bac6348^ 时一次、d9335ce8b 又一次），导致深色侧栏仍吃浅色
+     --mw-sidebar-surface(#f8faff) 闪白。改动深色 token 区时勿删此块。 */
+  --mw-sidebar-surface: #2f3034;
+  /* 工作空间 / 工作任务下拉：对齐账户菜单深色底 #444548（勿吃侧栏同色 #2F3034 或近黑 --mw-surface）。 */
+  --mw-sidebar-action-surface: var(--mw-dropdown-surface);
+  --mw-sidebar-action-border: var(--mw-divider);
+  --mw-new-task-bg: #2c4056;
+  --mw-new-task-fg: var(--mw-brand);
+  --mw-new-task-border: var(--mw-brand);
+  --mw-sidebar-nav-title: #f9fafc;
+  --mw-sidebar-nav-hint: #7c8085;
+  /* 日志浮层暗色适配。 */
+  --mw-knowledge-log-entity-bg: rgba(121, 123, 241, 0.2);
+  --mw-knowledge-log-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+  /* Keep graph node palette aligned with the MasterGo node specification (649:47395) in dark mode. */
+  --mw-knowledge-graph-entity: #797bf1;
+  --mw-knowledge-graph-concept: #1890ff;
+  --mw-knowledge-graph-missing-entity: #cbccff;
+  --mw-knowledge-graph-missing-concept: #cfe8ff;
+  --mw-knowledge-graph-selected-concept-middle: rgba(24, 144, 255, 0.5);
+  --mw-knowledge-graph-selected-concept-outer: rgba(24, 144, 255, 0.1);
+  --mw-knowledge-graph-selected-concept-shadow: rgba(124, 192, 255, 0.41);
+  --mw-knowledge-graph-selected-entity-middle: rgba(121, 123, 241, 0.5);
+  --mw-knowledge-graph-selected-entity-outer: rgba(121, 123, 241, 0.1);
+  --mw-knowledge-graph-selected-entity-shadow: rgba(121, 123, 241, 0.47);
+  --mw-knowledge-index-shadow:
+    0 16px 24px 2px rgba(0, 0, 0, 0.36),
+    0 6px 30px 5px rgba(0, 0, 0, 0.4),
+    0 8px 10px -5px rgba(0, 0, 0, 0.5);
+  /* 消息渐变背景色 */
+  --mw-message-linear-bg: linear-gradient(90deg, rgba(24, 144, 255, 1) 4%, rgba(99, 195, 255, 1) 99%);
+}
+
+/* 首页底图仅用于浅色主题；深色下使用 --mw-home-canvas 纯色底，避免浅色波纹穿帮。 */
+[data-theme="dark"] .mw-home-bg {
+  background-image: none !important;
+}
+
+/* 中移信息设计规范 hi-fi 侧边栏 (矩形 12661): the near-white 线性渐变 composited
+   over an opaque page-canvas base. An opaque base (rather than a translucent
+   frost over a backdrop) keeps the sidebar reading identically on every platform
+   — no macOS vibrancy gray bleed — while still showing the hi-fi gradient sheen.
+   Scoped to .mw-app-sidebar so other sidebars are unaffected. */
+.mw-app-sidebar [data-slot="sidebar-inner"] {
+  background-color: var(--mw-home-canvas);
+  background-image: var(--mw-glass-gradient);
+}
+[data-theme="dark"] .mw-app-sidebar [data-slot="sidebar-inner"],
+[data-theme="dark"] .mw-home-active .mw-app-sidebar [data-slot="sidebar-inner"] {
+  background-color: var(--mw-sidebar-surface);
+  background-image: none;
+}
+/* 首页侧栏与页面底色同用 --mw-home-page 平涂（现行高保侧边栏 #F8FAFF）：不再用
+   玻璃拟态透出波纹底图——玻璃蓝调与侧栏色不一致会让接缝与角垫读出色阶分割；
+   平涂后侧栏与白面板圆角弧外的角垫同色连片，白面板浮上。 */
+.mw-home-active .mw-app-sidebar [data-slot="sidebar-inner"] {
+  background-color: var(--mw-home-page);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 首页侧栏/白面板无缝一体：侧栏容器自带 border-e。仅把线色置透明不够——
+   1px 边框仍占布局宽度，sidebar-inner 只有 257px，留下 257–258 的透明列，
+   macOS vibrancy 暗底从中透出形成灰线。整条去掉后 inner 铺满 258px 消除接缝。 */
+.mw-home-active [data-slot="sidebar-container"] {
+  border-inline-end: none;
+}
+
+/* 首页接缝去细线：波纹底图在首页已被不透明侧栏/面板完全覆盖，唯一泄露点是
+   页面缩放系数非整数时固定侧栏右缘的亚像素混合列（与底图混出随位置变色的
+   细线）。首页直接不渲染底图，并把侧栏占位 gap 铺上页面底色，混合两端同色。
+   若日后恢复底图露出，需连带重审此处。 */
+.mw-home-active .mw-home-bg {
+  display: none;
+}
+.mw-home-active [data-slot="sidebar-gap"] {
+  background-color: var(--mw-home-page);
+}
+[data-theme="dark"] .mw-home-active [data-slot="sidebar-gap"] {
+  background-color: var(--mw-sidebar-surface);
+}
+
+/*
+ * Module content inset follows sidebar open/collapsed without React re-renders.
+ * Animates with the same 200ms linear curve as sidebar-gap / sidebar-container width.
+ *
+ * Use plain classes (not only @utility) so padding always ships even if Tailwind
+ * utility generation / @property transition quirks drop the var mid-frame.
+ */
+@property --mw-module-pad-x {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1.5rem;
+}
+
+[data-slot="sidebar-wrapper"] {
+  --mw-module-pad-x: 1.5rem;
+}
+
+/* Direct child: SidebarProvider wraps AppSidebar + SidebarInset as peers. */
+[data-slot="sidebar-wrapper"]:has(> [data-slot="sidebar"][data-state="collapsed"]) {
+  --mw-module-pad-x: 6.25rem; /* px-25 = 100px when sidebar collapsed */
+}
+
+.mw-module-px,
+.mw-module-pe,
+.mw-module-ps {
+  transition:
+    padding-inline 200ms linear,
+    padding-inline-start 200ms linear,
+    padding-inline-end 200ms linear;
+}
+
+.mw-module-px {
+  padding-inline: var(--mw-module-pad-x, 1.5rem);
+}
+
+.mw-module-pe {
+  padding-inline-end: var(--mw-module-pad-x, 1.5rem);
+}
+
+/* 专家工作区：锁定模块水平垫 24px，不随侧栏收起放大到 100px。 */
+.mw-experts-module-pad {
+  --mw-module-pad-x: 24px;
+}
+
+/* 自适应卡片网格（专家/专家团/技能/工具，规格见设计《mobilework适配方案》）：
+   348/354 双档基准按窗口视口 ≥1440 切换（小档 348 使 800 最小窗恰为
+   2×348+16 精确铺满）；列数按基准（min）计数——max 必须用非确定的 1fr，
+   若写成固定值（420px）列数会按 420 计数而严重少列；单卡上限落在
+   直接子元素 max-width（--mw-card-cap，默认 420）上，触顶时轨道余量自然
+   拉开列间距（卡停上限、整行铺满、间距在 16 基础上增加）。列距固定 16、
+   行距 24。落在 components 层，调用方可用 gap-y-* 等 utilities 覆盖行距。
+   最少 2 列是结构性保证：基准再与 calc((100% - 16px)/2) 取 min。百分比在
+   repeat 列数计算中按真实容器宽解析，min ≤ (容器−列距)/2 恒成立，两轨必被
+   容纳，卡片随容器连续缩小——纵向滚动条挤占容器（全局滚动条 14px，800 最
+   小窗容器 712→698，定值基准只容 1 轨）、侧栏展开、窗口缩放均不影响。
+   不能用 100vw 数学式替代：repeat 列数计算视含视口单位的函数为不确定值，
+   整条声明失效掉回 1 列（实测）。calc 中的 16 必须与 column-gap 一致。
+   >1920 卡片随窗口等比放大，最大 +20%（视口 1920→2304 线性，2304 封顶；
+   首版 +50% 经用户复核过大收敛为 +20%）：基准与上限同步按比例抬升，让
+   "卡变大"而不是"列变多"吸收宽度。同样不能用 vw 数学式连续计算（原因
+   同上），按视口分两档（档位表与 tabs-experts FeaturedCarousel 的
+   FEATURED_SCALE_RUNGS 同值同步，改一处必须同步另一处）：
+   2112→×1.1、2304→×1.2。 */
+@layer components {
+  .mw-card-grid {
+    display: grid;
+    row-gap: 24px;
+    column-gap: 16px;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(var(--mw-card-base, 348px), calc((100% - 16px) / 2)), 1fr)
+    );
+  }
+
+  /* 420 触顶后轨道余量无法只转入中间间距（那需按 max 计数，见上）。
+     width:100% 保证卡片恒铺满轨道；max-width 触顶后由 justify-self: center
+     把余量对称摊到两侧，视觉近似"整行铺满、间距均匀变大"。
+     不用 justify-self:auto/auto margin——两者都会脱离 stretch、按内容收缩。 */
+  .mw-card-grid > * {
+    width: 100%;
+    max-width: var(--mw-card-cap, 420px);
+    justify-self: center;
+  }
+
+  @media (min-width: 1440px) {
+    .mw-card-grid {
+      --mw-card-base: 354px;
+    }
+  }
+
+  /* >1920 放大档位：数值 = 354/420 × 档位比例，四舍五入到整数。 */
+  @media (min-width: 2112px) {
+    .mw-card-grid {
+      --mw-card-base: 390px;
+      --mw-card-cap: 462px;
+    }
+  }
+
+  @media (min-width: 2304px) {
+    .mw-card-grid {
+      --mw-card-base: 425px;
+      --mw-card-cap: 504px;
+    }
+  }
+}
+.mw-knowledge-workspace {
+  margin-block-start: 1.5rem;
+}
+
+/* 知识 Wiki 在线编辑器（@atomic-editor/editor）中文主题：
+   依据 atomic-editor README Theming 文档 —— 全部颜色/字体/尺寸读
+   --atomic-editor-* 自定义属性，可在任意祖先覆盖；浅色变体随
+   <html data-theme="light"> 自动激活（app 主题见 src/app/theme.ts）。
+   - 字体：中文优先栈（PingFang SC → 微软雅黑 → Noto Sans CJK），拉丁
+     部分沿用 app body 字体；代码块等宽栈中文回落系统默认。
+   - 排版：中文正文行高放宽至 1.75；行宽放开为容器全宽（编辑器内置
+     --atomic-editor-measure 默认 70ch，按英文 "0" 宽度计量，中文全角
+     ≈ 2ch，仅约 35 字/行，在桌面宽屏上偏窄，这里放开为 100%）；
+     字号与 app 正文一致（0.875rem）。
+   - 品牌色：强调/链接对齐 mw 品牌蓝 token，背景透明融入面板。注意
+     atomic-editor 自带 `[data-theme="light"] .atomic-cm-editor`（0,2,0）
+     会在元素级重定义品牌相关变量，直接压过祖先（0,1,0）继承值，因此
+     颜色覆盖必须落在 .atomic-cm-editor 元素级，并以 data-theme 变体
+     （0,3,0）稳定压过其浅色块；字体/排版无竞争，靠继承即可。 */
+.mw-wiki-editor {
+  --atomic-editor-font:
+    "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Source Han Sans SC", Geist, Inter, ui-sans-serif,
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --atomic-editor-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC",
+    "Microsoft YaHei", monospace;
+  --atomic-editor-bg: transparent;
+  --atomic-editor-body-size: 0.875rem;
+  --atomic-editor-body-leading: 1.75;
+  --atomic-editor-measure: 100%;
+}
+
+/* 品牌色/前景对齐 mw token（深浅两态同一来源，token 随主题切换）。 */
+.mw-wiki-editor .atomic-cm-editor,
+[data-theme="light"] .mw-wiki-editor .atomic-cm-editor {
+  --atomic-editor-fg: var(--mw-gray-1);
+  --atomic-editor-fg-muted: var(--mw-gray-3);
+  --atomic-editor-fg-faint: var(--mw-gray-4);
+  --atomic-editor-accent: var(--mw-brand);
+  --atomic-editor-accent-bright: var(--mw-brand);
+  --atomic-editor-accent-soft: color-mix(in srgb, var(--mw-brand) 30%, transparent 70%);
+  --atomic-editor-link: var(--mw-brand);
+  --atomic-editor-link-hover: var(--mw-brand);
+  --atomic-editor-bg: transparent;
+}
+
+/* frontmatter 属性卡片（knowledge-frontmatter-properties.ts，Obsidian Properties 风格）。
+   键列固定宽 + 值列自适应，数组值渲染为 chip；点击卡片进入源码编辑态。 */
+.mw-wiki-editor .cm-atomic-frontmatter-card {
+  border: 1px solid var(--mw-card-line);
+  border-radius: 8px;
+  background: var(--mw-hover);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  cursor: text;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-row {
+  display: flex;
+  gap: 16px;
+  padding: 2px 0;
+  min-width: 0;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-key {
+  flex: none;
+  width: 7em;
+  color: var(--mw-gray-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--mw-gray-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--mw-pill);
+  border: 1px solid var(--mw-card-line);
+  border-radius: 4px;
+  padding: 0 4px 0 6px;
+  margin: 1px 4px 1px 0;
+}
+/* 卡片内编辑控件（Obsidian Properties 风格：无框输入，悬停/聚焦显边框）。 */
+.mw-wiki-editor .cm-atomic-frontmatter-input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0 4px;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-input:hover {
+  border-color: var(--mw-card-line);
+}
+.mw-wiki-editor .cm-atomic-frontmatter-input:focus {
+  border-color: var(--mw-brand);
+  background: var(--mw-surface);
+}
+.mw-wiki-editor .cm-atomic-frontmatter-input::placeholder {
+  color: var(--mw-gray-4);
+}
+.mw-wiki-editor .cm-atomic-frontmatter-chip-input {
+  width: 5em;
+  display: inline-block;
+}
+/* 「添加属性」展开行：值输入框占满剩余宽度。 */
+.mw-wiki-editor .cm-atomic-frontmatter-row > .cm-atomic-frontmatter-input {
+  flex: 1 1 auto;
+  width: auto;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-key-input {
+  flex: none;
+  width: 7em;
+  color: var(--mw-gray-3);
+}
+.mw-wiki-editor .cm-atomic-frontmatter-chip-remove,
+.mw-wiki-editor .cm-atomic-frontmatter-row-delete {
+  background: transparent;
+  border: none;
+  padding: 0 2px;
+  font: inherit;
+  color: var(--mw-gray-4);
+  cursor: pointer;
+  line-height: 1;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-chip-remove:hover,
+.mw-wiki-editor .cm-atomic-frontmatter-row-delete:hover {
+  color: var(--mw-gray-1);
+}
+/* 行删除钮默认隐藏，悬停行显现（贴近 Obsidian 的克制感）。 */
+.mw-wiki-editor .cm-atomic-frontmatter-row-delete {
+  flex: none;
+  opacity: 0;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-row:hover .cm-atomic-frontmatter-row-delete,
+.mw-wiki-editor .cm-atomic-frontmatter-row-delete:focus-visible {
+  opacity: 1;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-add {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  margin-top: 2px;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--mw-gray-3);
+  cursor: pointer;
+  border-radius: 4px;
+}
+.mw-wiki-editor .cm-atomic-frontmatter-add:hover {
+  color: var(--mw-gray-1);
+  background: var(--mw-pill);
+}
+/* YAML 非法时的原文回退（等宽展示，仍可点击进源码态修复）。 */
+.mw-wiki-editor .cm-atomic-frontmatter-raw {
+  font-family: var(--atomic-editor-font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--mw-gray-2);
+}
+/* 源码编辑态：frontmatter 末行 + 闭合 `---` 会被 CommonMark 解析为 setext
+   H2（.cm-line.cm-atomic-h2 0,2,0），此处 0,3,0 归一化为等宽正文样式。 */
+.mw-wiki-editor .cm-line.cm-atomic-frontmatter-src {
+  font-family: var(--atomic-editor-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.7;
+  padding-top: 0;
+  padding-bottom: 0;
+  color: var(--mw-gray-2);
+}
+
+.mw-module-ps {
+  padding-inline-start: var(--mw-module-pad-x, 1.5rem);
+}
+
+/* 管理者视图 — reuse the workbench sidebar glass canvas. */
+.mw-console-sidebar {
+  background-color: var(--mw-home-canvas);
+  background-image: var(--mw-glass-gradient);
+}
+[data-theme="dark"] .mw-console-sidebar {
+  background-color: var(--dls-canvas);
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Windows 自绘标题栏与 Mac 顶部 base 均高 32px：内容让出顶栏。 */
+html.openwork-electron.openwork-platform-windows,
+html.openwork-electron.openwork-platform-mac {
+  --mw-window-caption-height: 32px;
+}
+html.openwork-electron.openwork-platform-windows,
+html.openwork-electron.openwork-platform-windows body,
+html.openwork-electron.openwork-platform-windows #root {
+  background-color: var(--mw-home-page);
+}
+html.openwork-electron.openwork-platform-windows #root {
+  position: relative;
+  padding-top: var(--mw-window-caption-height);
+}
+
+/* Mac 没有右侧窗口按钮。顶部 base 同样让出 32px，版本号画在这条约最右侧。 */
+html.openwork-electron.openwork-platform-mac #root {
+  position: relative;
+  padding-top: var(--mw-window-caption-height);
+}
+html[data-mw-sidebar-docked].openwork-platform-mac .mw-mac-top-base {
+  left: var(--mw-sidebar-width);
+}
+
+html {
+  font-size: var(--openwork-font-size, 16px);
+}
+
+body {
+  margin: 0;
+  font-family:
+    "IBM Plex Sans",
+    Geist,
+    "Avenir Next",
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    "Noto Sans",
+    "Apple Color Emoji",
+    "Segoe UI Emoji";
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--dls-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ow-soft-shell {
+  border: 1px solid var(--dls-border);
+  background: var(--dls-surface);
+  border-radius: 2rem;
+  box-shadow: var(--dls-shell-shadow);
+}
+
+.ow-soft-card {
+  border: 1px solid var(--dls-border);
+  background: var(--dls-surface);
+  border-radius: 1.5rem;
+  box-shadow: var(--dls-card-shadow);
+}
+
+.ow-soft-card-quiet {
+  border: 1px solid var(--dls-border);
+  background: var(--dls-sidebar);
+  border-radius: 1.5rem;
+}
+
+.ow-button-primary {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--dls-accent);
+  color: white;
+  box-shadow: 0 8px 20px -16px rgba(var(--dls-accent-rgb), 0.45);
+}
+
+.ow-button-primary:hover:not(:disabled) {
+  background: var(--dls-accent-hover);
+}
+
+.ow-button-secondary {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid var(--dls-border);
+  background: var(--dls-surface);
+  color: var(--dls-text-primary);
+  box-shadow: var(--dls-card-shadow);
+}
+
+.ow-button-secondary:hover:not(:disabled) {
+  background: var(--dls-hover);
+}
+
+.ow-button-primary,
+.ow-button-secondary {
+  padding: 0.75rem 1.25rem;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease, opacity 150ms ease;
+}
+
+.ow-button-primary:active:not(:disabled),
+.ow-button-secondary:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.ow-button-primary:disabled,
+.ow-button-secondary:disabled {
+  opacity: 0.5;
+}
+
+.ow-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 0.25rem 0.625rem;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.ow-status-pill-positive {
+  border: 1px solid var(--green-a6);
+  background: var(--green-3);
+  color: var(--green-11);
+}
+
+.ow-status-pill-warning {
+  border: 1px solid var(--amber-a6);
+  background: var(--amber-3);
+  color: var(--amber-11);
+}
+
+.ow-status-pill-neutral {
+  border: 1px solid var(--slate-6);
+  background: var(--slate-2);
+  color: var(--slate-11);
+}
+
+.ow-icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.85rem;
+  background: var(--slate-3);
+  color: var(--slate-12);
+}
+
+.ow-icon-tile-muted {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.85rem;
+  background: var(--slate-3);
+  color: var(--slate-11);
+}
+
+.ow-input {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  border-radius: 0.9rem;
+  background: var(--slate-1);
+  box-shadow: inset 0 0 0 1px var(--slate-6);
+  color: var(--dls-text-primary);
+}
+
+.ow-input::placeholder {
+  color: var(--slate-11);
+}
+
+.ow-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(var(--dls-accent-rgb), 0.28), 0 0 0 3px rgba(var(--dls-accent-rgb), 0.08);
+}
+
+/* Global clickable elements pointer */
+button,
+[role="button"],
+a,
+input[type="submit"],
+input[type="button"],
+input[type="checkbox"],
+input[type="radio"],
+select {
+  cursor: pointer;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"],
+input:disabled,
+select:disabled {
+  cursor: not-allowed;
+}
+
+@utility animate-spin-slow {
+  animation: spin 3s linear infinite;
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+
+@utility animate-soft-pulse {
+  animation: soft-pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Quick horizontal shake used to nudge the user toward an action (e.g. when
+   Enter is pressed while a follow-up message needs Steer/Queue selection). */
+@keyframes ow-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@utility animate-shake {
+  animation: ow-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+/* Highlight animation for just-saved command */
+@keyframes command-highlight {
+  0% {
+    box-shadow: 0 0 0 0 var(--indigo-a9);
+    border-color: var(--indigo-a9);
+  }
+  50% {
+    box-shadow: 0 0 0 8px var(--indigo-a1);
+    border-color: var(--indigo-a7);
+  }
+  100% {
+    box-shadow: 0 0 0 0 var(--indigo-a1);
+    border-color: var(--slate-a3);
+  }
+}
+
+.command-just-saved {
+  animation: command-highlight 2s ease-out;
+  border-color: var(--indigo-a9);
+}
+
+@keyframes progress-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+@utility animate-progress-shimmer {
+  animation: progress-shimmer 2s infinite linear;
+}
+
+/* 全量解析进度文字渐变滚动特效：用于「读取资料中…」进度提示。 */
+@keyframes mw-read-progress {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+.mw-read-shimmer {
+  background-image: linear-gradient(270deg, #aaaeb2 7%, #525455 25%, #aaaeb2 51%, rgba(61, 62, 62, 0.67) 83%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mw-read-progress 1.5s linear infinite;
+}
+
+[data-theme="dark"] .mw-read-shimmer {
+  background-image: linear-gradient(270deg, #6b7686 7%, #cad0d6 25%, #6b7686 51%, rgba(202, 208, 214, 0.8) 83%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-read-shimmer {
+    animation: none;
+  }
+}
+
+/* 解析中状态标签文字渐变滚动特效：用于文件状态「解析中」Tag 文字。 */
+.mw-status-shimmer {
+  background-image: linear-gradient(270deg, #aaaeb2 0%, #525455 30%, #c1c5ca 73%, rgba(61, 62, 62, 0.86) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mw-read-progress 1.5s linear infinite;
+}
+
+[data-theme="dark"] .mw-status-shimmer {
+  background-image: linear-gradient(270deg, #6b7686 0%, #cad0d6 30%, #8993a3 73%, rgba(202, 208, 214, 0.86) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-status-shimmer {
+    animation: none;
+  }
+}
+
+/* 解析中文件名文字渐变滚动特效：用于「解析中」状态下文件行的文件名文字。
+   渐变取自设计稿「排队解析」(1688:49869) 文件名 paint_1505:48848。 */
+.mw-filename-shimmer {
+  background-image: linear-gradient(270deg, #aaaeb2 41%, #525455 62%, #c1c5ca 82%, rgba(61, 62, 62, 0.86) 97%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mw-read-progress 1.5s linear infinite;
+}
+
+[data-theme="dark"] .mw-filename-shimmer {
+  background-image: linear-gradient(270deg, #6b7686 41%, #cad0d6 62%, #8993a3 82%, rgba(202, 208, 214, 0.86) 97%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-filename-shimmer {
+    animation: none;
+  }
+}
+
+/* Quiet, small dot ticker (`:: :: ::`). Each dot pulses briefly in sequence,
+   illuminating left-to-right like a subtle running light. Used for boot,
+   "awaiting first token", and any idle-but-alive hint. */
+@keyframes ow-dot-ticker {
+  0% {
+    background-color: rgba(var(--dls-secondary-rgb, 120, 120, 120), 0.22);
+    box-shadow: 0 0 0 rgba(var(--dls-accent-rgb), 0);
+  }
+  20% {
+    background-color: rgba(var(--dls-accent-rgb), 0.95);
+    box-shadow: 0 0 8px rgba(var(--dls-accent-rgb), 0.45);
+  }
+  55%,
+  100% {
+    background-color: rgba(var(--dls-secondary-rgb, 120, 120, 120), 0.22);
+    box-shadow: 0 0 0 rgba(var(--dls-accent-rgb), 0);
+  }
+}
+
+.ow-dot-ticker {
+  animation: ow-dot-ticker 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  background-color: rgba(var(--dls-secondary-rgb, 120, 120, 120), 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-dot-ticker {
+    animation: none;
+    background-color: rgba(var(--dls-accent-rgb), 0.6);
+  }
+}
+/* 子会话胶囊行横向滚动条 — MasterGo「交互过程」.Scroll bar
+   thumb 6px / --mw-gray-5 / 全圆角；上下各 6px 留白（与标签、下方区域等距）。
+   不要设 scrollbar-width/scrollbar-color，否则 Chromium 会走系统粗条。
+   必须覆盖全局 ::-webkit-scrollbar-thumb 的 4px border + content-box：
+   否则 6px 高的横条可视区被挤成 0，hover 也看不到滚动条。 */
+.scrollbar-pills {
+  scrollbar-gutter: auto;
+}
+.scrollbar-pills::-webkit-scrollbar {
+  height: 6px;
+  background: transparent;
+}
+.scrollbar-pills::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.scrollbar-pills::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.scrollbar-pills::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 0 4px;
+  border-radius: 9999px;
+}
+.scrollbar-pills::-webkit-scrollbar-thumb {
+  border: 0;
+  border-radius: 9999px;
+  background-clip: border-box;
+  background-color: transparent;
+  transition: background-color 160ms ease;
+}
+.scrollbar-pills:hover::-webkit-scrollbar-thumb {
+  background-color: var(--mw-gray-5);
+}
+.scrollbar-pills:hover::-webkit-scrollbar-thumb:hover {
+  background-color: var(--mw-gray-4);
+}
+.scrollbar-pills:hover::-webkit-scrollbar-thumb:active {
+  background-color: var(--mw-gray-3);
+}
+[data-theme="dark"] .scrollbar-pills:hover::-webkit-scrollbar-thumb {
+  background-color: var(--mw-gray-5);
+}
+[data-theme="dark"] .scrollbar-pills:hover::-webkit-scrollbar-thumb:hover {
+  background-color: var(--mw-gray-4);
+}
+
+/*
+ * 预览表格：border-separate 避免 sticky + border-collapse 时滚动内容从表头透出；
+ * 表头用不透明底 + 底边阴影遮住滑过的行。
+ */
+.mw-preview-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.mw-preview-table__head {
+  background-clip: padding-box;
+  box-shadow: inset 0 -1px 0 var(--mw-gray-7);
+}
+.mw-preview-table__stub {
+  background-clip: padding-box;
+  box-shadow: inset -1px 0 0 var(--mw-gray-7);
+}
+
+/*
+ * Sticky 表头滚动层：必须零 padding。内边距放在外层非滚动容器。
+ * 祖先若用 [&_.mw-preview-scroll]:!py-* 整块加压，行会滚进表头上方空隙透字。
+ */
+.mw-preview-scroll.mw-preview-sticky-scroll {
+  padding: 0 !important;
+}
+
+/*
+ * 设置弹窗内嵌弹窗（「一键上报」等）打开时冻结设置内容区：
+ * Base UI 会把 data-nested-dialog-open 打在父弹窗节点上，嵌套弹窗是模态的，
+ * 背后内容不应再滚动（滚动条随之隐藏）。开关完全由该属性驱动，不另存状态。
+ */
+[data-nested-dialog-open] .mw-settings-pane-scroll {
+  overflow-y: hidden;
+}
+
+/*
+ * 顶部居中提示（感谢反馈、设置里一键上报等）按自身宽度对齐窗口中线。
+ * sonner 的槽默认 356px，短文案会贴在槽的左边。用 translate 属性，不覆盖进出场 transform。
+ */
+[data-sonner-toast][data-x-position="center"] {
+  left: 50%;
+  width: max-content;
+  max-width: min(582px, 92vw);
+  translate: -50% 0;
+}
+
+/*
+ * 全局默认滚动条（MasterGo 对话-预览文本-展开 · 矩形 12695）：
+ * 宽 6px、圆角 10、色 #DCE1E6（--mw-gray-6）、hover #AAAEB2（--mw-gray-4）、透明 track。
+ * 作用于所有可滚动容器；需差异化外观时用更高特异性覆写（如 .scrollbar-pills 横向胶囊）。
+ * --mw-gray-4 / --mw-gray-6 已在暗色主题重定义，自动适配深色。
+ */
+::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--mw-gray-6);
+  border-radius: 9999px;
+  border: 4px solid transparent;
+  background-clip: content-box; /* 关键修复 */
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--mw-gray-4);
+}
+
+/*
+ * 工作台结果预览 markdown（高保真「其他使用规范」）：
+ * · 嵌套有序列表逐级改用小写字母编号（a. b. c.）；
+ * · 引用块逐层缩进 16px + 6px 竖条（border-l 已由渲染器给出），
+ *   嵌套层级间不叠加段落外边距，文本行紧凑贴合。
+ */
+.markdown-content--preview ol ol {
+  list-style-type: lower-alpha;
+}
+.markdown-content--preview blockquote blockquote {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.markdown-content--preview blockquote > p:first-child {
+  margin-top: 0;
+}
+.markdown-content--preview blockquote > p:last-child {
+  margin-bottom: 0;
+}
+/* 全屏预览：画布顶距 32、白卡居中 1054；白卡上 24、左右下 56。
+   非全屏白卡上 8（pt-2），其余仍用预览默认。 */
+.mw-workbench-preview-expanded .mw-preview-scroll {
+  padding-top: 32px;
+}
+.mw-workbench-preview-expanded .mw-preview-card {
+  max-width: 1054px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 24px 56px 56px;
+}
+
+/* 深度思考正文滚动条：宽 4px、圆角 10、色 Gray6。
+   不设 scrollbar-width/scrollbar-color，否则 Chromium 改走系统粗条。
+   必须盖掉全局 thumb 的 4px 透明边，否则 4px 槽里看不见滑块。 */
+.deep-think-body::-webkit-scrollbar {
+  width: 4px;
+  background: transparent;
+}
+.deep-think-body::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.deep-think-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.deep-think-body::-webkit-scrollbar-thumb {
+  border: 0;
+  border-radius: 10px;
+  background-clip: border-box;
+  background-color: var(--mw-gray-6);
+}
+
+/* 深度思考正文：14/22 Gray3，不沿用会话输出的段距。链接用品牌蓝。 */
+.deep-think-body .markdown-content :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, table, blockquote) {
+  margin-top: 0;
+  margin-bottom: 0;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 400;
+  color: var(--mw-gray-3);
+}
+/* 深色模式思考正文统一 #AAAEB2（--mw-text-muted-dark），并覆盖 strong 的
+   markdown 深色默认色（--mw-gray-1），保证卡内文字同色。 */
+.dark .deep-think-body .markdown-content :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, table, blockquote, strong),
+[data-theme="dark"] .deep-think-body .markdown-content :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, table, blockquote, strong) {
+  color: var(--mw-text-muted-dark);
+}
+.deep-think-body .markdown-content a {
+  color: var(--mw-brand-500);
+}
+
+/* 会话输出正文：PingFang SC；列表项里的段落不再叠加 16px 段距。 */
+.markdown-content:not(.markdown-content--preview) {
+  font-family: var(--mw-font-family-cn);
+}
+.markdown-content:not(.markdown-content--preview) li > p {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* 目录锚点跳转：标题距滚动容器顶部留 16px，避免贴边。 */
+.markdown-content--preview h1,
+.markdown-content--preview h2,
+.markdown-content--preview h3,
+.markdown-content--preview h4,
+.markdown-content--preview h5,
+.markdown-content--preview h6 {
+  scroll-margin-top: 16px;
+}
+
+/*
+ * chat 聊天气泡代码块深色模式 token 切换（MasterGo 699:29728）：
+ * shiki 双主题把暗色 token 色挂在 span 的 --shiki-dark 自定义属性上
+ * （内联 color 是浅色 github-light 值，变量经 sanitize-html 白名单放行），
+ * 深色模式统一切换，避免依赖 Tailwind 任意变体的 important 生成。
+ */
+.dark [data-mw-codeblock] .shiki span,
+[data-theme="dark"] [data-mw-codeblock] .shiki span {
+  color: var(--shiki-dark) !important;
+}
+
+/* docx 预览：灰底上居中白卡；ignoreWidth 后 section 随白卡宽度拉伸，保留页边距 padding。 */
+.mw-docx-host .docx-wrapper {
+  background: transparent !important;
+  padding: 16px 20px !important;
+  align-items: stretch;
+}
+.mw-docx-host .docx-wrapper > section.docx {
+  width: 100%;
+  max-width: 100%;
+  margin-bottom: 16px;
+  box-shadow: none;
+  background: #fff;
+}
+.mw-docx-host .docx-wrapper > section.docx:last-child {
+  margin-bottom: 0;
+}
+/* 图片自适应：docx-preview 给图片及其 inline-block 包裹 div 都写了文档内的物理像素
+   尺寸（extent，常宽于窄面板），导致右侧被裁切。这里把图片与「直接包裹图片的元素」
+   限制为不超过容器宽度，并以 height:auto 等比缩放，保证窄面板下完整显示不裁剪。 */
+.mw-docx-host section.docx :where(img, svg),
+.mw-docx-host section.docx :has(> img),
+.mw-docx-host section.docx :has(> svg) {
+  max-width: 100%;
+  height: auto;
+}
+
+.dark,
+[data-theme="dark"] {
+  --background: var(--slate-1);
+  --foreground: var(--slate-12);
+  --card: var(--slate-2);
+  --card-foreground: var(--slate-12);
+  --popover: var(--mw-dropdown-surface);
+  --popover-foreground: var(--slate-12);
+  --popover-border: var(--slate-5);
+  --primary: var(--blue-10);
+  --primary-foreground: var(--slate-12);
+  --secondary: var(--slate-3);
+  --secondary-foreground: var(--slate-12);
+  --muted: var(--slate-3);
+  --muted-foreground: var(--slate-10);
+  --accent: var(--slate-3);
+  --accent-foreground: var(--slate-12);
+  --destructive: var(--red-9);
+  --warning: var(--amber-11);
+  --border: var(--slate-3);
+  --input: var(--slate-6);
+  --ring: var(--slate-8);
+  --chart-1: var(--sky-9);
+  --chart-2: var(--blue-9);
+  --chart-3: var(--indigo-9);
+  --chart-4: var(--violet-9);
+  --chart-5: var(--purple-9);
+  --sidebar: #2f3034;
+  --sidebar-foreground: var(--slate-12);
+  --sidebar-primary: var(--blue-9);
+  --sidebar-primary-foreground: var(--slate-12);
+  --sidebar-accent: var(--slate-3);
+  --sidebar-accent-foreground: var(--slate-12);
+  --sidebar-border: var(--slate-6);
+  --sidebar-ring: var(--slate-8);
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', sans-serif;
+  --font-heading: 'IBM Plex Sans Variable', sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover-border: var(--popover-border);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+.mw-font-size-slider {
+  height: 19px;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+}
+
+.mw-font-size-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 24px;
+  background: linear-gradient(
+    to right,
+    var(--mw-brand) 0 var(--mw-slider-progress),
+    var(--mw-brand-bg) var(--mw-slider-progress) 100%
+  );
+}
+
+.mw-font-size-slider::-webkit-slider-thumb {
+  width: 19px;
+  height: 19px;
+  margin-top: -6.5px;
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mw-brand);
+  box-shadow: var(--mw-font-slider-thumb-shadow);
+}
+
+.mw-font-size-slider:focus-visible {
+  outline: 2px solid var(--mw-brand);
+  outline-offset: 3px;
+}
+
+
+
+/* 知识中心,解析中状态标签文字渐变滚动特效：用于文件状态「解析中」Tag 文字。 */
+.mw-status-shimmer {
+  background-image: linear-gradient(270deg, #aaaeb2 0%, #525455 30%, #c1c5ca 73%, rgba(61, 62, 62, 0.86) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mw-read-progress 1.5s linear infinite;
+}
+
+[data-theme="dark"] .mw-status-shimmer {
+  background-image: linear-gradient(270deg, #6b7686 0%, #cad0d6 30%, #8993a3 73%, rgba(202, 208, 214, 0.86) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-status-shimmer {
+    animation: none;
+  }
+}
+
+/* 解析中文件名文字渐变滚动特效：用于「解析中」状态下文件行的文件名文字。
+   渐变取自设计稿「排队解析」(1688:49869) 文件名 paint_1505:48848。 */
+.mw-filename-shimmer {
+  background-image: linear-gradient(270deg, #aaaeb2 41%, #525455 62%, #c1c5ca 82%, rgba(61, 62, 62, 0.86) 97%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mw-read-progress 1.5s linear infinite;
+}
+
+[data-theme="dark"] .mw-filename-shimmer {
+  background-image: linear-gradient(270deg, #6b7686 41%, #cad0d6 62%, #8993a3 82%, rgba(202, 208, 214, 0.86) 97%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-filename-shimmer {
+    animation: none;
+  }
+}
+
+/* 知识中心高保稿：主侧栏与知识中心面板之间没有分隔线。
+   仅在 .mw-knowledge-page 挂载时统一侧栏、占位区和角垫底色，避免影响自动化等其他页面。 */
+[data-slot="sidebar-wrapper"]:has(.mw-knowledge-page) .mw-app-sidebar [data-slot="sidebar-inner"] {
+  background-color: var(--mw-home-page);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 知识中心同样要无缝：与首页一致的 1px 透明边框列透出 vibrancy 暗底的问题，
+   整条去掉而不是仅置透明。 */
+[data-slot="sidebar-wrapper"]:has(.mw-knowledge-page) [data-slot="sidebar-container"] {
+  border-inline-end: none;
+}
+
+[data-slot="sidebar-wrapper"]:has(.mw-knowledge-page) [data-slot="sidebar-gap"] {
+  background-color: var(--mw-home-page);
+}
+
+/* 知识中心预览响应式适配（Word/PPT/PDF 三段缩放 + Excel 固定左边距横向滚动）。
+   仅在 .mw-knowledge-preview（KnowledgeSourcePreview 根节点）作用域内生效，不影响
+   会话工件等共享预览组件。参考 1440 设计稿：
+   - G0=24px（Word/PPT/PDF 左右间距）；锁定内容最大宽 = (1440-2×24)×1.375 = 1914px。
+   - 三段：<1440 间距固定 G0；1440–1980 间距与内容按 vw/1440 同步放大；>1980 内容锁 1914、间距吸收余量。
+   - Excel：左边距固定 L0（=G0）、右边距 0，表格左对齐、列宽不压缩、按可用宽度横向滚动。 */
+.mw-knowledge-preview {
+  --mw-preview-pad: clamp(24px, calc(24px * 100vw / 1440), 33px);
+  --mw-preview-content-max: calc(100vw - 2 * var(--mw-preview-pad));
+  --mw-preview-excel-left: 24px;
+}
+
+@media (min-width: 1980px) {
+  .mw-knowledge-preview {
+    --mw-preview-pad: calc((100vw - 1914px) / 2);
+    --mw-preview-content-max: 1914px;
+  }
+}
+
+/* Word 按客户端可用宽度等比缩放；拖动分隔条只改变可视区域，由 main 横向滚动。 */
+.mw-knowledge-preview main {
+  padding-left: var(--mw-preview-pad);
+  padding-right: var(--mw-preview-pad);
+}
+
+.mw-knowledge-preview .mw-docx-host {
+  width: max-content;
+  min-width: 0;
+  max-width: none;
+}
+
+/* 保留渲染器的原始页面尺寸，只去掉外层背景、阴影和边框。 */
+.mw-knowledge-preview .mw-docx-host .docx-wrapper {
+  background: transparent;
+  padding: 0 !important;
+}
+
+.mw-knowledge-preview .mw-docx-host .docx-wrapper > section.docx {
+  box-shadow: none;
+  border: 0;
+  border-radius: 8px;
+  flex-shrink: 0;
+  max-width: none;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* PPT/PDF（共享组件 .mw-preview-scroll 原为 px-6）：改用响应式左右间距。
+   排除 Excel 的 .mw-preview-sticky-scroll——其滚动层不应加左右间距（见上方 sticky-scroll 注释）。 */
+.mw-knowledge-preview .mw-preview-scroll:not(.mw-preview-sticky-scroll) {
+  padding-left: var(--mw-preview-pad);
+  padding-right: var(--mw-preview-pad);
+}
+
+/* PDF（PdfPreview 根 div 无 mw-preview-scroll 类）：用 :has(> iframe) 精确匹配，
+   加响应式左右间距；iframe h-full w-full 自然填满缩窄后的内容区。 */
+.mw-knowledge-preview > div:has(> iframe) {
+  padding-left: var(--mw-preview-pad);
+  padding-right: var(--mw-preview-pad);
+}
+
+/* PPT/PDF 内容区锁定最大宽并居中；排除 Excel 表格（表格向右延伸，不锁最大宽）。 */
+.mw-knowledge-preview .mw-preview-scroll:not(.mw-preview-sticky-scroll) > *:not(.mw-preview-table) {
+  max-width: var(--mw-preview-content-max);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Excel：固定左边距 L0、右边距 0（表格向右延伸）。.mw-preview-sticky-scroll 的直接父层
+   即原 p-4 容器（CsvTable 根 / XlsxBufferView 中层），覆盖其左右内边距。 */
+.mw-knowledge-preview :has(> .mw-preview-sticky-scroll) {
+  padding-left: var(--mw-preview-excel-left);
+  padding-right: 0;
+}
+
+/* Excel 表格：左对齐不居中、min-width 0（覆盖 min-w-full，列宽由 colgroup/内容决定，不压缩）。 */
+.mw-knowledge-preview .mw-preview-table {
+  margin-left: 0;
+  margin-right: 0;
+  min-width: 0;
+}
+
+/* 压缩进行态只在文字上扫光，随现有压缩状态挂载和卸载。 */
+.mw-compaction-shimmer {
+  background-image: linear-gradient(100deg, var(--mw-gray-4) 30%, var(--mw-gray-1) 50%, var(--mw-gray-4) 70%);
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: mw-compaction-sweep 1.8s linear infinite;
+}
+
+@keyframes mw-compaction-sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mw-compaction-shimmer {
+    animation: none;
+    background: none;
+    color: var(--mw-gray-4);
+  }
+}
+
+/* Answer catalog: neutral starting theme, separate from data/action contracts. */
+:root {
+  --mw-answer-ink: var(--mw-text-body);
+  --mw-answer-muted: var(--mw-text-secondary);
+  --mw-answer-line: var(--mw-divider);
+  --mw-answer-accent: var(--mw-brand);
+  --mw-answer-tint: var(--mw-row-active-bg);
+  --mw-answer-paper: var(--mw-surface);
+  --mw-answer-soft: color-mix(in srgb, var(--mw-text-secondary) 4%, var(--mw-surface));
+}

@@ -1,0 +1,56 @@
+{
+  "name": "@openwork/types",
+  "type": "module",
+  "exports": {
+    "./prompt-enhancement": {
+      "types": "./src/prompt-enhancement.d.ts",
+      "default": "./src/prompt-enhancement.mjs"
+    },
+    "./errors": {
+      "types": "./src/errors.ts",
+      "development": "./src/errors.mjs",
+      "default": "./src/errors.mjs"
+    },
+    "./extension-errors": {
+      "types": "./src/extension-errors.d.ts",
+      "development": "./src/extension-errors.mjs",
+      "default": "./src/extension-errors.mjs"
+    },
+    "./ipc-errors": {
+      "types": "./src/ipc-errors.d.ts",
+      "development": "./src/ipc-errors.mjs",
+      "default": "./src/ipc-errors.mjs"
+    },
+    "./model-errors": {
+      "types": "./src/model-errors.d.ts",
+      "development": "./src/model-errors.mjs",
+      "default": "./src/model-errors.mjs"
+    },
+    "./provider-slice": {
+      "types": "./src/provider-slice.d.ts",
+      "development": "./src/provider-slice.mjs",
+      "default": "./src/provider-slice.mjs"
+    },
+    "./connector-errors": {
+      "types": "./src/connector-errors.d.ts",
+      "development": "./src/connector-errors.mjs",
+      "default": "./src/connector-errors.mjs"
+    },
+    "./runtime-errors": {
+      "types": "./src/runtime-errors.d.ts",
+      "development": "./src/runtime-errors.mjs",
+      "default": "./src/runtime-errors.mjs"
+    },
+    "./error-diagnostics": {
+      "types": "./src/error-diagnostics.d.ts",
+      "development": "./src/error-diagnostics.mjs",
+      "default": "./src/error-diagnostics.mjs"
+    },
+    "./backoff": {
+      "types": "./src/backoff.d.ts",
+      "development": "./src/backoff.mjs",
+      "default": "./src/backoff.mjs"
+    }
+  },
+  "private": true
+}

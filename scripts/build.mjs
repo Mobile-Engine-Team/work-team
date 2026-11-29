@@ -1,27 +1,17 @@
 import { rendererNotices } from './renderer-notices.mjs'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { build } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const source = resolve(process.env.WORKBENCH_V2_SRC || resolve(root, '../../.local/demo-v2/src/mobile-work-client'))
-const revision = 'dbf36f4d2a9b69779c18cb5fec22ce3ee6302a69'
-if (execFileSync('git', ['-C', source, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== revision) {
-  throw new Error('Renderer build requires the frozen V2 client at ' + revision)
-}
-execFileSync('git', ['-C', source, 'diff', '--quiet', 'HEAD', '--', 'apps/app/src', 'packages/multica-core'])
-const app = resolve(source, 'apps/app')
-const frozenRequire = createRequire(resolve(app, 'package.json'))
-const { build } = await import(frozenRequire.resolve('vite'))
-const { default: tailwindcss } = await import(frozenRequire.resolve('@tailwindcss/vite'))
+const app = resolve(root, 'desktop/renderer')
 const shell = '@team-workbench/ui-workspace-shell/client'
 const shellDir = resolve(root, 'packages/ui-workspace-shell')
 const shared = new Set(['react', 'react-dom', 'react/jsx-runtime', 'react-dom/client'])
 
-// Resolve the shared foundations and offline dependencies against the same lock
-// as the reference client. Only the DSH plugins under packages/ are entry points.
+// DSH injects shared React instances; page plugins use the workspace shell context.
 function sources(pagePlugin) {
   return {
     name: 'workbench-renderer-sources',
@@ -29,21 +19,12 @@ function sources(pagePlugin) {
     async resolveId(id, importer) {
       if (pagePlugin && (
         ['@tanstack/react-query', 'react-router-dom', '@multica/core/api'].includes(id)
-        || (id.startsWith('.') && importer && resolve(dirname(importer), id) === resolve(source, 'packages/multica-core/api'))
+        || (id.startsWith('.') && importer && resolve(dirname(importer), id) === resolve(app, 'vendor/multica-core/api'))
         || (importer && /(?:^|\/)(?:client|ui)$/.test(id) && id.startsWith('.') &&
           [resolve(shellDir, 'views/team/client'), resolve(shellDir, 'views/team/ui')].includes(resolve(dirname(importer), id)))
       )) return { id: shell, external: true }
-      if (id.startsWith('@team-workbench/')) return null
       if (id.startsWith('@/')) return this.resolve(resolve(app, 'src', id.slice(2)), importer, { skipSelf: true })
-      if (!importer || !importer.startsWith(root + '/') || id.startsWith('.') || id.startsWith('/') || id.startsWith('\0') || shared.has(id)) return null
-      return this.resolve(id, resolve(app, 'src/main.tsx'), { skipSelf: true })
-    },
-    transform(code, id) {
-      if (id.endsWith('/multica-core/api/client.ts')) {
-        const before = 'await fetch(`${this.baseUrl}/api/upload-file`,'
-        if (!code.includes(before)) throw new Error('Frozen upload transport no longer matches the pinned revision')
-        return code.replace(before, 'await (this.options.fetchTransport ?? fetch)(`${this.baseUrl}/api/upload-file`,')
-      }
+      return null
     },
   }
 }

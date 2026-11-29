@@ -1,0 +1,28 @@
+{
+  "name": "@openwork/mobilework-paths",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./skill-policy": {
+      "types": "./skill-policy.d.ts",
+      "default": "./skill-policy.mjs"
+    },
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.mjs"
+    },
+    "./constants": {
+      "types": "./constants.d.ts",
+      "default": "./constants.mjs"
+    },
+    "./directory-identity": {
+      "types": "./directory-identity.d.ts",
+      "default": "./directory-identity.mjs"
+    },
+    "./skill-entry": {
+      "types": "./skill-entry.d.ts",
+      "default": "./skill-entry.mjs"
+    }
+  },
+  "private": true
+}
