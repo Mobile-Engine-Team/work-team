@@ -1,0 +1,121 @@
+package mobilework
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func configureMobileWorkTest(t *testing.T, binary, url string) {
+	t.Helper()
+	t.Setenv("WORKBENCH_WORK_MC_PATH", binary)
+	t.Setenv("MULTICA_LLM_DEFAULT_MODEL", "test-work-model")
+	t.Setenv("MULTICA_LLM_BASE_URL", url)
+	t.Setenv("MULTICA_LLM_API_KEY", "local-test-only")
+}
+
+func TestMobileWorkUsesManagedMC(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "mc")
+	script := `#!/bin/sh
+set -eu
+[ -z "${MULTICA_LLM_API_KEY+x}" ]
+[ -z "${MOBILE_CODER_TEST_INHERITED+x}" ]
+[ "$HOME/session" = "$PWD" ]
+[ "$1 $2 $3 $4 $5 $6 $7 $8 ${10} ${11}" = "run --format json --agent work --title Work --dir --model workbench/test-work-model" ]
+[ "$(stat -f %Lp "$MOBILE_CODER_CONFIG" 2>/dev/null || stat -c %a "$MOBILE_CODER_CONFIG" 2>/dev/null)" = 600 ]
+grep -F '"permission":{"*":"deny"}' "$MOBILE_CODER_CONFIG" >/dev/null
+grep -F '"memory":{"auto_dream":false,"auto_extract":false,"auto_recall":false,"session_memory":false}' "$MOBILE_CODER_CONFIG" >/dev/null
+grep -F '当前问题：' >/dev/null
+printf '%s\n' '{"type":"text","sessionID":"test","part":{"text":"{\"kind\":\"chat\",\"markdown\":\"**测试回复**\"}"}}' '{"type":"step_finish","part":{"reason":"stop"}}'
+`
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	configureMobileWorkTest(t, binary, "http://127.0.0.1:1")
+	t.Setenv("MOBILE_CODER_TEST_INHERITED", "private-test-value")
+	turn, err := Conversation(context.Background(), "本地测试材料", "测试问题")
+	if err != nil || turn.Kind != "chat" || turn.Markdown != "**测试回复**" {
+		t.Fatalf("turn=%+v err=%v", turn, err)
+	}
+	t.Setenv("WORKBENCH_WORK_MC_PATH", filepath.Join(t.TempDir(), "missing-cli"))
+	if _, err := Model(); err == nil {
+		t.Fatal("missing CLI should not be accepted")
+	}
+}
+
+// Opt-in contract test: uses the real Mobile Coder binary with a loopback model
+// endpoint, so the test needs no external provider credentials or network.
+func TestMobileWorkNativeCLI(t *testing.T) {
+	binary := os.Getenv("WORKBENCH_TEST_MC_BINARY")
+	if binary == "" {
+		t.Skip("set WORKBENCH_TEST_MC_BINARY to test the native Mobile Coder CLI")
+	}
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer local-test-only" {
+			t.Errorf("unexpected model request: %s", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if tools, ok := body["tools"].([]any); ok && len(tools) != 0 {
+			t.Errorf("managed Work advertised tools: %v", toolNames(tools))
+		}
+		messages, _ := json.Marshal(body["messages"])
+		answer := `{"kind":"chat","markdown":"**回路验证**"}`
+		if strings.Contains(string(messages), "读取协作空间的真实任务") {
+			answer = `{"kind":"view","markdown":""}`
+		}
+		if !strings.Contains(string(messages), "MobileWork 的默认助手 Work") {
+			t.Error("Work instructions did not reach the model (unexpected auxiliary request)")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, chunk := range []string{
+			`{"index":0,"delta":{"role":"assistant"}}`,
+			fmt.Sprintf(`{"index":0,"delta":{"content":%q}}`, answer),
+			`{"index":0,"delta":{},"finish_reason":"stop"}`,
+		} {
+			fmt.Fprintf(w, "data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"model\":\"test-work-model\",\"created\":1,\"choices\":[%s]}\n\n", chunk)
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+	configureMobileWorkTest(t, binary, server.URL+"/v1")
+	for _, tc := range []struct{ prompt, kind string }{{"请记住我喜欢简洁的回复", "chat"}, {"读取协作空间的真实任务", "view"}} {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		turn, err := Conversation(ctx, "用户的个人偏好：简洁", tc.prompt)
+		cancel()
+		if err != nil || turn.Kind != tc.kind {
+			t.Fatalf("turn=%+v err=%v", turn, err)
+		}
+	}
+	if got := calls.Load(); got != 2 {
+		t.Errorf("got %d model calls; want one per Work turn", got)
+	}
+}
+
+func toolNames(tools []any) []string {
+	var names []string
+	for _, raw := range tools {
+		if tool, ok := raw.(map[string]any); ok {
+			if fn, ok := tool["function"].(map[string]any); ok {
+				names = append(names, fmt.Sprint(fn["name"]))
+			}
+		}
+	}
+	return names
+}

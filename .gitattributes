@@ -1,2 +1,3 @@
-# Context lines in this generated unified diff keep their original whitespace.
-deploy/multica.patch whitespace=-blank-at-eol,-space-before-tab
+# Context lines in generated unified diffs keep their original whitespace.
+backend/upstream/demo-v2.patch whitespace=-blank-at-eol,-space-before-tab
+backend/workbench/backend.patch whitespace=-blank-at-eol,-space-before-tab

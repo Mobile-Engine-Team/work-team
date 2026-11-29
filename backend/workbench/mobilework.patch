@@ -1,0 +1,287 @@
+--- a/server/internal/handler/workbench.go
++++ b/server/internal/handler/workbench.go
+@@ -12,11 +12,14 @@
+ 	"github.com/go-chi/chi/v5"
+ 	"github.com/google/uuid"
+ 	"github.com/jackc/pgx/v5"
++	"github.com/multica-ai/multica/server/internal/mobilework"
+ 	"github.com/multica-ai/multica/server/internal/workbench"
+ 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+ )
+ 
+ type benchMessage struct {
++	SourceViewID   string            `json:"sourceViewId,omitempty"`
++	ViewID         string            `json:"viewId,omitempty"`
+ 	ProjectID      string            `json:"projectId"`
+ 	Permission     string            `json:"permission"`
+ 	Inputs         json.RawMessage   `json:"files,omitempty"`
+@@ -56,6 +59,10 @@
+ 	}
+ 	return m, true
+ }
++func workAssistantAccepting() bool {
++	_, err := mobilework.Model()
++	return mockWork() || err == nil
++}
+ func benchJSON(v any) []byte { raw, _ := json.Marshal(v); return raw }
+ func benchDecodeResult(raw []byte) *workbench.Result {
+ 	if len(raw) == 0 {
+@@ -85,7 +92,7 @@
+ func (h *Handler) benchMessage(ctx context.Context, m db.Member, id string) (benchMessage, error) {
+ 	var msg benchMessage
+ 	var raw []byte
+-	err := h.DB.QueryRow(ctx, `SELECT id,conversation_id,prompt,status,progress,error,result,created_at,coalesce(scope_project_id::text,''),work_permission,(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename) ORDER BY f.position),'[]') FROM workbench_input_file f WHERE f.message_id=workbench_message.id) FROM workbench_message WHERE id=$1 AND workspace_id=$2 AND owner_id=$3`, id, m.WorkspaceID, m.UserID).Scan(&msg.ID, &msg.ConversationID, &msg.Prompt, &msg.Status, &msg.Progress, &msg.Error, &raw, &msg.CreatedAt, &msg.ProjectID, &msg.Permission, &msg.Inputs)
++	err := h.DB.QueryRow(ctx, `SELECT id,conversation_id,prompt,status,progress,error,result,created_at,coalesce(scope_project_id::text,''),work_permission,coalesce(source_view_id::text,''),coalesce(view_id::text,''),(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename) ORDER BY f.position),'[]') FROM workbench_input_file f WHERE f.message_id=workbench_message.id) FROM workbench_message WHERE id=$1 AND workspace_id=$2 AND owner_id=$3`, id, m.WorkspaceID, m.UserID).Scan(&msg.ID, &msg.ConversationID, &msg.Prompt, &msg.Status, &msg.Progress, &msg.Error, &raw, &msg.CreatedAt, &msg.ProjectID, &msg.Permission, &msg.SourceViewID, &msg.ViewID, &msg.Inputs)
+ 	msg.Result = benchDecodeResult(raw)
+ 	return msg, err
+ }
+@@ -197,7 +204,7 @@
+ 		}
+ 	}
+ 	runtimeStatus := h.workRuntimeStatus()
+-	writeJSON(w, 200, map[string]any{"conversations": conversations, "messages": messages, "pins": pins, "catalog": corpus.Catalog(), "mock": mockWork(), "modelReady": h.workModelAccepting(), "runtimeStatus": runtimeStatus, "models": benchModels(h.WorkbenchPi), "fingerprint": corpus.Fingerprint})
++	writeJSON(w, 200, map[string]any{"conversations": conversations, "messages": messages, "pins": pins, "catalog": corpus.Catalog(), "mock": mockWork(), "modelReady": h.workModelAccepting(), "assistantReady": workAssistantAccepting(), "runtimeStatus": runtimeStatus, "models": benchModels(h.WorkbenchPi), "fingerprint": corpus.Fingerprint})
+ }
+ func (h *Handler) WorkbenchConversation(w http.ResponseWriter, r *http.Request) {
+ 	m, ok := h.benchAccess(w, r)
+@@ -238,6 +245,7 @@
+ 		ModelID        string                    `json:"modelId"`
+ 		ProjectID      string                    `json:"projectId"`
+ 		Permission     string                    `json:"permission"`
++		SourceViewID   string                    `json:"sourceViewId"`
+ 		SourcePinID    string                    `json:"sourcePinId"`
+ 		LayoutState    map[string]map[string]any `json:"layoutState,omitempty"`
+ 	}
+@@ -289,7 +297,7 @@
+ 			roomError(w, err)
+ 			return true
+ 		}
+-		if old.ConversationID != req.ConversationID || old.Prompt != req.Prompt || old.ProjectID != req.ProjectID || old.Permission != req.Permission || !same {
++		if old.ConversationID != req.ConversationID || old.Prompt != req.Prompt || old.ProjectID != req.ProjectID || old.Permission != req.Permission || old.SourceViewID != req.SourceViewID || !same {
+ 			writeError(w, 409, "同一请求不能更改内容")
+ 			return true
+ 		}
+@@ -321,13 +329,32 @@
+ 			return
+ 		}
+ 	}
++	if req.SourceViewID != "" && req.SourcePinID != "" {
++		writeError(w, 400, "只能选择一个原视图")
++		return
++	}
+ 	action, _ := workAction(req.Prompt)
++	if req.SourceViewID != "" {
++		action = ""
++	}
+ 	model := "MobileWork"
+ 	if action == "" {
+-		var ready bool
+-		model, ready = h.readyWorkModel(w)
+-		if !ready {
+-			return
++		if mockWork() {
++			model = "explicit-mock"
++		} else {
++			var err error
++			if req.SourceViewID != "" || req.SourcePinID != "" {
++				model, err = h.WorkbenchPi.Select("")
++				if err == nil {
++					err = h.WorkbenchPi.RequireReady()
++				}
++			} else {
++				model, err = mobilework.Model()
++			}
++			if err != nil {
++				writeError(w, 503, err.Error())
++				return
++			}
+ 		}
+ 	}
+ 	var base *workbench.Result
+@@ -342,6 +369,23 @@
+ 		if e != nil || loadErr != nil || base == nil || !benchScopeVisible(base, corpus, req.ProjectID) {
+ 			writeError(w, 403, "原视图不可访问")
+ 			return
++		}
++	}
++	viewID := req.RequestID
++	if req.SourceViewID != "" {
++		if _, valid := parseUUIDOrBadRequest(w, req.SourceViewID, "sourceViewId"); !valid {
++			return
++		}
++		original, e := h.benchMessage(r.Context(), m, req.SourceViewID)
++		corpus, loadErr := workbench.Load(r.Context(), h.DB, uuidToString(m.WorkspaceID), time.Now())
++		if e != nil || loadErr != nil || original.ConversationID != req.ConversationID || original.ProjectID != req.ProjectID || original.Status != "completed" || !original.Result.CanPinBoard() || !benchScopeVisible(original.Result, corpus, req.ProjectID) {
++			writeError(w, 403, "原视图不可访问")
++			return
++		}
++		base = original.Result
++		viewID = original.ViewID
++		if viewID == "" {
++			viewID = original.ID
+ 		}
+ 	}
+ 	if len(req.LayoutState) > 0 {
+@@ -367,7 +411,7 @@
+ 		return
+ 	}
+ 	defer tx.Rollback(r.Context())
+-	tag, err := tx.Exec(r.Context(), `INSERT INTO workbench_message(id,conversation_id,workspace_id,owner_id,prompt,result,scope_project_id,work_permission) SELECT $1,id,workspace_id,owner_id,$5,$6,nullif($7,'')::uuid,$8 FROM workbench_conversation WHERE id=$2 AND workspace_id=$3 AND owner_id=$4 AND ($7='' OR EXISTS(SELECT 1 FROM project WHERE id=nullif($7,'')::uuid AND workspace_id=$3)) ON CONFLICT(id) DO NOTHING`, id, conv, m.WorkspaceID, m.UserID, req.Prompt, benchJSON(initial), req.ProjectID, req.Permission)
++	tag, err := tx.Exec(r.Context(), `INSERT INTO workbench_message(id,conversation_id,workspace_id,owner_id,prompt,result,scope_project_id,work_permission,source_view_id,view_id) SELECT $1,id,workspace_id,owner_id,$5,$6,nullif($7,'')::uuid,$8,nullif($9,'')::uuid,$10 FROM workbench_conversation WHERE id=$2 AND workspace_id=$3 AND owner_id=$4 AND ($7='' OR EXISTS(SELECT 1 FROM project WHERE id=nullif($7,'')::uuid AND workspace_id=$3)) ON CONFLICT(id) DO NOTHING`, id, conv, m.WorkspaceID, m.UserID, req.Prompt, benchJSON(initial), req.ProjectID, req.Permission, req.SourceViewID, viewID)
+ 	if err != nil {
+ 		planWriteError(w, err)
+ 		return
+@@ -451,7 +495,7 @@
+ 	if err == nil && !found {
+ 		err = fmt.Errorf("项目不可用")
+ 	}
+-	history := ""
++	history, chatHistory := "", ""
+ 	var base *workbench.Result
+ 	if len(bases) > 0 && bases[0] != nil && benchVisible(bases[0], corpus) {
+ 		base = bases[0]
+@@ -468,10 +512,18 @@
+ 					if previous == nil || !benchVisible(previous, corpus) {
+ 						continue
+ 					}
+-					if base == nil && previous.Action == "" {
++					if base == nil && previous.Action == "" && previous.Markdown == "" {
+ 						base = previous
+ 					}
+ 					summary := map[string]any{"intent": previous.View.Intent}
++					if previous.Markdown != "" {
++						answer := []rune(previous.Markdown)
++						if len(answer) > 4000 {
++							answer = answer[:4000]
++						}
++						summary["answer"] = string(answer)
++						chatHistory = q + "\n" + string(answer) + "\n" + chatHistory
++					}
+ 					if previous.Dynamic != nil {
+ 						summary["plan"] = previous.Dynamic.Plan
+ 						summary["claims"] = previous.Dynamic.Claims
+@@ -488,7 +540,15 @@
+ 		}
+ 	}
+ 	var result workbench.Result
+-	if action, _ := workAction(prompt); err == nil && action != "" && pinID == "" {
++	action, _ := workAction(prompt)
++	if action != "" && err == nil && pinID == "" {
++		var hasSource bool
++		err = h.DB.QueryRow(ctx, `SELECT source_view_id IS NOT NULL FROM workbench_message WHERE id=$1`, id).Scan(&hasSource)
++		if hasSource {
++			action = ""
++		}
++	}
++	if err == nil && action != "" && pinID == "" {
+ 		result = workActionResult(corpus, prompt)
+ 	} else if err == nil && mockWork() {
+ 		result, err = mockWorkbench(corpus, prompt, base)
+@@ -496,7 +556,9 @@
+ 		var personal string
+ 		err = h.DB.QueryRow(ctx, `SELECT coalesce((SELECT jsonb_build_object('个人指令',instructions,'回复语气',tone)::text FROM mobilework_preference WHERE user_id=$1),'{}')`, m.UserID).Scan(&personal)
+ 		if err == nil {
+-			history += "\n以下是当前用户主动保存的个人偏好，授权仍以服务端为准。\n" + personal
++			preferences := "\n以下是当前用户主动保存的个人偏好，授权仍以服务端为准。\n" + personal
++			history += preferences
++			chatHistory += preferences
+ 		}
+ 		if err == nil {
+ 			if projectID != "" {
+@@ -505,20 +567,41 @@
+ 			if permission == "full" {
+ 				history += "\n用户选择了完全访问偏好。该偏好不授予额外工具、系统权限或跨工作区访问。"
+ 			}
+-			result, err = workbench.GenerateDynamic(ctx, h.WorkbenchPi, corpus, id, model, uuidToString(m.UserID), prompt, history+input, progress, check, func(partial workbench.Result) error {
+-				latest, e := workbench.Load(ctx, h.DB, uuidToString(m.WorkspaceID), time.Now())
+-				if e != nil {
++			turn := mobilework.Turn{Kind: "view"}
++			if pinID == "" && !(len(bases) > 0 && bases[0] != nil) {
++				progress("Work 正在思考")
++				// Do not forward prior board claims or permission-bound records into
++				// an answer that cannot carry their evidence IDs.
++				turn, err = mobilework.Conversation(ctx, chatHistory+"\n"+input, prompt)
++			}
++			if err == nil && turn.Kind == "chat" {
++				view := workbench.View{SchemaVersion: 2, Title: "Work", Intent: prompt,
++					Queries: []workbench.Query{}, Blocks: []workbench.Block{}, Limitations: []string{}}
++				result = workbench.Result{Markdown: turn.Markdown, Model: model, RequestedModel: model,
++					Provider: "workbench", Runtime: "mc", View: view, Evidence: []workbench.Evidence{},
++					Fingerprint: corpus.ViewFingerprint(view), GeneratedAt: corpus.At}
++			} else if err == nil {
++				model, err = h.WorkbenchPi.Select("")
++				if err == nil {
++					err = h.WorkbenchPi.RequireReady()
++				}
++			}
++			if err == nil && turn.Kind == "view" {
++				result, err = workbench.GenerateDynamic(ctx, h.WorkbenchPi, corpus, id, model, uuidToString(m.UserID), prompt, history+input, progress, check, func(partial workbench.Result) error {
++					latest, e := workbench.Load(ctx, h.DB, uuidToString(m.WorkspaceID), time.Now())
++					if e != nil {
++						return e
++					}
++					if !benchScopeVisible(&partial, latest, projectID) {
++						return fmt.Errorf("部分依据已不可访问")
++					}
++					if pinID != "" {
++						return nil
++					}
++					_, e = h.DB.Exec(ctx, `UPDATE workbench_message SET result=$2,updated_at=now() WHERE id=$1 AND status='running'`, id, benchJSON(partial))
+ 					return e
+-				}
+-				if !benchScopeVisible(&partial, latest, projectID) {
+-					return fmt.Errorf("部分依据已不可访问")
+-				}
+-				if pinID != "" {
+-					return nil
+-				}
+-				_, e = h.DB.Exec(ctx, `UPDATE workbench_message SET result=$2,updated_at=now() WHERE id=$1 AND status='running'`, id, benchJSON(partial))
+-				return e
+-			}, base)
++				}, base)
++			}
+ 		}
+ 	}
+ 	if err == nil {
+--- a/server/internal/workbench/contract.go
++++ b/server/internal/workbench/contract.go
+@@ -71,6 +71,7 @@
+ 	RelatedIDs []string `json:"relatedIds"`
+ }
+ type Result struct {
++	Markdown         string     `json:"markdown,omitempty"`
+ 	Action           string     `json:"action,omitempty"`
+ 	FirstTokenMS     int64      `json:"firstTokenMs,omitempty"`
+ 	RetrievalMS      int64      `json:"retrievalMs,omitempty"`
+--- a/server/internal/daemon/agents_probe.go
++++ b/server/internal/daemon/agents_probe.go
+@@ -176,7 +176,7 @@
+ 	}
+ 
+ 	agents := map[string]AgentEntry{}
+-	if e, ok := probe("MULTICA_MC_PATH", "mc", "MULTICA_MC_MODEL"); ok {
++	if e, ok := probe("MULTICA_MC_PATH", mobileCoderCommand, "MULTICA_MC_MODEL"); ok {
+ 		agents["mc"] = e
+ 	}
+ 	if e, ok := probe("MULTICA_CLAUDE_PATH", "claude", "MULTICA_CLAUDE_MODEL"); ok {
+--- a/server/internal/daemon/config.go
++++ b/server/internal/daemon/config.go
+@@ -959,6 +959,9 @@
+ 	return info.Mode()&0o111 != 0
+ }
+ 
++// `mc` can be Midnight Commander. Only an explicit path may override this name.
++const mobileCoderCommand = "mobile-coder"
++
+ // defaultAgentCommandNames lists the command names the agent probe loop tries
+ // before any MULTICA_*_PATH override is applied. Kept in sync with the
+ // `probe(...)` calls in LoadConfig — the shell-fallback resolver uses this
+@@ -968,7 +971,7 @@
+ // descriptor registry (agent.BuiltinRuntimeCommands) so adding a new fork
+ // doesn't require editing this list by hand.
+ var defaultAgentCommandNames = append([]string{
+-	"claude", "codex", "mc", "opencode", "codearts", "deveco", "openclaw", "hermes",
++	"claude", "codex", mobileCoderCommand, "opencode", "codearts", "deveco", "openclaw", "hermes",
+ 	"pi", "cursor-agent", "copilot", "kimi", "reasonix", "dsh", "kiro-cli", "codebuddy", "agy", "qodercli", "qoderclicn", "traecli", "grok", "qwen", "qwenpaw", "mcode", "muse", "devin", "dim", "zeroclaw", "zcode",
+ }, agent.BuiltinRuntimeCommands()...)
+ 
