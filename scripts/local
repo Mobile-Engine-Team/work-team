@@ -22,24 +22,30 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLED = (ROOT / 'libexec').is_dir()
-STANDALONE = os.environ.get('WORKBENCH_STANDALONE') == '1' and not BUNDLED
 legacy = os.environ.get('WORKBENCH_LEGACY_RUNTIME') == '1'
-STATE = Path(os.environ.get('WORKBENCH_RUNTIME', ROOT / ('.local/runtime' if legacy else '.local/v2-runtime')))
+STATE = Path(os.environ.get('WORKBENCH_RUNTIME', ROOT / ('.local/runtime' if legacy else '.local/standalone')))
 PORTS = ({'api': 18995, 'a': 18996, 'b': 18997, 'db': 54339} if legacy
          else {'api': 19015, 'a': 19016, 'b': 19017, 'db': 54359})
 if os.environ.get('WORKBENCH_TEST_LAB') == '1':
     PORTS = {'api': 19115, 'a': 19116, 'b': 19117, 'db': 54459}
+try:
+    port_offset = int(os.environ.get('WORKBENCH_PORT_OFFSET', '0'))
+    PORTS = {name: port + port_offset for name, port in PORTS.items()}
+    if not all(1024 <= port <= 65535 for port in PORTS.values()):
+        raise ValueError
+except ValueError:
+    raise SystemExit('WORKBENCH_PORT_OFFSET 超出有效端口范围。') from None
 TOOLS = ROOT / 'libexec' if BUNDLED else STATE
 BUNDLE = STATE / 'desktop/Team Workbench.app'
-MULTICA_SRC = Path(os.environ.get('WORKBENCH_MULTICA_SRC', ROOT.parents[1] / '.local/demo-v2/src/multica'))
-PI = (TOOLS / 'workbench-pi' if BUNDLED or STANDALONE else MULTICA_SRC / 'server/workbench-pi') / 'main.mjs'
-PG = Path(os.environ.get('WORKBENCH_PG_BIN',
-    (TOOLS / 'pg-tools/bin' if BUNDLED else ROOT.parents[1] / '.local/mvp-single-mac-2026-11-05/state/pg-tools/bin')))
+PI = TOOLS / 'workbench-pi/main.mjs'
+pg_config = shutil.which('pg_config')
+pg_default = (TOOLS / 'pg-tools/bin' if BUNDLED else
+              sp.check_output([pg_config, '--bindir'], text=True).strip() if pg_config else '/missing/postgresql')
+PG = Path(os.environ.get('WORKBENCH_PG_BIN', pg_default))
 URL = 'http://127.0.0.1:'
-DSH = Path(os.environ.get('WORKBENCH_DSH_BIN', (TOOLS / 'dsh-cli/bin/dsh' if BUNDLED else Path.home() / '.local/dsh-cli/bin/dsh')))
-NODE = os.environ.get('WORKBENCH_NODE_DIR', str(TOOLS / 'bin') if BUNDLED else '/opt/homebrew/opt/node@24/bin')
-PATH = os.pathsep.join(filter(None, (NODE, str(Path.home() / 'bin'),
-    os.environ.get('PATH') if STANDALONE else '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin')))
+DSH = Path(os.environ.get('WORKBENCH_DSH_BIN', TOOLS / ('dsh-cli/bin/dsh' if BUNDLED else 'tools/node_modules/.bin/dsh')))
+NODE = os.environ.get('WORKBENCH_NODE_DIR', str(TOOLS / 'bin') if BUNDLED else str(Path(shutil.which('node') or '/missing/node').parent))
+PATH = os.pathsep.join(filter(None, (NODE, str(Path.home() / 'bin'), os.environ.get('PATH'))))
 LOCAL_ENV = {'PATH': PATH, 'LANG': 'en_US.UTF-8', 'DO_NOT_TRACK': '1'}
 
 def check_port(name):
@@ -116,7 +122,7 @@ def configure_model():
     Path(file.name).replace(STATE/'model.private.json')
     print('模型配置已写入本机。服务已启动时，先 stop 再 open，然后重新启用本机执行端。')
 
-def prepare_standalone():
+def prepare_checkout():
     if any(process(name) for name in PORTS):
         raise SystemExit('请先运行 scripts/deploy stop，再更新本机部署。')
     tool_dir = STATE/'tools'
@@ -124,17 +130,17 @@ def prepare_standalone():
     deploy = ROOT/'deploy'
     receipt = tool_dir/'.installed-package-lock.json'
     lockfile = deploy/'package-lock.json'
-    if not DSH.is_file() or not receipt.is_file() or receipt.read_bytes() != lockfile.read_bytes():
+    if not (tool_dir/'node_modules/.bin/dsh').is_file() or not receipt.is_file() or receipt.read_bytes() != lockfile.read_bytes():
         receipt.unlink(missing_ok=True)
         for name in ('package.json','package-lock.json'):
             shutil.copy2(deploy/name,tool_dir/name)
-        sp.run(['npm','ci','--no-audit','--no-fund'],cwd=tool_dir,check=True)
+        sp.run(['npm','ci','--no-audit','--no-fund'],cwd=tool_dir,env=os.environ | {'PATH':PATH},check=True)
         shutil.copy2(lockfile,receipt)
-    env = os.environ | {'PATH':str(tool_dir/'node_modules/.bin') + os.pathsep + PATH}
+    env = os.environ | {'PATH':os.pathsep.join((NODE, str(tool_dir/'node_modules/.bin'), PATH))}
     sp.run(['pnpm','install','--frozen-lockfile'],cwd=ROOT,env=env,check=True)
-    sp.run(['tar','-xzf',deploy/'renderer.tar.gz','-C',ROOT],check=True)
+    sp.run(['pnpm','build'],cwd=ROOT,env=env,check=True)
     sp.run([ROOT/'scripts/prepare-multica.sh'],env=env,check=True)
-    print('部署就绪。可运行 scripts/deploy model 配置模型，再运行 scripts/deploy open。')
+    print('部署就绪。运行 scripts/deploy desktop 打开桌面端，或 scripts/deploy open 打开浏览器。')
 
 def settings():
     file = STATE / 'api-signing-key'
@@ -214,18 +220,46 @@ def wait_for(name, ready):
 
 def start_api(fixture=False):
     if process('api'):
+        # The API process can outlive PostgreSQL and reconnect when it returns.
+        start_db()
         return
     check_port('api')
     if not (TOOLS / 'bin/api').exists():
         raise SystemExit('Run scripts/local prepare first')
     start_db()
-    env = settings() | model_settings(fixture)
+    env = settings() | model_settings(fixture) | {'WORKBENCH_WORK_MC_PATH': '' if fixture else mobile_coder_path()}
     run([TOOLS / 'bin/migrate', 'up'], 'migrate', env, TOOLS)
     launch([TOOLS / 'bin/api'], 'api', env, STATE)
     (STATE / 'api-model-mode.json').write_text(json.dumps({
         'apiPid': process('api'), 'replay': env['MULTICA_LLM_BASE_URL'] == 'http://127.0.0.1:19019',
     }))
     wait_for('api', lambda: status_code(URL + str(PORTS['api']) + '/health') == 200)
+
+def configure_executor(value):
+    binary = Path(value).expanduser().resolve(strict=True)
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise SystemExit('请选择可执行的 Mobile Coder CLI 文件。')
+    with tempfile.NamedTemporaryFile(mode='w', dir=STATE, delete=False) as file:
+        file.write(str(binary) + '\n')
+    Path(file.name).replace(STATE/'mc-executable')
+    print('Mobile Coder 执行器已登记。重启服务，并重新启用本机执行端后生效。')
+
+def mobile_coder_path():
+    explicit = os.environ.get('MULTICA_MC_PATH', '').strip()
+    if explicit:
+        return str(Path(explicit).expanduser().resolve()) if os.path.sep in explicit else (shutil.which(explicit, path=PATH) or '')
+    selected = STATE / 'mc-executable'
+    if selected.is_file():
+        value = selected.read_text().strip()
+        if value:
+            return value
+    for name in ('mobile-coder', 'mc'):
+        candidate = TOOLS / 'bin' / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate.resolve())
+    # `mc` in PATH can be the unrelated Midnight Commander file manager.
+    executable = shutil.which('mobile-coder', path=PATH)
+    return str(Path(executable).resolve()) if executable else ''
 
 def dsh_env(name, variant='default', fixture=False):
     target = STATE / name
@@ -237,8 +271,12 @@ def dsh_env(name, variant='default', fixture=False):
         'WORKBENCH_FIXTURE': str(ROOT / 'scripts/fixture-codex'),
         'WORKBENCH_ENROLL_FIXTURE': '1' if fixture or legacy else '0',
         'WORKBENCH_RUNTIME': str(STATE),
+        **({key: val for key, val in {'MULTICA_MC_PATH': mobile_coder_path(),
+                                     'MULTICA_MC_MODEL': os.environ.get('MULTICA_MC_MODEL', '').strip(),
+                                     'MOBILE_CODER_CONFIG': os.environ.get('MOBILE_CODER_CONFIG', '').strip()}.items() if val}
+           if not (legacy or fixture) else {}),
         **({'WORKBENCH_MANAGED_PI': str(PI.parent/'node_modules/@earendil-works/pi-coding-agent/dist/cli.js')}
-           if STANDALONE else {}),
+           if (PI.parent/'node_modules/@earendil-works/pi-coding-agent/dist/cli.js').is_file() else {}),
     }
 
 def packaged_no_inbox(name):
@@ -323,7 +361,7 @@ def start_dsh(name, variant, fixture=False):
         command[1:1] = ['--patch', ROOT / 'profiles' / (variant + '.yml')]
     launch([sys.executable, __file__, 'run-dsh', name, *command], name, env, STATE / name)
     wait_for(name, lambda: entry.is_file() and status_code(URL + str(PORTS[name]) + '/') == 401)
-    opener = 'scripts/deploy' if STANDALONE else 'scripts/local'
+    opener = 'scripts/local' if BUNDLED else 'scripts/deploy'
     print(f'{name.upper()} {URL}{PORTS[name]}  (bootstrap with {opener} open {name})')
 
 def run_dsh(name, command):
@@ -366,6 +404,14 @@ def stop(name):
     receipt(name).unlink(missing_ok=True)
 
 def main():
+    if sys.argv[1:2] == ['executor']:
+        if len(sys.argv) != 3:
+            raise SystemExit('用法：scripts/deploy executor /path/to/mobile-coder')
+        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            return configure_executor(sys.argv[2])
+        except OSError:
+            raise SystemExit('无法登记 Mobile Coder：请检查执行器路径和权限。') from None
     if sys.argv[1:2] == ['run-dsh']:
         return run_dsh(sys.argv[2], sys.argv[3:])
     parser = argparse.ArgumentParser()
@@ -399,16 +445,8 @@ def main():
                 parser.error('当前 API 配置无法核对，请用隔离复验资料重启')
         if args.action == 'model':
             configure_model()
-        if args.action == 'prepare' and STANDALONE:
-            prepare_standalone()
-        elif args.action == 'prepare':
-            sp.run([ROOT / 'scripts/prepare-multica.sh'], check=True)
-            version = sp.check_output([DSH, '--version'], env=LOCAL_ENV | {'HOME': str(STATE / 'home')}, text=True).strip()
-            if version != '0.2.1-rc.3':
-                raise SystemExit(f'DSH 0.2.1-rc.3 is required, found {version}')
-            sp.run(['pnpm', 'install', '--frozen-lockfile'], cwd=ROOT, check=True)
-            sp.run(['pnpm', 'build'], cwd=ROOT, check=True)
-            sp.run([ROOT / 'scripts/build-desktop'], check=True)
+        if args.action == 'prepare':
+            prepare_checkout()
         if args.action in ('stop', 'restart'):
             if daemon_target:
                 stop_daemons(args.target[-1])
@@ -423,7 +461,7 @@ def main():
                 if name in targets:
                     stop(name)
         if args.action in ('start', 'restart'):
-            if STANDALONE and not (PI.is_file() and DSH.is_file()):
+            if not (PI.is_file() and DSH.is_file()):
                 raise SystemExit('请先运行 scripts/deploy setup。')
             if 'api' in targets or 'a' in targets or 'b' in targets:
                 start_api(args.fixture)
@@ -439,7 +477,7 @@ def main():
             parser.error('choose client a or b')
         if args.action == 'open':
             if not BUNDLE.is_dir():
-                sp.run([ROOT / 'scripts/build-desktop'], check=True)
+                sp.run([ROOT / 'scripts/build-desktop'], env=os.environ | {'WORKBENCH_RUNTIME':str(STATE), 'WORKBENCH_PG_BIN':str(PG), 'WORKBENCH_NODE_DIR':NODE}, check=True)
             for name in ('a', 'b'):
                 if name in targets:
                     command = ['/usr/bin/open', '-n', '-a', str(BUNDLE), '--args', '--workbench-profile=' + name]

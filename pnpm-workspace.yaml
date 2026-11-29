@@ -1,6 +1,12 @@
 packages:
   - 'packages/*'
+  - 'desktop/renderer/vendor/*'
 allowBuilds:
+  core-js: false
   cpu-features: false
   esbuild: true
+  msw: false
   ssh2: false
+
+overrides:
+  "@a2ui/react>zod": 3.25.76
