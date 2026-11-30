@@ -1,3 +1,4 @@
+import { autoStartTeamDaemon } from "./desktop";
 import {NotificationCenter} from "./notification-center";
 import {InvitationLink} from "./invitations";
 import { WorkspaceAvatar } from "./workspace-avatar";
@@ -38,6 +39,19 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const navigate = useNavigate();
   const session = useTeamSession();
   const queryClient = useQueryClient();
+  // Start once per authenticated session, independently of the selected page.
+  // Query deduplication also handles React strict effects and workspace switches.
+  useQuery({
+    queryKey: ["team", "daemon-autostart", session.user.data?.id],
+    enabled: session.signedIn && !!session.user.data,
+    staleTime: Infinity,
+    retry: 1,
+    queryFn: async () => {
+      const status = await autoStartTeamDaemon();
+      await queryClient.invalidateQueries({queryKey:["team"], predicate:q=>q.queryKey.includes("daemon") || q.queryKey.includes("runtimes")});
+      return status;
+    },
+  });
   const workspacesKey = ["team", "workspaces"] as const;
   const [routeParams]=useSearchParams();
   const [switching,setSwitching]=useState(false),[filter,setFilter]=useState("");

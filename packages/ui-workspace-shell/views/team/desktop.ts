@@ -60,6 +60,7 @@ export const readTeamDaemon = (includeDiagnostics = false) =>
         daemonId: undefined,
         diagnostics: undefined,
       });
+export const autoStartTeamDaemon = () => invoke("team:autoStartDaemon", {});
 export const enableTeamDaemon = (payload: { userId: string }) =>
   invoke("team:enableDaemon", { ...payload, serverUrl: teamServer });
 export const stopTeamDaemon = () =>

@@ -1,6 +1,8 @@
 import { protectedRoute } from '@team-workbench/multica-host/service'
 import { json, WorkbenchError, workspacePath } from '@team-workbench/multica-host/service'
 import { daemonController } from './daemon.js'
+import { devicePreferences } from '../multica-host/device-preferences.js'
+import { dirname } from 'node:path'
 
 export const inject = ['connection', 'workbenchMultica']
 
@@ -8,7 +10,7 @@ export function apply(ctx) {
   const service = ctx.workbenchMultica
   const control = daemonController(service.directory)
   const lifecycle = {
-    'team:enableDaemon': 'daemon.start', 'team:daemonStatus': 'daemon.status', 'team:stopDaemon': 'daemon.stop', 'team:daemonLogs': 'daemon.logs',
+    'team:enableDaemon': 'daemon.start', 'team:autoStartDaemon': 'daemon.start', 'team:daemonStatus': 'daemon.status', 'team:stopDaemon': 'daemon.stop', 'team:daemonLogs': 'daemon.logs',
   }
   const actions = new Set([...Object.keys(lifecycle), 'team:serverInfo', 'team:personalLinks', 'team:savePersonalLink',
     'team:modelAuthStatus', 'team:loginModel', 'team:importModelAuth', 'team:testAgent', 'team:connectRemote'])
@@ -16,6 +18,11 @@ export function apply(ctx) {
     if (!actions.has(action)) throw new WorkbenchError(404, '未知桌面操作。')
     const auth = await service.authorize(request)
     try {
+      if (action === 'team:autoStartDaemon' && !(await devicePreferences(dirname(service.directory)).read()).daemonAutoStart) {
+        const status = await control('daemon.status', auth)
+        await auth.finish()
+        return json({ok:true, ...status})
+      }
       const result = action === 'team:serverInfo'
         ? { serverUrl: process.env.WORKBENCH_API }
         : await control(lifecycle[action] || action, auth, payload)

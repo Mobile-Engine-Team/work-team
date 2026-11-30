@@ -17,6 +17,7 @@ const switches = [
   "daemonAutoStop",
 ];
 const defaults = {
+  daemonStartupPolicy: 1,
   version: 0,
   theme: "system",
   language: "简体中文",
@@ -27,7 +28,7 @@ const defaults = {
   fileProtection: true,
   modelProtection: true,
   autoLaunch: false,
-  daemonAutoStart: false,
+  daemonAutoStart: true,
   daemonAutoStop: false,
 };
 export function devicePreferences(directory) {
@@ -35,7 +36,10 @@ export function devicePreferences(directory) {
   let pending = Promise.resolve();
   async function read() {
     try {
-      return { ...defaults, ...JSON.parse(await readFile(name, "utf8")) };
+      const saved = JSON.parse(await readFile(name, "utf8"));
+      // Older settings saved the old false default even when only appearance
+      // changed. Migrate that implicit choice once; keep future explicit opt-outs.
+      return { ...defaults, ...saved, daemonAutoStart: saved.daemonStartupPolicy === 1 ? saved.daemonAutoStart : true, daemonStartupPolicy: 1 };
     } catch (error) {
       if (error.code === "ENOENT") return { ...defaults };
       throw error;

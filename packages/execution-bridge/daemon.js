@@ -303,9 +303,9 @@ export function daemonController(root) {
       }
       await configurePi(directory)
       if (process.env.WORKBENCH_ENROLL_FIXTURE !== '1' && !process.env.MOBILE_CODER_CONFIG?.trim()) {
-        if (!await configureMobileCoder(directory, process.env.WORKBENCH_RUNTIME)) {
-          throw new WorkbenchError(400, '本机执行端尚未配置模型服务，请先配置模型后再启用。')
-        }
+        // A missing Mobile Coder model must not disable other local CLIs.
+        // Each provider reports its own model/auth readiness in the directory.
+        await configureMobileCoder(directory, process.env.WORKBENCH_RUNTIME)
       }
       await mkdir(join(directory, '.multica', 'profiles', profileName(identity)), { recursive: true, mode: 0o700 })
       await revokeCredential(directory, identity, auth.call)
