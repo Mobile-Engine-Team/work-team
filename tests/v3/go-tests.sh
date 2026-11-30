@@ -7,6 +7,6 @@ trap 'rm -rf "$tmp"' EXIT
 "$root/backend/assemble.sh" "$tmp/server-build" "${WORKBENCH_DOWNLOAD_CACHE:-$root/.local/downloads}"
 cd "$tmp/server-build/server"
 GOTOOLCHAIN=go1.26.9 go test -count=1 ./internal/projectplan ./internal/workbench ./internal/qoderruntime ./internal/mobilework
-GOTOOLCHAIN=go1.26.9 go test -count=1 -run 'TestQoder(Catalog|ConnectionSecrets|BaseURL|Overrides)' ./internal/handler
+GOTOOLCHAIN=go1.26.9 go test -count=1 -run 'TestQoder(Catalog|ConnectionSecrets|BaseURL|Overrides)|^TestMockProgress' ./internal/handler
 GOTOOLCHAIN=go1.26.9 go test -count=1 -run '^TestProbeAgentCLIsMobileWork' ./internal/daemon
 GOTOOLCHAIN=go1.26.9 go test -count=1 -run '^TestMC' ./pkg/agent
