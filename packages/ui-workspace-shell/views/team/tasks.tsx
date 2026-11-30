@@ -43,7 +43,6 @@ import {
   locate,
   personalRuns,
   sharedTimeline,
-  latestSquadFeedback,
 } from "./relations";
 import { TimelineComposer } from "./timeline";
 import {
@@ -731,14 +730,12 @@ export function TaskDetail({ id }: { id: string }) {
   );
   const commentFile = useRef<HTMLInputElement>(null);
   const source = useIssueSource(id,!archived);
-  const children = useTeamQuery(["issue-children", id], () => teamApi.listChildIssues(id),!archived);
   const [chatIssueId, setChatIssueId] = useState("");
   const chatOpen = chatIssueId === id;
   const chatWidth = useSidebarWidth("right", "task-chat");
   useEffect(() => { setChatIssueId(""); }, [id]);
   const [followupPanel, setFollowupPanel] = useState("");
   const [showSubscribers, setShowSubscribers] = useState(false);
-  const [newChild,setNewChild] = useState(false);
   const changeSubscriber = useTeamAction(async ({id: memberId, add}: {id: string; add: boolean}) => {
     if (archived) await setArchivedTaskPreference(workspace.id, id, "subscription", add, memberId);
     else if (add) await teamApi.subscribeToIssue(id, memberId, "member");
@@ -781,22 +778,17 @@ export function TaskDetail({ id }: { id: string }) {
     teamApi.markInboxRead(noticeId),
   );
   const highlightCommentId = detailParams.get("comment");
-  const [taskSection, setTaskSection] = useState({issueId: "", id: "activity"});
-  const activeTaskSection = taskSection.issueId === id ? taskSection.id : "activity";
-  useEffect(() => {
-    if (highlightCommentId) setTaskSection({issueId: id, id: "activity"});
-  }, [id, highlightCommentId]);
   const locatedComment = useRef<string | null>(null);
   useEffect(() => {
     if (!highlightCommentId) {
       locatedComment.current = null;
       return;
     }
-    if (activeTaskSection === "activity" && highlightCommentId !== locatedComment.current && issue.data && timeline.data &&
+    if (highlightCommentId !== locatedComment.current && issue.data && timeline.data &&
         locate(`comment-${highlightCommentId}`)) {
       locatedComment.current = highlightCommentId;
     }
-  }, [activeTaskSection, highlightCommentId, issue.data?.id, timeline.data]);
+  }, [highlightCommentId, issue.data?.id, timeline.data]);
   const [edit, setEdit] = useState(false);
   const [editingTitle,setEditingTitle] = useState(false);
   const [editingRevision,setEditingRevision] = useState<number>();
@@ -843,7 +835,6 @@ export function TaskDetail({ id }: { id: string }) {
   const item = issue.data;
   const visibleRuns = personalRuns(runs.data || [], user.id);
   const visibleEntries = sharedTimeline(timeline.data || [], visibleRuns);
-  const squadFeedback = latestSquadFeedback(visibleEntries);
   const base = "/team/" + workspace.slug;
   const listUrl = base+"?"+(location.state?.taskListSearch || "view=tasks");
   const projectUrl = base+"?view=projects&project="+item.project_id;
@@ -919,16 +910,6 @@ export function TaskDetail({ id }: { id: string }) {
         <div className="v3-issue-main"><TimelineComposer key={item.id} heading="动态" runs={visibleRuns} issue={item} entries={visibleEntries} people={people} fileInput={commentFile}
           linkedActivityCount={source.conversations?.length}
           activityContext={!fromProject && !!source.conversations?.length && <IssueSource data={source} mode="activity"/>}
-          sectionId={activeTaskSection} onSectionChange={sectionId => setTaskSection({issueId: id, id: sectionId})}
-          sections={archived || fromProject ? undefined : [
-            {id:"conversations",title:"会话",count:source.conversations?.length,body:<IssueSource data={source} mode="list"/>},
-            {id:"children",title:"子任务",count:children.data?.issues.length,body:<div className="v3-task-children"><Failure error={children.error}/>
-              {children.data?.issues.map(child=><button type="button" key={child.id} onClick={()=>openAdjacent(child.id)}><FileText size={14}/><span>{child.title}</span><ChevronRight size={13}/></button>)}
-              {children.data?.issues.length === 0 && <p>没有子任务</p>}
-              <Action onClick={()=>setNewChild(true)}><Plus size={14}/>添加子任务</Action>
-              <TaskProjectContext issue={item}/>
-            </div>},
-          ]}
           subscription={<div className="v3-subscribers">
             {notice && <button className="v3-reply-indicator" onClick={() => {
               const commentID = notice.details?.comment_id;
@@ -975,31 +956,6 @@ export function TaskDetail({ id }: { id: string }) {
             </div>
           </section>
           <IssueFollowup key={item.id} issue={item} part="links" onAttach={() => commentFile.current?.click()}/>
-          {squadFeedback && (
-            <section className="team-squad-feedback">
-              <div className="team-toolbar">
-                <h3>
-                  {text(
-                    item.status === "in_review"
-                      ? "squadDelivery"
-                      : "squadFeedback",
-                  )}
-                </h3>
-                <Action
-                  size="sm"
-                  onClick={() => locate(`comment-${squadFeedback.id}`)}
-                >
-                  {text("viewProcess")}
-                </Action>
-              </div>
-              <small>
-                {squadFeedback.actor_name ||
-                  people.name(squadFeedback.actor_id)}{" "}
-                · {new Date(squadFeedback.created_at).toLocaleString()}
-              </small>
-              <TeamMarkdown content={squadFeedback.content || ""} />
-            </section>
-          )}
           {fromProject && <TaskProjectContext issue={item}/>}
           </TimelineComposer>
         </div>
@@ -1084,7 +1040,6 @@ export function TaskDetail({ id }: { id: string }) {
           </section>
         </aside>
       </div>
-      {newChild && <NewTask parentIssue={id} initialFields={{projectID:item.project_id || ""}} onClose={()=>setNewChild(false)} onCreated={async()=>{setNewChild(false);await children.refetch();}}/>}
       {edit && (
         <Modal title={text("editTask")} onClose={() => setEdit(false)}>
           <Field label={text("taskTitle")}>
