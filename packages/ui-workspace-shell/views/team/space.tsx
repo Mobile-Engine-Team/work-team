@@ -102,9 +102,9 @@ export function SpacePage() {
     ];
     if (
       !targets.length ||
-      targets.some((s) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))
+      targets.some((s) => s.includes("@") ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) : !/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(s))
     ) {
-      setLocalError("请输入有效邮箱");
+      setLocalError("请输入有效的用户名或邮箱");
       return;
     }
     if (
@@ -117,14 +117,14 @@ export function SpacePage() {
           ),
       )
     ) {
-      setLocalError("邮箱已是成员或已有待接受邀请");
+      setLocalError("该账号已是成员或已有待接受邀请");
       return;
     }
     const failures = [];
     for (const email of targets) {
       try {
         await teamApi.createMember(ws, {
-          email,
+          ...(email.includes("@") ? {email} : {username:email}),
           role: inviteRole as "member" | "admin",
         });
       } catch {
@@ -515,7 +515,7 @@ export function SpacePage() {
                             <Mail size={18} />
                           </span>
                           <div className="tm-member-name">
-                            <strong>{i.invitee_email}</strong>
+                            <strong>{i.invitee_email.replace(/@demo\.mobilework\.invalid$/, "")}</strong>
                             <span>待接受 · {roleName(i.role)}</span>
                           </div>
                           <button
@@ -699,11 +699,11 @@ export function SpacePage() {
                   邀请伙伴加入「{workspace.name}」
                 </p>
                 <label className="tm-field">
-                  <span>邮箱地址</span>
+                  <span>用户名或邮箱</span>
                   <textarea
-                    aria-label="邀请邮箱"
+                    aria-label="邀请账号"
                     rows={3}
-                    placeholder="name@company.com，支持多个邮箱"
+                    placeholder="用户名或 name@company.com，多个账号用逗号或换行分隔"
                     value={emails}
                     onChange={(e) => {
                       setEmails(e.target.value);
@@ -724,7 +724,7 @@ export function SpacePage() {
                   />
                 </div>
                 <p className="tm-preview-note">
-                  创建后可复制邀请链接。收件人可在站内通知中查看邀请。
+                  用户名须为已注册账号。创建后可复制邀请链接，对方也会收到站内邀请。
                 </p>
                 {localError && (
                   <p className="tm-error" role="alert">

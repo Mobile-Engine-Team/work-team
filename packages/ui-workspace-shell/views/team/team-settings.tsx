@@ -71,8 +71,6 @@ export function TeamSettings({
     showArchived,
   );
   const restore = useTeamAction((id: string) => teamApi.restoreAgent(id));
-  const demoAuth =
-    sessionStorage.getItem("mobilework.demoPasswordAuth") === "1";
   const people = useTeamPeople();
   const runtimes = useTeamQuery(["runtimes"], () =>
     teamApi.listRuntimes({ workspace_id: workspace.id }),
@@ -246,12 +244,9 @@ export function TeamSettings({
   });
   const save = useTeamAction(async () => {
     if (mode === "invite") {
-      const inviteEmail =
-        demoAuth && !email.includes("@")
-          ? `${email.trim().toLowerCase()}@demo.mobilework.invalid`
-          : email;
+      const recipient = email.trim().toLowerCase();
       await teamApi.createMember(workspace.id, {
-        email: inviteEmail,
+        ...(recipient.includes("@") ? {email:recipient} : {username:recipient}),
         role: "member",
       });
       setInvited(email);
@@ -510,9 +505,9 @@ export function TeamSettings({
           onClose={requestCloseSettings}
         >
           {mode === "invite" ? (
-            <Field label={text(demoAuth ? "demoUsername" : "email")}>
+            <Field label="用户名或邮箱">
               <Input
-                type={demoAuth ? "text" : "email"}
+                type="text"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />

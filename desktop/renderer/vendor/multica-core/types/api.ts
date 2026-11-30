@@ -670,7 +670,8 @@ export interface UpdateMeRequest {
 }
 
 export interface CreateMemberRequest {
-  email: string;
+  email?: string;
+  username?: string;
   role?: MemberRole;
 }
 
