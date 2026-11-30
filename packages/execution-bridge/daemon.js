@@ -5,6 +5,7 @@ import { access, mkdir, readFile, readdir, rename, unlink, writeFile } from 'nod
 import { join, dirname } from 'node:path'
 import { createTeamModelAuth } from './team-model-auth.js'
 import { createTeamPersonal } from './team-personal.js'
+import { configureMobileCoder, mobileCoderConfigPath } from './mobile-coder-config.js'
 import { nativeDialog } from './dialogs.js'
 import { promisify } from 'node:util'
 import { WorkbenchError, id, upstream } from '@team-workbench/multica-host/service'
@@ -63,6 +64,11 @@ function cliEnv(directory, identity) {
     for (const key of ['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG']) {
       if (process.env[key]?.trim()) env[key] = process.env[key].trim()
     }
+    if (!env.MOBILE_CODER_CONFIG && process.env.WORKBENCH_RUNTIME) {
+      env.MOBILE_CODER_CONFIG = mobileCoderConfigPath(directory)
+    }
+    env.MOBILE_CODER_DISABLE_AUTOUPDATE = '1'
+    env.MOBILE_CODER_DISABLE_MODELS_FETCH = '1'
     if (managedPi()) Object.assign(env, {
       MULTICA_PI_PATH: managedPi(),
       PI_CODING_AGENT_DIR: piSettings(directory),
@@ -296,6 +302,11 @@ export function daemonController(root) {
         await save(identityPath(directory), identity)
       }
       await configurePi(directory)
+      if (process.env.WORKBENCH_ENROLL_FIXTURE !== '1' && !process.env.MOBILE_CODER_CONFIG?.trim()) {
+        if (!await configureMobileCoder(directory, process.env.WORKBENCH_RUNTIME)) {
+          throw new WorkbenchError(400, '本机执行端尚未配置模型服务，请先配置模型后再启用。')
+        }
+      }
       await mkdir(join(directory, '.multica', 'profiles', profileName(identity)), { recursive: true, mode: 0o700 })
       await revokeCredential(directory, identity, auth.call)
       const credential = await auth.call('POST', '/api/tokens/', {
