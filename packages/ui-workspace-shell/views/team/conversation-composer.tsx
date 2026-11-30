@@ -1,4 +1,9 @@
-import type { ComponentPropsWithoutRef } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import sendGlyph from "../../assets/composer-send.png";
+
+export function ConversationSendGlyph() {
+  return <img className="mw-composer-send-glyph" src={sendGlyph} alt=""/>;
+}
 
 type FormProps = {as: "form"} & ComponentPropsWithoutRef<"form">;
 type PanelProps = {as?: "div"} & ComponentPropsWithoutRef<"div">;
@@ -16,4 +21,8 @@ export function ConversationComposer(props: FormProps | PanelProps) {
 
 export function ConversationTools({className, ...props}: ComponentPropsWithoutRef<"div">) {
   return <div {...props} className={`mw-conversation-tools ${className ?? ""}`}/>;
+}
+
+export function HomeComposerBody({home, children}: {home: boolean; children: ReactNode}) {
+  return home ? <div className="wb-home-composer-inner">{children}</div> : <>{children}</>;
 }

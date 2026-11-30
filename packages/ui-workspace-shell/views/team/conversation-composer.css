@@ -1,87 +1,113 @@
+/* One conversation grid and input surface for Work, agents and rooms. */
+.mw-composer-send-glyph {width:14px;height:14px;object-fit:contain;}
+button:disabled>.mw-composer-send-glyph {filter:brightness(0);opacity:.35;}
+:is(.wb-conversation,.v3-room,.v3-agent-chat) { --conversation-column:862px; --conversation-gutter:24px; }
+:is(.wb-conversation .room-history,.v3-room .room-history,.v3-agent-chat .agent-chat-scroll) {
+  padding-inline:max(32px,calc((100% - var(--conversation-column))/2));
+}
+:is(.v3-room .room-composer-wrap,.v3-agent-chat .agent-chat-composer-wrap) {
+  padding:0 max(var(--conversation-gutter),calc((100% - var(--conversation-column))/2)) 12px;
+}
+.wb-conversation .mw-conversation-composer.wb-composer {
+  width:auto; padding:0; overflow:visible;
+  margin:0 max(var(--conversation-gutter),calc((100% - var(--conversation-column))/2));
+}
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer {
-  --conversation-edge: var(--mw-gray-8);
-  min-width: 0;
-  position: relative;
-  background: var(--mw-home-pane);
-  border: 3px solid var(--conversation-edge);
-  border-radius: 24px;
-  box-shadow: none;
+  --conversation-edge:var(--mw-gray-8);
+  position:relative;min-width:0;box-sizing:border-box;flex:none;
+  height:auto;min-height:180px;padding:0;gap:0;
+  border:3px solid var(--conversation-edge);border-radius:24px;
+  background:var(--mw-home-pane);box-shadow:none;
 }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer:focus-within {
-  border-color: color-mix(in srgb,var(--mw-brand) 36%, var(--conversation-edge));
-  box-shadow: none;
+  border-color:color-mix(in srgb,var(--mw-brand) 36%,var(--conversation-edge));box-shadow:none;
 }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > textarea {
-  width: 100%;
-  padding: 22px 24px 10px;
-  min-height: 112px;
-  font: inherit;
-  font-size: 15px;
-  line-height: 1.65;
-  color: var(--mw-text);
-  background: transparent;
-  border: none;
-  outline: none;
-  box-shadow: none;
-  resize: none;
+  display:block;flex:none;width:100%;height:115px;min-height:115px;max-height:180px;
+  margin:0;padding:23px 24px 8px;resize:none;outline:0;border:0;border-radius:21px 21px 0 0;
+  background:transparent;color:var(--mw-gray-1);font:inherit;font-size:15px;line-height:24px;box-shadow:none;
 }
-:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > textarea::placeholder {
-  color: var(--mw-gray-4);
-}
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > textarea::placeholder {color:var(--mw-gray-4);}
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > .mw-conversation-tools,
 .v3-agent-chat .mw-conversation-composer > .team-upload > .team-composer-footer {
-  width: auto;
-  min-height: 59px;
-  margin: 0 24px;
-  padding: 8px 0;
-  border-top: 1px solid color-mix(in srgb,var(--mw-gray-7) 55%,transparent);
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  position:relative;display:flex;align-items:center;flex:none;gap:10px;width:auto;
+  min-height:59px;margin:0;padding:12px 20px;border:0;
 }
+:is(.wb-conversation,.v3-room,.v3-agent-chat) .mw-conversation-tools::after {content:"";position:absolute;top:0;left:24px;right:24px;height:1px;background:var(--mw-divider);}
+:is(.mw-conversation-tools,.team-composer-footer)::before {content:none!important;}
+:is(.wb-conversation,.v3-room,.v3-agent-chat) :is(.mw-conversation-tools,.team-composer-footer) > :is(button,label) {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;min-height:0;
+  padding:0;border:0;background:transparent;box-shadow:none;color:var(--mw-gray-2);font-size:13px;font-weight:400;white-space:nowrap;
+}
+:is(.wb-conversation,.v3-room,.v3-agent-chat) .mw-conversation-tools {gap:9px;}
+:is(.wb-conversation,.v3-room,.v3-agent-chat) .mw-conversation-tools>label {width:25px;flex:none;}
+:is(.wb-conversation,.v3-room,.v3-agent-chat) .mw-conversation-tools>button:not(:last-child) {padding:4px 5px;border:1px solid transparent;border-radius:6px;}
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer :is(.wb-send,.room-send,.agent-chat-send,.v3-side-send) {
-  margin-left: auto;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: var(--mw-brand);
-  color: white;
+  display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;min-height:32px;margin-left:auto;
+  padding:0;border:0;border-radius:50%;background:var(--mw-brand);color:white;
 }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer :is(.wb-send,.room-send,.agent-chat-send,.v3-side-send):disabled {
-  opacity: 1;
-  background: var(--mw-gray-8);
-  color: var(--mw-gray-4);
+  opacity:1;background:var(--mw-gray-8);color:var(--mw-gray-4);
 }
-:is(.wb-question,.room-message-payload,.v3-side-question) .team-prose { overflow-wrap: anywhere; white-space: normal; }
-:is(.wb-question,.room-message-payload,.v3-side-question) .team-prose > :first-child { margin-top: 0; }
-:is(.wb-question,.room-message-payload,.v3-side-question) .team-prose > :last-child { margin-bottom: 0; }
-:is(.wb-question,.room-message-payload,.v3-side-question) .team-prose :is(pre,table) { max-width: 100%; overflow-x: auto; }
+.v3-agent-chat .mw-conversation-composer > .team-upload {padding:0;margin:0;}
+.v3-agent-chat .mw-conversation-composer .team-draft-files {padding:4px 24px 8px;}
+.room-composer .room-file-queue {max-height:90px;overflow:auto;}
+:is(.agent-chat-caption,.room-caption,.mw-work-caption) {
+  display:flex;justify-content:space-between;align-items:center;gap:9px;height:28px;
+  padding:10px 3px 0;color:var(--mw-gray-4);font-size:11px;line-height:18px;box-sizing:border-box;
+}
+.wb-conversation .mw-work-caption {flex:none;height:40px;margin-inline:max(var(--conversation-gutter),calc((100% - var(--conversation-column))/2));padding-bottom:12px;}
+.wb-conversation .mw-work-caption span {max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.wb-conversation .mw-work-caption span:last-child {flex:none;}
+.wb-partners button[aria-selected=true] {background:var(--mw-gray-9);}
+.v3-agent-chat .room-header {display:flex;height:56px;min-height:56px;padding:0 24px;justify-content:space-between;flex:none;border-bottom:0;}
+.v3-agent-chat .room-header-actions {display:flex;gap:12px;}
+.room-people i,.room-management .room-avatar {border-radius:50%;background:#edf4ff;color:#547ca9;}
+.room-header-actions .room-people img,.room-member-list .room-avatar img,.room-agent-reply .room-avatar img {width:100%;height:100%;object-fit:cover;border-radius:50%;}
+.team-root :is(.wb-conversation,.v3-room,.v3-agent-chat)>.room-management {
+  display:flex;flex-direction:column;flex:0 0 336px;width:336px;min-height:0;height:100%;padding:0;overflow:hidden;
+  box-sizing:border-box;border:0;border-left:1px solid var(--mw-divider);background:var(--mw-home-pane);
+}
+.room-management .room-management-scroll > section {display:block;padding:22px 0;border-top:1px solid var(--mw-divider);}
+.room-management .room-management-scroll > section:first-child {padding-top:12px;border:0;}
+.room-management .room-management-scroll h3 {display:flex;align-items:center;gap:7px;margin:0 0 14px;font-size:13px;font-weight:500;}
+.room-management .room-setting-inline {display:flex;align-items:center;gap:7px;margin:12px 0 8px;}
+.room-management .room-setting-inline>input {flex:1;width:0;min-width:0;}
+.room-management .room-setting-inline>button {flex:none;margin-left:auto;padding:8px 10px;line-height:18px;border:0;border-radius:5px;background:var(--mw-row-active-bg);color:var(--mw-brand);font-size:12px;white-space:nowrap;box-shadow:none;}
+.room-management .room-setting-inline>button:disabled {opacity:.4;}
+.room-management .room-setting-inline.room-share {margin:10px 0 0;}
+.room-management .room-setting-inline>button[role=combobox] {flex:1;min-width:0;margin-left:0;justify-content:space-between;border:1px solid var(--mw-gray-6);background:var(--mw-home-pane);color:var(--mw-gray-2);}
+.room-management .room-setting-inline>button[role=combobox]>span {min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.room-management .room-share small {min-width:0;flex:1;font-size:11px;line-height:18px;}
+.room-management .room-project-select {width:100%;height:37px;}
+.room-management .agent-chat-manage {display:flex!important;flex-wrap:wrap;gap:6px;}
+.room-management .agent-chat-manage>button {font-size:12px;}
+.mw-conversation-config {padding:18px 0;border-top:1px solid var(--mw-divider);font-size:12px;}
+.mw-conversation-config>summary {cursor:pointer;color:var(--mw-gray-3);}
+.mw-conversation-config section {padding-top:20px;}
+.mw-conversation-config dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;font-size:12px;}
+.mw-conversation-config dt {color:var(--mw-gray-3);}
+.mw-conversation-config dd {margin:0;text-align:right;overflow-wrap:anywhere;}
+.mw-conversation-config .wb-composer-scope {display:flex;flex-wrap:wrap;margin:14px 0 0;padding:0;gap:8px;background:transparent;}
+@media(max-width:900px) {
+  .team-root :is(.wb-conversation,.v3-room,.v3-agent-chat)>.room-management {position:absolute;inset:0 0 0 auto;width:min(336px,100%);z-index:6;}
+}
+@media(max-width:760px) {
+  :is(.wb-conversation,.v3-room,.v3-agent-chat) {--conversation-gutter:14px;}
+  :is(.wb-conversation .room-history,.v3-room .room-history,.v3-agent-chat .agent-chat-scroll) {padding-inline:18px;}
+  :is(.wb-conversation,.v3-room,.v3-agent-chat) :is(.mw-conversation-tools,.team-composer-footer) {gap:8px;}
+  :is(.agent-chat-caption,.room-caption,.mw-work-caption)>span:first-child {display:none;}
+}
 
-.v3-agent-chat .mw-conversation-composer > .team-upload { padding: 0; }
-.v3-agent-chat .mw-conversation-composer .team-composer-footer::before { content: none; }
-
-/* The V3 composer frame, editing zone and send anchor are shared; recipient,
-   mentions and permission metadata remain specific to the conversation type. */
-.wb-conversation .mw-conversation-composer.wb-composer { padding: 0; overflow: visible; }
-.wb-conversation .wb-composer .wb-composer-scope { margin: 0; border-radius: 0 0 21px 21px; padding-inline: 21px; }
-.wb-conversation .wb-composer .wb-model-status { margin: 0; padding: 4px 21px; }
-.v3-agent-chat .agent-chat-composer { padding: 0; border: 3px solid var(--conversation-edge, var(--mw-gray-8)); }
-.v3-agent-chat .agent-chat-composer .mw-conversation-composer { border: 0; border-radius: 21px; }
-.v3-agent-chat .agent-chat-meta { height: auto; min-height: 39px; padding: 8px 21px 7px; }
-.v3-agent-chat .agent-chat-input > textarea { height: 112px; }
-:is(.v3-room .room-history,.v3-agent-chat .agent-chat-scroll) { padding-inline: 32px; }
-:is(.v3-room .room-composer-wrap,.v3-agent-chat .agent-chat-composer-wrap) { padding-inline: 24px; }
-.wb-conversation .wb-composer { margin-inline: 24px; }
 /* One typography contract for Work, agent/member/group chats and side chats. */
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose {
-  min-width: 0; font-size: var(--mw-local-chat-font, 14px); line-height: 1.8;
+  min-width: 0; font-size: var(--work-chat-size, 14px); line-height: 1.8;
   color: var(--mw-gray-2); overflow-wrap: anywhere; white-space: normal;
 }
+.v3-room .room-history .team-prose {font-size:calc(var(--work-chat-size, 14px) + 1px);line-height:1.75;}
+.v3-room .room-history .room-agent-reply .team-prose {font-size:calc(var(--work-chat-size, 14px) + 2px);}
+.v3-room .room-file small {font-size:11px;line-height:16.5px;color:var(--mw-gray-4);}
+.v3-room .room-message time {color:var(--mw-gray-4);}
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :is(p,ul,ol,pre,blockquote,table) { margin: 0 0 .9em; white-space: normal; }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose > :first-child { margin-top: 0; }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose > :last-child { margin-bottom: 0; }
@@ -98,15 +124,3 @@
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :is(th,td) { padding: 8px 12px; border: 1px solid var(--mw-divider); text-align: left; }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose blockquote { padding-left: 14px; border-left: 3px solid var(--mw-divider); color: var(--mw-gray-3); }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose a { color: var(--mw-brand); text-decoration: underline; text-underline-offset: 3px; }
-@media(max-width:760px) {
-  :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > textarea { min-height: 96px; padding: 18px 16px 8px; font-size: 14px; }
-  :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > .mw-conversation-tools,
-  .v3-agent-chat .mw-conversation-composer > .team-upload > .team-composer-footer { min-height: 53px; margin-inline: 16px; gap: 6px; }
-  :is(.v3-room .room-history,.v3-agent-chat .agent-chat-scroll) { padding-inline: 18px; }
-  :is(.v3-room .room-composer-wrap,.v3-agent-chat .agent-chat-composer-wrap) { padding-inline: 14px; }
-  .wb-conversation .wb-composer { margin-inline: 14px; }
-}
-
-.room-main .mw-conversation-tools::before { content: none; }
-.room-main .mw-conversation-composer.room-composer { height: auto; min-height: 180px; }
-.room-composer .room-file-queue { max-height: 90px; overflow: auto; }
