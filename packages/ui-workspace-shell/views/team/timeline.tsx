@@ -48,6 +48,8 @@ export function TimelineComposer({
   const commentRows = useTeamQuery(["issue-comments",issue.id],()=>teamApi.listComments(issue.id), !archived);
   const retryAgent=useTeamAction((id:string)=>retryHistoryCommentAgent(workspace.id,issue.id,id));
   const staged = useRef(new Map<string, File>());
+  const timelineScroll = useRef<HTMLDivElement>(null);
+  const postedComment = useRef<string | null>(null);
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState<TimelineEntry | null>(null);
   const [menu, setMenu] = useState(false);
@@ -76,6 +78,7 @@ export function TimelineComposer({
         : await saveTaskComment(workspace.id,"issues/"+issue.id+"/comments","POST",{
         content:draft,type:"comment",parent_id:reply?.id,attachment_ids:files.map(file=>file.id),request_id:requestID.current
       });
+      if ("id" in posted && typeof posted.id === "string") postedComment.current = posted.id;
       requestID.current = crypto.randomUUID();
       requestPayload.current = "";
       editor.current?.clear();
@@ -88,6 +91,11 @@ export function TimelineComposer({
       sending.current = false;
     }
   });
+  useEffect(() => {
+    if (!postedComment.current || !entries.some(entry => entry.id === postedComment.current)) return;
+    if (timelineScroll.current) timelineScroll.current.scrollTop = timelineScroll.current.scrollHeight;
+    postedComment.current = null;
+  }, [entries, send.data]);
   const mention = (id: string, name: string, type = "agent") => {
     editor.current?.mention(id, name, type);
     setMenu(false);
@@ -197,7 +205,7 @@ export function TimelineComposer({
         }
       }}
     >
-      <div className={detail ? "v3-issue-scroll" : undefined}>
+      <div ref={timelineScroll} className={detail ? "v3-issue-scroll" : undefined}>
       {children}
       {sections && <nav className="v3-task-sections" aria-label="任务内容">
         {[{id:"activity",title:heading || "动态",count:activityCount},...sections].map(section=><button key={section.id} type="button" aria-pressed={(activeSection?.id || "activity") === section.id} onClick={()=>onSectionChange?.(section.id)}>{section.title}{section.count !== undefined && <small>{section.count}</small>}</button>)}
@@ -207,7 +215,19 @@ export function TimelineComposer({
         : <h3>{heading || text("collaboration")}</h3>}
       {activityContext}
       {!detail && entries.length === 0 && <Empty>{text("noComments")}</Empty>}
-      {entries.map((entry) => {
+      {entries.map((entry, index) => {
+        if (detail && entry.type === "activity") {
+          if (entries[index - 1]?.type === "activity") return null;
+          const end = entries.findIndex((next, nextIndex) => nextIndex > index && next.type !== "activity");
+          const events = entries.slice(index, end < 0 ? undefined : end);
+          return <details className="v3-property-activity" key={entry.id}>
+            <summary>{events.length} 条属性动态</summary>
+            {events.map(event => <div className="v3-property-event" id={`comment-${event.id}`} key={event.id}>
+              <span><strong>{entryName(event)}</strong><EventSummary action={event.action || "updated"} details={event.details} name={people.name} waiting={waitingAtEvaluation(event, runs)}/></span>
+              <time dateTime={event.created_at}>{taskTimelineDate.format(new Date(event.created_at))}</time>
+            </div>)}
+          </details>;
+        }
         const failedRun = failureForEntry(entry, runs);
         const archiveRuns=archiveAgentRuns.safeParse(entry.details?.archive_agent_runs).data || [];
         const parent = entries.find((e) => e.id === entry.parent_id);

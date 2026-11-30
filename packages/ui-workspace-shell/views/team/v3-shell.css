@@ -933,3 +933,28 @@ html[data-mw-theme="dark"] .team-root .v3-project-detail {background:var(--mw-ho
 .v3-issue-scroll .project-task-handoff ul{gap:0}
 .v3-issue-scroll .project-task-handoff li,.v3-issue-scroll .project-task-handoff li+li{border:0;padding:5px 0}
 .v3-issue-scroll .project-task-handoff>button{margin-top:3px}
+
+/* V3 task inspector: three white cards, with secondary operations folded into
+   the property card. Actual execution records and artifacts remain available. */
+.v3-issue-inspector { background: var(--mw-home-page); padding: 16px; }
+.v3-issue-inspector > button[aria-label="发起会话"],
+.v3-issue-inspector > .v3-issue-source,
+.v3-issue-inspector > .v3-issue-fields {
+  background: var(--mw-home-pane); border: 1px solid var(--mw-gray-7);
+  border-radius: 9px; padding: 16px 14px; margin: 0 0 12px;
+}
+.v3-issue-inspector > button[aria-label="发起会话"] { min-height: 72px; height: auto; }
+.v3-issue-inspector .v3-issue-fields > h2 { margin: 5px 0 16px; }
+.v3-issue-inspector .v3-issue-fields > .team-field,
+.v3-issue-inspector .v3-issue-fields .team-two-fields > .team-field { min-height: 48px; height: auto; }
+.v3-issue-fields > .v3-inspector-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--mw-gray-7); }
+.v3-issue-fields > .v3-inspector-section > summary { margin: 0; font-size: 11px; line-height: 22px; color: var(--mw-gray-3); }
+.v3-issue-fields > .v3-inspector-section[open] > summary { margin-bottom: 14px; }
+.v3-inspector-log .v3-inspector-materials { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--mw-gray-7); }
+.v3-property-activity { margin: 18px 0 24px; color: var(--mw-gray-3); font-size: 12px; }
+.v3-property-activity > summary { cursor: pointer; width: fit-content; padding: 8px 0; color: var(--mw-gray-4); }
+.v3-property-event { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0 10px 14px; position: relative; }
+.v3-property-event::before { content: ""; position: absolute; top: 20px; left: 0; width: 5px; height: 5px; border-radius: 50%; background: var(--mw-gray-5); }
+.v3-property-event > span { min-width: 0; overflow-wrap: anywhere; }
+.v3-property-event strong { font-weight: 400; margin-right: 7px; }
+.v3-property-event time { flex: none; font-size: 11px; color: var(--mw-gray-4); }

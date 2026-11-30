@@ -106,9 +106,7 @@
 .team-root .v3-agent-chat>.v3-side-chat {width:420px;flex-basis:420px}
 @media(max-width:1000px){.agent-chat-settings{width:min(336px,100%)}.team-root .v3-agent-chat>.v3-side-chat{width:min(420px,100%)}}
 
-.agent-chat-scope{display:flex;align-items:center;gap:7px;min-height:34px;padding:0 max(var(--agent-edge),calc((100% - var(--agent-column))/2));background:var(--mw-home-page);color:var(--mw-gray-3);font-size:11px}
 .agent-chat-main .agent-chat-people {display:flex;gap:4px;font-size:12px;padding:0 6px}
-.agent-chat-scroll>.v3-chat-message:not(.agent-chat-mine) .agent-chat-text{width:fit-content;max-width:calc(100% - 40px);margin-left:40px;padding:12px 14px;background:var(--mw-home-page);border:1px solid var(--mw-divider);border-radius:0 12px 12px 12px}
 .agent-chat-scroll>.v3-chat-message:not(.agent-chat-mine) .agent-chat-copy{margin-left:40px}
 .agent-chat-info .agent-chat-profile{display:grid;justify-items:center;gap:9px;padding:25px 0 22px;text-align:center;overflow-wrap:anywhere}
 .agent-chat-profile .agent-chat-avatar{width:58px;height:58px;border-radius:16px}

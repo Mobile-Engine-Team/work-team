@@ -1,10 +1,10 @@
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer {
-  --conversation-edge: var(--mw-gray-7);
+  --conversation-edge: var(--mw-gray-8);
   min-width: 0;
   position: relative;
   background: var(--mw-home-pane);
-  border: 1px solid var(--conversation-edge);
-  border-radius: 16px;
+  border: 3px solid var(--conversation-edge);
+  border-radius: 24px;
   box-shadow: none;
 }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer:focus-within {
@@ -13,10 +13,10 @@
 }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > textarea {
   width: 100%;
-  padding: 13px 16px 9px;
-  min-height: 82px;
+  padding: 22px 24px 10px;
+  min-height: 112px;
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.65;
   color: var(--mw-text);
   background: transparent;
@@ -31,9 +31,9 @@
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > .mw-conversation-tools,
 .v3-agent-chat .mw-conversation-composer > .team-upload > .team-composer-footer {
   width: auto;
-  min-height: 40px;
-  margin: 0 12px;
-  padding: 4px 2px;
+  min-height: 59px;
+  margin: 0 24px;
+  padding: 8px 0;
   border-top: 1px solid color-mix(in srgb,var(--mw-gray-7) 55%,transparent);
   display: flex;
   align-items: center;
@@ -41,9 +41,9 @@
 }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer :is(.wb-send,.room-send,.agent-chat-send,.v3-side-send) {
   margin-left: auto;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -64,3 +64,49 @@
 
 .v3-agent-chat .mw-conversation-composer > .team-upload { padding: 0; }
 .v3-agent-chat .mw-conversation-composer .team-composer-footer::before { content: none; }
+
+/* The V3 composer frame, editing zone and send anchor are shared; recipient,
+   mentions and permission metadata remain specific to the conversation type. */
+.wb-conversation .mw-conversation-composer.wb-composer { padding: 0; overflow: visible; }
+.wb-conversation .wb-composer .wb-composer-scope { margin: 0; border-radius: 0 0 21px 21px; padding-inline: 21px; }
+.wb-conversation .wb-composer .wb-model-status { margin: 0; padding: 4px 21px; }
+.v3-agent-chat .agent-chat-composer { padding: 0; border: 3px solid var(--conversation-edge, var(--mw-gray-8)); }
+.v3-agent-chat .agent-chat-composer .mw-conversation-composer { border: 0; border-radius: 21px; }
+.v3-agent-chat .agent-chat-meta { height: auto; min-height: 39px; padding: 8px 21px 7px; }
+.v3-agent-chat .agent-chat-input > textarea { height: 112px; }
+:is(.v3-room .room-history,.v3-agent-chat .agent-chat-scroll) { padding-inline: 32px; }
+:is(.v3-room .room-composer-wrap,.v3-agent-chat .agent-chat-composer-wrap) { padding-inline: 24px; }
+.wb-conversation .wb-composer { margin-inline: 24px; }
+/* One typography contract for Work, agent/member/group chats and side chats. */
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose {
+  min-width: 0; font-size: var(--mw-local-chat-font, 14px); line-height: 1.8;
+  color: var(--mw-gray-2); overflow-wrap: anywhere; white-space: normal;
+}
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :is(p,ul,ol,pre,blockquote,table) { margin: 0 0 .9em; white-space: normal; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose > :first-child { margin-top: 0; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose > :last-child { margin-bottom: 0; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose ul { list-style: disc; padding-left: 1.5em; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose ol { list-style: decimal; padding-left: 1.5em; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose li + li { margin-top: .25em; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :is(h1,h2,h3,h4,h5,h6) { margin: 1em 0 .5em; font-weight: 600; line-height: 1.5; color: var(--mw-gray-1); }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :is(h1,h2) { font-size: 1.3em; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :is(h3,h4,h5,h6) { font-size: 1.1em; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose pre { max-width: 100%; overflow-x: auto; white-space: pre; padding: 14px; border: 1px solid var(--mw-divider); border-radius: 8px; background: var(--mw-gray-9); }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose code { font-size: .9em; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :not(pre) > code { padding: 2px 5px; border-radius: 4px; background: var(--mw-gray-9); }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :is(th,td) { padding: 8px 12px; border: 1px solid var(--mw-divider); text-align: left; }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose blockquote { padding-left: 14px; border-left: 3px solid var(--mw-divider); color: var(--mw-gray-3); }
+:is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose a { color: var(--mw-brand); text-decoration: underline; text-underline-offset: 3px; }
+@media(max-width:760px) {
+  :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > textarea { min-height: 96px; padding: 18px 16px 8px; font-size: 14px; }
+  :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat) .mw-conversation-composer > .mw-conversation-tools,
+  .v3-agent-chat .mw-conversation-composer > .team-upload > .team-composer-footer { min-height: 53px; margin-inline: 16px; gap: 6px; }
+  :is(.v3-room .room-history,.v3-agent-chat .agent-chat-scroll) { padding-inline: 18px; }
+  :is(.v3-room .room-composer-wrap,.v3-agent-chat .agent-chat-composer-wrap) { padding-inline: 14px; }
+  .wb-conversation .wb-composer { margin-inline: 14px; }
+}
+
+.room-main .mw-conversation-tools::before { content: none; }
+.room-main .mw-conversation-composer.room-composer { height: auto; min-height: 180px; }
+.room-composer .room-file-queue { max-height: 90px; overflow: auto; }

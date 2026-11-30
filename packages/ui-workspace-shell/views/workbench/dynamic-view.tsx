@@ -801,7 +801,7 @@ export function DynamicView({
             ))}
           </aside>
         )}
-        {answer.complete && (
+        {!prose && answer.complete && answer.followUps.length > 0 && (
           <div className="wb-followups">
             {answer.followUps.map((s, i) => (
               <button key={i} onClick={() => onFollowUp(s)}>

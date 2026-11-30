@@ -153,13 +153,10 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
   return <section className="v3-agent-chat" onKeyDown={event=>{if(event.key==="Escape" && menu){event.stopPropagation();setMenu(false);menuAnchor.current?.querySelector("button")?.focus();}}}>
     <div className="agent-chat-main">
       <ConversationHeader title={current?.title || "智能体对话"} badge="私聊" disabled={!current}
-        leading={agentAvatar} detail={<>{agentName}{statusName && <><span aria-hidden="true">·</span>{statusName}</>}
-          {project && <button className="room-project" onClick={()=>setParams({view:"projects",project:project.id})}><Folder size={12}/>{project.title}<ChevronRight size={11}/></button>}</>}
         panel={panel === "search" || panel === "work" ? panel : ""} onPanel={openPanel} actions={<>
           <button className="agent-chat-people" aria-label="查看智能体信息" title="智能体信息" aria-expanded={panel === "info"} disabled={!current} onClick={()=>openPanel("info")}><span>{selfAvatar}{agentAvatar}</span>2</button>
           <button aria-label="会话设置" title="会话设置" aria-expanded={panel==="settings"} disabled={!current} onClick={()=>openPanel("settings")}><Settings size={17}/></button>
         </>}/>
-      <div className="agent-chat-scope"><Bot size={14}/>与 {agentName} 的独立会话</div>
       <div ref={scroll} className="agent-chat-scroll" onScroll={()=>{const el=scroll.current!;tail.current=el.scrollHeight-el.clientHeight-el.scrollTop<90;setJump(!tail.current);}}>
         <Failure error={session.error || messages.error || agent.error}/>
         {current && messages.data?.length===0 && <div className="agent-chat-empty">{agentAvatar}<h2>与 {agentName} 开始对话</h2><p>沿用智能体的模型和运行环境，也可以邀请成员一起讨论。</p></div>}

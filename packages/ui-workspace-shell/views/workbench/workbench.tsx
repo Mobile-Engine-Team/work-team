@@ -51,7 +51,7 @@ import {
 import { z } from "zod";
 import "./workbench.css";
 import { DynamicView, type LayoutStateChange } from "./dynamic-view";
-import { hasBoardSurface } from "./a2ui-contract";
+import { canPreviewAnswer, canPinAnswer } from "./conversation-view-state";
 import { AnswerOutcome, hasAnswerBody } from "./answer-outcome";
 import { ComposerScopeSchema, ResultSchema, workspaceScope, type ComposerScope, type Message, type State } from "./schemas";
 import { WorkScopePicker } from "./scope-picker";
@@ -121,12 +121,6 @@ function WorkbenchTable({
       </table>
     </div>
   );
-}
-
-function canPinAnswer(message: Message) {
-  const result = message.result;
-  return message.status === "completed" && !result?.action &&
-    !!result?.dynamic?.complete && hasBoardSurface(result.dynamic);
 }
 
 function View({
@@ -242,7 +236,7 @@ export function WorkbenchShell({
   const pinID = params.get("pin") || "";
   const [editBoard, setEditBoard] = useState<{conversation: string; message: string} | null>(null);
   const [pendingPreview, setPendingPreview] = useState<{
-    scope: string; conversation: string; message: string; revokedAt: number; revision: boolean;
+    scope: string; conversation: string; message: string; revokedAt: number; revision: boolean; previous?: string; opened?: boolean;
   } | null>(null);
   const [boardPreview, setBoardPreview] = useState<{conversation: string; message: string} | null>(null);
   const [conversationPanel,setConversationPanel] = useState<{id:string; panel:"search"|"work"} | null>(null);
@@ -383,11 +377,11 @@ export function WorkbenchShell({
       predicate: (q) => q.queryKey[4] !== conversation,
     });
   }, [state.dataUpdatedAt, workspace.id, user.id, conversation, client]);
-  const boardVersions = data?.messages.filter(canPinAnswer) ?? [];
+  const boardVersions = data?.messages.filter(canPreviewAnswer) ?? [];
   const boardKey = (message: Message) => message.viewId ?? message.id;
   const latestBoards = new Map<string, Message>();
   for (const message of boardVersions) {
-    // Keep board switching ordered by the last completed version of each board.
+    // A validated streamed surface is previewable; pinning still requires completion.
     latestBoards.delete(boardKey(message));
     latestBoards.set(boardKey(message), message);
   }
@@ -415,13 +409,23 @@ export function WorkbenchShell({
   useEffect(() => {
     if (!previewRequest) return;
     const result = data?.messages.find(message => message.id === previewRequest.message);
-    if (!result || result.status === "running") return;
-    setPendingPreview(null);
-    if (canPinAnswer(result)) {
+    if (!result) return;
+    // Open only after the server has validated a real board surface, never for
+    // ordinary Markdown. Keep updating the surface as A2UI events arrive.
+    if (canPreviewAnswer(result) && !previewRequest.opened) {
       setConversationPanel(null);
       setBoardPreview({conversation, message: result.id});
       setBoardError("");
-    } else if (previewRequest.revision) {
+      if (result.status === "running") {
+        setPendingPreview(pending => pending ? {...pending, opened: true} : null);
+        return;
+      }
+    }
+    if (result.status === "running") return;
+    setPendingPreview(null);
+    if (!canPinAnswer(result) && previewRequest.revision) {
+      setBoardPreview(current => current?.message === result.id && previewRequest.previous
+        ? {conversation, message: previewRequest.previous} : current);
       setBoardError(result.status === "completed" ? "这次回复未生成视图，已保留上一版。" : "未能生成新版本，已保留上一版。");
     }
   }, [previewRequest, conversation, data]);
@@ -594,7 +598,7 @@ export function WorkbenchShell({
         if (!conversation) sessionStorage.setItem(`mobilework.workbench.scope:${scope}:${id}`, JSON.stringify({ projectId, permission }));
       }
       if (mounted.current) {
-        setPendingPreview({scope, conversation: id, message: submitted.id, revokedAt, revision: !!activeSource});
+        setPendingPreview({scope, conversation: id, message: submitted.id, revokedAt, revision: !!activeSource, previous: boardPreview?.message ?? activeSource?.id});
         if (retryPrompt === undefined) {setDraft("");setUploads([]);setPartners(false);setEditBoard(null)}
         setParams({
           view: "workbench",
@@ -884,8 +888,8 @@ export function WorkbenchShell({
                       >
                       {m.result && (
                         <>
-                          {canPinAnswer(m) && !selectedBoard && <button type="button" className="wb-view-open" onClick={() => openBoard(m.id)}><PanelRightOpen size={14}/>在侧栏查看</button>}
-                          {canPinAnswer(m) && selectedBoard ? <ConversationViewCard message={m}
+                          {canPreviewAnswer(m) && !selectedBoard && <button type="button" className="wb-view-open" onClick={() => openBoard(m.id)}><PanelRightOpen size={14}/>在侧栏查看</button>}
+                          {canPreviewAnswer(m) && selectedBoard ? <ConversationViewCard message={m}
                             versions={boardVersions.filter(version => boardKey(version) === boardKey(m))} onOpen={() => openBoard(m.id)}/> : <View
                             key={`message:${m.id}`}
                             result={m.result}
@@ -997,8 +1001,8 @@ export function WorkbenchShell({
             {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与 Work 一起工作</span><i/><button onClick={()=>setPartners(!partners)}><Users size={15}/>@ 伙伴，开始协作<ChevronRight size={13}/></button></div>}
             </div>
             {isPrivateWork && selectedBoard?.result && <ConversationViewPreview boards={conversationBoards} versions={selectedVersions} selected={selectedBoard}
-              onSelect={openBoard} error={boardError || (send.error?.message ?? "")} generating={previewRequest?.revision === true}
-              onPin={() => pinAction.mutate({messageId:(selectedVersions.at(-1) ?? selectedBoard).id})} pinDisabled={pinAction.isPending}
+              onSelect={openBoard} error={boardError || (send.error?.message ?? "")} generating={selectedBoard.status === "running" || previewRequest?.revision === true}
+              onPin={() => pinAction.mutate({messageId:(selectedVersions.at(-1) ?? selectedBoard).id})} pinDisabled={pinAction.isPending || !canPinAnswer(selectedVersions.at(-1) ?? selectedBoard)}
               onRefresh={() => send.mutate({regenerate:selectedVersions.at(-1) ?? selectedBoard})}
               refreshDisabled={!!active || send.isPending || !data?.modelReady}
               onEdit={() => {
@@ -1006,7 +1010,7 @@ export function WorkbenchShell({
                 setEditBoard({conversation, message:selectedBoard.id});
                 composerInput.current?.focus();
               }}>
-              <View key={selectedBoard.id} result={selectedBoard.result} onEvidence={setEvidence} onEntity={openEvidence} onFollowUp={prefill}/>
+              <View key={selectedBoard.id} result={selectedBoard.result} generating={selectedBoard.status === "running"} onEvidence={setEvidence} onEntity={openEvidence} onFollowUp={prefill}/>
             </ConversationViewPreview>}
             {isPrivateWork && openConversationPanel === "search" && <RoomSearch key={conversation} ws={workspace.id} id={conversation}
               contextKind="workbench" close={() => setConversationPanel(null)}

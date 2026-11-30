@@ -574,8 +574,6 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     <section className={"v3-room"+(panel || management ? " room-with-panel" : "")}>
       <div className="room-main">
       <ConversationHeader title={room.data.title} badge={isDirect ? "私聊" : "群聊"} panel={panel} onPanel={togglePanel}
-        leading={isDirect ? <i className="room-avatar" data-tone={avatarTone(directPeer?.name || "")}>{directPeer?.name?.slice(0,1) || <MessageCircle size={19}/>}</i> : <i className="room-identity-avatar"><MemberIcon size={20}/></i>}
-        detail={<>{isDirect ? directPeer?.name || "仅参与者可见" : memberSummary}{room.data.project_id && <button className="room-project" onClick={()=>navigate("/team/"+workspace.slug+"?view=projects&project="+room.data.project_id+"&section=overview")}><Folder size={12}/>{room.data.project_title}<ChevronRight size={11}/></button>}</>}
         actions={<>
         <button aria-label="查看参与成员" className="room-people" aria-expanded={management === "members"} onClick={()=>openSettings("members")}>
           <span>{visibleMembers.slice(0,isMixed ? 2 : 3).map(m=><i key={m.id} data-tone={avatarTone(m.name || "")}>{m.name?.slice(0,1)}</i>)}{isMixed && <i><img src={workAvatar} alt=""/></i>}</span>{room.data.members.length+joinedAgents.length}
@@ -703,7 +701,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           if(files.length+added.length>4 || added.some(f=>f.size>3*1024*1024)){setFileError("每条消息最多四个附件，单个文件上限 3 MB");return}
           setFiles([...files,...added]);setFileError("");
         }}/></label>
-      <button type="button" data-room-mention-trigger aria-label="提及成员" title="提及成员" onClick={()=>openMention("people")}><AtSign size={16}/></button>
+      <button type="button" data-room-mention-trigger aria-label="提及成员" title="提及成员" onClick={()=>openMention("people")}><AtSign size={16}/>{!isDirect && <span>成员</span>}</button>
       <button type="button" data-room-mention-trigger aria-label="智能体" title={isMixed ? "提及智能体" : "加入智能体协作"} onClick={()=>openMention("agents")}><Bot size={16}/>{isMixed && <span>智能体</span>}</button>
       <button type="button" onClick={() => {
         setMention("");

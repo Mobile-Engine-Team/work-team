@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@multica/core/api";
+import { providerDisplayName } from "@multica/core/runtimes/display";
 import { RuntimeAccessRevocationPlanSchema } from "@multica/core/api/schemas";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
@@ -28,8 +29,8 @@ import qoderLogo from "../../../../desktop/renderer/assets/qoder.svg?inline";
 
 const providerLogos: Record<string,string>={codex:codexLogo,claude:claudeLogo,cursor:cursorLogo,qoder:qoderLogo};
 export function ProviderLogo({provider,size=16}:{provider:string;size?:number}) {
-  const image=providerLogos[provider];
-  return <span className="rt-provider-icon" role="img" aria-label={provider} title={provider}>
+  const image=providerLogos[provider.startsWith("qoder") ? "qoder" : provider];
+  return <span className="rt-provider-icon" role="img" aria-label={providerDisplayName(provider)} title={providerDisplayName(provider)}>
     {image ? <img src={image} alt="" width={size} height={size}/> : <Cpu size={size}/>}
   </span>;
 }

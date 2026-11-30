@@ -14,6 +14,7 @@ export function TeamMarkdown({
     <div className="team-prose">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkCjkFriendly, remarkBreaks]}
+        skipHtml
         components={{
           ...(!images
             ? { img: ({ alt }: { alt?: string }) => <span>{alt}</span> }

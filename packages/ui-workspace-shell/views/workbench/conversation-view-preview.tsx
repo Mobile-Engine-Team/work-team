@@ -8,7 +8,7 @@ export function ConversationViewCard({ message, versions, onOpen }: {message: Me
   return <button type="button" className="wb-view-message-card" onClick={onOpen}>
     <span className="wb-view-message-icon"><PanelsTopLeft size={21}/></span>
     <span><strong>{message.result?.view.title || message.prompt}</strong>
-      <small>v{number}{versions.at(-1)?.id === message.id ? " · 最新版本" : " · 历史版本"}</small></span>
+      <small>v{number}{message.status === "running" ? " · 正在生成" : versions.at(-1)?.id === message.id ? " · 最新版本" : " · 历史版本"}</small></span>
     <span className="wb-view-message-open">查看视图<ArrowUpRight size={14}/></span>
   </button>;
 }
@@ -63,6 +63,6 @@ export function ConversationViewPreview({ boards, versions, selected, children,
     {error && <p className="wb-view-error" role="alert">{error}</p>}
     <footer><span><button type="button" onClick={onPin} disabled={pinDisabled}><Pin size={13}/>固定视图</button>
       <button type="button" onClick={onRefresh} disabled={refreshDisabled} aria-label="重新查询并生成新版本"><RefreshCw size={13}/>重新查询</button></span>
-      <button type="button" onClick={onEdit}><SquarePen size={14}/>在会话中修改</button></footer>
+      <button type="button" disabled={generating} onClick={onEdit}><SquarePen size={14}/>在会话中修改</button></footer>
   </aside>;
 }

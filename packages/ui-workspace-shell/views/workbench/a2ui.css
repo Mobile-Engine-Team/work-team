@@ -30,8 +30,10 @@
   --a2-tint: 20%;
 }
 .wb-result.wb-a2ui {
-  background: var(--a2-canvas);
-  border-radius: 16px;
+  background: var(--a2-panel);
+  border: 1px solid var(--a2-line-soft);
+  border-top: 3px solid var(--a2-accent);
+  border-radius: 12px;
   padding: 22px 24px 24px;
 }
 .wb-a2ui h4,
@@ -1063,3 +1065,12 @@
 .wb-a2ui .a2-prose th, .wb-a2ui .a2-prose td { padding: 8px 12px; border: 1px solid var(--a2-line); text-align: left; }
 .wb-a2ui .a2-prose blockquote { border-left: 3px solid var(--a2-line); padding-left: 14px; color: var(--a2-muted); }
 .wb-a2ui .a2-document-sources { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+
+/* Match the V3 A2UI card: summary strip, quiet metrics and readable details. */
+.wb-result.wb-a2ui:not(.wb-chat-answer) > header h2 { font-size: 19px; font-weight: 600; }
+.wb-a2ui .wb-role-primary.wb-region-plain:has(.a2-summary):not(:has(.a2-stat,.a2-dist,.a2-records)) { padding: 14px 16px; background: var(--a2-accent-bg); border-radius: 8px; }
+.wb-a2ui .wb-region-card { box-shadow: none; border-radius: 8px; padding: 16px; }
+.wb-result.wb-a2ui.wb-chat-answer { border: 0; border-radius: 0; }
+.wb-view-preview .wb-result.wb-a2ui { padding: 20px; }
+.wb-a2ui .a2-prose > .team-prose { color: inherit; font-size: inherit; }
+@media(max-width:600px) { .wb-result.wb-a2ui:not(.wb-chat-answer), .wb-view-preview .wb-result.wb-a2ui { padding: 16px; } }

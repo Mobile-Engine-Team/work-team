@@ -919,13 +919,14 @@ export function TaskDetail({ id }: { id: string }) {
       <div className="v3-issue-columns" data-inspector-open={inspectorOpen || chatOpen} data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
         <div className="v3-issue-main"><TimelineComposer key={item.id} heading="动态" runs={visibleRuns} issue={item} entries={visibleEntries} people={people} fileInput={commentFile}
           linkedActivityCount={source.conversations?.length}
-          activityContext={<>{!!source.conversations?.length && <IssueSource data={source} mode="activity"/>}{!archived && <TaskProjectContext issue={item}/>}</>}
+          activityContext={!!source.conversations?.length && <IssueSource data={source} mode="activity"/>}
           sectionId={activeTaskSection} onSectionChange={sectionId => setTaskSection({issueId: id, id: sectionId})}
           sections={archived ? undefined : [
             {id:"conversations",title:"会话",count:source.conversations?.length,body:<IssueSource data={source} mode="list"/>},
             {id:"children",title:"子任务",count:children.data?.issues.length,body:<div className="v3-task-children"><Failure error={children.error}/>
               {children.data?.issues.map(child=><button type="button" key={child.id} onClick={()=>openAdjacent(child.id)}><FileText size={14}/><span>{child.title}</span><ChevronRight size={13}/></button>)}
               {children.data?.issues.length === 0 && <p>没有子任务</p>}
+              <TaskProjectContext issue={item}/>
             </div>},
           ]}
           subscription={<div className="v3-subscribers">
@@ -1049,10 +1050,10 @@ export function TaskDetail({ id }: { id: string }) {
               disabled={update.isPending}
             />
           </Field>
-          </section>
           <TaskProperties issue={item}/>
           {!archived && <details className="v3-inspector-section"><summary>唤醒与提醒</summary><IssueFollowup key={item.id} issue={item} part="actions" activePanel={followupPanel} onPanelChange={setFollowupPanel}/></details>}
-          <section className="v3-inspector-section v3-inspector-execution" aria-label="执行记录">
+          <details className="v3-inspector-section v3-inspector-log"><summary>执行日志</summary>
+          <section className="v3-inspector-execution" aria-label="执行记录">
           <header className="v3-inspector-section-heading">
             <h2>执行记录 <small>{archived ? 0 : runs.data ? visibleRuns.length : "—"}</small></h2>
             <button type="button" className="v3-inspector-icon" aria-label="运行智能体" title="运行智能体" disabled={!canRun}
@@ -1077,6 +1078,8 @@ export function TaskDetail({ id }: { id: string }) {
             entries={visibleEntries}
             inputs={attachments.data?.filter((a) => !a.comment_id) || []}
           />
+          </section>
+          </details>
           </section>
         </aside>
       </div>

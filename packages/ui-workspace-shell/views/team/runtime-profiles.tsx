@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { RuntimeProfile, RuntimeProfileType } from "@multica/core/types";
 import { RUNTIME_PROFILE_RUNTIME_TYPES } from "@multica/core/types";
+import { providerDisplayName } from "@multica/core/runtimes/display";
 import { Action, Failure, Field, Input, Modal, Textarea } from "./ui";
 import { teamApi, useTeam, useTeamAction } from "./client";
 
@@ -71,7 +72,7 @@ export function RuntimeProfileForm({
               onChange={(e) => setFamily(e.target.value as RuntimeProfileType)}
             >
               {RUNTIME_PROFILE_RUNTIME_TYPES.map((v) => (
-                <option key={v}>{v}</option>
+                <option key={v} value={v}>{providerDisplayName(v)}</option>
               ))}
             </select>
           </Field>
