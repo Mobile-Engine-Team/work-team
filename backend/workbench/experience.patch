@@ -1,0 +1,104 @@
+diff --git a/server/internal/handler/invitation.go b/server/internal/handler/invitation.go
+--- a/server/internal/handler/invitation.go
++++ b/server/internal/handler/invitation.go
+@@ -66,17 +66,21 @@
+ 		return
+ 	}
+ 
+-	var req CreateMemberRequest
++	var req struct {
++        Email string `json:"email"`
++        Username string `json:"username"`
++        Role string `json:"role"`
++    }
+ 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+ 		writeError(w, http.StatusBadRequest, "invalid request body")
+ 		return
+ 	}
+ 
+-	email := strings.ToLower(strings.TrimSpace(req.Email))
+-	if email == "" {
+-		writeError(w, http.StatusBadRequest, "email is required")
+-		return
+-	}
++    email, status, err := h.invitationRecipient(r.Context(), req.Email, req.Username)
++    if err != nil {
++        writeError(w, status, err.Error())
++        return
++    }
+ 
+ 	role, valid := normalizeMemberRole(req.Role)
+ 	if !valid {
+diff --git a/server/internal/handler/workbench.go b/server/internal/handler/workbench.go
+--- a/server/internal/handler/workbench.go
++++ b/server/internal/handler/workbench.go
+@@ -501,44 +501,10 @@
+ 		base = bases[0]
+ 		history = base.View.Intent
+ 	}
+-	if err == nil && conversation != "" {
+-		rows, err := h.DB.Query(ctx, `SELECT prompt,result FROM workbench_message WHERE conversation_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed' AND scope_project_id IS NOT DISTINCT FROM nullif($4,'')::uuid ORDER BY created_at DESC LIMIT 4`, conversation, m.WorkspaceID, m.UserID, projectID)
+-		if err == nil {
+-			for rows.Next() {
+-				var q string
+-				var raw []byte
+-				if rows.Scan(&q, &raw) == nil {
+-					previous := benchDecodeResult(raw)
+-					if previous == nil || !benchVisible(previous, corpus) {
+-						continue
+-					}
+-					if base == nil && previous.Action == "" && previous.Markdown == "" {
+-						base = previous
+-					}
+-					summary := map[string]any{"intent": previous.View.Intent}
+-					if previous.Markdown != "" {
+-						answer := []rune(previous.Markdown)
+-						if len(answer) > 4000 {
+-							answer = answer[:4000]
+-						}
+-						summary["answer"] = string(answer)
+-						chatHistory = q + "\n" + string(answer) + "\n" + chatHistory
+-					}
+-					if previous.Dynamic != nil {
+-						summary["plan"] = previous.Dynamic.Plan
+-						summary["claims"] = previous.Dynamic.Claims
+-						layout := []map[string]any{}
+-						for _, section := range previous.Dynamic.Sections {
+-							layout = append(layout, map[string]any{"id": section.ID, "surface": section.Surface, "sdk": section.SDK})
+-						}
+-						summary["sections"] = layout
+-					}
+-					history = q + "\n" + string(benchJSON(summary)) + "\n" + history
+-				}
+-			}
+-			rows.Close()
+-		}
+-	}
++    if err == nil && conversation != "" {
++        history, chatHistory, base, err = h.workConversationContext(ctx, m, conversation, projectID, id, corpus, base)
++    }
++
+ 	var result workbench.Result
+ 	action, _ := workAction(prompt)
+ 	if action != "" && err == nil && pinID == "" {
+@@ -570,8 +536,8 @@
+ 			turn := mobilework.Turn{Kind: "view"}
+ 			if pinID == "" && !(len(bases) > 0 && bases[0] != nil) {
+ 				progress("Work 正在思考")
+-				// Do not forward prior board claims or permission-bound records into
+-				// an answer that cannot carry their evidence IDs.
++				// Routing receives prior view questions and titles, so follow-ups
++                // stay in context. Business claims still require fresh retrieval.
+ 				turn, err = mobilework.Conversation(ctx, chatHistory+"\n"+input, prompt)
+ 			}
+ 			if err == nil && turn.Kind == "chat" {
+diff --git a/server/internal/workbench/dynamic_prompt.txt b/server/internal/workbench/dynamic_prompt.txt
+--- a/server/internal/workbench/dynamic_prompt.txt
++++ b/server/internal/workbench/dynamic_prompt.txt
+@@ -84,3 +84,6 @@
+ {"type":"plan","plan":{"title":"任务状态概览","intent":"查看任务数量与状态分布","layout":"stack","timeSensitive":false,"sections":[{"id":"overview","title":"","role":"primary","surface":"plain"}]}}
+ {"type":"section","section":{"id":"overview","dataRefs":["d1"],"facts":[{"id":"total","datasetId":"d1","op":"count"},{"id":"blocked","datasetId":"d1","op":"count","filter":[{"field":"status","op":"eq","value":"blocked"}]},{"id":"states","datasetId":"d1","op":"distribution","field":"status"}],"surface":{"catalogId":"https://mobilework.local/catalog/answer/v1","components":[{"id":"root","component":"Stack","children":["metrics","chart"]},{"id":"metrics","component":"Grid","columns":2,"children":["totalCard","blockedCard"]},{"id":"totalCard","component":"Stat","label":"任务总量","value":{"@path":"/facts/total/value"},"tone":"info"},{"id":"blockedCard","component":"Stat","label":"已阻塞","value":{"@path":"/facts/blocked/value"},"tone":"warning"},{"id":"chart","component":"Distribution","title":"状态分布","data":{"@path":"/facts/states/value"},"variant":"bars"}]}}}
+ {"type":"final","sections":["overview"],"limitations":[],"followUps":[]}
++
++对话连续性：history是按时间顺序整理的同一会话，包含用户要求、普通回复和已核对的历史视图。先结合它解析“这个项目”“刚才那些”“继续”“按这个改”等指代，保留已确认的范围、语言、格式、目标与纠正。当前问题没有改变的约束继续有效；当前用户的明确纠正优先。历史视图是快照，不是最新事实，查询变化或最新状态时重新检索。不要无故重问已有明确答案的问题。先回答用户的核心问题，给出具体卡点、已有负责人和下一步；未知内容只列必要的待确认点，不机械生成整屏缺口。
++视觉组织参考V3：首屏为紧凑结论，按需要提供2–4个关键指标和一组可点击事项，次要依据折叠。不要重复区域标题和组件标题，不要将普通回答包裹成巨大的报表。对未完成工作优先用RecordList，fields只选title/status/assigneeName和真实存在的卡点字段；状态颜色由组件提供。内容少时用stack，主要事项与待核对问题分栏时用main-sidebar。

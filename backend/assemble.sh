@@ -22,6 +22,7 @@ tar -xzf "$archive" -C "$target" --strip-components 1 "multica-$base/server"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/upstream/demo-v2.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/backend.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/backend/workbench/mobilework.patch"
+GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/backend/workbench/experience.patch"
 cp -R "$root/backend/workbench/server/." "$target/server/"
 # Keep this development API loopback-only; leave profiling and maintenance disabled.
 python3 - "$target/server" <<'PY'
