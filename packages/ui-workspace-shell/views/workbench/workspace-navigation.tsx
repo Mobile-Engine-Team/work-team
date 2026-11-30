@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   Bot, ChevronDown, ChevronRight,
-  Folder, LayoutGrid, MessageSquare, Network, PanelsTopLeft, Users,
+  Folder, LayoutGrid, List, MessageSquare, Network, PanelsTopLeft, Users,
 } from "lucide-react";
 import { useTeam } from "../team/client";
 import { Failure } from "../team/ui";
@@ -87,9 +87,9 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
         {items.data&&!recent.length&&<p>没有匹配的会话</p>}
         <Failure error={items.error} retry={()=>void items.refetch()}/>
       </section>
-      <section aria-label="看板视图"><header><span>看板视图</span></header>
+      <section aria-label="看板视图"><header><span>看板视图</span>{showTasks&&<button aria-label="浏览全部视图" title="浏览全部视图" onClick={()=>openPage({view:"tasks",directory:"1"})}><List size={14}/></button>}</header>
         {showTasks&&<button className="mw-nav-row" aria-current={view==="tasks"&&!params.has("scope")&&!params.has("directory")?"page":undefined} onClick={()=>openPage({view:"tasks"})}><LayoutGrid size={15}/><span>全部任务</span></button>}
-        <button className="mw-nav-row" aria-current={view==="projects"?"page":undefined} onClick={()=>openPage({view:"projects"})}><Folder size={15}/><span>全部项目</span></button>
+        <button className="mw-nav-row" aria-current={view==="projects" || (!!issueId && params.has("project"))?"page":undefined} onClick={()=>openPage({view:"projects"})}><Folder size={15}/><span>全部项目</span></button>
         {(allPins?pins:pins.slice(0,3)).map(p=><button className="mw-nav-row" key={p.id} aria-current={params.get("pin")===p.id?"page":undefined} onClick={()=>openPage({view:"workbench",pin:p.id})}><PanelsTopLeft size={15}/><span>{p.name}</span></button>)}
         {pins.length>3&&<button className="mw-nav-more" onClick={()=>setAllPins(!allPins)}>{allPins?"收起":"显示更多（"+(pins.length-3)+"）"}</button>}
       </section>

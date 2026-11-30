@@ -545,5 +545,13 @@ button.wb-bound-value {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mw-divider);
 }
+.wb-result-action{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 8px;border:0;border-radius:5px;background:transparent;color:var(--mw-gray-3);font-size:12px;line-height:20px;font-weight:400;box-shadow:none;transition:background .15s,color .15s}
+.wb-result-action>svg{width:14px;height:14px;stroke-width:1.6}
+.wb-result-action:hover{background:var(--mw-gray-9);color:var(--mw-brand)}
+.wb-result-action:disabled{opacity:.45;cursor:wait}.wb-result-action:focus-visible{outline:2px solid var(--mw-brand);outline-offset:3px}
+.wb-followups button{border-color:var(--mw-divider);border-radius:6px;background:var(--mw-home-pane);color:var(--mw-gray-2);font-weight:400;line-height:20px;padding:5px 10px;box-shadow:none;transition:background .15s,color .15s}
+.wb-followups button:hover{background:var(--mw-gray-9);color:var(--mw-brand)}

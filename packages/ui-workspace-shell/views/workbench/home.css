@@ -173,3 +173,42 @@ html:not([data-mw-theme="dark"]) .wb-home .wb-composer-scope,html:not([data-mw-t
   .wb-home-task .wb-task-submit {padding:0 12px;}
 }
 @media(max-width:480px) {.wb-task-header-actions {gap:6px;}.wb-task-header-actions .wb-task-creator {display:none;}}
+
+/* The home card uses the same shell, inner surface and measurements as the design. */
+.team-root .wb-main.wb-home {padding:0;}
+.wb-home > .wb-workspace-layout > .wb-workspace-layout {display:flex;flex-direction:column;align-items:center;width:100%;margin:auto 0;transform:translateY(-18px);}
+.wb-home .wb-welcome>p {color:var(--mw-gray-3);line-height:21px;opacity:1;}
+.wb-home .wb-composer {padding:3px;border:0;background:var(--mw-composer-shell);box-shadow:none;isolation:isolate;}
+.wb-home .wb-composer:focus-within {box-shadow:0 0 0 1px color-mix(in srgb,var(--mw-brand) 24%,transparent);}
+.wb-home-composer-inner {position:relative;border-radius:22px;background:var(--mw-home-pane);}
+.wb-home-creation-header {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 21px 0;}
+.wb-home-creation-header .wb-home-tabs {margin:0;}
+.wb-home .wb-composer textarea {width:100%;height:109px;min-height:109px;max-height:240px;padding:20px 24px 8px;font:400 15px/24px var(--mw-font-family-cn);}
+.wb-home .wb-composer textarea::placeholder {color:var(--mw-gray-4);opacity:1;}
+.wb-home .wb-composer-actions {position:relative;height:59px;min-height:59px;padding:13px 20px;border:0;gap:16px;color:var(--mw-gray-2);line-height:22px;}
+.wb-home .wb-composer-actions::after {content:"";position:absolute;top:0;left:24px;right:24px;height:1px;background:var(--mw-divider);}
+.wb-home .wb-composer-actions>button:first-child {width:25px;height:32px;}
+.wb-home .wb-composer-actions .wb-fill {padding:4px 6px;color:var(--mw-gray-3);}
+.wb-home .wb-composer-actions .wb-send:disabled {background:var(--mw-gray-8);color:var(--mw-gray-4);opacity:1;}
+.wb-home .wb-composer-actions .wb-send {border-radius:50%;}
+.wb-home .wb-composer-scope {height:auto;min-height:40px;margin:0;padding:7px 25px;gap:16px;border-radius:0 0 21px 21px;background:transparent;color:var(--mw-gray-2);font:400 12px/20px var(--mw-font-family-cn);}
+.wb-home .wb-composer-scope>button {height:26.5px;padding:0;gap:6px;}
+.wb-home .wb-composer-scope>button>svg:first-child {width:16px;height:16px;}
+.wb-home .wb-home-robot {width:140px;height:140px;left:85%;right:auto;top:22px;bottom:auto;transform:translate(-50%,-100%);z-index:-1;}
+.wb-home .wb-home-guides {width:min(862px,calc(100% - 80px));margin-top:30px;gap:18px;color:var(--mw-gray-3);}
+.wb-home .wb-home-guides img {width:19px;height:19px;}
+.wb-home .wb-home-guides i {height:12px;}
+.wb-home-composer-inner .wb-input-files,.wb-home-composer-inner>p[role=alert] {padding:8px 24px 0;}
+@media(max-width:760px) {
+  .wb-home-creation-header {padding:14px 14px 0;}
+  .wb-home .wb-welcome>p {font-size:13px;line-height:19.5px;}
+  .wb-home .wb-composer-actions {height:53px;min-height:53px;padding:10px 14px;}
+  .wb-home .wb-home-guides {width:calc(100% - 36px);font-size:11px;line-height:16.5px;}
+}
+@media(min-width:761px) and (max-width:950px) {
+  .wb-home .wb-home-guides {width:calc(100% - 48px);}
+}
+@media(max-height:740px) {
+  .wb-home>.wb-workspace-layout>.wb-workspace-layout {transform:none;padding-block:28px;}
+  .wb-home .wb-welcome>p {margin-bottom:25px;}
+}

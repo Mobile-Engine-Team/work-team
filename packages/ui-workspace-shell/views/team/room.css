@@ -27,10 +27,15 @@
 .room-mine .room-message-body .v3-chat-message{padding:12px 16px;background:var(--mw-home-page);border-radius:16px 0 16px 16px;color:var(--mw-gray-1)}
 .room-message-payload{position:relative;width:fit-content;max-width:100%}
 .room-message-payload:has(.room-file){min-width:min(250px,100%)}
-.room-message-payload .room-message-action{position:absolute;right:-31px;top:0;display:grid;place-items:center;width:26px;height:26px;opacity:0;border:1px solid var(--mw-divider);border-radius:6px;background:var(--mw-home-pane);color:var(--mw-gray-3);pointer-events:none}
+.room-message-payload .room-message-action{position:absolute;right:-34px;bottom:3px;display:grid;place-items:center;width:28px;height:28px;opacity:0;border:0;border-radius:6px;background:transparent;color:var(--mw-gray-3);pointer-events:none;transition:opacity .15s,background .15s,color .15s}
 .room-mine .room-message-payload .room-message-action{right:auto;left:-31px}
 .room-message-payload:hover .room-message-action,.room-message-payload:focus-within .room-message-action{opacity:1;pointer-events:auto}
-.room-message-payload .room-message-action:hover{background:var(--mw-hover)}
+.room-message-payload .room-message-action:hover{background:var(--mw-gray-9);color:var(--mw-brand)}
+.room-task-link{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 7px;border:1px solid var(--mw-divider);border-radius:5px;background:var(--mw-home-pane);color:var(--mw-gray-2);font-size:12px;line-height:18px;transition:border-color .15s,background .15s}
+.room-task-link>svg:first-child{color:var(--mw-gray-3)}.room-task-link>svg:last-child{color:var(--mw-gray-4);margin-left:3px}
+.room-task-link:hover{background:var(--mw-gray-9);border-color:var(--mw-gray-6);color:var(--mw-brand)}
+.room-task-link:focus-visible,.room-task-proposal-actions button:focus-visible{outline:2px solid var(--mw-brand);outline-offset:3px}
+.room-history .room-message:focus{outline:none}.room-history .room-message:focus-visible{outline:2px solid var(--mw-divider);outline-offset:8px;border-radius:6px}
 .room-file{display:flex;align-items:center;gap:12px;margin-top:14px;width:250px;max-width:100%;padding:12px 14px;text-align:left;border:1px solid var(--mw-divider);border-radius:10px;background:var(--mw-home-pane)}
 .room-file i{display:grid;place-items:center;width:36px;height:40px;flex:none;color:var(--mw-brand);background:var(--mw-row-active-bg);border-radius:6px}
 .room-file>svg{margin-left:auto;color:var(--mw-gray-3)}.room-file strong{font-size:13px;font-weight:500;color:var(--mw-gray-2)}
@@ -196,11 +201,18 @@ body:has(.directory-task-modal) [data-slot="dialog-overlay"]{background:light-da
 
 @media(max-width:1000px){.team-root .v3-agent-chat>.room-search{position:absolute;inset:0 0 0 auto;width:min(380px,100%);z-index:6}.team-root .v3-agent-chat>.room-search[data-smart=true]{width:min(420px,100%);max-width:100%}}
 
-.room-task-proposal {margin-top:10px;padding:12px;border:1px solid var(--mw-divider);border-radius:8px;background:var(--mw-home-pane);text-align:left;min-width:0}
-.room-task-proposal h3 {margin:4px 0 6px;font-size:14px;font-weight:600}
-.room-task-proposal p {white-space:pre-wrap;overflow-wrap:anywhere}
+.room-task-proposal {margin-top:12px;padding:16px 18px 12px;border:1px solid var(--mw-divider);border-radius:10px;background:var(--mw-home-pane);text-align:left;min-width:0;max-width:560px}
+.room-task-proposal>header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:11px;color:var(--mw-gray-3)}
+.room-task-proposal>header>span{display:inline-flex;align-items:center;gap:6px}.room-task-proposal>header>span>svg{color:var(--mw-brand)}
+.room-task-proposal h3 {margin:0 0 7px;font-size:14px;line-height:22px;font-weight:600;color:var(--mw-gray-1)}
+.room-task-proposal p {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.8;color:var(--mw-gray-2)}
 .room-task-proposal small {font-size:11px;color:var(--mw-gray-3)}
-.room-task-proposal-actions {display:flex;gap:8px;justify-content:flex-end;margin-top:9px}
+.room-task-proposal-actions {display:flex;gap:8px;justify-content:flex-end;margin-top:14px;padding-top:11px;border-top:1px solid var(--mw-divider)}
+.room-task-proposal-actions button{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:4px 9px;border-radius:5px;color:var(--mw-gray-3);font-size:12px;line-height:18px}
+.room-task-proposal-actions button:hover{background:var(--mw-gray-9);color:var(--mw-gray-1)}
+.room-task-proposal-actions .room-proposal-create{color:var(--mw-brand);background:var(--mw-row-active-bg)}
+.room-task-proposal-actions .room-proposal-create:hover{color:var(--mw-brand);background:color-mix(in srgb,var(--mw-brand) 12%,var(--mw-home-pane))}
+.room-task-proposal-actions button:disabled{opacity:.5;cursor:wait}
 
 .room-kind{display:inline-flex;flex:none;align-items:center;min-height:17px;padding:0 5px;border-radius:4px;background:var(--mw-row-active-bg);color:var(--mw-brand);font-size:10px;line-height:1.4;font-weight:400;white-space:nowrap}
 .room-member-category{color:var(--mw-gray-3);font-size:11px;font-weight:500;margin:8px 0 0;padding:10px 0 2px;border-top:1px solid var(--mw-divider)}

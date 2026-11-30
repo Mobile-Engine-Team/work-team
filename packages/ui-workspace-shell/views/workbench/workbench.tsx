@@ -1,11 +1,13 @@
+import {useConversationMentions} from "../team/conversation-mentions";
 import { ConversationViewCard, ConversationViewPreview } from "./conversation-view-preview";
 import { TeamMarkdown } from "../team/markdown";
-import { ConversationComposer, ConversationTools } from "../team/conversation-composer";
+import { ConversationComposer, ConversationTools, HomeComposerBody, ConversationSendGlyph } from "../team/conversation-composer";
 import {useMessageAnchor} from "../team/locate-message";
 import brandMark from "../../../../desktop/renderer/assets/welcome-brand-mark.svg?inline";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
-import composerRobot from "./composer-robot.webp?inline";
-import {mentionRecipients} from "./mention-recipients";
+import composerRobot from "../../assets/composer-robot.svg?inline";
+import {mentionTargets, type MentionTarget} from "./mention-targets";
+import {prepareMentionAgents} from "../team/mention-runtime";
 import {readAttachment} from "./composer-files";
 import {useTeamPeople} from "../team/tasks";
 import {CreationTabs, WorkbenchTaskComposer} from "./task-composer";
@@ -16,6 +18,7 @@ import {SidebarResize,useSidebarWidth} from "./sidebar-resize";
 import {PersonalSettings} from "../team/preferences";
 import {WorkAction} from "./work-action";
 import { ConversationHeader } from "../team/conversation-header";
+import {ConversationPeople,ConversationMemberList,ConversationManagement,ConversationInformation,ConversationProject} from "../team/conversation-people";
 import { RoomSearch } from "../team/room-search";
 import { WorkspaceSearch,WorkSuggestion,SidePanel } from "../team/work-tools";
 import { usePageAssembly } from "../pages";
@@ -25,7 +28,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AtSign, Paperclip, X, Send, ChevronRight, PanelLeftClose, PanelLeftOpen, PanelRightOpen, PanelsTopLeft, Search,
+  AtSign, Paperclip, X, ChevronRight, PanelLeftClose, PanelLeftOpen, PanelRightOpen, PanelsTopLeft, Search,
   Pin as PinIcon,
   Plus, CirclePlus,
   Folder,
@@ -34,7 +37,7 @@ import {
   ArrowLeft,
   RefreshCw,
   ExternalLink,
-  Trash2, Settings, UserRoundCog,
+  Trash2, Settings, UserRoundCog, ListTodo, Bot,
 } from "lucide-react";
 import { useTeam, useTeamQuery, text, teamApi } from "../team/client";
 import { Action, Failure, Modal } from "../team/ui";
@@ -239,7 +242,9 @@ export function WorkbenchShell({
     scope: string; conversation: string; message: string; revokedAt: number; revision: boolean; previous?: string; opened?: boolean;
   } | null>(null);
   const [boardPreview, setBoardPreview] = useState<{conversation: string; message: string} | null>(null);
-  const [conversationPanel,setConversationPanel] = useState<{id:string; panel:"search"|"work"} | null>(null);
+  const [conversationName,setConversationName]=useState<string|null>(null);
+  const [settingsProject,setSettingsProject]=useState("");
+  const [conversationPanel,setConversationPanel] = useState<{id:string; panel:"search"|"work"|"members"|"settings"} | null>(null);
   const openConversationPanel = conversationPanel?.id === conversation ? conversationPanel.panel : "";
   const sourcePin = params.get("sourcePin") || "";
   const [evidence, setEvidence] = useState<Evidence | null>(null);
@@ -275,7 +280,11 @@ export function WorkbenchShell({
     return ()=>{document.removeEventListener("pointerdown",dismiss);document.removeEventListener("keydown",keyboard)};
   },[accountMenu]);
   const people=useTeamPeople();
-  const [partners,setPartners]=useState(false);
+  const partnerDirectory: MentionTarget[] = [
+    ...(people.members.data || []).filter(m=>m.user_id!==user.id).map(m=>({kind:"member" as const,id:m.user_id,label:m.email||m.name,aliases:[m.name]})),
+    ...(people.agents.data || []).filter(a=>!a.archived_at && a.system_key!=="mobilework" && people.allowed(a)).map(a=>({kind:"agent" as const,id:a.id,label:a.name})),
+    ...(people.squads.data || []).filter(people.allowedSquad).map(s=>({kind:"squad" as const,id:s.id,label:s.name})),
+  ];
   const [attachmentError,setAttachmentError]=useState("");
   const [uploads,setUploads]=useState<{file:File;key:string}[]>([]);
   const selectFiles=useRef<HTMLInputElement>(null);
@@ -295,6 +304,7 @@ export function WorkbenchShell({
     () => sessionStorage.getItem(draftKey) || "",
   );
   const composerInput = useRef<HTMLTextAreaElement>(null);
+  const composerMentions=useConversationMentions(composerInput,draft,value=>{setDraft(value);sessionStorage.setItem(draftKey,value);},[{kind:"agent",id:"work",label:"Work"},...partnerDirectory]);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [canExpandComposer, setCanExpandComposer] = useState(false);
   useLayoutEffect(() => {
@@ -303,9 +313,10 @@ export function WorkbenchShell({
     const resize = () => {
       const normalLimit = Math.min(180, window.innerHeight * 0.25);
       const limit = composerExpanded ? Math.min(420, window.innerHeight * 0.45) : normalLimit;
+      input.style.maxHeight = `${limit}px`;
       input.style.height = "0px";
       const fullHeight = input.scrollHeight;
-      input.style.height = `${Math.max(64, Math.min(fullHeight, limit))}px`;
+      input.style.height = `${Math.max(input.closest(".wb-home") ? 109 : 115, Math.min(fullHeight, limit))}px`;
       setCanExpandComposer(fullHeight > normalLimit);
     };
     resize();
@@ -316,7 +327,7 @@ export function WorkbenchShell({
     observer.observe(input);
     window.addEventListener("resize", resize);
     return () => { observer.disconnect(); window.removeEventListener("resize", resize); };
-  }, [draft, composerExpanded, view, pinID]);
+  }, [draft, composerExpanded, view, pinID, conversation]);
   useEffect(() => { setComposerExpanded(false); }, [draftKey]);
   const mounted = useRef(true);
   useEffect(() => {
@@ -327,7 +338,7 @@ export function WorkbenchShell({
   }, []);
   useLayoutEffect(() => {
     setDraft(sessionStorage.getItem(draftKey) || "");
-    setUploads([]);setAttachmentError("");setPartners(false);
+    setUploads([]);setAttachmentError("");composerMentions.close();
   }, [draftKey]);
   const queryKey = ["team", workspace.id, "workbench", user.id, conversation];
   const state = useQuery({
@@ -516,8 +527,12 @@ export function WorkbenchShell({
   const refreshNavigation = () => client.invalidateQueries({
     queryKey: ["team", workspace.id, "navigation", user.id],
   });
+  const sendingDraft = useRef(false);
   const send = useMutation({
     mutationFn: async (options?: {retry?: Message; regenerate?: Message}) => {
+      if(sendingDraft.current)return;
+      sendingDraft.current=true;
+      try {
       const {retry, regenerate} = options ?? {};
       const activeSource = regenerate ?? (retry ? boardVersions.find(message => message.id === retry.sourceViewId) : editingBoard);
       if (retry?.sourceViewId && !activeSource) throw Error("原视图不可访问");
@@ -540,18 +555,43 @@ export function WorkbenchShell({
           conversationId: z.string(),
           prompt: z.string(),
           inputKey:z.string().optional(),
+          routing:z.string().optional(),
+          attachments:z.record(z.string(),z.string()).optional(),
           sourcePinId:z.string().optional(),
           sourceViewId:z.string().optional(),
         }))
         .safeParse(readSession(pendingKey));
-      if(!conversation && /(^|\s)@[^\s@]/u.test(prompt)){
-        const members=await teamApi.listMembers(workspace.id);
-        const mentioned=mentionRecipients(prompt,members,user.id);
+      if(!retry && !regenerate && /(^|\s)@[^\s@]/u.test(prompt)){
+        const mentioned=mentionTargets(prompt,partnerDirectory);
         if(mentioned.length){
-          const key=cached.success&&cached.data.prompt===prompt&&(cached.data.inputKey||"")===inputKey?cached.data.requestId:crypto.randomUUID();
-          sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:"",prompt,inputKey}));
-          const room=await request(workspace.id,"/rooms",IDSchema,{kind:mentioned.length===1?"direct":"group",members:mentioned.map(m=>m.user_id),title:mentioned.map(m=>m.name||m.email).join("、").slice(0,100),request_id:key,content:prompt,files});
-          sessionStorage.removeItem(pendingKey);sessionStorage.removeItem(draftKey);setDraft("");setParams({view:"rooms",room:room.id});
+          const routing=JSON.stringify([projectId,mentioned.map(t=>[t.kind,t.id])]);
+          const sameMention=cached.success && cached.data.routing===routing && cached.data.prompt===prompt && (cached.data.inputKey||"")===inputKey;
+          const key=sameMention?cached.data.requestId:crypto.randomUUID();
+          await prepareMentionAgents(workspace.id,user.id,mentioned);
+          const agent=mentioned.length===1 && mentioned[0].kind==="agent" ? mentioned[0] : null;
+          if(agent){
+            // Persist the created session before posting, so a network retry
+            // cannot create another private chat or lose the original draft.
+            let chat=sameMention ? cached.data.conversationId : "";
+            if(!chat) chat=(await teamApi.createChatSession({agent_id:agent.id,title:agent.label,project_id:projectId||null},workspace.slug)).id;
+            const attachments:Record<string,string>={...(sameMention ? cached.data.attachments : {})};
+            const persist=()=>sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:chat,prompt,inputKey,routing,attachments}));
+            persist();
+            for(const upload of uploads){
+              if(!attachments[upload.key]){
+                attachments[upload.key]=(await teamApi.uploadFile(upload.file,{chatSessionId:chat})).id;
+                persist();
+              }
+            }
+            const response=await teamFetch(`${teamServer}/api/chat/sessions/${chat}/messages`,{method:"POST",headers:{"X-Workspace-ID":workspace.id,"Content-Type":"application/json"},body:JSON.stringify({content:prompt,request_id:key,attachment_ids:uploads.map(f=>attachments[f.key])})});
+            if(!response.ok){const error=await response.json().catch(()=>null);throw Error(error?.error || "发送失败，请重试");}
+            setParams({view:"agent-chat",chat});
+          } else {
+            sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:"",prompt,inputKey,routing}));
+            const room=await request(workspace.id,"/rooms",IDSchema,{kind:mentioned.length===1 && mentioned[0].kind==="member"?"direct":"group",members:mentioned.filter(t=>t.kind==="member").map(t=>t.id),agent_ids:mentioned.filter(t=>t.kind==="agent").map(t=>t.id),squad_ids:mentioned.filter(t=>t.kind==="squad").map(t=>t.id),first_agent_id:mentioned.find(t=>t.kind==="agent")?.id,title:mentioned.map(t=>t.aliases?.[0]||t.label).join("、").slice(0,100),request_id:key,content:prompt,files,project_id:projectId||""});
+            setParams({view:"rooms",room:room.id});
+          }
+          sessionStorage.removeItem(pendingKey);sessionStorage.removeItem(draftKey);setDraft("");setUploads([]);
           await refreshNavigation();
           return;
         }
@@ -599,7 +639,7 @@ export function WorkbenchShell({
       }
       if (mounted.current) {
         setPendingPreview({scope, conversation: id, message: submitted.id, revokedAt, revision: !!activeSource, previous: boardPreview?.message ?? activeSource?.id});
-        if (retryPrompt === undefined) {setDraft("");setUploads([]);setPartners(false);setEditBoard(null)}
+        if (retryPrompt === undefined) {setDraft("");setUploads([]);composerMentions.close();setEditBoard(null)}
         setParams({
           view: "workbench",
           conversation: id,
@@ -607,6 +647,7 @@ export function WorkbenchShell({
         });
       }
       await Promise.all([refreshState(), refreshNavigation()]);
+      } finally { sendingDraft.current=false; }
     },
   });
   const pinAction = useMutation({
@@ -720,22 +761,28 @@ export function WorkbenchShell({
       ? [text("wb.question1"), text("wb.question2"), text("wb.question3")]
       : [text("wb.emptyQuestion")];
   const isPrivateWork = showing && !!conversation && !pinID;
-  useEffect(() => { setConversationPanel(null); }, [conversation, showing, workspace.id]);
+  useEffect(() => { setConversationPanel(null);setConversationName(null); }, [conversation, showing, workspace.id]);
   const home=showing && !pinID && !conversation && params.get("from")!=="agent";
   let canSendToPeople = false;
-  if (!assistantReady && !conversation && /(^|\s)@[^\s@]/u.test(draft)) {
+  if (!assistantReady && /(^|\s)@[^\s@]/u.test(draft)) {
     try {
-      canSendToPeople = mentionRecipients(draft, people.members.data ?? [], user.id).length > 0;
+      canSendToPeople = mentionTargets(draft, partnerDirectory).length > 0;
     } catch { /* A mention Work cannot route must not bypass model readiness. */ }
   }
   const canSend=!!(draft.trim() || uploads.length) && !!data && (editingBoard || (sourcePin && !conversation) ? data.modelReady : assistantReady || canSendToPeople) && !send.isPending && !active && !projectUnavailable && !sourceUnavailable;
-  const suggest=()=>{prefill(recommendations[0]);composerInput.current?.focus()};
-  const openPartner=useMutation({mutationFn:async ({kind,id,label}:{kind:"agent"|"squad"|"member";id:string;label:string})=>{
-    if(kind==="member"){prefill(draft.replace(/@$/,"")+"@"+label+" ");composerInput.current?.focus()}
-    else if(kind==="squad"){const room=await request(workspace.id,"/squad-room/"+id,IDSchema,{});to({view:"rooms",room:room.id})}
-    else {const session=await teamApi.createChatSession({agent_id:id,title:label},workspace.slug);to({view:"agent-chat",chat:session.id})}
-    setPartners(false);
+  const conversationSettings=useTeamQuery(["work-conversation-settings",user.id,conversation],()=>request(workspace.id,`/conversations/${conversation}`,z.object({title:z.string(),tasks:z.array(z.object({id:z.string(),title:z.string()}))})),!!conversation&&openConversationPanel==="settings");
+  const renameConversation=useMutation({mutationFn:async()=>{
+    if(!conversationName?.trim())return;
+    await request(workspace.id,`/conversations/${conversation}`,StatusSchema,{title:conversationName.trim()},"PUT");
+    await Promise.all([refreshState(),refreshNavigation(),conversationSettings.refetch()]);setConversationName(null);
   }});
+  const createSettingsProject=useMutation({mutationFn:async()=>{
+    const project=await teamApi.createProject({title:settingsProject.trim(),lead_id:user.id,lead_type:"member"});
+    await scopeProjects.refetch();selectScope({...composerScope,projectId:project.id});setSettingsProject("");
+  }});
+  const prepareTask=()=>{prefill("请将这段讨论整理为任务"+(draft.trim()?"\n\n"+draft:""));composerInput.current?.focus();};
+  const suggest=()=>{prefill(recommendations[0]);composerInput.current?.focus()};
+  const showPartners=()=>composerMentions.show("all");
   return (
     <div className={"wb-shell"+(collapsed?" rail-collapsed":"")}>
       <div className="v3-rail-tools">
@@ -784,9 +831,13 @@ export function WorkbenchShell({
             <div className={isPrivateWork ? "room-main" : "wb-workspace-layout"}>
             {isPrivateWork && <ConversationHeader
               title={data?.conversations.find(value => value.id === conversation)?.title || "Work"}
-              panel={openConversationPanel}
-              actions={conversationBoards.length > 0 && <button type="button" aria-label="视图预览" title="视图预览" aria-expanded={!!selectedBoard}
-                onClick={() => selectedBoard ? setBoardPreview(null) : openBoard(conversationBoards.at(-1)!.id)}><PanelsTopLeft size={17}/></button>}
+              panel={openConversationPanel === "search" || openConversationPanel === "work" ? openConversationPanel : ""}
+              actions={<>
+                <ConversationPeople name={user.name || "我"} agent="Work" open={openConversationPanel==="members"} onClick={()=>setConversationPanel(openConversationPanel==="members" ? null : {id:conversation,panel:"members"})}/>
+                <button type="button" aria-label="会话设置" title="会话设置" aria-expanded={openConversationPanel==="settings"} onClick={()=>setConversationPanel(openConversationPanel==="settings" ? null : {id:conversation,panel:"settings"})}><Settings size={17}/></button>
+                {conversationBoards.length > 0 && <button type="button" aria-label="视图预览" title="视图预览" aria-expanded={!!selectedBoard}
+                  onClick={() => selectedBoard ? setBoardPreview(null) : openBoard(conversationBoards.at(-1)!.id)}><PanelsTopLeft size={17}/></button>}
+              </>}
               onPanel={panel => setConversationPanel(openConversationPanel === panel ? null : {id:conversation, panel})}
             />}
             <div className={isPrivateWork ? "wb-chat-content room-history" : "wb-chat-content"}
@@ -812,7 +863,7 @@ export function WorkbenchShell({
                       <PinIcon size={16} />
                       {text("wb.liveView")}
                     </span>
-                    <Action
+                    <button type="button" className="wb-result-action"
                       disabled={
                         pin.status === "refreshing" || refresh.isPending || !data?.modelReady
                       }
@@ -820,8 +871,8 @@ export function WorkbenchShell({
                     >
                       <RefreshCw size={15} />
                       {text(pin.status === "refreshing" || refresh.isPending ? "wb.refreshBusy" : "wb.refresh")}
-                    </Action>
-                    <Action
+                    </button>
+                    <button type="button" className="wb-result-action"
                       onClick={() => {
                         setDraft(pin.intent);
                         sessionStorage.setItem(draftKey, pin.intent);
@@ -830,14 +881,14 @@ export function WorkbenchShell({
                       }}
                     >
                       {text("wb.adjust")}
-                    </Action>
+                    </button>
                     <label>版本 <select aria-label="视图版本" value={pinRevision ?? ""} onChange={e=>setPinRevision(e.target.value ? Number(e.target.value) : null)}>
                       <option value="">当前版本</option>{history.data?.map(v=><option key={v.revision} value={v.revision}>V{v.revision}</option>)}
                     </select></label><Failure error={history.error}/>
-                    <Action onClick={() => remove.mutate(pin.id)}>
+                    <button type="button" className="wb-result-action" onClick={() => remove.mutate(pin.id)}>
                       <Trash2 size={15} />
                       {text("wb.unpin")}
-                    </Action>
+                    </button>
                   </div>
                   {runtimeNotice && <p role="status">{runtimeNotice}</p>}
                   {pin.status === "refreshing" && (
@@ -905,14 +956,14 @@ export function WorkbenchShell({
                             onEntity={openEvidence}
                             onFollowUp={prefill}
                             boardActions={canPinAnswer(m) && <>
-                              <Action disabled={pinAction.isPending} onClick={() => pinAction.mutate({ messageId: m.id })}>
+                              <button type="button" className="wb-result-action" disabled={pinAction.isPending} onClick={() => pinAction.mutate({ messageId: m.id })}>
                                 <PinIcon size={15} />
                                 {text("wb.pin")}
-                              </Action>
+                              </button>
                               {source?.projectId === m.projectId && (
-                                <Action disabled={pinAction.isPending} onClick={() => pinAction.mutate({ messageId: m.id, replace: true })}>
+                                <button type="button" className="wb-result-action" disabled={pinAction.isPending} onClick={() => pinAction.mutate({ messageId: m.id, replace: true })}>
                                   {text("wb.replacePin")}
-                                </Action>
+                                </button>
                               )}
                             </>}
                           />}
@@ -942,7 +993,9 @@ export function WorkbenchShell({
                   if (canSend) send.mutate(undefined);
                 }}
               >
-                {home&&<><img className="wb-home-robot" src={composerRobot} alt=""/><CreationTabs task={false} change={task=>task ? to({view:"workbench",compose:"task"}) : composerInput.current?.focus()}/></>}
+                {home&&<img className="wb-home-robot" src={composerRobot} alt=""/>}
+                <HomeComposerBody home={home}>
+                {home&&<div className="wb-home-creation-header"><CreationTabs task={false} change={task=>task ? to({view:"workbench",compose:"task"}) : composerInput.current?.focus()}/></div>}
                 <input type="file" multiple hidden ref={selectFiles} aria-label="添加会话附件" onChange={e=>{addFiles(Array.from(e.target.files||[]));e.target.value=""}}/>
                 {attachmentError&&<p role="alert">{attachmentError}</p>}
                 {uploads.length>0 && <div className="wb-input-files">{uploads.map(f=><button type="button" key={f.key} onClick={()=>setUploads(uploads.filter(row=>row.key!==f.key))} aria-label={"移除 "+f.file.name}><Paperclip size={13}/>{f.file.name}<X size={13}/></button>)}</div>}
@@ -955,10 +1008,11 @@ export function WorkbenchShell({
                   placeholder={home ? "可以试试："+recommendations[0] : text("wb.placeholder")}
                   onChange={(e) => {
                     setDraft(e.target.value);
-                    if(home && e.target.value.endsWith("@"))setPartners(true);
+                    if(home || isPrivateWork)composerMentions.read(e.currentTarget);
                     sessionStorage.setItem(draftKey, e.target.value);
                   }}
                   onKeyDown={(e) => {
+                    if(composerMentions.keyboard(e))return;
                     if(home && !draft && e.key==="ArrowRight"){e.preventDefault();suggest();return}
                     if (
                       e.key === "Enter" &&
@@ -981,24 +1035,21 @@ export function WorkbenchShell({
                 )}
                 <ConversationTools className="wb-composer-actions">
                   <button type="button" aria-label="选择附件" onClick={()=>selectFiles.current?.click()}><Plus size={17}/></button>
-                  {home&&<button type="button" aria-label="选择伙伴" aria-expanded={partners} onClick={()=>setPartners(!partners)}><AtSign size={17}/></button>}
+                  {home&&<button type="button" aria-label="选择伙伴" aria-expanded={composerMentions.open} onClick={showPartners}><AtSign size={17}/></button>}
+                  {isPrivateWork&&<><button type="button" className="mw-composer-action" aria-label="提及成员" onClick={()=>composerMentions.show("member")}><AtSign size={16}/>成员</button><button type="button" className="mw-composer-action" aria-label="智能体" onClick={()=>composerMentions.show("agent")}><Bot size={16}/>智能体</button><button type="button" className="mw-composer-action" onClick={prepareTask}><ListTodo size={15}/>转为任务</button></>}
                   {home&&!draft&&<button type="button" className="wb-fill" onClick={suggest}>填入建议</button>}
-                  <button className="wb-send" aria-label={text("wb.send")} disabled={!canSend}><Send size={15}/></button>
+                  <button className="wb-send" aria-label={text("wb.send")} disabled={!canSend}><ConversationSendGlyph/></button>
                 </ConversationTools>
-                {partners&&<div className="wb-partners"><strong>选择伙伴</strong>
-                  <button type="button" onClick={()=>{prefill(draft.replace(/@$/,"")+"@Work ");setPartners(false);composerInput.current?.focus()}}>Work</button>
-                  {people.members.data?.filter(m=>m.user_id!==user.id).map(m=><button type="button" key={m.id} onClick={()=>openPartner.mutate({kind:"member",id:m.user_id,label:m.email||m.name})}>{m.name||m.email} · 成员</button>)}
-                  {people.agents.data?.filter(a=>!a.archived_at && a.system_key!=="mobilework" && people.allowed(a)).map(a=><button type="button" key={a.id} disabled={openPartner.isPending} onClick={()=>openPartner.mutate({kind:"agent",id:a.id,label:a.name})}>{a.name} · 智能体</button>)}
-                  {people.squads.data?.filter(people.allowedSquad).map(s=><button type="button" key={s.id} disabled={openPartner.isPending} onClick={()=>openPartner.mutate({kind:"squad",id:s.id,label:s.name})}>{s.name} · 小队</button>)}
-                  <Failure error={openPartner.error||people.members.error||people.agents.error||people.squads.error}/>
-                </div>}
-                <WorkScopePicker key={composerScopeKey} value={composerScope} onChange={selectScope}
+                {composerMentions.menu}
+                </HomeComposerBody>
+                {!isPrivateWork && <WorkScopePicker key={composerScopeKey} value={composerScope} onChange={selectScope}
                   projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending}
-                  error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} />
-                {(runtimeNotice || data?.mock) && <small className="wb-model-status" role="status">{runtimeNotice || "Work · Mock 模型适配器"}</small>}
+                  error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} />}
+                {!isPrivateWork && (runtimeNotice || data?.mock) && <small className="wb-model-status" role="status">{runtimeNotice || "Work · Mock 模型适配器"}</small>}
               </ConversationComposer>
             )}
-            {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与 Work 一起工作</span><i/><button onClick={()=>setPartners(!partners)}><Users size={15}/>@ 伙伴，开始协作<ChevronRight size={13}/></button></div>}
+            {isPrivateWork&&<div className="mw-work-caption"><span>{runtimeNotice || "与 Work 一起工作"}</span><span>Enter 发送 · Shift Enter 换行</span></div>}
+            {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与 Work 一起工作</span><i/><button onClick={showPartners}><Users size={15}/>@ 伙伴，开始协作<ChevronRight size={13}/></button></div>}
             </div>
             {isPrivateWork && selectedBoard?.result && <ConversationViewPreview boards={conversationBoards} versions={selectedVersions} selected={selectedBoard}
               onSelect={openBoard} error={boardError || (send.error?.message ?? "")} generating={selectedBoard.status === "running" || previewRequest?.revision === true}
@@ -1021,6 +1072,22 @@ export function WorkbenchShell({
               }} openIssue={id => navigate("/team/"+workspace.slug+"/issue/"+id)} />}
             {isPrivateWork && openConversationPanel === "work" && <SidePanel key={conversation} ws={workspace.id} id={conversation}
               kind="workbench" close={() => setConversationPanel(null)}/>}
+            {isPrivateWork && (openConversationPanel === "members" || openConversationPanel === "settings") && <ConversationManagement settings={openConversationPanel==="settings"} close={()=>setConversationPanel(null)}>
+              {openConversationPanel==="settings" && <>
+                <ConversationInformation title={conversationName??data?.conversations.find(value=>value.id===conversation)?.title??"Work"}
+                  onTitleChange={setConversationName} onSave={()=>{if(conversationName?.trim()&&conversationName.trim()!==conversationSettings.data?.title&&!renameConversation.isPending)renameConversation.mutate();}}
+                  disabled={renameConversation.isPending} hint="仅你可以打开私聊" onCopy={()=>void navigator.clipboard.writeText(location.href)}/>
+                <ConversationProject value={composerScope.projectId} projects={scopeProjects.data?.projects||[]} disabled={scopeProjects.isPending||createSettingsProject.isPending}
+                  onChange={projectId=>selectScope({...composerScope,projectId})} newProject={settingsProject} onNewProject={setSettingsProject} onCreate={()=>createSettingsProject.mutate()}/>
+              </>}
+              <ConversationMemberList name={user.name || "我"} agent="Work">{openConversationPanel==="settings"&&<button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);composerMentions.show("member");}}>邀请成员<Plus size={14}/></button>}</ConversationMemberList>
+              {openConversationPanel==="settings" && <>
+                <section><h3><ListTodo size={16}/>从此会话创建的任务</h3>{conversationSettings.data?.tasks.map(task=><button type="button" className="room-setting-task" key={task.id} onClick={()=>navigate(`/team/${workspace.slug}/issue/${task.id}`)}>{task.title}</button>)}
+                  <button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);prepareTask();}}>将讨论整理为任务<Plus size={14}/></button></section>
+                <details className="mw-conversation-config"><summary>Work 配置</summary><WorkScopePicker value={composerScope} onChange={selectScope} projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending} error={scopeProjects.error} unavailable={projectUnavailable || sourceUnavailable}/></details>
+                <Failure error={renameConversation.error||createSettingsProject.error||conversationSettings.error}/>
+              </>}
+            </ConversationManagement>}
           </div>
         )}
       </main>
