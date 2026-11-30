@@ -4,6 +4,7 @@ import { text } from "./client";
 import { isActiveRun } from "./relations";
 import { executionGroups } from "./timeline-presentation";
 import { Progress } from "./progress";
+import {executionErrorMessage} from "./execution-error";
 
 export function CommentExecution({run,name}: {run:AgentTask;name?:string}) {
   const duration=run.started_at && run.completed_at ? (Date.parse(run.completed_at)-Date.parse(run.started_at))/1000 : null;
@@ -15,7 +16,7 @@ export function CommentExecution({run,name}: {run:AgentTask;name?:string}) {
   return <details className="v3-comment-execution" data-status={run.status}>
     <summary><Progress active={isActiveRun(run)}>{name && <strong>{name} · </strong>}{text(`status.${run.status}`)}{duration!==null && Number.isFinite(duration) && duration>=0 && ` · ${duration.toFixed(1)} 秒`}</Progress></summary>
     <ol>{phases.map((phase,index)=><li key={index}><span>{phase.label}</span><time dateTime={phase.at}>{new Date(phase.at).toLocaleTimeString([], {hour12:false})}</time></li>)}</ol>
-    {run.error && <p role="status">{run.error}</p>}
+    {run.error && <p role="status">{executionErrorMessage(run.error)}</p>}
   </details>;
 }
 

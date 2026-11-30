@@ -8,6 +8,7 @@ import {RoomTaskComposer} from "./room-task";
 import {RoomSearch} from "./room-search";
 import {ConversationHeader} from "./conversation-header";
 import {prepareMentionAgents} from "./mention-runtime";
+import {executionErrorMessage} from "./execution-error";
 import {useRoomRead} from "./room-read";
 import {locate, messageExcerpt} from "./relations";
 import {readAttachment} from "../workbench/composer-files";
@@ -614,7 +615,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               <article className="room-message room-agent-reply" aria-label={m.agent.name+" 回复"}>
                 <header><i className="room-avatar"><img src={workAvatar} alt=""/></i><strong>{m.agent.name}</strong><span className="room-kind">智能体</span></header>
                 <div className="room-message-body">
-                {m.agent.answer ? <TeamMarkdown content={m.agent.answer} images={false}/> : <p>
+                {m.agent.status === "failed" && (m.agent.error || m.agent.answer) ? <div className="room-execution-error" role="alert"><p>{executionErrorMessage(m.agent.error || m.agent.answer)}</p><details><summary>查看错误详情</summary><pre>{m.agent.error || m.agent.answer}</pre></details></div> : m.agent.answer ? <TeamMarkdown content={m.agent.answer} images={false}/> : <p>
                   {m.agent.error ||
                     {
                       pending: "等待派发",

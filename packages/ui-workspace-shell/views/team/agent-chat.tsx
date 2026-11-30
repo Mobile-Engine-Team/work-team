@@ -21,6 +21,7 @@ import { teamFetch } from "./request-transport";
 import { TeamMarkdown } from "./markdown";
 import { AvatarArtwork } from "./workspace-avatar";
 import { SidePanel } from "./work-tools";
+import {executionErrorMessage} from "./execution-error";
 import { RoomSearch } from "./room-search";
 import { Action, Failure, Field, Input, Modal, Textarea } from "./ui";
 
@@ -177,7 +178,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
         {current && messages.data?.length===0 && <div className="agent-chat-empty">{agentAvatar}<h2>与 {agentName} 开始对话</h2><p>发送消息开始讨论，也可以邀请成员一起协作。</p></div>}
         {rows.map(m => <article key={m.id} id={`agent-chat-message-${m.id}`} className={`v3-chat-message${m.role==="user" ? " agent-chat-mine" : ""}`}>
           <header>{m.role==="assistant" && agentAvatar}<strong>{m.role==="user" ? selfName : agentName}</strong>{m.role==="assistant" && <span className="room-kind">智能体</span>}<time dateTime={m.created_at}>{time(m.created_at)}</time></header>
-          <div className="agent-chat-text"><TeamMarkdown content={m.content} images={false}/>
+          <div className="agent-chat-text"><TeamMarkdown content={m.failure_reason ? executionErrorMessage(m.content) : m.content} images={false}/>
             {m.attachments?.map(f => <Action key={f.id} onClick={()=>setParams({view:"files",file:f.id})}><Paperclip size={13}/>{f.filename}</Action>)}
             {m.failure_reason && <p role="alert">{m.failure_reason}</p>}
           </div>

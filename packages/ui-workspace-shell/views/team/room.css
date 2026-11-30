@@ -213,6 +213,8 @@ body:has(.directory-task-modal) [data-slot="dialog-overlay"]{background:light-da
 .room-task-proposal-actions .room-proposal-create{color:var(--mw-brand);background:var(--mw-row-active-bg)}
 .room-task-proposal-actions .room-proposal-create:hover{color:var(--mw-brand);background:color-mix(in srgb,var(--mw-brand) 12%,var(--mw-home-pane))}
 .room-task-proposal-actions button:disabled{opacity:.5;cursor:wait}
+.room-execution-error{max-width:560px;padding:11px 14px;border:1px solid var(--mw-divider);border-radius:8px;background:var(--mw-home-page);font-size:13px;line-height:1.8;color:var(--mw-gray-2)}
+.room-execution-error p{margin:0}.room-execution-error details{margin-top:6px;color:var(--mw-gray-3);font-size:11px}.room-execution-error summary{cursor:pointer}.room-execution-error pre{margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
 
 .room-kind{display:inline-flex;flex:none;align-items:center;min-height:17px;padding:0 5px;border-radius:4px;background:var(--mw-row-active-bg);color:var(--mw-brand);font-size:10px;line-height:1.4;font-weight:400;white-space:nowrap}
 .room-member-category{color:var(--mw-gray-3);font-size:11px;font-weight:500;margin:8px 0 0;padding:10px 0 2px;border-top:1px solid var(--mw-divider)}
