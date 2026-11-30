@@ -102,7 +102,7 @@ function EditorBridge({
             const prefix = anchor
               .getTextContent()
               .slice(0, selection.anchor.offset);
-            const typed = prefix.match(/(?:^|\s)(@+[^\s@]*)$/u)?.[1];
+            const typed = prefix.match(/(?:^|\s)(@[^@\n]*)$/u)?.[1];
             if (typed) selection.anchor.offset -= typed.length;
           }
           selection.insertNodes([
@@ -122,11 +122,13 @@ export function MentionEditor({
   disabled,
   onChange,
   placeholder = text("commentHint"),
+  onMentionChange,
 }: {
   editorRef: Ref<MentionEditorHandle>;
   disabled: boolean;
   onChange: (markdown: string) => void;
   placeholder?: string;
+  onMentionChange?: (query: string | null) => void;
 }) {
   return (
     <LexicalComposer
@@ -154,8 +156,13 @@ export function MentionEditor({
       />
       <HistoryPlugin />
       <OnChangePlugin
-        ignoreSelectionChange
-        onChange={(state) => state.read(() => onChange(serialize($getRoot())))}
+        onChange={(state) => state.read(() => {
+          onChange(serialize($getRoot()));
+          const selection=$getSelection();
+          const anchor=$isRangeSelection(selection) && selection.isCollapsed() ? selection.anchor.getNode() : null;
+          const prefix=$isTextNode(anchor) && !(anchor instanceof TeamMentionNode) && $isRangeSelection(selection) ? anchor.getTextContent().slice(0,selection.anchor.offset) : "";
+          onMentionChange?.(prefix.match(/(?:^|\s)@([^@\n]*)$/u)?.[1] ?? null);
+        })}
       />
       <EditorBridge editorRef={editorRef} disabled={disabled} />
     </LexicalComposer>

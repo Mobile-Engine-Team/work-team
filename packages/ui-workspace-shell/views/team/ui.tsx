@@ -21,6 +21,7 @@ import {
 import { text } from "./client";
 import { TeamNetworkError, isRecoverableTeamRead } from "./request-transport";
 import { ChevronDown } from "lucide-react";
+import {UserActionError} from "./action-error";
 import { Combobox } from "@base-ui/react/combobox";
 export { Input, Textarea };
 export function SearchPicker({
@@ -265,7 +266,7 @@ export function Failure({
   return (
     <div role="alert" className="team-error">
       <strong>{text("failed")}</strong>
-      <span>{message || text(hint)}</span>
+      <span>{message || (error instanceof UserActionError ? error.message : text(hint))}</span>
       {retry && <Action onClick={retry}>{text("retry")}</Action>}
       <details>
         <summary>{text("diagnostics")}</summary>
