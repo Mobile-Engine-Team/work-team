@@ -32,9 +32,9 @@
 .wb-result.wb-a2ui {
   background: var(--a2-panel);
   border: 1px solid var(--a2-line-soft);
-  border-top: 3px solid var(--a2-accent);
-  border-radius: 12px;
-  padding: 22px 24px 24px;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 3px 18px color-mix(in srgb, var(--a2-ink) 3%, transparent);
 }
 .wb-a2ui h4,
 .wb-a2ui h5,
@@ -74,10 +74,10 @@
 /* Data boards use the available width; the model still owns their layout. */
 @media (min-width: 901px) {
   .wb-shell:has(.wb-a2ui) .wb-chat-content {
-    padding-inline: max(28px, calc((100% - 1280px) / 2));
+    padding-inline: max(28px, calc((100% - 1120px) / 2));
   }
   .wb-shell:has(.wb-a2ui) .wb-composer {
-    margin-inline: max(28px, calc((100% - 1280px) / 2));
+    margin-inline: max(28px, calc((100% - 1120px) / 2));
   }
 }
 
@@ -86,10 +86,10 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 18px;
+  margin-bottom: 22px;
 }
 .wb-result.wb-a2ui > header h2 {
-  font-size: 22px;
+  font-size: 21px;
   line-height: 1.4;
   font-weight: 650;
   letter-spacing: -0.01em;
@@ -122,7 +122,7 @@
   background: transparent;
 }
 .wb-a2ui .wb-region-muted {
-  border: 1px dashed var(--a2-line);
+  border: 1px solid var(--a2-line-soft);
   padding: 16px 18px;
   background: transparent;
 }
@@ -285,8 +285,10 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 2px 0 2px 16px;
-  border-left: 3px solid var(--a2-accent);
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--a2-accent) 5%, var(--a2-panel));
+  border: 1px solid color-mix(in srgb, var(--a2-accent) 14%, var(--a2-line-soft));
+  border-radius: 12px;
 }
 .a2-summary[data-kind="gap"] {
   border-left-color: var(--a2-caution);
@@ -302,8 +304,8 @@
   color: var(--a2-body);
 }
 .wb-a2ui .a2-lead {
-  font-size: 18px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.65;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--a2-ink);
@@ -348,7 +350,7 @@
   padding-left: 12px;
 }
 .a2-emptystate {
-  border: 1px dashed var(--a2-line);
+  border: 1px solid var(--a2-line-soft);
   border-radius: 8px;
   padding: 12px 14px;
 }
@@ -1074,3 +1076,10 @@
 .wb-view-preview .wb-result.wb-a2ui { padding: 20px; }
 .wb-a2ui .a2-prose > .team-prose { color: inherit; font-size: inherit; }
 @media(max-width:600px) { .wb-result.wb-a2ui:not(.wb-chat-answer), .wb-view-preview .wb-result.wb-a2ui { padding: 16px; } }
+
+.wb-answer-context { display:flex; align-items:center; gap:7px; color:var(--a2-muted); font-size:12px; margin-bottom:4px; }
+.wb-answer-context svg { color:var(--a2-accent); }
+.wb-answer-context time { margin-left:auto; color:var(--a2-faint); font-variant-numeric:tabular-nums; }
+.wb-a2ui .wb-region-muted { background:color-mix(in srgb, var(--a2-caution) 3%, var(--a2-panel)); }
+.wb-a2ui .a2-summary .a2-summary-head:has(> .a2-kind:only-child) { display:none; }
+@media(max-width:600px) { .wb-result.wb-a2ui { padding:16px; border-radius:12px; } .wb-answer-context { flex-wrap:wrap; } }

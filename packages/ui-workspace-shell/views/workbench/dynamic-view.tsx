@@ -2,7 +2,7 @@ import { AnswerSurface } from "./a2ui-runtime";
 import { A2UI_SDK, isProseAnswer } from "./a2ui-contract";
 import { AnswerUiContext, createAnswerUiStore } from "./a2ui-ui";
 import "./a2ui.css";
-import { ArrowUpRight, FileText, LayoutDashboard, MessageSquare, Info } from "lucide-react";
+import { ArrowUpRight, FileText, LayoutDashboard, MessageSquare, Info, Activity } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import {
   Profiler,
@@ -757,11 +757,8 @@ export function DynamicView({
     >
       <div className={`wb-result wb-dynamic ${prose ? "wb-chat-answer" : ""} ${Object.values(answer.sections).some((s) => s.sdk === A2UI_SDK) ? "wb-a2ui" : Object.values(answer.sections).some((s) => s.surface) ? "wb-catalog-answer" : ""}`} data-theme="neutral">
         {!prose && <header>
+          <div className="wb-answer-context"><Activity size={14}/><span>工作区洞察</span><time dateTime={result.generatedAt}>{new Date(result.generatedAt).toLocaleString("zh-CN", {month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})} 的记录快照</time></div>
           <h2>{answer.plan.title}</h2>
-          <small>
-            {text("wb.snapshot")} ·{" "}
-            {new Date(result.generatedAt).toLocaleString()} · {result.model}
-          </small>
           {result.stale && <p className="wb-fallback">{text("wb.stale")}</p>}
         </header>}
         <div className={`wb-regions wb-regions-${answer.plan.layout}`}>

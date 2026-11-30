@@ -35,7 +35,10 @@ export function a2uiData(answer: DynamicAnswer, section: DynamicSection) {
   const claims = Object.fromEntries(
     (section.contentRefs || []).map((id) => {
       if (!answer.claims[id]) throw Error("unknown_claim");
-      return [id, answer.claims[id]];
+      // Go encodes empty reference slices as null. A2UI's dynamic list
+      // bindings require arrays, including on restored historical answers.
+      const claim = answer.claims[id];
+      return [id, { ...claim, evidenceIds: claim.evidenceIds ?? [], factIds: claim.factIds ?? [] }];
     }),
   );
   const facts = Object.fromEntries(
