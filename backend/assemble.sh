@@ -50,6 +50,12 @@ def replace_once(source, old, new):
     assert source.count(old) == 1, old
     return source.replace(old, new, 1)
 
+path = server / "cmd/server/router.go"
+source = replace_once(path.read_text(), 'r.Post("/api/workbench/conversations", h.WorkbenchConversation)', '''r.Post("/api/workbench/conversations", h.WorkbenchConversation)
+            r.Get("/api/workbench/conversations/{id}", h.WorkConversationSettings)
+            r.Put("/api/workbench/conversations/{id}", h.WorkConversationSettings)''')
+path.write_text(source)
+
 # The managed Work assistant uses the same Mobile Coder transport as the
 # daemon. It uses trusted, short-lived config and does not auto-approve tools.
 path = server / "pkg/agent/agent.go"

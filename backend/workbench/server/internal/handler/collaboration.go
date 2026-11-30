@@ -68,7 +68,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Title = strings.TrimSpace(body.Title)
-	if body.Title == "" || len([]rune(body.Title)) > 100 || (len(body.Members) == 0 && body.SourceRoom == "") || len(body.Members) > 100 || len(body.Agents) > 20 || len(body.Squads) > 10 || (body.SourceRoom != "" && (body.Kind != "group" || body.RequestID == "" || body.ProjectID != "")) || (body.SourceRoom == "" && (len(body.Squads) > 0 || body.FirstAgent != "")) || (len(body.Agents) > 0 && body.Kind != "group") || (body.Kind != "direct" && body.Kind != "group") {
+	if body.Title == "" || len([]rune(body.Title)) > 100 || (len(body.Members) == 0 && len(body.Agents) == 0 && len(body.Squads) == 0 && body.SourceRoom == "") || len(body.Members) > 100 || len(body.Agents) > 20 || len(body.Squads) > 10 || (body.SourceRoom != "" && (body.Kind != "group" || body.RequestID == "" || body.ProjectID != "")) || ((len(body.Agents) > 0 || len(body.Squads) > 0 || body.FirstAgent != "") && body.Kind != "group") || (body.Kind != "direct" && body.Kind != "group") {
 		writeError(w, 422, "请填写会话名称并选择参与成员")
 		return
 	}
@@ -162,6 +162,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	agents := append([]string(nil), body.Agents...)
+	firstAgent := body.FirstAgent
 	for _, raw := range body.Squads {
 		squad, ok := parseUUIDOrBadRequest(w, raw, "squad_id")
 		if !ok {
@@ -184,6 +185,9 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		}
 		if leader.Valid {
 			agents = append(agents, uuidToString(leader))
+			if firstAgent == "" {
+				firstAgent = uuidToString(leader)
+			}
 		}
 		rows, err := tx.Query(ctx, `SELECT member_type, member_id FROM squad_member WHERE squad_id=$1`, squad)
 		if err != nil {
@@ -216,7 +220,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 422, "新会话邀请人数过多")
 		return
 	}
-	if len(members) < 2 || (body.Kind == "direct" && len(members) != 2) {
+	if (len(members) < 2 && len(agents) == 0) || (body.Kind == "direct" && len(members) != 2) {
 		writeError(w, 422, "请选择其他工作区成员")
 		return
 	}
@@ -250,12 +254,16 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		if err == nil && strings.TrimSpace(body.Content) != "" {
 			var message pgtype.UUID
 			err = tx.QueryRow(ctx, `INSERT INTO collaboration_message(room_id,sender_id,request_id,content) VALUES($1,$2,$3,$4) RETURNING id`, id, m.UserID, key, body.Content).Scan(&message)
-			if err == nil && body.FirstAgent != "" {
-				agent, ok := parseUUIDOrBadRequest(w, body.FirstAgent, "first_agent_id")
+			if err == nil && firstAgent != "" {
+				agent, ok := parseUUIDOrBadRequest(w, firstAgent, "first_agent_id")
 				if !ok {
 					return
 				}
-				chosen, e := h.authorizedRoomAgent(ctx, tx, m, id, agent, &body.Content)
+				var mention *string
+				if body.FirstAgent != "" {
+					mention = &body.Content
+				}
+				chosen, e := h.authorizedRoomAgent(ctx, tx, m, id, agent, mention)
 				if errors.Is(e, errRoomMentionChanged) {
 					writeError(w, 409, "提及名称已更新，请重新选择智能体")
 					return

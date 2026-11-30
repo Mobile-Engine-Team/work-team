@@ -70,6 +70,15 @@ await invite(c);
 const navigation=who=>api(who,"/workbench/navigation");
 assert.deepEqual(await navigation(b),[]);
 await api(outsider,"/workbench/navigation",undefined,{denied:[403,404]});
+const privateWork=await api(a,"/workbench/conversations",{title:"原会话名称"});
+const workSettings="/workbench/conversations/"+privateWork.id;
+assert.deepEqual(await api(a,workSettings),{title:"原会话名称",tasks:[]});
+await api(b,workSettings,undefined,{denied:[403,404]});
+await api(b,workSettings,{title:"不允许修改"},{method:"PUT",denied:[403,404]});
+await api(a,workSettings,{title:""},{method:"PUT",denied:[422]});
+await api(a,workSettings,{title:"已修改会话名称"},{method:"PUT"});
+assert.equal((await api(a,workSettings)).title,"已修改会话名称");
+console.log("PASS Work 会话信息、重命名与所有者权限");
 assert.equal((await api(a, "/projects")).projects.length, 0);
 assert.equal((await api(a, "/issues")).total, 0);
 console.log("PASS 空团队、定向邀请、三身份入队和错误身份拒绝");
@@ -948,6 +957,25 @@ console.log(
   "PASS Mock 规划建议、预览采纳只写草案、确认发布写任务、同名文件原字节和来源",
 );
 const [squad] = await seeded("/squads");
+const homeSquadRequest={kind:"group",title:"首页小队协作",members:[],squad_ids:[squad.id],request_id:randomUUID(),content:"@"+squad.name+" 核对验收条件"};
+const homeSquad=await seeded(rooms,homeSquadRequest);
+assert.equal((await seeded(rooms,homeSquadRequest)).id,homeSquad.id);
+await seeded(rooms,{...homeSquadRequest,content:"不同内容"},{denied:[409]});
+const homeSquadState=await waitResult(()=>seeded(rooms+"/"+homeSquad.id),r=>r.messages[0]?.agent?.status==="queued");
+assert.equal(homeSquadState.messages.length,1);
+assert.equal(labSql("SELECT agent_id FROM room_agent_turn WHERE message_id=:'id'",{id:homeSquadState.messages[0].id}),squad.leader_id);
+assert.equal(homeSquadState.messages[0].work,null);
+await seeded(rooms,{...homeSquadRequest,request_id:randomUUID(),content:"没有小队提及"},{denied:[409]});
+await seeded(rooms,{...homeSquadRequest,request_id:randomUUID(),kind:"direct"},{denied:[422]});
+await call(outsider,"/api"+rooms,homeSquadRequest,{ws:sample.ws,denied:[403,404]});
+const leader=(await seeded("/agents")).find(agent=>agent.id===squad.leader_id);
+const homeAgentRequest={kind:"group",title:"首页智能体协作",members:[],agent_ids:[leader.id],first_agent_id:leader.id,request_id:randomUUID(),content:"@"+leader.name+" 核对验收条件"};
+const homeAgent=await seeded(rooms,homeAgentRequest);
+assert.equal((await seeded(rooms,homeAgentRequest)).id,homeAgent.id);
+const homeAgentState=await waitResult(()=>seeded(rooms+"/"+homeAgent.id),r=>r.messages[0]?.agent?.status==="queued");
+assert.equal(homeAgentState.members.length,1);
+assert.equal(homeAgentState.messages.length,1);
+console.log("PASS 首页小队、仅智能体群聊首次消息原生调度、重试幂等、名称校验和空间权限");
 const squadOpen = "/workbench/squad-room/" + squad.id;
 const [squadRoom, duplicateRoom] = await Promise.all([
   seeded(squadOpen, {}),
