@@ -1,0 +1,6 @@
+CHECK live home geometry at 1440 900
+CHECK live home geometry at 820 900
+CHECK live home geometry at 390 844
+PASS saved view create, duplicate validation, cancel, rename, delete and reload persistence
+CHECK agents, squads, team settings, members, projects and blueprint against the live prototype
+PASS live prototype comparison: 3 viewport sizes, 9 additional scenes, saved-view CRUD; 0 geometry/style differences within 1 CSS pixel

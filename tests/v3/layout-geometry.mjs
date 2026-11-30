@@ -166,8 +166,8 @@ export async function captureTaskDetail(page, output, prototype = false) {
     优先级选择: [".co-properties-card>label:nth-of-type(4) .mc-select-trigger",".team-task-properties .team-field:nth-child(2) .team-select-trigger"],
     截止日期: [".co-properties-card .mc-date-trigger",".v3-property-date"],
     更多属性: [".wb-add-properties",".v3-issue-extra-toggle"],
-    唤醒与提醒: [".wb-inspector-section:first-of-type>summary",".v3-issue-inspector>details:first-of-type>summary"],
-    执行日志: [".wb-inspector-section:nth-of-type(2)>summary",".v3-issue-inspector>details:nth-of-type(2)>summary"],
+    唤醒与提醒: [".wb-inspector-section:first-of-type>summary",".v3-issue-fields>details:first-of-type>summary"],
+    执行日志: [".wb-inspector-section:nth-of-type(2)>summary",".v3-issue-fields>details:nth-of-type(2)>summary"],
   };
   const boxes = {};
   for (const [name, pair] of Object.entries(selectors)) {

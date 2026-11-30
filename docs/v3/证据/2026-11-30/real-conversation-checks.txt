@@ -1,0 +1,7 @@
+PASS 19016: registered isolated acceptance account and created demo workspace through UI
+PASS 19016: sent real Work request; title changed through settings and persisted after reload
+PASS 19016: @ selection only edited draft; Send created member chat; switching restored the unsent draft
+PASS 19016: missing owned runtime produced actionable error and preserved private-chat draft
+PASS 19016: agent @member selection kept private chat; Send created collaboration containing only its new message
+PASS 19016: opened task from conversation and posted an actual quoted reply
+PASS 19016: actual Work execution completed and rendered a response

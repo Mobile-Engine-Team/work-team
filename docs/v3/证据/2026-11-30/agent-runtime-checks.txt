@@ -1,0 +1,1 @@
+PASS Multica 注册本机 Codex、私聊 Markdown、CLI 协议进程回传、重载持久化（执行器 Fixture）

@@ -1,0 +1,1 @@
+$ tsc --noEmit --strict --module esnext --moduleResolution bundler --target ES2022 tests/contracts.types.ts && node scripts/check-renderer-types.mjs

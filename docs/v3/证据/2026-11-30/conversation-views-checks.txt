@@ -1,0 +1,3 @@
+PASS Markdown prompt, A2UI inline and sidebar, scoped lineage, refresh, historical edits, failed-run retention, reload, narrow viewport and pin. Mock only.
+PASS bound task metrics, responsive status chart and chart/table switching.
+PASS human direct, agent direct, human group, mixed group, task activity, multi-room links and unlink, fixed composer and inspector.

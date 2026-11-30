@@ -136,6 +136,12 @@ try {
     const form = page.locator('.mw-conversation-composer:visible');
     assert.equal(await form.count(),1);
     assert.equal(await form.evaluate(el => getComputedStyle(el.closest('.agent-chat-composer') || el).borderTopLeftRadius),'24px');
+    const frame=await form.evaluate(el=>{const r=(el.closest('.agent-chat-composer')||el).getBoundingClientRect();return {height:r.height,width:r.width,x:r.x};});
+    assert.ok(Math.abs(frame.height-180)<1,JSON.stringify(frame));
+    assert.ok(frame.width<=863,JSON.stringify(frame));
+    assert.equal(await form.locator('.agent-chat-recipient,.agent-chat-meta,.wb-composer-scope').count(),0);
+    for(const name of ['提及成员','智能体'])assert.equal(await form.getByRole('button',{name,exact:true}).count(),1,name);
+    assert.ok(frame.x>=0 && frame.x+frame.width<=1441,JSON.stringify(frame));
   };
   const conversationHeader = page.locator('.room-header:visible');
   const checkIdentity = async (badge, subtitle, placeholder) => {
@@ -143,6 +149,9 @@ try {
     assert.equal(await conversationHeader.locator('.room-identity-detail').count(),0);
     await page.getByPlaceholder(placeholder).waitFor();
     await format();
+    for(const name of ['搜索会话消息','打开临时 Work 聊天','查看参与成员','会话设置']){
+      assert.equal(await conversationHeader.getByRole('button',{name,exact:true}).count(),1,name);
+    }
   };
   const postRoom = async (text) => {
     const input = page.getByRole('textbox',{name:'会话消息'});
@@ -169,10 +178,10 @@ try {
 
   await goRecent(/弱网上传交付协作/);
   await page.getByRole('heading',{name:'弱网上传交付协作',exact:true}).waitFor();
-  await checkIdentity('群聊',/3 位成员 · 2 位智能体/,'发送消息，@ 提及成员或智能体…');
+  await checkIdentity('群聊',/3 位成员 · 2 位智能体/,'发送消息，@成员协作，@智能体参与工作');
   await postRoom('确认交付清单');
   await button('查看参与成员').click();
-  await page.getByRole('dialog',{name:'参与成员'}).getByRole('heading',{name:'智能体 · 2'}).waitFor();
+  await page.getByRole('dialog',{name:'参与成员'}).locator('.room-member-list .room-avatar img').nth(1).waitFor();
   await shot('conversation-mixed-group-members');
   await button('关闭参与成员').click();
   await button('会话设置').click();
@@ -188,7 +197,7 @@ try {
   const team = page.url().split('?')[0];
   await page.goto(team+'?view=rooms&room='+humanRoom.id);
   await page.getByRole('heading',{name:'灰度发布协作',exact:true}).waitFor();
-  await checkIdentity('群聊',/3 位成员/,'发送消息，@ 提及成员…');
+  await checkIdentity('群聊',/3 位成员/,'发送消息，@成员协作，@智能体参与工作');
   await postRoom('确认参与人');
   await button('查看参与成员').click();
   await page.getByRole('dialog',{name:'参与成员'}).waitFor();
@@ -218,17 +227,20 @@ try {
   await page.locator('.v3-agent-chat .agent-chat-scroll').waitFor();
   await checkIdentity('私聊',/交付整理助手/,'向 交付整理助手 发送消息…');
   assert.equal(await page.locator('.agent-chat-scope').count(),0);
-  await button('查看智能体信息').click();
-  const info = page.getByRole('region',{name:'智能体信息',exact:true});
-  await info.getByRole('heading',{name:'技能',exact:true}).waitFor();
+  await button('查看参与成员').click();
+  const info = page.getByRole('dialog',{name:'参与成员',exact:true});
+  await info.getByRole('heading',{name:/参与成员/,level:3}).waitFor();
+  assert.equal(await info.getByRole('heading',{name:'技能',exact:true}).count(),0);
   await shot('conversation-agent-direct');
   await page.setViewportSize({width:760,height:820});
   assert.ok(await conversationHeader.evaluate(el => el.scrollWidth <= el.clientWidth), 'header must not overflow on a narrow window');
-  await button('关闭智能体信息').click();
+  await button('关闭参与成员').click();
   await info.waitFor({state:'hidden'});
   await page.setViewportSize({width:1440,height:900});
   await button('会话设置').click();
-  await page.getByRole('region',{name:'会话设置'}).getByText('仅你可以打开私聊').waitFor();
+  await page.getByRole('dialog',{name:'会话设置'}).getByText('仅你可以打开私聊').waitFor();
+  await page.getByText('智能体配置',{exact:true}).click();
+  await page.getByRole('heading',{name:'技能',exact:true}).waitFor();
 
   await goRecent(/弱网上传交付协作/);
   await page.locator('.room-linked').getByRole('button',{name:'确定弱网复现条件',exact:true}).click();
@@ -248,11 +260,10 @@ try {
   const status = rail.getByRole('combobox',{name:'状态',exact:true});
   await status.click();
   await page.getByRole('option',{name:'进行中',exact:true}).click();
-  const propertyActivity = page.locator('.v3-property-activity').last();
-  await propertyActivity.locator('summary').waitFor();
-  assert.equal(await propertyActivity.getAttribute('open'),null);
-  await propertyActivity.locator('summary').click();
-  await propertyActivity.locator('.v3-property-event').first().waitFor();
+  const propertyActivity = page.locator('.v3-property-event').last();
+  await propertyActivity.waitFor();
+  assert.equal(await propertyActivity.locator('summary').count(),0);
+  await page.locator('.v3-property-event').last().waitFor();
   await status.click();
   await page.getByRole('option',{name:'已完成',exact:true}).click();
   const originalComment = history.locator('.team-comment-entry').filter({hasText:'已复现；以下是核对清单。'});
@@ -285,12 +296,8 @@ try {
   await page.getByText('没有子任务',{exact:true}).waitFor();
   await activity.click();
   await comment.waitFor();
-  const railToggle = button('任务右侧栏');
-  await railToggle.click();
-  await rail.waitFor({state:'hidden'});
-  assert.equal(await railToggle.getAttribute('aria-expanded'),'false');
-  await railToggle.click();
-  await rail.getByRole('heading',{name:'属性',exact:true}).waitFor();
+  assert.equal(await button('任务右侧栏').count(),0);
+  assert.equal(await button('查看项目计划').count(),0);
   const before = await comment.boundingBox();
   assert.ok(before && before.y + before.height <= 900);
   await history.evaluate(el => { el.scrollTop = el.scrollHeight; });

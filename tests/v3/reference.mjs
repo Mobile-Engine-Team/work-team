@@ -20,7 +20,9 @@ try {
     page = await browser.firstWindow();
     await page.setViewportSize({width:1440, height:900});
   } else {
-    browser = await chromium.launch({channel:process.env.MW_CHROME_CHANNEL || "chrome"});
+    browser = await chromium.launch(process.env.CHROMIUM_PATH
+      ? {executablePath:process.env.CHROMIUM_PATH}
+      : {channel:process.env.MW_CHROME_CHANNEL || "chrome"});
     page = await browser.newPage({viewport:{width:1440, height:900}});
   }
   const capture=async key=>{

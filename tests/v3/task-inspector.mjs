@@ -79,7 +79,7 @@ export async function verifyTaskInspector(page,output) {
   await side.locator("article").first().getByText(/【Mock】/).waitFor();
   await prompt.fill("刚才的口令是什么");
   await prompt.press("Enter");
-  await side.locator("article").nth(1).locator("p").filter({hasText:"青松"}).waitFor();
+  await side.locator("article").nth(1).locator("p").filter({hasText:"青松"}).first().waitFor();
   const workspace=side.getByRole("combobox",{name:"工作空间"});
   await workspace.selectOption({label:"移动端弱网上传"});
   await side.getByRole("combobox",{name:"执行权限"}).selectOption("full");
@@ -114,7 +114,7 @@ export async function verifyTaskInspector(page,output) {
 // Use a task assigned to a person (or unassigned), so this path never starts an agent.
 export async function verifyPersonalReminder(page, instruction) {
   const button = (scope,name) => scope.getByRole("button",{name,exact:true});
-  const section = page.locator(".v3-issue-inspector>details").filter({
+  const section = page.locator(".v3-issue-fields>details").filter({
     has: page.locator("summary",{hasText:"唤醒与提醒"}),
   });
   const summary = section.locator(":scope>summary");

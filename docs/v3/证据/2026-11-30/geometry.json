@@ -1,0 +1,840 @@
+{
+  "home": [
+    {
+      "width": 1440,
+      "height": 900,
+      "reference": {
+        "title": {
+          "rect": [
+            418,
+            228.25,
+            862,
+            42
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "titleText": {
+          "rect": [
+            719.28125,
+            228.25,
+            311.4375,
+            42
+          ],
+          "font": "600 30px / 42px \"PingFang SC\", sans-serif",
+          "spacing": "-0.6px",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "brand": {
+          "rect": [
+            667.28125,
+            229.25,
+            40,
+            40
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "subtitle": {
+          "rect": [
+            418,
+            282.25,
+            862,
+            21
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "composer": {
+          "rect": [
+            418,
+            349.25,
+            862,
+            269.5
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "textarea": {
+          "rect": [
+            421,
+            407.25,
+            856,
+            109
+          ],
+          "font": "15px / 24px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "toolbar": {
+          "rect": [
+            421,
+            516.25,
+            856,
+            59
+          ],
+          "font": "14px / 22px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "scope": {
+          "rect": [
+            421,
+            575.25,
+            856,
+            40.5
+          ],
+          "font": "12px / 20px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "guides": {
+          "rect": [
+            418,
+            648.75,
+            862,
+            19
+          ],
+          "font": "12px / 18px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "robot": {
+          "rect": [
+            1080.6875,
+            231.25,
+            140,
+            140
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        }
+      },
+      "actual": {
+        "title": {
+          "rect": [
+            418,
+            228.25,
+            862,
+            42
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "titleText": {
+          "rect": [
+            719.28125,
+            228.25,
+            311.4375,
+            42
+          ],
+          "font": "600 30px / 42px \"PingFang SC\", sans-serif",
+          "spacing": "-0.6px",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "brand": {
+          "rect": [
+            667.28125,
+            229.25,
+            40,
+            40
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "subtitle": {
+          "rect": [
+            418,
+            282.25,
+            862,
+            21
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "composer": {
+          "rect": [
+            418,
+            349.25,
+            862,
+            269.5
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "textarea": {
+          "rect": [
+            421,
+            407.25,
+            856,
+            109
+          ],
+          "font": "15px / 24px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "toolbar": {
+          "rect": [
+            421,
+            516.25,
+            856,
+            59
+          ],
+          "font": "14px / 22px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "scope": {
+          "rect": [
+            421,
+            575.25,
+            856,
+            40.5
+          ],
+          "font": "12px / 20px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "guides": {
+          "rect": [
+            418,
+            648.75,
+            862,
+            19
+          ],
+          "font": "12px / 18px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "robot": {
+          "rect": [
+            1080.6875,
+            231.25,
+            140,
+            140
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        }
+      }
+    },
+    {
+      "width": 820,
+      "height": 900,
+      "reference": {
+        "title": {
+          "rect": [
+            282,
+            228.25,
+            514,
+            42
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "titleText": {
+          "rect": [
+            425.296875,
+            228.25,
+            279.390625,
+            42
+          ],
+          "font": "600 27px / 42px \"PingFang SC\", sans-serif",
+          "spacing": "-0.6px",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "brand": {
+          "rect": [
+            373.296875,
+            229.25,
+            40,
+            40
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "subtitle": {
+          "rect": [
+            282,
+            282.25,
+            514,
+            21
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "composer": {
+          "rect": [
+            282,
+            349.25,
+            514,
+            269.5
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "textarea": {
+          "rect": [
+            285,
+            407.25,
+            508,
+            109
+          ],
+          "font": "15px / 24px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "toolbar": {
+          "rect": [
+            285,
+            516.25,
+            508,
+            59
+          ],
+          "font": "14px / 22px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "scope": {
+          "rect": [
+            285,
+            575.25,
+            508,
+            40.5
+          ],
+          "font": "12px / 20px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "guides": {
+          "rect": [
+            282,
+            648.75,
+            514,
+            19
+          ],
+          "font": "11px / 16.5px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "robot": {
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        }
+      },
+      "actual": {
+        "title": {
+          "rect": [
+            282,
+            228.25,
+            514,
+            42
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "titleText": {
+          "rect": [
+            425.296875,
+            228.25,
+            279.390625,
+            42
+          ],
+          "font": "600 27px / 42px \"PingFang SC\", sans-serif",
+          "spacing": "-0.6px",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "brand": {
+          "rect": [
+            373.296875,
+            229.25,
+            40,
+            40
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "subtitle": {
+          "rect": [
+            282,
+            282.25,
+            514,
+            21
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "composer": {
+          "rect": [
+            282,
+            349.25,
+            514,
+            269.5
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "textarea": {
+          "rect": [
+            285,
+            407.25,
+            508,
+            109
+          ],
+          "font": "15px / 24px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "toolbar": {
+          "rect": [
+            285,
+            516.25,
+            508,
+            59
+          ],
+          "font": "14px / 22px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "scope": {
+          "rect": [
+            285,
+            575.25,
+            508,
+            40.5
+          ],
+          "font": "12px / 20px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "guides": {
+          "rect": [
+            282,
+            648.75,
+            514,
+            19
+          ],
+          "font": "12px / 18px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "robot": {
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        }
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "reference": {
+        "title": {
+          "rect": [
+            18,
+            214.25,
+            354,
+            42
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "titleText": {
+          "rect": [
+            96.15625,
+            214.25,
+            236.671875,
+            42
+          ],
+          "font": "600 23px / 42px \"PingFang SC\", sans-serif",
+          "spacing": "-0.6px",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "brand": {
+          "rect": [
+            57.15625,
+            219.75,
+            31,
+            31
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "subtitle": {
+          "rect": [
+            18,
+            268.25,
+            354,
+            19.5
+          ],
+          "font": "13px / 19.5px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "composer": {
+          "rect": [
+            18,
+            317.75,
+            354,
+            261.5
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "textarea": {
+          "rect": [
+            21,
+            373.75,
+            348,
+            109
+          ],
+          "font": "14px / 24px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "toolbar": {
+          "rect": [
+            21,
+            482.75,
+            348,
+            53
+          ],
+          "font": "14px / 22px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "scope": {
+          "rect": [
+            21,
+            535.75,
+            348,
+            40.5
+          ],
+          "font": "12px / 20px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "guides": {
+          "rect": [
+            18,
+            609.25,
+            354,
+            16.5
+          ],
+          "font": "11px / 16.5px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "robot": {
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        }
+      },
+      "actual": {
+        "title": {
+          "rect": [
+            18,
+            214.25,
+            354,
+            42
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "titleText": {
+          "rect": [
+            96.15625,
+            214.25,
+            236.671875,
+            42
+          ],
+          "font": "600 23px / 42px \"PingFang SC\", sans-serif",
+          "spacing": "-0.6px",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "brand": {
+          "rect": [
+            57.15625,
+            219.75,
+            31,
+            31
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "subtitle": {
+          "rect": [
+            18,
+            268.25,
+            354,
+            19.5
+          ],
+          "font": "13px / 19.5px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "composer": {
+          "rect": [
+            18,
+            317.75,
+            354,
+            261.5
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "textarea": {
+          "rect": [
+            21,
+            373.75,
+            348,
+            109
+          ],
+          "font": "15px / 24px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "toolbar": {
+          "rect": [
+            21,
+            482.75,
+            348,
+            53
+          ],
+          "font": "14px / 22px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "scope": {
+          "rect": [
+            21,
+            535.75,
+            348,
+            40.5
+          ],
+          "font": "12px / 20px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(56, 60, 64)",
+          "background": "rgb(245, 247, 250)"
+        },
+        "guides": {
+          "rect": [
+            18,
+            609.25,
+            354,
+            16.5
+          ],
+          "font": "11px / 16.5px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(124, 128, 133)",
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "robot": {
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "14px / 21px \"PingFang SC\", sans-serif",
+          "spacing": "normal",
+          "autospace": "no-autospace",
+          "color": "rgb(18, 19, 20)",
+          "background": "rgba(0, 0, 0, 0)"
+        }
+      }
+    }
+  ],
+  "directory": [
+    {
+      "name": "reference",
+      "rect": {
+        "x": 480,
+        "y": 326.5,
+        "width": 480,
+        "height": 247
+      }
+    },
+    {
+      "name": "product",
+      "rect": {
+        "x": 480,
+        "y": 326.5,
+        "width": 480,
+        "height": 247
+      }
+    }
+  ],
+  "scenes": [
+    "agents",
+    "squads",
+    "team-settings",
+    "members",
+    "blueprint",
+    "project-tasks",
+    "task-detail",
+    "room",
+    "room-settings"
+  ],
+  "differences": []
+}

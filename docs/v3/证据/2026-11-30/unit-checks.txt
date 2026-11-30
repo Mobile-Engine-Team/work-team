@@ -1,0 +1,28 @@
+$ node --test tests/*.test.mjs
+✔ business operations construct scoped paths and ignore incoming upstream override fields (2.456084ms)
+✔ exact protected route validates provenance and JSON before running a business operation (47.340541ms)
+✔ host keeps browser session files private, isolated by client and revocable (12.886667ms)
+✔ deterministic provider reports a local terminal receipt through the app-server protocol (2267.334834ms)
+✔ 主聊天和侧聊共享中文加粗、列表、表格、引用与代码块渲染 (45.131ms)
+✔ 消息链接可用，提及显示姓名；不执行 HTML，不加载模型远程图片或危险地址 (8.908458ms)
+✔ A2UI 已验证的流式数据面板即时预览，但完成前不能固定 (9.009833ms)
+✔ 普通 Markdown、Prose、无效绑定和业务操作不打开视图侧栏 (1.028166ms)
+✔ 批量停用先核对全部身份，停止本产品进程并保留占用端口的外部进程 (1680.477375ms)
+✔ 同时保存同一设备版本只有一个写入成功，重新打开可读回胜出的偏好 (15.251791ms)
+✔ 设备拒绝同名模型及非法字号，失败保留版本，其他设备的模型清单独立 (8.653083ms)
+✔ 首页私聊仅选中完整账号，同名成员须由邮箱区分 (3.9115ms)
+✔ 草稿中的成员、含空格智能体、小队分别路由并去重 (2.096583ms)
+✔ Work、邮件和普通正文不会误创建伙伴会话 (0.2755ms)
+✔ 删除或修改提及后不沿用旧目标，过期名称拒绝发送 (0.497958ms)
+✔ 跨类型同名须消除歧义，成员可通过账号精确选择 (0.220959ms)
+✔ 运行时选择复用 Multica 完整协议族，不用自造文本运行时替代 (1.554208ms)
+✔ DSH transport relays workspace, method and raw body using the signed-in account (86.106ms)
+✔ window close follows only the current profile and never traps native Quit (9.04125ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2574.265
