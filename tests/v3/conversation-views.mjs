@@ -32,7 +32,7 @@ const ask = async prompt => {
   await composer.fill(prompt);
   return post(() => button('发送').click());
 };
-const waitForBoard = id => page.locator(`#work-message-${id} .wb-board-actions`).waitFor();
+const waitForBoard = id => page.locator(`#work-message-${id} .wb-view-message-card`).waitFor();
 try {
   await page.goto((await readFile(resolve(runtime, 'a/entry.private'),'utf8')).trim());
   await button('没有账号？注册账号').click();
@@ -50,6 +50,8 @@ try {
   const message = page.locator(`#work-message-${first.id}`);
   await waitForBoard(first.id);
   await message.locator('.wb-question strong').getByText('任务视图',{exact:true}).waitFor();
+  await preview.locator('[data-render="workbench-a2ui@1"]').waitFor();
+  await button('视图预览').click();
   const inline = message.locator('[data-render="workbench-a2ui@1"]');
   await inline.getByText('确定弱网复现条件',{exact:true}).waitFor();
   await page.getByRole('heading',{name:'任务视图：列出当前空间的任务记录',exact:true}).waitFor();
@@ -60,7 +62,7 @@ try {
   assert.equal(await preview.evaluate(el => getComputedStyle(el).flexDirection),'column');
   assert.equal(await preview.locator('.wb-view-preview-body').evaluate(el => getComputedStyle(el).overflowY),'auto');
   assert.ok((await preview.boundingBox()).width >= 440);
-  assert.equal(await composer.locator('..').evaluate(el => getComputedStyle(el).borderTopLeftRadius),'16px');
+  assert.equal(await composer.locator('..').evaluate(el => getComputedStyle(el).borderTopLeftRadius),'24px');
   assert.equal(await version.inputValue(),first.id);
   await shot('conversation-board-preview');
   const refresh = await post(() => button('重新查询并生成新版本',preview).click());
@@ -85,7 +87,6 @@ try {
   await button('视图预览').click();
   const another = await ask('新建另一张任务看板，查看已完成项');
   await waitForBoard(another.id);
-  await button('视图预览').click();
   assert.equal(await version.inputValue(),another.id);
   assert.equal(await board.locator('option').count(),2);
   await board.selectOption(first.id);
@@ -134,12 +135,12 @@ try {
   const format = async () => {
     const form = page.locator('.mw-conversation-composer:visible');
     assert.equal(await form.count(),1);
-    assert.equal(await form.evaluate(el => getComputedStyle(el).borderTopLeftRadius),'16px');
+    assert.equal(await form.evaluate(el => getComputedStyle(el.closest('.agent-chat-composer') || el).borderTopLeftRadius),'24px');
   };
   const conversationHeader = page.locator('.room-header:visible');
   const checkIdentity = async (badge, subtitle, placeholder) => {
-    await conversationHeader.locator('.room-kind').getByText(badge,{exact:true}).waitFor();
-    await conversationHeader.locator('.room-identity-detail').filter({hasText:subtitle}).waitFor();
+    assert.ok((await conversationHeader.getAttribute('aria-label')).endsWith(' · '+badge));
+    assert.equal(await conversationHeader.locator('.room-identity-detail').count(),0);
     await page.getByPlaceholder(placeholder).waitFor();
     await format();
   };
@@ -216,7 +217,7 @@ try {
   await button('发起对话').click();
   await page.locator('.v3-agent-chat .agent-chat-scroll').waitFor();
   await checkIdentity('私聊',/交付整理助手/,'向 交付整理助手 发送消息…');
-  await page.getByText('与 交付整理助手 的独立会话',{exact:true}).waitFor();
+  assert.equal(await page.locator('.agent-chat-scope').count(),0);
   await button('查看智能体信息').click();
   const info = page.getByRole('region',{name:'智能体信息',exact:true});
   await info.getByRole('heading',{name:'技能',exact:true}).waitFor();
@@ -235,11 +236,40 @@ try {
   await page.getByText('已复现；以下是核对清单。',{exact:true}).waitFor();
   const rail = page.locator('.v3-issue-inspector');
   await rail.getByRole('heading',{name:'属性',exact:true}).waitFor();
-  await rail.getByRole('region',{name:'执行记录'}).waitFor();
-  await rail.getByRole('region',{name:'任务产物与输入材料'}).waitFor();
+  const log = rail.locator('details').filter({has:page.locator('summary').getByText('执行日志',{exact:true})});
+  assert.equal(await log.getAttribute('open'),null);
+  await log.locator('summary').click();
+  await log.getByRole('region',{name:'执行记录'}).waitFor();
+  await log.getByRole('region',{name:'任务产物与输入材料'}).waitFor();
+  await log.locator('summary').click();
   const comment = page.locator('.v3-fixed-comment');
   const history = page.locator('.v3-issue-main .v3-issue-scroll');
   await shot('task-detail-top');
+  const status = rail.getByRole('combobox',{name:'状态',exact:true});
+  await status.click();
+  await page.getByRole('option',{name:'进行中',exact:true}).click();
+  const propertyActivity = page.locator('.v3-property-activity').last();
+  await propertyActivity.locator('summary').waitFor();
+  assert.equal(await propertyActivity.getAttribute('open'),null);
+  await propertyActivity.locator('summary').click();
+  await propertyActivity.locator('.v3-property-event').first().waitFor();
+  await status.click();
+  await page.getByRole('option',{name:'已完成',exact:true}).click();
+  const originalComment = history.locator('.team-comment-entry').filter({hasText:'已复现；以下是核对清单。'});
+  await button('回复',originalComment).click();
+  const editor = comment.locator('[contenteditable=true]');
+  await editor.fill('**核对回复楼层**，保留引用关系。');
+  await editor.press('ControlOrMeta+Enter');
+  const postedReply = history.locator('.team-comment-entry').filter({hasText:'核对回复楼层'});
+  await postedReply.locator('.team-prose strong').getByText('核对回复楼层',{exact:true}).waitFor();
+  await postedReply.locator('.team-reply-context').waitFor();
+  await page.waitForFunction(() => {
+    const scroll = document.querySelector('.v3-issue-scroll');
+    const reply = [...scroll.querySelectorAll('.team-comment-entry')].find(el=>el.textContent.includes('核对回复楼层'));
+    return reply && reply.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().bottom + 1;
+  });
+  await shot('task-detail-reply-floors');
+
   const tabs = page.getByRole('navigation',{name:'任务内容'});
   const activity = tabs.getByRole('button',{name:/^动态/});
   await tabs.getByRole('button',{name:/^会话/}).click();
@@ -266,6 +296,15 @@ try {
   await history.evaluate(el => { el.scrollTop = el.scrollHeight; });
   assert.deepEqual(await comment.boundingBox(),before);
   await shot('task-detail-timeline');
+  const taskURL = page.url();
+  await button('发起会话',rail).click();
+  const side = page.getByRole('dialog',{name:'临时 Work 会话'});
+  await side.getByRole('textbox').waitFor();
+  assert.equal(await side.locator('.mw-conversation-composer').evaluate(el=>getComputedStyle(el).borderTopLeftRadius),'24px');
+  await shot('task-side-chat');
+  await button('关闭',side).click();
+  assert.equal(page.url(),taskURL);
+
   await tabs.getByRole('button',{name:/^会话/}).click();
   await relations.getByRole('button',{name:'灰度发布协作',exact:true}).click();
   await page.getByRole('heading',{name:'灰度发布协作',exact:true}).waitFor();
@@ -273,6 +312,18 @@ try {
   await button('解除关联 '+taskName,settings).click();
   await page.locator('.room-linked').getByRole('button',{name:taskName,exact:true}).waitFor({state:'hidden'});
   assert.deepEqual((await call(issueConversations)).conversations.map(c=>c.id),[roomId]);
+  await button('新建').click();
+  const progress = await ask('查看任务进度与状态分布');
+  await waitForBoard(progress.id);
+  await preview.locator('.a2-stat').first().waitFor();
+  assert.equal(await preview.locator('.a2-stat').count(),4);
+  await preview.locator('.a2-bars .a2-bar-row').first().waitFor();
+  await shot('conversation-progress-chart');
+  await button('明细',preview).click();
+  await preview.locator('.a2-dist-table').waitFor();
+  await button('图表',preview).click();
+  await preview.locator('.a2-bars').waitFor();
+  console.log('PASS bound task metrics, responsive status chart and chart/table switching.');
   console.log('PASS human direct, agent direct, human group, mixed group, task activity, multi-room links and unlink, fixed composer and inspector.');
 
 } catch (error) {

@@ -53,10 +53,14 @@ export async function verifyTaskInspector(page,output) {
   await due.click();
   await enter("详情截止日期",originalDue);
   await due.filter({hasText:originalDue}).waitFor();
-  assert.deepEqual(await inspector.locator(":scope>details>summary").allInnerTexts(),["唤醒与提醒"]);
+  assert.deepEqual(await inspector.locator(".v3-issue-fields>details>summary").allInnerTexts(),["唤醒与提醒","执行日志"]);
+  const log = inspector.locator(".v3-inspector-log");
+  assert.equal(await log.getAttribute("open"),null);
+  await log.locator("summary").click();
   await inspector.getByRole("region",{name:"执行记录"}).waitFor();
   await inspector.getByRole("region",{name:"任务产物与输入材料"}).waitFor();
 
+  await log.locator("summary").click();
   const address = page.url();
   await button(inspector,"发起会话").click();
   const side = inspector.getByRole("dialog",{name:"临时 Work 会话"});

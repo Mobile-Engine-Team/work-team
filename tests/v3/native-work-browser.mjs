@@ -35,7 +35,7 @@ const modelServer = createServer(async (req, res) => {
     assert.deepEqual((body.tools ?? []).map(tool => tool.function?.name), [], "the default Work turn must not advertise tools");
     assert.ok(JSON.stringify(body.messages).includes('MobileWork 的默认助手 Work'), 'missing Work instructions');
     assert.ok(JSON.stringify(body.messages).includes(promptMarker), 'missing initial prompt');
-    const content = JSON.stringify({ kind: 'chat', markdown: `**${marker}**\n\n- 已通过 Mobile Coder 调用。` });
+    const content = JSON.stringify({ kind: 'chat', markdown: `**${marker}**\n\n- 已通过 Mobile Coder 调用。\n\n| 核对 | 结果 |\n| --- | --- |\n| Markdown | 正常 |\n\n> 保留引用格式\n\n\`\`\`js\nconst checked = true;\n\`\`\`` });
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     for (const [delta, finish_reason] of [[{ role: 'assistant' }, null], [{ content }, null], [{}, 'stop']]) {
       res.write('data: ' + JSON.stringify({ id: 'work-e2e', object: 'chat.completion.chunk', created: 1, model, choices: [{ index: 0, delta, finish_reason }] }) + '\n\n');
@@ -94,6 +94,8 @@ try {
       throw error;
     }
   }
+  assert.equal(await page.locator('.wb-assistant-body .team-prose table').count(),2);
+  assert.equal(await page.locator('.wb-assistant-body .team-prose pre').count(),2);
   assert.equal(requests.length, 2, 'one Mobile Coder request per Work turn, no auxiliary calls');
   assert.match(JSON.stringify(requests[1].messages), /原生 Work 回路验收/, 'the default assistant receives conversation history');
   assert.equal(await page.locator('[data-render="workbench-a2ui@1"]').count(), 0, 'ordinary chat should not produce a board');
