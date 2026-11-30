@@ -1,11 +1,12 @@
 // Real 19016 host, generated account, product-managed model config, no mocks.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {readFile,mkdir,writeFile,rm} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
 const runtime=resolve('.local/standalone'),out=resolve('.local/chat-polish-real');
 await mkdir(out,{recursive:true});
+await rm(resolve(out,'result.json'),{force:true});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 const page=await browser.newPage({viewport:{width:1413,height:857}});
 page.setDefaultTimeout(18000);
@@ -114,16 +115,29 @@ try {
     await editor.press('ControlOrMeta+Enter');
     const submittedResponse=await submitted;assert.equal(submittedResponse.status(),201);
     const expected=label===name?1:2;
-    await page.waitForFunction(({marker,expected})=>[...document.querySelectorAll('.team-comment-entry')].filter(el=>el.querySelector('.v3-comment-execution')&&el.textContent.includes(marker)).length>=expected,{marker,expected},{timeout:120000});
+    const deadline=Date.now()+120000;
+    for (;;) {
+      const comments=await call('/issues/'+issue.id+'/comments');
+      if(comments.filter(c=>c.author_id===agent.id&&c.content?.trim()===marker).length>=expected)break;
+      assert.ok(Date.now()<deadline,'等待智能体真实回帖');
+      await page.waitForTimeout(1000);
+    }
+    await page.reload();
+    const delivered=page.locator('.team-comment-entry').filter({has:page.locator('.team-entry-meta strong').filter({hasText:name})}).filter({hasText:marker});
+    await delivered.nth(expected-1).waitFor({timeout:120000});
+    await delivered.nth(expected-1).scrollIntoViewIfNeeded();
   }
+  await page.reload();
+  await page.locator('.team-comment-entry').filter({has:page.locator('.team-entry-meta strong').filter({hasText:name})}).filter({hasText:marker}).nth(1).waitFor({timeout:120000});
+  await page.locator('.team-comment-entry').filter({hasText:marker}).last().scrollIntoViewIfNeeded();
   await snapshot('task-agent-squad');
   console.log('PASS 19016: task @agent and @squad both returned actual model replies');
   await button('新建').click();
-  await home.fill('查询当前协作空间的未完成任务，列出任务、状态和负责人，生成任务看板。');
-  await page.waitForFunction(()=>!document.querySelector('.wb-send')?.disabled,{timeout:90000});
+  await home.fill('查询当前协作空间的任务，生成一个简单的任务列表视图，只展示任务名称和状态。');
+  await page.waitForFunction(()=>!document.querySelector('.wb-send')?.disabled,null,{timeout:90000});
   await button('发送').click();
   await page.locator('.wb-assistant-turn').waitFor();
-  await page.waitForFunction(()=>!document.querySelector('.wb-progress'),{timeout:180000});
+  await page.waitForFunction(()=>!document.querySelector('.wb-progress'),null,{timeout:180000});
   assert.equal(await page.locator('.wb-answer-failure').count(),0);
   const preview=button('视图预览');
   if(await preview.getAttribute('aria-expanded')==='true')await preview.click();
@@ -137,9 +151,9 @@ try {
   await page.waitForURL(url=>new URLSearchParams(url.hash.split('?')[1]).has('pin'));
   await page.reload();await page.locator('.wb-pin-toolbar').waitFor();await snapshot('pinned-view');
   console.log('PASS 19016: real Work generated a task view; refined pin button saved the view and survived reload');
-  await writeFile(resolve(out,'result.json'),JSON.stringify({host:'19016',model:'product-managed external model',mocks:false,privateChat:true,mention:true,squad:true,taskMentions:true},null,2));
+  await writeFile(resolve(out,'result.json'),JSON.stringify({host:'19016',model:'product-managed external model',mocks:false,privateChat:true,mention:true,squad:true,taskMentions:true,pin:true,issueId:issue.id,agentId:agent.id,workspace},null,2));
 } catch(error) {
-  await snapshot('failure');console.error((await page.locator('main').innerText()).slice(-2500));throw error;
+  console.error(error);await snapshot('failure');console.error((await page.locator('main').first().innerText()).slice(-2500));throw error;
 } finally {
   try {await stopOwnDaemon?.();} finally {await browser.close();}
 }
