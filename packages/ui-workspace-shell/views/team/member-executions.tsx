@@ -1,9 +1,23 @@
 import { useState } from "react";
 import type { AgentTask, TimelineEntry } from "@multica/core/types";
 import { text } from "./client";
-import { isActiveRun, locate } from "./relations";
+import { isActiveRun } from "./relations";
 import { executionGroups } from "./timeline-presentation";
 import { Progress } from "./progress";
+
+export function CommentExecution({run,name}: {run:AgentTask;name?:string}) {
+  const duration=run.started_at && run.completed_at ? (Date.parse(run.completed_at)-Date.parse(run.started_at))/1000 : null;
+  const phases=[
+    {label:"请求已接收",at:run.created_at},
+    ...(run.started_at ? [{label:"开始执行",at:run.started_at}] : []),
+    ...(run.completed_at ? [{label:text(`status.${run.status}`),at:run.completed_at}] : []),
+  ];
+  return <details className="v3-comment-execution" data-status={run.status}>
+    <summary><Progress active={isActiveRun(run)}>{name && <strong>{name} · </strong>}{text(`status.${run.status}`)}{duration!==null && Number.isFinite(duration) && duration>=0 && ` · ${duration.toFixed(1)} 秒`}</Progress></summary>
+    <ol>{phases.map((phase,index)=><li key={index}><span>{phase.label}</span><time dateTime={phase.at}>{new Date(phase.at).toLocaleTimeString([], {hour12:false})}</time></li>)}</ol>
+    {run.error && <p role="status">{run.error}</p>}
+  </details>;
+}
 
 export function MemberExecutions({
   entry,
@@ -14,7 +28,7 @@ export function MemberExecutions({
   runs: AgentTask[];
   name: (id: string | null) => string;
 }) {
-  const { members, source } = executionGroups(entry, runs);
+  const { members } = executionGroups(entry, runs);
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const [wasOpen, setWasOpen] = useState(false);
   const needsAttention = members.some(
@@ -27,18 +41,7 @@ export function MemberExecutions({
   for (const run of members)
     counts.set(run.status, (counts.get(run.status) || 0) + 1);
   const rows = members.map((run) => (
-    <div className="team-member-execution" key={run.id}>
-      <span>{name(run.agent_id)}</span>
-      <Progress active={isActiveRun(run)}>
-        {text(`status.${run.status}`)}
-      </Progress>
-      <button
-        className="team-text-action"
-        onClick={() => locate(`run-${run.id}`)}
-      >
-        {text("viewExecution")}
-      </button>
-    </div>
+    <CommentExecution key={run.id} run={run} name={name(run.agent_id)}/>
   ));
   return (
     <>
@@ -65,18 +68,6 @@ export function MemberExecutions({
           {rows}
         </details>
       ) : null}
-      {source && (
-        <div className="team-execution-source">
-          {text("replyExecutionSource")} · {name(source.agent_id)} ·{" "}
-          {text(`status.${source.status}`)}
-          <button
-            className="team-text-action"
-            onClick={() => locate(`run-${source.id}`)}
-          >
-            {text("viewExecution")}
-          </button>
-        </div>
-      )}
     </>
   );
 }

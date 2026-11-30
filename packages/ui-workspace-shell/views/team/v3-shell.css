@@ -37,6 +37,8 @@
 }
 .team-root {
   --rail: 258px;
+  font-family: var(--mw-font-family-cn);
+  text-autospace: no-autospace;
   position: relative;
   background: var(--mw-home-page);
 }
@@ -134,6 +136,7 @@
   background: var(--mw-row-active-bg);
 }
 .team-root .wb-main > .team-content:has(.pd-shell),
+.team-root .wb-main > .team-content:has(.v3-view-directory),
 .team-root .wb-main > .team-content:has(.v3-tasks) {
   padding: 0;
   max-width: none;
@@ -164,6 +167,8 @@
 .v3-top-actions button {
   cursor: pointer;
 }
+.v3-top-actions>span {display:flex;align-items:center;gap:4px;line-height:20px;}
+.v3-top-actions>span::before {content:"";width:4px;height:4px;border-radius:50%;background:var(--mw-brand);}
 @media (max-width: 900px) {
   .team-root {
     --rail: 196px;
@@ -548,14 +553,15 @@ html[data-mw-theme="dark"] .team-root .v3-project-detail {background:var(--mw-ho
 .team-root .wb-sidebar footer {padding:0 0 16px}
 .team-root .wb-sidebar footer>button:first-child {height:52px;padding:0 9px 0 0;gap:12px;font-weight:500}
 .team-root .wb-sidebar footer>button>i {width:32px;height:32px;border-radius:50%}
-.v3-view-directory > header { display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 24px;border-bottom:1px solid var(--mw-divider) }
+.v3-view-directory > header { display:flex;align-items:center;justify-content:space-between;height:64px;flex:none;padding:0 24px;border-bottom:1px solid var(--mw-divider) }
 .v3-view-directory h1, .v3-view-rows article {display:flex;align-items:center;gap:10px}
-.v3-view-directory h1 {margin:0;font-size:16px;font-weight:600}
+.v3-view-directory h1 {margin:0;font-size:14px;font-weight:600}
+.v3-view-directory h1>svg:first-child {color:var(--mw-gray-3);}
 .v3-view-rows {padding:10px 28px}
 .v3-view-rows article {gap:14px;padding:17px 10px;border-bottom:1px solid var(--mw-divider);color:var(--mw-gray-3)}
-.v3-view-rows button:first-of-type {display:flex;flex:1;flex-direction:column;gap:4px;text-align:left}
-.v3-view-rows strong {font-size:13px;color:var(--mw-gray-2);font-weight:500}
-.v3-view-rows small {font-size:11px;color:var(--mw-gray-4)}
+.v3-view-rows article>button:first-of-type {display:flex;flex:1;flex-direction:column;gap:4px;text-align:left}
+.v3-view-rows strong {font-size:13px;line-height:22px;color:var(--mw-gray-2);font-weight:500}
+.v3-view-rows small {font-size:11px;line-height:22px;color:var(--mw-gray-4)}
 
 .team-root .wb-sidebar footer {position:relative}
 .mw-account-menu {position:absolute;bottom:100%;left:0;width:246px;max-width:calc(100vw - 24px);background:var(--mw-home-pane);border:1px solid var(--mw-divider);border-radius:8px;padding:12px 0;box-shadow:0 8px 30px #18355a26;z-index:80}
@@ -934,15 +940,8 @@ html[data-mw-theme="dark"] .team-root .v3-project-detail {background:var(--mw-ho
 .v3-issue-scroll .project-task-handoff li,.v3-issue-scroll .project-task-handoff li+li{border:0;padding:5px 0}
 .v3-issue-scroll .project-task-handoff>button{margin-top:3px}
 
-/* V3 task inspector: three white cards, with secondary operations folded into
-   the property card. Actual execution records and artifacts remain available. */
-.v3-issue-inspector { background: var(--mw-home-page); padding: 16px; }
-.v3-issue-inspector > button[aria-label="发起会话"],
-.v3-issue-inspector > .v3-issue-source,
-.v3-issue-inspector > .v3-issue-fields {
-  background: var(--mw-home-pane); border: 1px solid var(--mw-gray-7);
-  border-radius: 9px; padding: 16px 14px; margin: 0 0 12px;
-}
+/* Task properties share the white document surface in the reference. */
+.v3-issue-inspector { background: var(--mw-home-pane); padding: 20px; }
 .v3-issue-inspector > button[aria-label="发起会话"] { min-height: 72px; height: auto; }
 .v3-issue-inspector .v3-issue-fields > h2 { margin: 5px 0 16px; }
 .v3-issue-inspector .v3-issue-fields > .team-field,
@@ -958,3 +957,54 @@ html[data-mw-theme="dark"] .team-root .v3-project-detail {background:var(--mw-ho
 .v3-property-event > span { min-width: 0; overflow-wrap: anywhere; }
 .v3-property-event strong { font-weight: 400; margin-right: 7px; }
 .v3-property-event time { flex: none; font-size: 11px; color: var(--mw-gray-4); }
+.v3-issue-scroll .v3-property-event {margin:0 0 14px;padding-block:6px;font-size:12px;color:var(--mw-gray-3);}
+.v3-issue-scroll .v3-property-event::before {top:14px;}
+.v3-fixed-comment .team-composer {min-height:136px;padding:8px 12px 4px;}
+.v3-fixed-comment .team-comment-editor {min-height:64px;max-height:120px;padding:12px 16px;}
+.v3-fixed-comment .team-editor-placeholder {left:16px;top:12px;}
+.v3-fixed-comment .team-composer-footer {min-height:44px;margin-top:0;padding:6px 14px;}
+.v3-fixed-comment .team-composer-footer .team-mention-container>button {width:30px;height:30px;padding:0;min-height:0;border:0;box-shadow:none;background:transparent;color:var(--mw-gray-3);}
+.v3-task-sections {position:sticky;top:0;z-index:3;background:var(--mw-home-pane);}
+.v3-task-children>button {display:flex;align-items:center;gap:10px;width:100%;padding:12px 4px;text-align:left;border-bottom:1px solid var(--mw-divider);font-size:13px;}
+.v3-task-children>button>span {flex:1;}
+.team-timeline .team-reply-context {border-left:2px solid var(--mw-gray-6);border-radius:0;background:var(--mw-gray-9);padding:8px 12px;margin:8px 0 12px;max-width:100%;text-align:left;}
+.team-timeline .team-reply-context>span {min-width:0;display:grid;gap:4px;}
+.team-timeline .team-reply-context>span>span {overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:12px;color:var(--mw-gray-3);}
+.team-timeline .team-reply-target {display:flex;align-items:center;gap:12px;padding:0 16px;}
+.team-timeline .team-reply-target>.team-reply-context {flex:1;}
+
+/* Project task documents keep delivery prerequisites visible above activity. */
+.v3-issue-detail[data-project-document=true] .v3-issue-scroll .project-task-context {display:grid;gap:14px;margin:14px 0 24px;}
+.v3-issue-detail[data-project-document=true] .v3-issue-scroll .project-task-handoff {display:grid;gap:10px;padding:14px 16px;background:var(--mw-home-pane);border:1px solid var(--mw-divider);border-radius:10px;}
+.v3-issue-detail[data-project-document=true] .project-task-handoff h3 {font-size:14px;font-weight:600;color:var(--mw-gray-1);}
+.v3-issue-detail[data-project-document=true] .project-task-handoff ul {gap:8px;}
+.v3-issue-detail[data-project-document=true] .project-task-handoff li {padding:0;}
+.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-composer {min-height:184px;padding:14px 16px 10px;}
+.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-comment-editor {min-height:92px;max-height:130px;padding:18px 20px;}
+.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-editor-placeholder {left:20px;top:18px;}
+.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-composer-footer {min-height:54px;margin-top:8px;padding:10px 18px;}
+.v3-issue-detail[data-project-document=true] .v3-issue-inspector {padding-top:22px;}
+.v3-issue-detail[data-project-document=true] .v3-issue-inspector>button[aria-label="发起会话"] {min-height:71px;}
+.v3-issue-detail[data-project-document=true] .v3-issue-fields>h2 {margin:0 0 7px;}
+.v3-issue-detail[data-project-document=true] .v3-issue-inspector .team-two-fields>label:has(.v3-property-date) {min-height:44px;height:44px;}
+.v3-issue-detail[data-project-document=true] .v3-issue-fields>.v3-inspector-section {margin-top:12px;}
+.v3-issue-detail[data-project-document=true] .v3-issue-fields>.v3-inspector-section+.v3-inspector-section {margin-top:20px;}
+.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-mention-container {display:none;}
+.v3-issue-scroll .v3-task-activity-heading {position:sticky;top:0;z-index:3;background:var(--mw-home-pane);margin:22px 0 26px;border-bottom:1px solid var(--mw-divider);}
+.v3-task-activity-heading .v3-task-sections {position:static;margin:0;border:0;gap:22px;}
+.v3-task-activity-heading .v3-subscribers {flex:none;}
+.v3-issue-scroll .team-comment-entry {display:block;margin:0 0 32px;}
+.v3-issue-scroll .team-comment-entry>.team-avatar {position:absolute;left:0;top:0;width:20px;height:24px;background:transparent;color:var(--mw-gray-4);font-size:12px;}
+.v3-issue-scroll .team-comment-entry .team-entry-meta {min-height:24px;padding-left:28px;margin-bottom:22px;gap:10px;}
+.v3-issue-scroll .team-comment-files {margin-block:16px;}
+.v3-issue-scroll .team-comment-files button {padding:8px 10px;border:1px solid var(--mw-divider);border-radius:5px;color:var(--mw-gray-3);font-size:12px;}
+.v3-comment-execution {font-size:12px;color:var(--mw-gray-3);margin:10px 0 16px;}
+.v3-comment-execution summary {cursor:pointer;display:flex;align-items:center;gap:7px;list-style:none;}
+.v3-comment-execution summary::-webkit-details-marker {display:none;}
+.v3-comment-execution summary::before {content:'›';font-size:17px;line-height:16px;transition:transform .15s;}
+.v3-comment-execution[open] summary::before {transform:rotate(90deg);}
+.v3-comment-execution summary strong {font-weight:400;}
+.v3-comment-execution ol {list-style:none;margin:12px 0 0 6px;padding-left:20px;border-left:1px solid var(--mw-gray-7);}
+.v3-comment-execution li {position:relative;display:flex;justify-content:space-between;gap:12px;padding:6px 0;}
+.v3-comment-execution li::before {content:'';position:absolute;left:-24px;top:11px;width:6px;height:6px;border-radius:50%;background:var(--mw-brand);border:2px solid var(--mw-home-pane);}
+.v3-comment-execution time {font-size:11px;color:var(--mw-gray-4);}

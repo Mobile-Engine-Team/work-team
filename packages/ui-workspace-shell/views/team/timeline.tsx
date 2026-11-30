@@ -1,5 +1,6 @@
 import {CommentActions,saveTaskComment} from "./issue-followup";
-import { MemberExecutions } from "./member-executions";
+import {prepareMentionAgents,commentMentionTargets,dispatchReason} from "./mention-runtime";
+import { MemberExecutions,CommentExecution } from "./member-executions";
 import { isRecoveryNotice, waitingAtEvaluation } from "./timeline-presentation";
 import { runFailureHint, failureForEntry } from "./model-auth";
 import { CollapsibleMessage } from "./collapsible-message";
@@ -43,7 +44,7 @@ export function TimelineComposer({
   people: ReturnType<typeof useTeamPeople>;
 }) {
   const activityCount = entries.length + linkedActivityCount;
-  const { workspace } = useTeam();
+  const { workspace, user } = useTeam();
   const archived = isArchivedTask(issue);
   const commentRows = useTeamQuery(["issue-comments",issue.id],()=>teamApi.listComments(issue.id), !archived);
   const retryAgent=useTeamAction((id:string)=>retryHistoryCommentAgent(workspace.id,issue.id,id));
@@ -53,6 +54,7 @@ export function TimelineComposer({
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState<TimelineEntry | null>(null);
   const [menu, setMenu] = useState(false);
+  const [mentionQuery,setMentionQuery] = useState("");
   const [activeMention, setActiveMention] = useState(0);
   const mentionList = useRef<HTMLDivElement>(null);
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -73,6 +75,7 @@ export function TimelineComposer({
       requestID.current = crypto.randomUUID();
     requestPayload.current = payload;
     try {
+      if (!archived) await prepareMentionAgents(workspace.id, user.id, commentMentionTargets(draft));
       const posted = archived
         ? await postHistoryComment(workspace.id, issue.id, { content:draft,parent_id:reply?.id,request_id:requestID.current }, files.map(file => staged.current.get(file.id)!))
         : await saveTaskComment(workspace.id,"issues/"+issue.id+"/comments","POST",{
@@ -125,7 +128,7 @@ export function TimelineComposer({
         disabled: !people.allowedSquad(s),
         detail: text("mentionSquad"),
       })),
-  ].filter((candidate) => !candidate.disabled);
+  ].filter((candidate) => !candidate.disabled && candidate.name.toLocaleLowerCase().includes(mentionQuery.toLocaleLowerCase()));
   useEffect(() => {
     if (!menu) return;
     setActiveMention(
@@ -207,34 +210,30 @@ export function TimelineComposer({
     >
       <div ref={timelineScroll} className={detail ? "v3-issue-scroll" : undefined}>
       {children}
-      {sections && <nav className="v3-task-sections" aria-label="任务内容">
+      {sections && <header className="v3-activity-heading v3-task-activity-heading"><nav className="v3-task-sections" aria-label="任务内容">
         {[{id:"activity",title:heading || "动态",count:activityCount},...sections].map(section=><button key={section.id} type="button" aria-pressed={(activeSection?.id || "activity") === section.id} onClick={()=>onSectionChange?.(section.id)}>{section.title}{section.count !== undefined && <small>{section.count}</small>}</button>)}
-      </nav>}
+      </nav>{subscription}</header>}
       {activeSection ? activeSection.body : <>
-      {detail ? <header className="v3-activity-heading"><h2>{heading}{!sections && <> <small>{activityCount}</small></>}</h2>{subscription}</header>
-        : <h3>{heading || text("collaboration")}</h3>}
+      {!sections && (detail ? <header className="v3-activity-heading"><h2>{heading} <small>{activityCount}</small></h2>{subscription}</header>
+        : <h3>{heading || text("collaboration")}</h3>)}
       {activityContext}
       {!detail && entries.length === 0 && <Empty>{text("noComments")}</Empty>}
-      {entries.map((entry, index) => {
+      {entries.map((entry) => {
         if (detail && entry.type === "activity") {
-          if (entries[index - 1]?.type === "activity") return null;
-          const end = entries.findIndex((next, nextIndex) => nextIndex > index && next.type !== "activity");
-          const events = entries.slice(index, end < 0 ? undefined : end);
-          return <details className="v3-property-activity" key={entry.id}>
-            <summary>{events.length} 条属性动态</summary>
-            {events.map(event => <div className="v3-property-event" id={`comment-${event.id}`} key={event.id}>
-              <span><strong>{entryName(event)}</strong><EventSummary action={event.action || "updated"} details={event.details} name={people.name} waiting={waitingAtEvaluation(event, runs)}/></span>
-              <time dateTime={event.created_at}>{taskTimelineDate.format(new Date(event.created_at))}</time>
-            </div>)}
-          </details>;
+          return <div className="v3-property-event" id={`comment-${entry.id}`} key={entry.id}>
+            <span><strong>{entryName(entry)}</strong><EventSummary action={entry.action || "updated"} details={entry.details} name={people.name} waiting={waitingAtEvaluation(entry, runs)}/></span>
+            <time dateTime={entry.created_at}>{taskTimelineDate.format(new Date(entry.created_at))}</time>
+          </div>;
         }
         const failedRun = failureForEntry(entry, runs);
+        const sourceRun=runs.find(run=>run.id===entry.source_task_id);
         const archiveRuns=archiveAgentRuns.safeParse(entry.details?.archive_agent_runs).data || [];
         const parent = entries.find((e) => e.id === entry.parent_id);
         const comment = entry.type === "comment" && !entry.deleted_at ? commentRows.data?.find(c => c.id === entry.id) : undefined;
         const replyTo = () => { setReply(entry); editor.current?.focus(); };
         const commentContent = entry.type === "comment" ? (
           <>
+            {sourceRun && <CommentExecution run={sourceRun}/>}
             {isRecoveryNotice(entry) && !entry.deleted_at ? (
               <div><p>{text("delegatedFailureNotice")}</p><details><summary>{text("diagnostics")}</summary><pre>{entry.content}</pre></details></div>
             ) : failedRun ? (
@@ -364,13 +363,13 @@ export function TimelineComposer({
             disabled={send.isPending}
             onChange={(value) => {
               setDraft(value);
-              if (value.endsWith("@")) setMenu(true);
             }}
+            onMentionChange={query=>{setMenu(query!==null);setMentionQuery(query || "");setActiveMention(0);}}
           />
         </div>
         <Failure error={send.error || people.squads.error} />
         {!archived && send.data && "trigger_outcomes" in send.data && send.data.trigger_outcomes.some(outcome => outcome.status === "blocked") && (
-          <p role="status" className="team-muted">评论已发送，部分智能体未启动：{send.data.trigger_outcomes.filter(outcome => outcome.status === "blocked").map(outcome => people.name(outcome.target_id)).join("、")}。请检查调用权限或运行时。</p>
+          <p role="status" className="team-muted">评论已发送。{send.data.trigger_outcomes.filter(outcome => outcome.status === "blocked").map(outcome => `${people.name(outcome.target_id)}：${dispatchReason(outcome.reason_code)}`).join("；")}</p>
         )}
         <UploadFiles
           inputRef={fileInput}
@@ -392,10 +391,10 @@ export function TimelineComposer({
           disabled={send.isPending}
         >
           <div className="team-mention-container">
-            {!detail && <Action onClick={() => setMenu(!menu)}>
+            <Action aria-label="提及成员、智能体或小队" onClick={() => {setMentionQuery("");setMenu(!menu);}}>
               <AtSign size={16} />
-              {text("mention")}
-            </Action>}
+              {!detail && text("mention")}
+            </Action>
             {menu && (
               <div
                 className="team-mention-menu"
@@ -425,9 +424,7 @@ export function TimelineComposer({
                     </span>
                   </button>
                 ))}
-                {!people.agents.data?.length && (
-                  <small>{text("noAgents")}</small>
-                )}
+                {!candidates.length && <small>没有匹配的成员、智能体或小队</small>}
               </div>
             )}
           </div>

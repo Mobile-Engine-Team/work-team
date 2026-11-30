@@ -235,7 +235,7 @@ html.openwork-electron .mw-handoff-body .project-start-list {scrollbar-width:aut
   width:12px; height:12px;
 }
 .mw-blueprint .project-canvas-tools button {
-  height:32px; min-height:32px; padding:5px 8.5px; font-size:12px;
+  height:32px; min-height:32px; padding:5px 9px; font-size:12px;
 }
 .mw-blueprint .project-canvas-tools .team-select-trigger {
   height:36px; min-height:36px; padding:0 12px; gap:9px; max-width:100%;

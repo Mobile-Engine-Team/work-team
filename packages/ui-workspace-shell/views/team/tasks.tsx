@@ -12,7 +12,7 @@ import { ensureAgentAuth, runFailureHint } from "./model-auth";
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { Search, Columns3, Bot, Plus, ChevronLeft, ChevronRight, FileText } from "../icons";
-import { LayoutList, PanelRight, Play } from "lucide-react";
+import { LayoutList, Play } from "lucide-react";
 import { canAssignAgentToIssue } from "@multica/core/permissions";
 import { BUILT_IN_STATUS_ORDER } from "@multica/core/issues/config/status";
 import type {
@@ -142,6 +142,7 @@ export function NewTask({
   source,
   initialOwner,
   initialFields,
+  parentIssue,
   draft: suppliedDraft,
   onDraftChange,
   onDiscard,
@@ -151,6 +152,7 @@ export function NewTask({
   inline?: boolean;
   onClose: () => void;
   onCreated: (id: string, title: string) => void | Promise<void>;
+  parentIssue?: string;
   followup?: {
     project: Pick<Project, "id" | "title">;
     topicID: string;
@@ -341,6 +343,7 @@ export function NewTask({
     }
     const issue = await teamApi.createIssue({
       suppress_run: true,
+      parent_issue_id: parentIssue,
       title: title.trim(),
       description: context,
       status,
@@ -729,13 +732,13 @@ export function TaskDetail({ id }: { id: string }) {
   const commentFile = useRef<HTMLInputElement>(null);
   const source = useIssueSource(id,!archived);
   const children = useTeamQuery(["issue-children", id], () => teamApi.listChildIssues(id),!archived);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [chatIssueId, setChatIssueId] = useState("");
   const chatOpen = chatIssueId === id;
   const chatWidth = useSidebarWidth("right", "task-chat");
-  useEffect(() => { setChatIssueId(""); setInspectorOpen(true); }, [id]);
+  useEffect(() => { setChatIssueId(""); }, [id]);
   const [followupPanel, setFollowupPanel] = useState("");
   const [showSubscribers, setShowSubscribers] = useState(false);
+  const [newChild,setNewChild] = useState(false);
   const changeSubscriber = useTeamAction(async ({id: memberId, add}: {id: string; add: boolean}) => {
     if (archived) await setArchivedTaskPreference(workspace.id, id, "subscription", add, memberId);
     else if (add) await teamApi.subscribeToIssue(id, memberId, "member");
@@ -885,22 +888,18 @@ export function TaskDetail({ id }: { id: string }) {
     ? people.squads.data?.find(s => s.id === item.assignee_id && !s.archived_at)?.leader_id : null;
   const canRun = !archived && !!runAgent && !!people.agents.data?.some(a => a.id === runAgent && !a.archived_at && people.allowed(a));
   return (
-    <section className="v3-issue-detail" aria-label="任务详情">
+    <section className="v3-issue-detail" aria-label="任务详情" data-project-document={fromProject}>
       <nav className="v3-issue-toolbar">
         <button aria-label={fromSquad?"返回小队":fromAgent?"返回智能体":fromProject?"返回项目":"返回看板"} onClick={()=>navigate(backUrl)}><ChevronLeft size={17}/></button>
         <span className="v3-issue-breadcrumb">{sourceProject.data?.title || "任务"}<ChevronRight size={12}/><strong>{item.identifier} {item.title}</strong></span>
         {sourceRoute && <button onClick={()=>navigate(sourceRoute)}>{text("backToPersonal")}</button>}
         {fromProject && <button onClick={()=>navigate(listUrl)}>{text("backToTasks")}</button>}
-        {!archived && item.project_id && <button onClick={()=>navigate(projectUrl+"&section=blueprint")}>查看项目计划</button>}
+        {fromProject && <button onClick={()=>navigate(projectUrl+"&section=blueprint")}>查看项目计划</button>}
         {[-1,1].map(offset=>{
           const index=taskIds.indexOf(id),adjacent=index>=0?taskIds[index+offset]:null;
           return <button key={offset} aria-label={offset<0?"上一个任务":"下一个任务"} disabled={!adjacent} onClick={()=>{if (adjacent) openAdjacent(adjacent);}}>
             {offset<0?<ChevronLeft size={15}/>:<ChevronRight size={15}/>}</button>
         })}
-        <button className="v3-task-rail-toggle" aria-label="任务右侧栏" aria-expanded={inspectorOpen || chatOpen} onClick={()=>{
-          if(chatOpen) setChatIssueId("");
-          setInspectorOpen(!(inspectorOpen || chatOpen));
-        }}><PanelRight size={16}/></button>
         <button className="v3-mobile-side-chat" aria-label="发起会话" onClick={() => setChatIssueId(id)}><Bot size={17}/></button>
         <TaskDetailMenu issue={item} onEdit={editIssue} onWake={()=>setFollowupPanel("schedule")}
           onCopy={copy=>navigate(`/team/${workspace.slug}/issue/${copy}`)}
@@ -916,16 +915,17 @@ export function TaskDetail({ id }: { id: string }) {
           people.squads.error
         }
       />
-      <div className="v3-issue-columns" data-inspector-open={inspectorOpen || chatOpen} data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
+      <div className="v3-issue-columns" data-inspector-open={true} data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
         <div className="v3-issue-main"><TimelineComposer key={item.id} heading="动态" runs={visibleRuns} issue={item} entries={visibleEntries} people={people} fileInput={commentFile}
           linkedActivityCount={source.conversations?.length}
-          activityContext={!!source.conversations?.length && <IssueSource data={source} mode="activity"/>}
+          activityContext={!fromProject && !!source.conversations?.length && <IssueSource data={source} mode="activity"/>}
           sectionId={activeTaskSection} onSectionChange={sectionId => setTaskSection({issueId: id, id: sectionId})}
-          sections={archived ? undefined : [
+          sections={archived || fromProject ? undefined : [
             {id:"conversations",title:"会话",count:source.conversations?.length,body:<IssueSource data={source} mode="list"/>},
             {id:"children",title:"子任务",count:children.data?.issues.length,body:<div className="v3-task-children"><Failure error={children.error}/>
               {children.data?.issues.map(child=><button type="button" key={child.id} onClick={()=>openAdjacent(child.id)}><FileText size={14}/><span>{child.title}</span><ChevronRight size={13}/></button>)}
               {children.data?.issues.length === 0 && <p>没有子任务</p>}
+              <Action onClick={()=>setNewChild(true)}><Plus size={14}/>添加子任务</Action>
               <TaskProjectContext issue={item}/>
             </div>},
           ]}
@@ -1000,9 +1000,10 @@ export function TaskDetail({ id }: { id: string }) {
               <TeamMarkdown content={squadFeedback.content || ""} />
             </section>
           )}
+          {fromProject && <TaskProjectContext issue={item}/>}
           </TimelineComposer>
         </div>
-        <aside id="v3-task-detail-rail" className="v3-issue-inspector" hidden={!inspectorOpen && !chatOpen}>
+        <aside id="v3-task-detail-rail" className="v3-issue-inspector">
           {chatOpen && <>
             <SidebarResize side="right" controls="v3-task-detail-rail" label="调整任务聊天宽度" setWidth={chatWidth.setWidth} save={chatWidth.save}/>
             <SidePanel key={id} ws={workspace.id} kind={archived ? "archived-issue" : "issue"} issue={item} id={id} close={() => setChatIssueId("")}/>
@@ -1083,6 +1084,7 @@ export function TaskDetail({ id }: { id: string }) {
           </section>
         </aside>
       </div>
+      {newChild && <NewTask parentIssue={id} initialFields={{projectID:item.project_id || ""}} onClose={()=>setNewChild(false)} onCreated={async()=>{setNewChild(false);await children.refetch();}}/>}
       {edit && (
         <Modal title={text("editTask")} onClose={() => setEdit(false)}>
           <Field label={text("taskTitle")}>

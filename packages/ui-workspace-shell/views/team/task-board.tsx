@@ -22,6 +22,7 @@ import { copyIssue } from "./task-properties";
 import { splitProjectRequirements } from "./project-requirements";
 import { TaskDate } from "./task-date";
 import { TaskTableLabels } from "./task-table-labels";
+import { UserActionError } from "./action-error";
 import { archivedTaskPins, setArchivedTaskPreference, archivedTaskLabels, isArchivedTask, deleteArchivedTask, readArchivedTask, updateArchivedTask } from "./task-history";
 import "./task-board.css";
 
@@ -376,6 +377,21 @@ export function TaskBoard({
   const existingViews = useTeamQuery(["issue-views"], () =>
     teamApi.listIssueViews({ scope_type: "workspace" }),
   );
+  const [directoryEdit,setDirectoryEdit]=useState<{id:string;name:string;remove:boolean}|null>(null);
+  const directoryAction=useTeamAction(async()=>{
+    if(!directoryEdit)return;
+    const item=existingViews.data?.find(view=>view.id===directoryEdit.id);
+    if(!item)throw new UserActionError("此视图已被删除，请刷新列表");
+    if(directoryEdit.remove)await teamApi.deleteIssueView(item.id);
+    else {
+      const name=directoryEdit.name.trim();
+      if(!name)throw new UserActionError("请输入视图名称");
+      if(["我的任务","我的智能体在做","全部任务",...(projects.data?.projects||[]).map(project=>project.title),...(existingViews.data||[]).filter(view=>view.id!==item.id).map(view=>view.name)].includes(name))throw new UserActionError("已存在同名视图");
+      await teamApi.updateIssueView(item.id,{name,expected_revision:item.revision,query:item.query,display:item.display});
+      openSavedView(item.id,String(item.query.route));
+    }
+    setDirectoryEdit(null);
+  });
   const activeView = existingViews.data?.find(
     (v) => v.id === params.get("saved"),
   );
@@ -387,6 +403,10 @@ export function TaskBoard({
     setViewDialog(false);
   });
   const saveView = useTeamAction(async (updateExisting: boolean) => {
+    const name = viewName.trim();
+    if (!name) throw new UserActionError("请输入视图名称");
+    if (["我的任务", "我的智能体在做", "全部任务", ...(projects.data?.projects || []).map(project => project.title), ...(existingViews.data || []).filter(v => !updateExisting || v.id !== activeView?.id).map(v => v.name)].includes(name))
+      throw new UserActionError("已存在同名视图");
     const saved = new URLSearchParams(params);
     saved.delete("cursor");
     saved.delete("before");
@@ -395,7 +415,7 @@ export function TaskBoard({
     const v =
       updateExisting && activeView
         ? await teamApi.updateIssueView(activeView.id, {
-            name: viewName.trim() || activeView.name,
+            name,
             expected_revision: activeView.revision,
             query: { route: saved.toString() },
             display: { layout },
@@ -403,7 +423,7 @@ export function TaskBoard({
         : await teamApi.createIssueView({
             scope_type: "workspace",
             visibility: "private",
-            name: viewName.trim(),
+            name,
             definition_version: 1,
             query: { route: saved.toString() },
             display: { layout },
@@ -815,14 +835,33 @@ export function TaskBoard({
       if (["mine","agents","all"].includes(view.id)) setParams(new URLSearchParams("view=tasks&"+view.route));
       else openSavedView(view.id,view.route);
     };
-    const create=()=>{setViewName("");setViewDialog(true)};
+    const create=()=>{saveView.reset();setViewName("");setViewDialog(true)};
     return <section className="v3-view-directory">
-      <header><h1><Layers size={16}/>全部视图</h1><Action primary onClick={create}><Plus size={16}/>新建视图</Action></header>
+      <header><h1><ClipboardCheck size={16}/>全部视图<ChevronDown size={12}/></h1><Action primary onClick={create}><Plus size={16}/>新建视图</Action></header>
       <div className="v3-view-rows">{views.map(view=><article key={view.id}><Layers size={18}/>
         <button aria-label={view.name} onClick={()=>show(view)}><strong>{view.name}</strong>
           <small>{facets.filter(key=>new URLSearchParams(view.route).has(key)).length} 项筛选</small></button>
+        {!["mine","agents","all"].includes(view.id)&&<DropdownMenu>
+          <DropdownMenuTrigger aria-label={view.name+"视图操作"}><MoreHorizontal size={15}/></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={()=>{directoryAction.reset();setDirectoryEdit({id:view.id,name:view.name,remove:false})}}><Pencil size={14}/>编辑视图</DropdownMenuItem>
+            <DropdownMenuItem onClick={()=>{directoryAction.reset();setDirectoryEdit({id:view.id,name:view.name,remove:true})}}><Trash2 size={14}/>删除视图</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>}
         <button aria-label={"打开视图 "+view.name} onClick={()=>show(view)}><ChevronRight size={15}/></button>
-      </article>)}</div><Failure error={existingViews.error} retry={()=>void existingViews.refetch()}/>{viewEditor}
+      </article>)}<button className="v3-directory-add" onClick={create}><Plus size={15}/>新建视图</button></div><Failure error={existingViews.error} retry={()=>void existingViews.refetch()}/>
+      {viewDialog&&<Modal title="保存视图" className="v3-directory-view-dialog" onClose={()=>setViewDialog(false)}>
+        <div className="v3-directory-dialog-body"><Field label="视图名称"><Input autoFocus aria-label="视图名称" placeholder="例如：本周需要跟进" value={viewName} onChange={event=>{saveView.reset();setViewName(event.target.value)}} onKeyDown={event=>{if(event.key==="Enter"&&!event.nativeEvent.isComposing&&viewName.trim()&&!saveView.isPending){event.preventDefault();saveView.mutate(false)}}}/></Field>
+        <Failure error={saveView.error}/>
+        </div>
+        <footer><Action onClick={()=>setViewDialog(false)}>取消</Action><Action primary disabled={saveView.isPending||!viewName.trim()} onClick={()=>saveView.mutate(false)}>保存视图</Action></footer>
+      </Modal>}
+      {directoryEdit&&<Modal title={directoryEdit.remove?"删除视图":"编辑视图"} className="v3-directory-view-dialog" onClose={()=>setDirectoryEdit(null)}>
+        <div className="v3-directory-dialog-body">{directoryEdit.remove?<p>删除视图“{directoryEdit.name}”？任务数据会保留。</p>:<Field label="视图名称"><Input autoFocus aria-label="视图名称" placeholder="例如：本周需要跟进" value={directoryEdit.name} onChange={event=>{directoryAction.reset();setDirectoryEdit({...directoryEdit,name:event.target.value})}} onKeyDown={event=>{if(event.key==="Enter"&&!event.nativeEvent.isComposing&&directoryEdit.name.trim()&&!directoryAction.isPending){event.preventDefault();directoryAction.mutate()}}}/></Field>}
+        <Failure error={directoryAction.error}/>
+        </div>
+        <footer><Action onClick={()=>setDirectoryEdit(null)}>取消</Action><Action primary disabled={directoryAction.isPending||!directoryEdit.name.trim()} onClick={()=>directoryAction.mutate()}>{directoryEdit.remove?"删除":"保存视图"}</Action></footer>
+      </Modal>}
     </section>;
   }
   return (
