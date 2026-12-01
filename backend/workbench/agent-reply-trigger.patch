@@ -1,0 +1,69 @@
+diff --git a/server/internal/handler/comment.go b/server/internal/handler/comment.go
+index 5b6bdca..65bdd40 100644
+--- a/server/internal/handler/comment.go
++++ b/server/internal/handler/comment.go
+@@ -2784,9 +2784,16 @@ func (h *Handler) computeCommentAgentTriggers(ctx context.Context, issue db.Issu
+ 	if hasAgentOrSquadMention(mentions) {
+ 		return h.resolveMentionedAgentCommentTriggers(ctx, issue, mentions, actorType, actorID, opts)
+ 	}
+-	// Human discussion is context, never an implicit request to run an agent.
+-	// Preview, submission, edits and completion replay share this decision.
++	// MW keeps ordinary discussion and assignee fallbacks explicit-only, but a
++	// direct reply to an agent comment continues that agent turn.
+ 	if actorType == "member" && !h.cfg.NativeCommentRouting {
++		if parentComment != nil && parentComment.AuthorType == "agent" && !parentComment.DeletedAt.Valid {
++			trigger, ok := h.routeReplyToParentAuthor(ctx, issue, parentComment, actorType, actorID, opts)
++			if !ok {
++				return nil, nil
++			}
++			return []commentAgentTrigger{trigger}, nil
++		}
+ 		return nil, nil
+ 	}
+ 	if util.HasMentionAll(mentions) {
+diff --git a/server/internal/handler/mw_explicit_comment_test.go b/server/internal/handler/mw_explicit_comment_test.go
+index 05bb9f2..812ed06 100644
+--- a/server/internal/handler/mw_explicit_comment_test.go
++++ b/server/internal/handler/mw_explicit_comment_test.go
+@@ -36,7 +36,7 @@ func TestMWMemberCommentsRequireExplicitAgentTarget(t *testing.T) {
+ 			root := dbfx.Comment(t, issueID, fmt.Sprintf("[@leader](mention://agent/%s) original request", leader))
+ 			leaderReply := dbfx.Comment(t, issueID, "leader response", testutil.Cols{"author_type": "agent", "author_id": leader, "parent_id": root})
+ 			dbfx.Task(t, leader, testutil.Cols{"runtime_id": runtimeID, "issue_id": issueID, "trigger_comment_id": root, "status": "completed"})
+-			for _, parent := range []string{"", root, leaderReply} {
++			for _, parent := range []string{"", root} {
+ 				for _, content := range []string{"普通留言", fmt.Sprintf("[@member](mention://member/%s) 请查阅", testUserID)} {
+ 					body := map[string]any{"content": content}
+ 					if parent != "" {
+@@ -59,6 +59,32 @@ func TestMWMemberCommentsRequireExplicitAgentTarget(t *testing.T) {
+ 					}
+ 				}
+ 			}
++			replyBody := map[string]any{"content": "继续完善", "parent_id": leaderReply}
++			var preview CommentTriggerPreviewResponse
++			req := withURLParam(newRequest(http.MethodPost, "/api/issues/"+issueID+"/comment-trigger-preview", replyBody), "id", issueID)
++			testutil.Call(t, testHandler.PreviewCommentTriggers, req).Want(http.StatusOK).JSON(&preview)
++			if len(preview.Agents) != 1 || preview.Agents[0].ID != leader {
++				t.Fatalf("reply to agent preview = %+v", preview.Agents)
++			}
++			if preview.Agents[0].Source != string(commentTriggerSourceThreadParent) {
++				t.Fatalf("reply to agent source = %s", preview.Agents[0].Source)
++			}
++			req = withURLParam(newRequest(http.MethodPost, "/api/issues/"+issueID+"/comments", replyBody), "id", issueID)
++			testutil.Call(t, testHandler.CreateComment, req).Want(http.StatusCreated)
++			tasks, err := testHandler.Queries.ListTasksByIssue(ctx, parseUUID(issueID))
++			if err != nil {
++				t.Fatal(err)
++			}
++			if len(tasks) != 2 {
++				t.Fatalf("reply to agent enqueued %d tasks, want 2", len(tasks))
++			}
++			follow := tasks[0]
++			if uuidToString(follow.TriggerCommentID) == root {
++				follow = tasks[1]
++			}
++			if uuidToString(follow.AgentID) != leader || follow.Status != "queued" {
++				t.Fatalf("reply to agent follow-up = %+v", follow)
++			}
+ 		})
+ 	}
+ }
