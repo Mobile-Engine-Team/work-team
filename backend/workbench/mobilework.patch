@@ -89,7 +89,7 @@
 +					err = h.WorkbenchPi.RequireReady()
 +				}
 +			} else {
-+				model, err = mobilework.Model()
++				model, err = mobilework.ResolveModel(h.workspaceWorkModel(r.Context(), uuidToString(m.WorkspaceID)))
 +			}
 +			if err != nil {
 +				writeError(w, 503, err.Error())
@@ -200,7 +200,7 @@
 +				progress("Work 正在思考")
 +				// Do not forward prior board claims or permission-bound records into
 +				// an answer that cannot carry their evidence IDs.
-+				turn, err = mobilework.Conversation(ctx, chatHistory+"\n"+input, prompt)
++				turn, err = mobilework.Conversation(ctx, chatHistory+"\n"+input, prompt, h.workspaceWorkModel(ctx, uuidToString(m.WorkspaceID)))
 +			}
 +			if err == nil && turn.Kind == "chat" {
 +				view := workbench.View{SchemaVersion: 2, Title: "Work", Intent: prompt,
