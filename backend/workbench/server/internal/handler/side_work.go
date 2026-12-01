@@ -7,15 +7,24 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/internal/mobilework"
+	"github.com/multica-ai/multica/server/internal/workbench"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
 func mockWork() bool { return os.Getenv("MOBILEWORK_WORK_ADAPTER") == "mock" }
-func (h *Handler) workText(ctx context.Context, instructions, input, prompt string) (string, error) {
+
+func (h *Handler) workspaceWorkModel(ctx context.Context, workspaceID string) string {
+	var model string
+	_ = h.DB.QueryRow(ctx, `SELECT coalesce(a.model,'') FROM workspace_work w JOIN agent a ON a.id=w.id WHERE w.workspace_id=$1`, workspaceID).Scan(&model)
+	return model
+}
+
+func (h *Handler) workText(ctx context.Context, workspaceID, instructions, input, prompt string) (string, error) {
 	if mockWork() {
 		if strings.Contains(prompt, "【模拟失败】") {
 			return "", errors.New("Mock 运行失败")
@@ -26,21 +35,47 @@ func (h *Handler) workText(ctx context.Context, instructions, input, prompt stri
 		}
 		return "【Mock】已读取可见上下文：\n" + string(contextText) + "\n\n本次问题：" + prompt, nil
 	}
-	return mobilework.Run(ctx, instructions, input, prompt)
+	return mobilework.Run(ctx, instructions, input, prompt, h.workspaceWorkModel(ctx, workspaceID))
 }
 func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string, id pgtype.UUID) (string, error) {
 	var input string
 	if kind == "room" {
 		err := h.DB.QueryRow(ctx, `SELECT r.title || E'\n' || coalesce((SELECT string_agg(recent.content,E'\n' ORDER BY recent.created_at,recent.id) FROM (
-			SELECT content,created_at,id FROM collaboration_message WHERE room_id=r.id ORDER BY created_at DESC,id DESC LIMIT 24) recent),'')`+visibleRoom+" AND r.id=$3", m.WorkspaceID, m.UserID, id).Scan(&input)
+			SELECT cm.id,cm.created_at,'成员：' || cm.content || CASE WHEN cw.status='completed' THEN E'\nWork：' || cw.answer ELSE '' END AS content
+            FROM collaboration_message cm LEFT JOIN collaboration_work cw ON cw.message_id=cm.id
+            WHERE cm.room_id=r.id ORDER BY cm.created_at DESC,cm.id DESC LIMIT 24) recent),'')`+visibleRoom+" AND r.id=$3", m.WorkspaceID, m.UserID, id).Scan(&input)
 		return input, err
 	}
 	if kind == "workbench" {
 		// Work conversations are visible only to their owner, even within a team.
-		err := h.DB.QueryRow(ctx, `SELECT c.title || E'\n' || coalesce((SELECT string_agg(recent.prompt,E'\n' ORDER BY recent.created_at,recent.id) FROM (
-			SELECT id,prompt,created_at FROM workbench_message WHERE conversation_id=c.id AND workspace_id=c.workspace_id AND owner_id=c.owner_id ORDER BY created_at DESC,id DESC LIMIT 24) recent),'')
-			FROM workbench_conversation c WHERE c.workspace_id=$1 AND c.owner_id=$2 AND c.id=$3`, m.WorkspaceID, m.UserID, id).Scan(&input)
-		return input, err
+		var title string
+		err := h.DB.QueryRow(ctx, `SELECT title FROM workbench_conversation WHERE workspace_id=$1 AND owner_id=$2 AND id=$3`, m.WorkspaceID, m.UserID, id).Scan(&title)
+		if err != nil {
+			return "", err
+		}
+		corpus, err := workbench.Load(ctx, h.DB, uuidToString(m.WorkspaceID), time.Now())
+		if err != nil {
+			return "", err
+		}
+		rows, err := h.DB.Query(ctx, `SELECT prompt,result FROM (SELECT id,prompt,result,created_at FROM workbench_message WHERE conversation_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed' ORDER BY created_at DESC,id DESC LIMIT 16) recent ORDER BY created_at,id`, id, m.WorkspaceID, m.UserID)
+		if err != nil {
+			return "", err
+		}
+		defer rows.Close()
+		turns := []workbench.ContextTurn{}
+		for rows.Next() {
+			var prompt string
+			var raw []byte
+			if err := rows.Scan(&prompt, &raw); err != nil {
+				return "", err
+			}
+			result := benchDecodeResult(raw)
+			if result == nil || !benchVisible(result, corpus) {
+				continue
+			}
+			turns = append(turns, workbench.ContextTurn{Question: prompt, Answer: workbench.ContextAnswer(result)})
+		}
+		return title + "\n" + workbench.ConversationContext(turns, false), rows.Err()
 	}
 	if kind == "agent-chat" {
 		err := h.DB.QueryRow(ctx, `SELECT s.title || E'\n' || coalesce((SELECT string_agg(recent.role || '：' || recent.content,E'\n' ORDER BY recent.created_at,recent.id) FROM (
@@ -54,7 +89,7 @@ func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string,
 			WHERE i.workspace_id=$1 AND m.user_id=$2 AND i.id=$3`, m.WorkspaceID, m.UserID, id).Scan(&input)
 		return input, err
 	}
-	err := h.DB.QueryRow(ctx, `SELECT i.title||E'\n'||coalesce(i.description,'') FROM issue i JOIN member m ON m.workspace_id=i.workspace_id
+	err := h.DB.QueryRow(ctx, `SELECT i.title||E'\n'||coalesce(i.description,'')||E'\n状态：'||i.status||E'\n最近动态：'||coalesce((SELECT string_agg(recent.content,E'\n' ORDER BY recent.created_at,recent.id) FROM (SELECT id,created_at,content FROM comment WHERE issue_id=i.id AND deleted_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 16) recent),'') FROM issue i JOIN member m ON m.workspace_id=i.workspace_id
 		WHERE i.workspace_id=$1 AND m.user_id=$2 AND i.id=$3`, m.WorkspaceID, m.UserID, id).Scan(&input)
 	return input, err
 }
@@ -164,7 +199,7 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 	if body.Permission == "full" {
 		instructions += "用户选择了完全访问偏好。当前临时聊天只提供上述获准材料，没有额外的工具或系统权限。"
 	}
-	answer, err := h.workText(r.Context(), instructions, string(runes)+sideFileContext(body.Files), prompt)
+	answer, err := h.workText(r.Context(), uuidToString(m.WorkspaceID), instructions, string(runes)+sideFileContext(body.Files), prompt)
 	if err != nil {
 		writeError(w, 503, fmt.Sprint(err))
 		return
