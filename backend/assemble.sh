@@ -23,6 +23,8 @@ GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespa
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/backend.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/backend/workbench/mobilework.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/backend/workbench/experience.patch"
+GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/agent-reply-trigger.patch"
+GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/a2ui-view-fallback.patch"
 cp -R "$root/backend/workbench/server/." "$target/server/"
 # Keep this development API loopback-only; leave profiling and maintenance disabled.
 python3 - "$target/server" <<'PY'
@@ -58,7 +60,7 @@ source = replace_once(path.read_text(), 'r.Post("/api/workbench/conversations", 
 path.write_text(source)
 
 # The managed Work assistant uses the same Mobile Coder transport as the
-# daemon. It uses trusted, short-lived config and does not auto-approve tools.
+# daemon. Keep --yolo so permission prompts cannot stall ManagedMC runs.
 path = server / "pkg/agent/agent.go"
 source = replace_once(path.read_text(), 'type Config struct {', '''type Config struct {
 	// ManagedMC uses only Env and Mobile Coder's configured permission policy.
@@ -67,10 +69,8 @@ source = replace_once(path.read_text(), 'type Config struct {', '''type Config s
 path.write_text(source)
 path = server / "pkg/agent/mc.go"
 source = replace_once(path.read_text(), 'binary = "mc"', 'binary = "mobile-coder"')
-source = replace_once(source, 'args := []string{"run", "--format", "json", "--yolo"}', '''args := []string{"run", "--format", "json"}
-	if !b.cfg.ManagedMC {
-		args = append(args, "--yolo")
-	} else {
+source = replace_once(source, 'args := []string{"run", "--format", "json", "--yolo"}', '''args := []string{"run", "--format", "json", "--yolo"}
+	if b.cfg.ManagedMC {
 		args = append(args, "--agent", "work", "--title", "Work")
 	}''')
 source = replace_once(source, 'cmd.Env = buildEnv(b.cfg.Env)', '''if b.cfg.ManagedMC {
