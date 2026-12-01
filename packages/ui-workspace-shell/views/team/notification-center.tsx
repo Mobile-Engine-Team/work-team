@@ -6,6 +6,8 @@ import type {InboxItem} from "@multica/core/types";
 import {z} from "zod";
 import {request} from "../workbench/api";
 import {teamApi,useTeam,useTeamAction,useTeamQuery} from "./client";
+import {useDevicePreferences} from "./device-preferences";
+import {playMessageSound,unlockNotificationSound} from "./notification-sound";
 import {Failure} from "./ui";
 
 const roomContexts=z.record(z.string(),z.object({actor:z.string(),preview:z.string(),source:z.string()}));
@@ -41,6 +43,8 @@ export function NotificationCenter(){
   const [open,setOpen]=useState(false),[all,setAll]=useState(false),[toastId,setToastId]=useState("");
   const trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLElement>(null),previous=useRef<Set<string>|null>(null);
   const items=useNotificationItems();
+  const device=useDevicePreferences();
+  const soundEnabled=device.data?.messageSound!==false;
   const unread=items.data?.filter(item=>!item.read)||[];
   const rows=all?(items.data||[]):unread;
   const toast=unread.find(item=>item.id===toastId);
@@ -57,18 +61,25 @@ export function NotificationCenter(){
   const markAll=useTeamAction(()=>teamApi.markAllInboxRead());
   const close=()=>{setOpen(false);trigger.current?.focus()};
   useEffect(()=>{
+    const unlock=()=>unlockNotificationSound();
+    window.addEventListener("pointerdown",unlock,{once:true,passive:true});
+    window.addEventListener("keydown",unlock,{once:true});
+    return ()=>{window.removeEventListener("pointerdown",unlock);window.removeEventListener("keydown",unlock)};
+  },[]);
+  useEffect(()=>{
     const base=document.title.replace(/^\(\d+\+?\) /,"");
     document.title=unread.length?`(${badge(unread.length)}) ${base}`:base;
     return ()=>{document.title=base};
   },[unread.length]);
   useEffect(()=>{
     if(!items.data)return;
-    if(previous.current && !open && document.visibilityState==="visible" && document.hasFocus()){
-      const latest=items.data.find(item=>!item.read&&!item.details?.invitation_id&&!previous.current?.has(item.id));
-      if(latest)setToastId(latest.id);
+    const fresh=items.data.find(item=>!item.read&&!item.details?.invitation_id&&!previous.current?.has(item.id));
+    if(previous.current && fresh){
+      if(soundEnabled)playMessageSound();
+      if(!open && document.visibilityState==="visible" && document.hasFocus())setToastId(fresh.id);
     }
     previous.current=new Set(items.data.map(item=>item.id));
-  },[items.data,open]);
+  },[items.data,open,soundEnabled]);
   useEffect(()=>{
     if(!toastId)return;
     const timer=window.setTimeout(()=>setToastId(""),7000);
