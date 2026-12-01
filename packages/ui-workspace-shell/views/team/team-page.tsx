@@ -41,7 +41,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const queryClient = useQueryClient();
   // Start once per authenticated session, independently of the selected page.
   // Query deduplication also handles React strict effects and workspace switches.
-  useQuery({
+  const autoDaemon = useQuery({
     queryKey: ["team", "daemon-autostart", session.user.data?.id],
     enabled: session.signedIn && !!session.user.data,
     staleTime: Infinity,
@@ -152,7 +152,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
 
       </header>
       <Failure
-        error={spaces.error || invites.error || action.error || accept.error}
+        error={spaces.error || invites.error || action.error || accept.error || autoDaemon.error}
       />
       {workspace ? (
         <TeamScope
