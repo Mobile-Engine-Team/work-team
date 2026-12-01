@@ -5,7 +5,7 @@ import { access, mkdir, readFile, readdir, rename, unlink, writeFile } from 'nod
 import { join, dirname } from 'node:path'
 import { createTeamModelAuth } from './team-model-auth.js'
 import { createTeamPersonal } from './team-personal.js'
-import { configureMobileCoder, mobileCoderConfigPath } from './mobile-coder-config.js'
+import { productHome, productPiAgentDir, productXdgEnv } from './product-runtime-env.js'
 import { nativeDialog } from './dialogs.js'
 import { promisify } from 'node:util'
 import { WorkbenchError, id, upstream } from '@team-workbench/multica-host/service'
@@ -19,11 +19,10 @@ const identityPath = directory => join(directory, 'identity.json')
 const profileName = identity => identity.profile || 'workbench'
 const configPath = (directory, identity) => join(directory, '.multica', 'profiles', profileName(identity), 'config.json')
 const credentialPath = directory => join(directory, 'credential.json')
-const binary = () => process.env.WORKBENCH_MULTICA_BIN
+const binary = () => process.env.WORKBENCH_WORKTEAM_BIN || process.env.WORKBENCH_MULTICA_BIN
 const fixture = () => process.env.WORKBENCH_FIXTURE
 const origin = () => process.env.WORKBENCH_API
 const managedPi = () => process.env.WORKBENCH_MANAGED_PI
-const piSettings = directory => join(directory, 'workbench-pi')
 
 async function read(file) {
   try { return JSON.parse(await readFile(file, 'utf8')) }
@@ -42,9 +41,13 @@ async function save(file, value) {
 
 function cliEnv(directory, identity) {
   const replay = process.env.WORKBENCH_ENROLL_FIXTURE === '1'
+  const cliBin = binary()
+  const pathDirs = replay
+    ? '/usr/bin:/bin:/usr/sbin:/sbin'
+    : [cliBin ? dirname(cliBin) : '', process.env.PATH].filter(Boolean).join(':')
   const env = {
     HOME: directory, USERPROFILE: directory, MULTICA_CONFIG_HOME: directory,
-    PATH: replay ? '/usr/bin:/bin:/usr/sbin:/sbin' : process.env.PATH,
+    PATH: pathDirs,
     SHELL: '/bin/sh', TMPDIR: process.env.TMPDIR, CODEX_HOME: join(directory, '.codex'),
     MULTICA_DAEMON_ID: identity.daemonId, MULTICA_LAUNCHED_BY: 'team-workbench',
     MULTICA_DAEMON_AUTO_UPDATE: 'false', MULTICA_DAEMON_AUTO_RELOAD: 'false', DO_NOT_TRACK: '1',
@@ -59,49 +62,20 @@ function cliEnv(directory, identity) {
       MULTICA_AGENT_RUNTIME_NAME: 'Workbench Fixture', MULTICA_DAEMON_DEVICE_NAME: 'Workbench Fixture',
     })
   } else {
-    // MobileWork uses Mobile Coder. Reuse Multica's native mc provider and
-    // keep this config confined to the real, authenticated daemon profile.
+    // Keep daemon state under the isolated HOME, but let mc / Pi read the
+    // signed-in user's real product config, auth, and default models.
+    const home = productHome()
+    Object.assign(env, productXdgEnv(home))
     for (const key of ['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG']) {
       if (process.env[key]?.trim()) env[key] = process.env[key].trim()
     }
-    if (!env.MOBILE_CODER_CONFIG && process.env.WORKBENCH_RUNTIME) {
-      env.MOBILE_CODER_CONFIG = mobileCoderConfigPath(directory)
-    }
     env.MOBILE_CODER_DISABLE_AUTOUPDATE = '1'
-    env.MOBILE_CODER_DISABLE_MODELS_FETCH = '1'
     if (managedPi()) Object.assign(env, {
       MULTICA_PI_PATH: managedPi(),
-      PI_CODING_AGENT_DIR: piSettings(directory),
-      PI_OFFLINE: '1',
+      PI_CODING_AGENT_DIR: productPiAgentDir(home),
     })
   }
   return env
-}
-
-async function configurePi(directory) {
-  if (!managedPi() || process.env.WORKBENCH_ENROLL_FIXTURE === '1') return
-  const dest = piSettings(directory)
-  const config = await read(join(process.env.WORKBENCH_RUNTIME, 'model.private.json'))
-  if (!config) {
-    await remove(join(dest, 'models.json'))
-    await remove(join(dest, 'settings.json'))
-    return
-  }
-  const { baseUrl, model, apiKey } = config
-  if (![baseUrl, model, apiKey].every(value => typeof value === 'string' && value.trim()) || apiKey.startsWith('!')) {
-    throw new WorkbenchError(400, '本机模型配置无效。请重新运行 scripts/deploy model。')
-  }
-  await mkdir(dest, { recursive: true, mode: 0o700 })
-  await save(join(dest, 'models.json'), {
-    providers: {
-      workbench: {
-        baseUrl, apiKey, api: 'openai-completions',
-        compat: { supportsDeveloperRole: false, supportsStore: false },
-        models: [{ id: model, reasoning: false, contextWindow: 65536, maxTokens: 10000 }],
-      },
-    },
-  })
-  await save(join(dest, 'settings.json'), { defaultProvider: 'workbench', defaultModel: model })
 }
 
 async function cli(directory, identity, args) {
@@ -300,12 +274,6 @@ export function daemonController(root) {
           profile: 'wb-' + randomUUID().replaceAll('-', '').slice(0, 16) }
         await mkdir(directory, { recursive: true, mode: 0o700 })
         await save(identityPath(directory), identity)
-      }
-      await configurePi(directory)
-      if (process.env.WORKBENCH_ENROLL_FIXTURE !== '1' && !process.env.MOBILE_CODER_CONFIG?.trim()) {
-        // A missing Mobile Coder model must not disable other local CLIs.
-        // Each provider reports its own model/auth readiness in the directory.
-        await configureMobileCoder(directory, process.env.WORKBENCH_RUNTIME)
       }
       await mkdir(join(directory, '.multica', 'profiles', profileName(identity)), { recursive: true, mode: 0o700 })
       await revokeCredential(directory, identity, auth.call)
