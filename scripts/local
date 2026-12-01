@@ -142,6 +142,19 @@ def prepare_checkout():
     sp.run([ROOT/'scripts/prepare-multica.sh'],env=env,check=True)
     print('部署就绪。运行 scripts/deploy desktop 打开桌面端，或 scripts/deploy open 打开浏览器。')
 
+def remote_api():
+    """Optional remote Multica API. When set, local Host skips starting db/api."""
+    value = os.environ.get('WORKBENCH_REMOTE_API', '').strip().rstrip('/')
+    if not value:
+        return ''
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise SystemExit('WORKBENCH_REMOTE_API 必须是 http(s)://host[:port] 形式的 API 根地址')
+    return value
+
+def api_origin():
+    return remote_api() or (URL + str(PORTS['api']))
+
 def settings():
     file = STATE / 'api-signing-key'
     if not file.exists():
@@ -221,6 +234,11 @@ def wait_for(name, ready):
     raise SystemExit(f'{name} not ready, see {STATE / "logs" / (name + ".log")}')
 
 def start_api(fixture=False):
+    if remote_api():
+        # Desktop/remote clients use a shared server; do not start local db/api.
+        if status_code(remote_api() + '/health') != 200:
+            raise SystemExit('无法连接远程 API：' + remote_api() + '/health')
+        return
     if process('api'):
         # The API process can outlive PostgreSQL and reconnect when it returns.
         start_db()
@@ -272,7 +290,7 @@ def dsh_env(name, variant='default', fixture=False):
     target.mkdir(exist_ok=True)
     return LOCAL_ENV | {
         'HOME': str(target), 'DSH_HOME': str(target / ('dsh-no-inbox' if variant == 'no-inbox' else 'dsh')), 'TMPDIR': str(STATE / 'tmp') + '/',
-        'WORKBENCH_STATE': str(target), 'WORKBENCH_API': URL + str(PORTS['api']),
+        'WORKBENCH_STATE': str(target), 'WORKBENCH_API': api_origin(),
         'WORKBENCH_CLIENT': name, 'WORKBENCH_WORKTEAM_BIN': str(TOOLS / 'bin/workteam'),
         'WORKBENCH_MULTICA_BIN': str(TOOLS / 'bin/workteam'),
         'WORKBENCH_FIXTURE': str(ROOT / 'scripts/fixture-codex'),
@@ -362,7 +380,8 @@ def start_dsh(name, variant, fixture=False):
     env = dsh_env(name, variant, fixture)
     entry = STATE / name / 'entry.private'
     entry.unlink(missing_ok=True)
-    command = [DSH, '--profile', 'workbench', '--host', '127.0.0.1',
+    host = os.environ.get('WORKBENCH_HOST', '127.0.0.1').strip() or '127.0.0.1'
+    command = [DSH, '--profile', 'workbench', '--host', host,
                '--port', str(PORTS[name]), '--no-open']
     if variant == 'no-bridge':
         command[1:1] = ['--patch', ROOT / 'profiles' / (variant + '.yml')]
