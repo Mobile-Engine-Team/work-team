@@ -124,6 +124,6 @@ export function generatedDraftPatch(
     dueDate: result.draft.due_date,
     appliedDraftRequestID: result.id,
     generated: true,
-    draftConfirmed: false,
+    draftConfirmed: true,
   };
 }
