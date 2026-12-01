@@ -2,8 +2,10 @@ import { useRef, useState } from "react";
 import type { CreateIssueRequest } from "@multica/core/types";
 import { ArrowLeftRight, Plus } from "lucide-react";
 import { IDSchema, request } from "../workbench/api";
+import { resolveTaskDraftAgentId, suppressRunForAssignee, waitForTaskDraft } from "./assignee-run";
 import { teamApi, useTeam, useTeamAction, useTeamQuery } from "./client";
 import { DraftSchema, type TeamDraft } from "./draft";
+import { ensureAgentAuth } from "./model-auth";
 import { TaskDate } from "./task-date";
 import { UploadFiles } from "./task-files";
 import { useStatuses, useTeamPeople } from "./tasks";
@@ -23,7 +25,7 @@ type TaskComposerProps = {
 );
 
 export function RoomTaskComposer({ message, title, description, projectID, direct, initialOwner, onClose, onCreated }: TaskComposerProps) {
-  const { workspace } = useTeam();
+  const { workspace, user } = useTeam();
   const people = useTeamPeople();
   const statuses = useStatuses();
   const projects = useTeamQuery(["projects"], () => teamApi.listProjects());
@@ -49,20 +51,47 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
       const [kind, assignee_id] = (agent ? executor?.value || "none" : draft.owner).split(":");
       const assignee_type = kind === "member" || kind === "agent" || kind === "squad" ? kind : undefined;
       requestID.current ??= crypto.randomUUID();
-      const details = draft.description.trim();
+      let details = draft.description.trim();
+      let taskTitle = agent ? Array.from(details.split("\n")[0]).slice(0, 40).join("").trim() : draft.title.trim();
+      let dueDate = agent ? "" : draft.dueDate;
+      if (agent) {
+        const choice = executor!.value;
+        const leader = choice.startsWith("squad:")
+          ? people.squads.data?.find((s) => s.id === choice.slice(6))?.leader_id
+          : choice.startsWith("agent:")
+            ? choice.slice(6)
+            : choice;
+        if (leader && leader !== "work" && !people.agents.data?.some((a) => a.id === leader && a.system_key === "mobilework")) {
+          await ensureAgentAuth(leader, user.id, workspace.id);
+        }
+        const pending = await teamApi.generateTaskDraft({
+          request_id: crypto.randomUUID(),
+          agent_id: resolveTaskDraftAgentId(choice, people.agents.data),
+          prompt: details,
+          project_id: draft.projectID || undefined,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        });
+        const generated = await waitForTaskDraft(pending.id);
+        if (generated.status !== "succeeded" || !generated.draft) {
+          throw new Error(generated.error || "智能体起草失败，请重试");
+        }
+        taskTitle = generated.draft.title.trim() || taskTitle;
+        details = generated.draft.description.trim() || details;
+        dueDate = generated.draft.due_date || "";
+      }
       const input: CreateIssueRequest = {
-        title: agent ? Array.from(details.split("\n")[0]).slice(0, 40).join("").trim() : draft.title.trim(),
+        title: taskTitle,
         description: details,
-        status: agent ? "backlog" : draft.status,
+        status: agent ? "todo" : draft.status,
         priority: agent ? "none" : draft.priority,
-
         ...(assignee_type && assignee_id && { assignee_type, assignee_id }),
-        ...(!agent && { start_date: draft.startDate, due_date: draft.dueDate, label_names: draft.labels.split(/[,，]/).map(s => s.trim()).filter(Boolean) }),
+        ...(!agent && { start_date: draft.startDate, label_names: draft.labels.split(/[,，]/).map(s => s.trim()).filter(Boolean) }),
+        ...(dueDate && { due_date: dueDate }),
         attachment_ids: draft.files.map(file => file.id),
       };
       const result = message
         ? await request(workspace.id, `/room-messages/${message}/task`, IDSchema, { ...input, request_id: requestID.current, project_id: draft.projectID || null })
-        : await teamApi.createIssue({ ...input, project_id: draft.projectID || undefined, suppress_run: true });
+        : await teamApi.createIssue({ ...input, project_id: draft.projectID || undefined, suppress_run: suppressRunForAssignee(assignee_type) });
       onCreated(result.id, keepOpen);
       if (keepOpen) {
         requestID.current = null;
