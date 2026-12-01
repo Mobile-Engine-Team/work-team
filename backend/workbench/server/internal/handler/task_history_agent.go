@@ -64,14 +64,14 @@ func (h *Handler) RunHistoryCommentAgents(ctx context.Context) {
 			continue
 		}
 		run, cancel := context.WithTimeout(ctx, 95*time.Second)
-		answer, failed := h.historyAgentAnswer(run, agent, ws, uid, title, description, prompt)
+		answer, failed := h.historyAgentAnswer(run, agent, ws, uid, issue, title, description, prompt)
 		cancel()
 		h.finishHistoryAgent(ctx, runID, attempt, agent, ws, uid, issue, root, answer, failed)
 		timer.Reset(time.Millisecond)
 	}
 }
 
-func (h *Handler) historyAgentAnswer(ctx context.Context, agent, ws, uid, title, description, prompt string) (string, string) {
+func (h *Handler) historyAgentAnswer(ctx context.Context, agent, ws, uid, issue, title, description, prompt string) (string, string) {
 	member, err := h.getWorkspaceMember(ctx, uid, ws)
 	if err != nil || member.Role == "guest" {
 		return "", "评论作者已无权调用智能体。"
@@ -80,7 +80,8 @@ func (h *Handler) historyAgentAnswer(ctx context.Context, agent, ws, uid, title,
 	if err != nil {
 		return "", "此智能体在归档任务中没有可用的文本执行端，或调用权限已变更。"
 	}
-	answer, err := h.workText(ctx, ws, instructions+"\n这是归档任务评论，只回答当前问题，不修改任务。", "归档任务："+title+"\n"+description, prompt)
+	seed := thinIssueSeed(issue, prompt) + "\n归档任务：" + title + "\n" + description
+	answer, err := h.workTextForMember(ctx, member, instructions+"\n这是归档任务评论，只回答当前问题，不修改任务。", seed, prompt)
 	if err != nil {
 		return "", "模型暂时未能回复，请重试。"
 	}
