@@ -204,6 +204,12 @@
 .v3-side-chat article p {
   white-space: pre-wrap;
 }
+.v3-side-empty {
+  margin: 28px 4px 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--mw-gray-3);
+}
 .v3-suggestion {
   position: fixed;
   z-index: 16;
