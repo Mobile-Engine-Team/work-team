@@ -110,4 +110,96 @@ path = server / "internal/daemon/daemon.go"
 path.write_text(replace_once(path.read_text(),
     'catalog, err := listModels(ctx, rt.Provider, agent.NewCommand(execPath, fixedArgs))',
     'catalog, err := listModels(agent.WithFreshModelDiscovery(ctx), rt.Provider, agent.NewCommand(execPath, fixedArgs))'))
+
+# Product brand in agent/user-facing strings: Multica → work team.
+# CLI command name in prompts/help: multica → workteam. Go identifiers stay.
+import re
+
+def brand_text(text: str) -> str:
+    def rewrite(value: str) -> str:
+        value = value.replace("Multica's", "work team's")
+        value = value.replace("Multica CLI", "workteam CLI").replace("Multica", "work team")
+        value = value.replace("`multica.exe", "`workteam.exe").replace("`multica", "`workteam")
+        value = value.replace("multica CLI", "workteam CLI").replace("multica.exe", "workteam.exe")
+        return value
+
+    def raw(match: re.Match[str]) -> str:
+        return rewrite(match.group(0))
+
+    def quoted(match: re.Match[str]) -> str:
+        return rewrite(match.group(0))
+
+    text = re.sub(r"`(?:\\.|[^`])*`", raw, text)
+    text = re.sub(r'"(?:\\.|[^"\\])*"', quoted, text)
+    return text
+
+brand_files = [
+    "internal/daemon/prompt.go",
+    "internal/daemon/prompt_test.go",
+    "internal/daemon/execenv/runtime_config_sections.go",
+    "internal/daemon/execenv/runtime_config_kind_test.go",
+    "internal/daemon/execenv/runtime_config_test.go",
+    "internal/daemon/execenv/execenv_test.go",
+    "internal/daemon/execenv/reply_instructions_shell_test.go",
+    "internal/qoderruntime/prompt.go",
+    "internal/handler/agent_builder.go",
+    "pkg/agent/pi_invocation_test.go",
+    "pkg/agent/pi_invocation_windows_test.go",
+    "cmd/multica/main.go",
+    "cmd/multica/help.go",
+    "cmd/multica/cmd_version.go",
+]
+for rel in brand_files:
+    path = server / rel
+    if path.is_file():
+        path.write_text(brand_text(path.read_text()))
+
+shell_stub = server / "internal/daemon/execenv/reply_instructions_shell_test.go"
+if shell_stub.is_file():
+    shell_stub.write_text(
+        shell_stub.read_text().replace('name, body := "multica"', 'name, body := "workteam"')
+    )
+
+# Cobra root command becomes `workteam` (package path stays cmd/multica).
+main = server / "cmd/multica/main.go"
+if main.is_file():
+    source = main.read_text()
+    source = replace_once(source, 'Use:           "multica"', 'Use:           "workteam"')
+    source = replace_once(
+        source,
+        'rootCmd.SetVersionTemplate("multica {{.Version}}\\n")',
+        'rootCmd.SetVersionTemplate("workteam {{.Version}}\\n")',
+    )
+    if 'Use:           "workteam"' not in source:
+        raise AssertionError('CLI Use rename failed')
+    main.write_text(source)
+
+# Bare CLI name in help/version only — never touch import paths.
+help = server / "cmd/multica/help.go"
+if help.is_file():
+    text = help.read_text()
+    text = text.replace("  multica <command>", "  workteam <command>")
+    text = text.replace("$ multica ", "$ workteam ")
+    text = text.replace('"`multica <command>', '"`workteam <command>')
+    text = text.replace('"multica <command>', '"workteam <command>')
+    if 'USAGE\n  workteam <command>' not in text:
+        raise AssertionError('CLI help rename failed')
+    help.write_text(text)
+
+version = server / "cmd/multica/cmd_version.go"
+if version.is_file():
+    text = version.read_text()
+    text = replace_once(
+        text,
+        'fmt.Printf("multica %s (commit: %s, built: %s)\\n", version, commit, date)',
+        'fmt.Printf("workteam %s (commit: %s, built: %s)\\n", version, commit, date)',
+    )
+    version.write_text(text)
+
+mika = server / "internal/service/builtin_agents/mika/INSTRUCTIONS.md"
+if mika.is_file():
+    text = mika.read_text().replace("Multica's", "work team's")
+    text = text.replace("Multica CLI", "workteam CLI").replace("Multica", "work team")
+    text = text.replace("`multica", "`workteam").replace("multica CLI", "workteam CLI")
+    mika.write_text(text)
 PY
