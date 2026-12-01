@@ -15,6 +15,7 @@ const switches = [
   "autoLaunch",
   "daemonAutoStart",
   "daemonAutoStop",
+  "messageSound",
 ];
 const defaults = {
   daemonStartupPolicy: 1,
@@ -30,6 +31,7 @@ const defaults = {
   autoLaunch: false,
   daemonAutoStart: true,
   daemonAutoStop: false,
+  messageSound: true,
 };
 export function devicePreferences(directory) {
   const name = join(directory, "device-preferences.json");
