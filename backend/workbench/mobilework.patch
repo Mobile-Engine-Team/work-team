@@ -188,7 +188,7 @@
  		}
  		if err == nil {
  			if projectID != "" {
-@@ -505,20 +567,41 @@
+@@ -505,20 +567,49 @@
  			if permission == "full" {
  				history += "\n用户选择了完全访问偏好。该偏好不授予额外工具、系统权限或跨工作区访问。"
  			}
@@ -200,7 +200,15 @@
 +				progress("Work 正在思考")
 +				// Do not forward prior board claims or permission-bound records into
 +				// an answer that cannot carry their evidence IDs.
-+				turn, err = mobilework.Conversation(ctx, chatHistory+"\n"+input, prompt, h.workspaceWorkModel(ctx, uuidToString(m.WorkspaceID)))
++				turn, err = mobilework.Conversation(h.withWorkCLICreds(ctx, m, conversation), chatHistory+"\n"+input, prompt, h.workspaceWorkModel(ctx, uuidToString(m.WorkspaceID)))
++			}
++			if err == nil && turn.Kind == "work" {
++				progress("Work 正在执行")
++				var answer string
++				answer, err = h.workTextForSession(ctx, m, conversation, "你是内置 Work。用完整工具与 workteam CLI 完成当前问题；聊天消息只读；不要声称已执行未执行的操作。", thickPersonalSeed("", chatHistory+"\n"+input), prompt)
++				if err == nil {
++					turn = mobilework.Turn{Kind: "chat", Markdown: answer}
++				}
 +			}
 +			if err == nil && turn.Kind == "chat" {
 +				view := workbench.View{SchemaVersion: 2, Title: "Work", Intent: prompt,
