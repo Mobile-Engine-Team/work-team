@@ -14,8 +14,15 @@ import (
 type roomMention struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
+	Label   string `json:"label,omitempty"`
 	Builtin bool   `json:"builtin"`
 	Joined  bool   `json:"joined"`
+	HostID  string `json:"host_id,omitempty"`
+}
+
+type roomWorkHost struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
 }
 
 var errRoomMentionChanged = errors.New("selected agent mention changed")
@@ -86,19 +93,91 @@ func (h *Handler) RoomMentions(w http.ResponseWriter, r *http.Request) {
 		roomError(w, err)
 		return
 	}
+	var callerName string
+	if err = h.DB.QueryRow(ctx, `SELECT coalesce(nullif(u.name,''),u.email) FROM "user" u WHERE u.id=$1`, m.UserID).Scan(&callerName); err != nil {
+		roomError(w, err)
+		return
+	}
+	hosts, err := h.listRoomWorkHosts(ctx, room)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	hostByUser := map[string]roomWorkHost{}
+	for _, host := range hosts {
+		hostByUser[host.UserID] = host
+	}
 	result := []roomMention{}
 	for _, a := range agents {
 		builtin := a.SystemKey.Valid && a.SystemKey.String == "mobilework"
 		if a.ArchivedAt.Valid || (squad.Valid && !allowed[a.ID]) || (builtin && kind != "group") || !h.canInvokeAgent(ctx, a, "member", uid, uid, ws) {
 			continue
 		}
-		name := a.Name
+		agentID := uuidToString(a.ID)
 		if builtin {
-			name = "Work"
+			_, selfHosted := hostByUser[uid]
+			result = append(result, roomMention{
+				ID:      agentID,
+				Name:    "Work",
+				Label:   callerName + "的 Work 助手",
+				Builtin: true,
+				Joined:  selfHosted,
+				HostID:  uid,
+			})
+			for _, host := range hosts {
+				if host.UserID == uid {
+					continue
+				}
+				result = append(result, roomMention{
+					ID:      agentID,
+					Name:    host.Name + "的 Work 助手",
+					Label:   host.Name + "的 Work 助手",
+					Builtin: true,
+					Joined:  true,
+					HostID:  host.UserID,
+				})
+			}
+			continue
 		}
-		result = append(result, roomMention{ID: uuidToString(a.ID), Name: name, Builtin: builtin, Joined: memberIDs[a.ID]})
+		result = append(result, roomMention{ID: agentID, Name: a.Name, Builtin: false, Joined: memberIDs[a.ID]})
 	}
 	writeJSON(w, 200, result)
+}
+
+func (h *Handler) listRoomWorkHosts(ctx context.Context, room pgtype.UUID) ([]roomWorkHost, error) {
+	rows, err := h.DB.Query(ctx, `SELECT u.id::text, coalesce(nullif(u.name,''),u.email)
+		FROM collaboration_room_work_host h
+		JOIN member me ON me.id=h.member_id
+		JOIN "user" u ON u.id=me.user_id
+		WHERE h.room_id=$1
+		ORDER BY u.name,u.id`, room)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (roomWorkHost, error) {
+		var host roomWorkHost
+		err := row.Scan(&host.UserID, &host.Name)
+		return host, err
+	})
+}
+
+func (h *Handler) workMentionMatches(ctx context.Context, tx pgx.Tx, room pgtype.UUID, caller pgtype.UUID, body, canonical string) (bool, error) {
+	if body == "" {
+		return true, nil
+	}
+	var matches bool
+	err := tx.QueryRow(ctx, `SELECT room_names_agent($1,$2)
+		OR EXISTS(
+			SELECT 1 FROM "user" u
+			WHERE u.id=$3 AND room_names_agent($1, coalesce(nullif(u.name,''),u.email) || '的 Work 助手')
+		)
+		OR EXISTS(
+			SELECT 1 FROM collaboration_room_work_host h
+			JOIN member me ON me.id=h.member_id
+			JOIN "user" u ON u.id=me.user_id
+			WHERE h.room_id=$4 AND room_names_agent($1, coalesce(nullif(u.name,''),u.email) || '的 Work 助手')
+		)`, body, canonical, caller, room).Scan(&matches)
+	return matches, err
 }
 
 // A selected ID is reauthorized at send time. The caller's committed receipt
@@ -114,16 +193,32 @@ func (h *Handler) authorizedRoomAgent(ctx context.Context, tx pgx.Tx, m db.Membe
 		return a, pgx.ErrNoRows
 	}
 	name := a.Name
-	if a.SystemKey.Valid && a.SystemKey.String == "mobilework" {
+	builtin := a.SystemKey.Valid && a.SystemKey.String == "mobilework"
+	if builtin {
 		name = "Work"
 	}
-	var allowed, matches bool
-	err = tx.QueryRow(ctx, `SELECT (r.squad_id IS NULL OR EXISTS(SELECT 1 FROM squad s WHERE s.id=r.squad_id AND s.archived_at IS NULL AND (s.leader_id=$2 OR EXISTS(SELECT 1 FROM squad_member sm WHERE sm.squad_id=s.id AND sm.member_type='agent' AND sm.member_id=$2)))) AND (r.kind='group' OR NOT $3), ($5::text IS NULL OR room_names_agent($5,$6)) FROM collaboration_room r WHERE r.id=$1 AND r.workspace_id=$4`, room, agent, name == "Work" && a.SystemKey.Valid, m.WorkspaceID, mention, name).Scan(&allowed, &matches)
-	if err == nil && !allowed {
-		err = pgx.ErrNoRows
+	var allowed bool
+	err = tx.QueryRow(ctx, `SELECT (r.squad_id IS NULL OR EXISTS(SELECT 1 FROM squad s WHERE s.id=r.squad_id AND s.archived_at IS NULL AND (s.leader_id=$2 OR EXISTS(SELECT 1 FROM squad_member sm WHERE sm.squad_id=s.id AND sm.member_type='agent' AND sm.member_id=$2)))) AND (r.kind='group' OR NOT $3)
+		FROM collaboration_room r WHERE r.id=$1 AND r.workspace_id=$4`, room, agent, builtin, m.WorkspaceID).Scan(&allowed)
+	if err != nil {
+		return a, err
 	}
-	if err == nil && !matches {
-		err = errRoomMentionChanged
+	if !allowed {
+		return a, pgx.ErrNoRows
 	}
-	return a, err
+	if mention != nil {
+		var matches bool
+		if builtin {
+			matches, err = h.workMentionMatches(ctx, tx, room, m.UserID, *mention, name)
+		} else {
+			err = tx.QueryRow(ctx, `SELECT room_names_agent($1,$2)`, *mention, name).Scan(&matches)
+		}
+		if err != nil {
+			return a, err
+		}
+		if !matches {
+			return a, errRoomMentionChanged
+		}
+	}
+	return a, nil
 }
