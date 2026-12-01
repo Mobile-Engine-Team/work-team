@@ -189,7 +189,7 @@ export function DevicePanel({ tab }: { tab: string }) {
         <>
           <SettingsRow
             title="本地模型样例"
-            description="管理显示名称。Work 使用预配置的模型。"
+            description="管理显示名称。内置 Work 可在智能体设置中选择运行时和模型。"
           >
             <Action
               onClick={() => {
@@ -237,10 +237,10 @@ export function DevicePanel({ tab }: { tab: string }) {
         return <div className="mw-daemon-settings" aria-label="守护进程设置">
           <div className="mw-daemon-card">
             {preferenceRows.map(([key, label]) => <div className="mw-daemon-setting" key={key}>
-              <div><strong>{label}</strong><p>下次启动应用并登录后自动连接本机执行端。</p></div>
+              <div><strong>{label}</strong><p>{key === "daemonAutoStart" ? "启动应用并登录后自动连接本机执行端，默认开启。" : "退出应用时停止本机执行端。"}</p></div>
               <button type="button" role="switch" aria-label={label} aria-checked={settings[key]} disabled={save.isPending} onClick={() => save.mutate({ [key]: !settings[key] })}><span /></button>
             </div>)}
-            <div className="mw-daemon-setting"><div><strong>CLI 状态</strong><p>{diagnostics ? diagnostics.cliAvailable ? `multica CLI 已就绪${diagnostics.cliVersion ? ` · ${diagnostics.cliVersion}` : ""}` : "本机执行端未提供 multica CLI。" : daemon.error ? "无法读取 CLI 状态。" : "正在检查…"}</p></div></div>
+            <div className="mw-daemon-setting"><div><strong>CLI 状态</strong><p>{diagnostics ? diagnostics.cliAvailable ? `workteam CLI 已就绪${diagnostics.cliVersion ? ` · ${diagnostics.cliVersion}` : ""}` : "本机执行端未提供 workteam CLI。" : daemon.error ? "无法读取 CLI 状态。" : "正在检查…"}</p></div></div>
           </div>
           <section className="mw-daemon-diagnostics" aria-labelledby="mw-daemon-diagnostics-heading">
             <h2 id="mw-daemon-diagnostics-heading">诊断信息</h2>

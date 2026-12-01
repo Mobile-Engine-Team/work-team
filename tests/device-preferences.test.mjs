@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -42,4 +42,16 @@ test("设备拒绝同名模型及非法字号，失败保留版本，其他设�
   const removed = await store.save({ ...saved, models: [] });
   assert.deepEqual(removed.models, []);
   assert.equal(removed.version, saved.version + 1);
+});
+
+
+test("新设备和旧默认配置自动启动，主动关闭后持久保留", async (t) => {
+  const {dir,store}=await profile(t);
+  assert.equal((await store.read()).daemonAutoStart,true);
+  await writeFile(join(dir,"device-preferences.json"),JSON.stringify({version:3,theme:"dark",daemonAutoStart:false}));
+  const migrated=await store.read();
+  assert.equal(migrated.daemonAutoStart,true);
+  assert.equal(migrated.theme,"dark");
+  await store.save({...migrated,daemonAutoStart:false});
+  assert.equal((await devicePreferences(dir).read()).daemonAutoStart,false);
 });
