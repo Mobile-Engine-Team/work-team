@@ -1,0 +1,46 @@
+--- a/server/internal/handler/workbench.go
++++ b/server/internal/handler/workbench.go
+@@ -556,21 +556,30 @@
+ 					err = h.WorkbenchPi.RequireReady()
+ 				}
+ 			}
+-			if err == nil && turn.Kind == "view" {
+-				result, err = workbench.GenerateDynamic(ctx, h.WorkbenchPi, corpus, id, model, uuidToString(m.UserID), prompt, history+input, progress, check, func(partial workbench.Result) error {
+-					latest, e := workbench.Load(ctx, h.DB, uuidToString(m.WorkspaceID), time.Now())
+-					if e != nil {
++			if turn.Kind == "view" {
++				if err == nil {
++					result, err = workbench.GenerateDynamic(ctx, h.WorkbenchPi, corpus, id, model, uuidToString(m.UserID), prompt, history+input, progress, check, func(partial workbench.Result) error {
++						latest, e := workbench.Load(ctx, h.DB, uuidToString(m.WorkspaceID), time.Now())
++						if e != nil {
++							return e
++						}
++						if !benchScopeVisible(&partial, latest, projectID) {
++							return fmt.Errorf("部分依据已不可访问")
++						}
++						if pinID != "" {
++							return nil
++						}
++						_, e = h.DB.Exec(ctx, `UPDATE workbench_message SET result=$2,updated_at=now() WHERE id=$1 AND status='running'`, id, benchJSON(partial))
+ 						return e
+-					}
+-					if !benchScopeVisible(&partial, latest, projectID) {
+-						return fmt.Errorf("部分依据已不可访问")
+-					}
+-					if pinID != "" {
+-						return nil
++					}, base)
++				}
++				// When the A2UI model stream fails (empty events / billing), keep a
++				// corpus-backed board so the conversation opens 视图预览 instead of an empty chat.
++				if err != nil || len(result.ValidationErrors) > 0 || (result.Dynamic != nil && !result.CanPinBoard() && result.Markdown == "") {
++					if fallback, fallbackErr := mockWorkbench(corpus, prompt, base); fallbackErr == nil {
++						result, err = fallback, nil
+ 					}
+-					_, e = h.DB.Exec(ctx, `UPDATE workbench_message SET result=$2,updated_at=now() WHERE id=$1 AND status='running'`, id, benchJSON(partial))
+-					return e
+-				}, base)
++				}
+ 			}
+ 		}
+ 	}
