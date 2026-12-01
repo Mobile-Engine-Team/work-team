@@ -24,6 +24,7 @@ const Device = z.object({
   autoLaunch: z.boolean(),
   daemonAutoStart: z.boolean(),
   daemonAutoStop: z.boolean(),
+  messageSound: z.boolean(),
 });
 type Settings = z.infer<typeof Device>;
 async function operation(op: string, args?: Settings) {
@@ -182,6 +183,18 @@ export function DevicePanel({ tab }: { tab: string }) {
               <option value="保留窗口">最小化到系统托盘</option>
               <option value="退出">退出应用</option>
             </select>
+          </SettingsRow>
+          <SettingsRow
+            title="新消息提示音"
+            description="收到新消息、回复或任务动态时播放提示音，偏好保存在当前设备。"
+          >
+            <input
+              type="checkbox"
+              aria-label="新消息提示音"
+              checked={settings.messageSound}
+              disabled={save.isPending}
+              onChange={(e) => save.mutate({ messageSound: e.target.checked })}
+            />
           </SettingsRow>
         </>
       )}
