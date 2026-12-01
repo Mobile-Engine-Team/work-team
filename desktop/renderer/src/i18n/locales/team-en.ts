@@ -124,7 +124,7 @@ export default {
 
   "team.executionEndpoints": "Execution endpoints",
   "team.connectRemote": "Connect remote host",
-  "team.remoteHostHint": "Connect a host with the MobileWork runtime (multica) and Agent Clients installed, then use the existing agent form below. Keep the host online.",
+  "team.remoteHostHint": "Connect a host with the MobileWork runtime (workteam) and Agent Clients installed, then use the existing agent form below. Keep the host online.",
   "team.remoteHost": "Host",
   "team.remotePort": "SSH port",
   "team.remoteUser": "Host username",
@@ -139,7 +139,7 @@ export default {
   "team.remoteConnecting": "Connecting and discovering Clients…",
   "team.remoteHostChanged": "Host fingerprint changed. Connection refused; verify the host identity.",
   "team.remoteCancelled": "Connection cancelled.",
-  "team.remoteSetupFailed": "Remote endpoint is not ready. Check multica installation and SSH PATH, server URL and remote runtime logs.",
+  "team.remoteSetupFailed": "Remote endpoint is not ready. Check workteam installation and SSH PATH, server URL and remote runtime logs.",
   "team.remoteConnectFailed": "Connection failed. Check the host, SSH port and credentials, then retry.",
 
   "team.connectionRestoring": "Reconnecting. Content will update automatically.",

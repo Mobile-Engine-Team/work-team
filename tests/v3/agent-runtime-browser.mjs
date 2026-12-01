@@ -48,7 +48,7 @@ try {
         assert.ok(JSON.stringify(body.messages).includes(query));
         requests++;
         res.writeHead(200, {'Content-Type':'text/event-stream'});
-        const output = `**${answer}**\n\n- 通过 Multica 本机执行端返回。`;
+        const output = `**${answer}**\n\n- 通过 work team 本机执行端返回。`;
         for (const [delta, finish_reason] of [[{role:'assistant'},null],[{content:output},null],[{},'stop']]) {
           res.write('data: '+JSON.stringify({id:'agent-e2e',object:'chat.completion.chunk',created:1,model,choices:[{index:0,delta,finish_reason}]})+'\n\n');
         }
@@ -152,7 +152,7 @@ try {
   assert.equal(await markdown.locator('strong').getByText(query,{exact:true}).count(),1);
   assert.equal(await markdown.locator('li').getByText('保留列表格式',{exact:true}).count(),1);
   if (mobile) {
-    assert.equal(await markdown.locator('li').getByText('通过 Multica 本机执行端返回。',{exact:true}).count(),1);
+    assert.equal(await markdown.locator('li').getByText('通过 work team 本机执行端返回。',{exact:true}).count(),1);
     assert.equal(requests,1);
   }
   await page.reload();
@@ -306,7 +306,7 @@ try {
   }
   console.log(mobile
     ? 'PASS Mobile Coder 原生注册、创建智能体、真实 CLI 私聊 Markdown 回执、重载持久化（回环模型）'
-    : 'PASS Multica 注册本机 Codex、私聊 Markdown、CLI 协议进程回传、重载持久化（执行器 Fixture）');
+    : 'PASS work team 注册本机 Codex、私聊 Markdown、CLI 协议进程回传、重载持久化（执行器 Fixture）');
 } catch(error) {
   if(page&&!page.isClosed()){
     await page.screenshot({path:resolve(out,'failure.png')}).catch(()=>{});

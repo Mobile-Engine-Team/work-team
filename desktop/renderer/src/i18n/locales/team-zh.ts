@@ -124,7 +124,7 @@ export default {
 
   "team.executionEndpoints": "执行端",
   "team.connectRemote": "连接远程主机",
-  "team.remoteHostHint": "连接已安装 MobileWork 执行端（multica）和 Agent Client 的主机。接入后沿用下方表单创建智能体；主机需持续在线。",
+  "team.remoteHostHint": "连接已安装 MobileWork 执行端（workteam）和 Agent Client 的主机。接入后沿用下方表单创建智能体；主机需持续在线。",
   "team.remoteHost": "主机地址",
   "team.remotePort": "SSH 端口",
   "team.remoteUser": "主机用户名",
@@ -139,7 +139,7 @@ export default {
   "team.remoteConnecting": "正在连接并发现 Client…",
   "team.remoteHostChanged": "主机指纹与已保存记录不一致，已拒绝连接。请核实主机身份。",
   "team.remoteCancelled": "连接已取消。",
-  "team.remoteSetupFailed": "远端执行端未就绪。请检查 multica 是否已安装且可从 SSH 运行、协作服务地址与远端执行端日志。",
+  "team.remoteSetupFailed": "远端执行端未就绪。请检查 workteam 是否已安装且可从 SSH 运行、协作服务地址与远端执行端日志。",
   "team.remoteConnectFailed": "连接失败。请检查主机地址、SSH 端口和认证信息后重试。",
 
   "team.connectionRestoring": "正在恢复连接，内容将在连接后自动更新。",
