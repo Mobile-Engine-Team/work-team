@@ -8,6 +8,7 @@ import { DraftSchema, generatedDraftPatch, type TeamDraft } from "./draft";
 import type { OpenworkServerClient } from "@/app/lib/openwork-server";
 
 type PersonalSource = { title: string; description: string; client: OpenworkServerClient; workspaceId: string; sessionId: string };
+import { resolveTaskDraftAgentId, suppressRunForAssignee, waitForTaskDraft } from "./assignee-run";
 import { ensureAgentAuth, runFailureHint } from "./model-auth";
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
@@ -73,11 +74,25 @@ export function useTeamPeople() {
     const leader = agents.data?.find((agent) => agent.id === squad.leader_id);
     return !squad.archived_at && !!leader && allowed(leader);
   };
-  const name = (id: string | null) =>
-    agents.data?.find((a) => a.id === id)?.name ||
-    members.data?.find((m) => m.user_id === id)?.name ||
-    squads.data?.find((s) => s.id === id)?.name ||
-    text(id ? "unknownPerson" : "unassigned");
+  const workHelperName = (ownerId?: string | null) => {
+    const owner =
+      members.data?.find((m) => m.user_id === ownerId)?.name ||
+      members.data?.find((m) => m.user_id === user.id)?.name ||
+      user.name ||
+      "成员";
+    return `${owner}的 Work 助手`;
+  };
+  const agentLabel = (a: Agent) =>
+    a.system_key === "mobilework" ? workHelperName(a.owner_id) : a.name;
+  const name = (id: string | null) => {
+    const agent = agents.data?.find((a) => a.id === id);
+    if (agent) return agentLabel(agent);
+    return (
+      members.data?.find((m) => m.user_id === id)?.name ||
+      squads.data?.find((s) => s.id === id)?.name ||
+      text(id ? "unknownPerson" : "unassigned")
+    );
+  };
   const options: {value:string;label:string;disabled?:boolean}[] = [
     { value: "none", label: text("unassigned") },
     ...(members.data || []).map((m) => ({
@@ -86,7 +101,7 @@ export function useTeamPeople() {
     })),
     ...(agents.data || []).map((a) => ({
       value: `agent:${a.id}`,
-      label: `${a.name} · ${text("mentionAgent")}${allowed(a) ? "" : ` · ${text("noPermission")}`}`,
+      label: `${agentLabel(a)} · ${text("mentionAgent")}${allowed(a) ? "" : ` · ${text("noPermission")}`}`,
       disabled: !allowed(a),
     })),
   ];
@@ -102,7 +117,7 @@ export function useTeamPeople() {
   const assigneeOptions = [
     { value: "none", label: "无负责人" },
     ...(members.data || []).map((m) => ({ value: `member:${m.user_id}`, label: m.name || m.email })),
-    ...(agents.data || []).map((a) => ({ value: `agent:${a.id}`, label: a.name, disabled: !allowed(a) })),
+    ...(agents.data || []).map((a) => ({ value: `agent:${a.id}`, label: agentLabel(a), disabled: !allowed(a) })),
     ...(squads.data || []).filter((s) => !s.archived_at).map((s) => ({
       value: `squad:${s.id}`, label: s.name, disabled: !allowedSquad(s),
     })),
@@ -216,9 +231,15 @@ export function NewTask({
     if (patch) update(patch);
   }, [draft, generated.data, update]);
   const generate = useTeamAction(async () => {
-    const choice=draft.draftAgentID;
-    const leader=choice.startsWith("squad:") ? people.squads.data?.find(s=>s.id===choice.slice(6))?.leader_id : choice;
-    if(leader && leader!=="work" && !people.agents.data?.some(a=>a.id===leader && a.system_key==="mobilework")) await ensureAgentAuth(leader,user.id,workspace.id);
+    const choice = draft.draftAgentID || "work";
+    const leader = choice.startsWith("squad:")
+      ? people.squads.data?.find((s) => s.id === choice.slice(6))?.leader_id
+      : choice.startsWith("agent:")
+        ? choice.slice(6)
+        : choice;
+    if (leader && leader !== "work" && !people.agents.data?.some((a) => a.id === leader && a.system_key === "mobilework")) {
+      await ensureAgentAuth(leader, user.id, workspace.id);
+    }
     const context = [
       draft.draftPrompt,
       source ? `${source.title}\n${source.description}` : "",
@@ -228,18 +249,73 @@ export function NewTask({
       .join("\n\n");
     const response = await teamApi.generateTaskDraft({
       request_id: crypto.randomUUID(),
-      agent_id: draft.draftAgentID || "work",
+      agent_id: resolveTaskDraftAgentId(choice, people.agents.data),
       prompt: context,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       project_id: followup?.project.id || draft.projectID || undefined,
       topic_id: followup?.topicID,
       revision: followup?.revision,
     });
-    update({
-      draftRequestID: response.id,
-      generated: false,
-      draftConfirmed: false,
+    const generated = await waitForTaskDraft(response.id);
+    if (generated.status !== "succeeded" || !generated.draft) {
+      throw new Error(generated.error || text("draftGenerationFailed"));
+    }
+    const draftedTitle = generated.draft.title.trim() || Array.from(context.split("\n").find((line) => line.trim())?.trim() || "新任务").slice(0, 40).join("");
+    const draftedDescription = [
+      generated.draft.description.trim() || draft.draftPrompt.trim(),
+      source
+        ? `### ${text("sourceTask")}\n\n${source.title}\n\n${source.description}`
+        : "",
+      ...excerpts
+        .filter((s) => s.trim())
+        .map((s) => `### ${text("sharedExcerpt")}\n\n${s}`),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    const workAgentId = people.agents.data?.find((a) => a.system_key === "mobilework")?.id;
+    const [assignee_type, assignee_id] = choice.startsWith("squad:")
+      ? (["squad", choice.slice(6)] as const)
+      : choice.startsWith("agent:")
+        ? (["agent", choice.slice(6)] as const)
+        : choice === "work" || people.agents.data?.some((a) => a.id === choice && a.system_key === "mobilework")
+          ? (["agent", workAgentId || choice] as const)
+          : (["agent", choice] as const);
+    if (followup) {
+      await teamApi.createTopicFollowup(followup.project.id, followup.topicID, {
+        request_id: requestID,
+        revision: followup.revision,
+        kind: "create",
+        title: draftedTitle,
+        description: draftedDescription,
+        status: "todo",
+        due_date: generated.draft.due_date || "",
+        assignee_type,
+        assignee_id: assignee_id || "",
+        attachment_ids: files.map((f) => f.id),
+      });
+      await onCreated("", draftedTitle);
+      return;
+    }
+    const issue = await teamApi.createIssue({
+      suppress_run: suppressRunForAssignee(assignee_type),
+      parent_issue_id: parentIssue,
+      title: draftedTitle,
+      description: draftedDescription,
+      status: "todo",
+      attachment_ids: files.map((f) => f.id),
+      priority: "none",
+      ...(generated.draft.due_date && { due_date: generated.draft.due_date }),
+      project_id: draft.projectID || undefined,
+      ...((assignee_type === "agent" || assignee_type === "squad") && assignee_id
+        ? { assignee_type, assignee_id }
+        : {}),
     });
+    if (continueCreating && !source && !followup) {
+      setLocalDraft(DraftSchema.parse({ projectID: draft.projectID, owner: initialOwner, ...initialFields, mode: "agent", draftAgentID: choice }));
+      return;
+    }
+    update({ created: { id: issue.id, title: issue.title } });
+    await onCreated(issue.id, issue.title);
   });
   const quick = useQuery({
     queryKey: ["team", workspace.id, "quickResult", draft.pendingTaskId],
@@ -341,7 +417,7 @@ export function NewTask({
       return;
     }
     const issue = await teamApi.createIssue({
-      suppress_run: true,
+      suppress_run: suppressRunForAssignee(type === "none" ? "" : type),
       parent_issue_id: parentIssue,
       title: title.trim(),
       description: context,
@@ -366,17 +442,16 @@ export function NewTask({
   const busy =
     action.isPending || link.isPending || generate.isPending || uploading;
   const canCreate = !busy && !uploadFailed && !(draft.dueDate && draft.startDate > draft.dueDate) &&
-    !!title.trim() && (mode !== "agent" || (draft.generated && draft.draftConfirmed && !drafting)) &&
+    !!title.trim() &&
     (!source || (!artifacts.isPending && !artifacts.error));
-  const canGenerate = !busy && !drafting && !!draft.draftPrompt.trim();
+  const canGenerate = !busy && !!draft.draftPrompt.trim() && (!source || (!artifacts.isPending && !artifacts.error));
   const submitOnShortcut = (e: KeyboardEvent<HTMLElement>) => {
     if (e.defaultPrevented || e.repeat || e.nativeEvent.isComposing || e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
     if (draft.created || draft.pendingTaskId || e.target instanceof HTMLButtonElement) return;
-    const startingDraft = mode === "agent" && !draft.generated;
-    if (startingDraft ? !canGenerate : !canCreate) return;
+    if (mode === "agent" ? !canGenerate : !canCreate) return;
     e.preventDefault();
     e.stopPropagation();
-    if (startingDraft) generate.mutate();
+    if (mode === "agent") generate.mutate();
     else action.mutate();
   };
   const close = () => {
@@ -481,13 +556,13 @@ export function NewTask({
                   <Field label={text("draftAssistant")}>
                     <Picker
                       label={text("draftAssistant")}
-                      disabled={drafting || generate.isPending}
+                      disabled={generate.isPending}
                       value={draft.draftAgentID || "work"}
                       options={[
                         { value: "work", label: "Work" },
                         ...(people.agents.data || []).filter(a=>a.system_key!=="mobilework").map((a) => ({
                           value: a.id,
-                          label: a.name,
+                          label: people.name(a.id),
                           disabled: !people.allowed(a),
                         })),
                         ...(people.squads.data||[]).filter(s=>!s.archived_at).map(s=>({value:"squad:"+s.id,label:s.name+" · 小队",disabled:!people.allowedSquad(s)})),
@@ -502,7 +577,7 @@ export function NewTask({
                     maxLength={12000}
                     value={draft.draftPrompt}
                     placeholder={text("draftPromptPlaceholder")}
-                    disabled={drafting || generate.isPending}
+                    disabled={generate.isPending}
                     onChange={(e) =>
                       update({
                         draftPrompt: e.target.value,
@@ -513,14 +588,14 @@ export function NewTask({
                     }
                   />
                 </Field>
-                {inline && !draft.generated && <TaskProjectPicker
+                {inline && <TaskProjectPicker
                   label="任务项目"
                   emptyLabel="关联项目（可选）"
                   value={draft.projectID}
                   onChange={(projectID) => {
-                    if (!drafting && !generate.isPending) update({ projectID });
+                    if (!generate.isPending) update({ projectID });
                   }}
-                  disabled={drafting || generate.isPending}
+                  disabled={generate.isPending}
                 />}
                 <div className="team-draft-controls">
                   <Action
@@ -528,59 +603,26 @@ export function NewTask({
                     disabled={!canGenerate}
                     onClick={() => generate.mutate()}
                   >
-                    {inline && !draft.generated ? "创建任务草稿" : text(draft.generated ? "regenerateTaskDraft" : "generateTaskDraft")}
+                    {generate.isPending ? text("working") : text("createTask")}
                   </Action>
                 </div>
-                <p className="team-draft-hint">{text("draftGenerationHint")}</p>
-                {(generate.isPending || draft.draftRequestID) && (
-                  <Progress active={generate.isPending || drafting}>
-                    {text(
-                      generate.isPending
-                        ? "draftStatus.submitting"
-                        : generated.error
-                          ? "draftStatus.unavailable"
-                          : `draftStatus.${generated.data?.status || "queued"}`,
-                    )}
+                <p className="team-draft-hint">写好需求后直接创建，智能体会起草并创建任务。</p>
+                {generate.isPending && (
+                  <Progress active>
+                    智能体正在起草并创建…
                   </Progress>
                 )}
                 <Failure
-                  error={generate.error || generated.error}
-                  retry={() => void generated.refetch()}
+                  error={generate.error}
+                  retry={() => generate.mutate()}
                 />
-                {generated.data?.error && (
-                  <p role="alert">{text("draftGenerationFailed")}</p>
-                )}
-                {!!generated.data?.draft?.questions.length &&
-                  generated.data.status === "succeeded" && (
-                    <div className="team-draft-questions" role="status">
-                      <strong>{text("draftQuestions")}</strong>
-                      <ul>
-                        {generated.data.draft.questions.map((q, i) => (
-                          <li key={i}>{q}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
               </section>
             )}
-            {(mode === "manual" || draft.generated) && (
+            {mode === "manual" && (
               <section className="team-draft-fields">
-                {mode === "agent" && (
-                  <div className="team-draft-review">
-                    <strong>{text("draftReview")}</strong>
-                    <span>{text("draftReviewHint")}</span>
-                  </div>
-                )}
                 <TaskFields
                   draft={draft}
-                  update={(patch) =>
-                    update({
-                      ...patch,
-                      ...("owner" in patch || "dueDate" in patch
-                        ? { draftConfirmed: false }
-                        : {}),
-                    })
-                  }
+                  update={update}
                   compact={inline}
                   owners={inline ? people.assigneeOptions : people.options}
                   statuses={options}
@@ -588,18 +630,6 @@ export function NewTask({
                   onUploading={setUploading}
                   onUploadFailure={setUploadFailed}
                 />
-                {draft.generated && mode === "agent" && (
-                  <label className="team-material-row">
-                    <input
-                      type="checkbox"
-                      checked={draft.draftConfirmed}
-                      onChange={(e) =>
-                        update({ draftConfirmed: e.target.checked })
-                      }
-                    />
-                    {text("confirmDraftArrangement")}
-                  </label>
-                )}
               </section>
             )}
             {source && (
@@ -692,7 +722,7 @@ export function NewTask({
               )}
               {inline && <kbd className="wb-task-keyhint" aria-hidden="true">{navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} Enter</kbd>}
               <span className="team-spacer" />
-              {(!inline || mode === "manual" || draft.generated) && <Action
+              {mode === "manual" && <Action
                 primary
                 disabled={!canCreate}
                 onClick={() => action.mutate()}
@@ -802,7 +832,11 @@ export function TaskDetail({ id }: { id: string }) {
   );
   const update = useTeamAction(
     async ({patch}: {patch: UpdateIssueRequest}) => {
-      const next = { expected_revision: issue.data?.revision, ...patch, suppress_run: true };
+      const next = {
+        expected_revision: issue.data?.revision,
+        ...patch,
+        suppress_run: "assignee_type" in patch ? suppressRunForAssignee(patch.assignee_type) : true,
+      };
       if (archived) await updateArchivedTask(workspace.id, id, next);
       else await teamApi.updateIssue(id, next);
       setEdit(false);setEditingTitle(false);setEditingBody(false);
