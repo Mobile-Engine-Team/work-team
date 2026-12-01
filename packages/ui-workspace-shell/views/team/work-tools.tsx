@@ -1,6 +1,6 @@
 import { ConversationComposer, ConversationTools } from "./conversation-composer";
 import { TeamMarkdown } from "./markdown";
-import { AtSign, ChevronDown, Plus, Sparkles, X, Send } from "../icons";
+import { ChevronDown, Plus, Sparkles, X, Send } from "../icons";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
@@ -37,9 +37,9 @@ export function SidePanel({
   close: () => void;
 }) {
   const seeded=useRef(false), lastHandoff=useRef<{text:string}>(undefined), upload=useRef<HTMLInputElement>(null), history=useRef<HTMLDivElement>(null);
+  const { user } = useTeam();
   const [files,setFiles]=useState<File[]>([]);
   const [fileError,setFileError]=useState("");
-  const [mentions,setMentions]=useState(false);
   const [project,setProject]=useState(""), [permission,setPermission]=useState("default");
   const projects=useTeamQuery(["projects"],()=>teamApi.listProjects());
   const pickFiles=(added: File[])=>{
@@ -52,20 +52,43 @@ export function SidePanel({
     link.href=URL.createObjectURL(file);link.download=file.name;link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   };
-  const [prompt, setPrompt] = useState(firstPrompt),
-    [messages, setMessages] = useState<{ q: string; a: string; files: File[] }[]>([]);
+  const [prompt, setPrompt] = useState(""),
+    [messages, setMessages] = useState<{ q: string; a: string; files: File[]; pending?: boolean }[]>([]);
+  const workName = `${user?.name || "成员"}的 Work 助手`;
   const send = useTeamAction(async (seed?:string) => {
     const submitted=seed ?? prompt;
-    const inputs=await Promise.all(files.map(file=>readAttachment(file,file.name)));
-    const question=submitted.trim() || files.map(file=>file.name).join("、");
-    const result = await request(
-      ws,
-      "/side-work",
-      z.object({ answer: z.string() }),
-      { kind, id, prompt:submitted, project_id:project, permission, files:inputs, history: messages.slice(-8).map(({q,a}) => ({question:q,answer:Array.from(a).slice(-4000).join("")})) },
-    );
-    setMessages((previous) => [...previous, { q: question, a: result.answer, files }]);
-    setFiles([]);setFileError("");setMentions(false);setPrompt("");
+    const pendingFiles=[...files];
+    const inputs=await Promise.all(pendingFiles.map(file=>readAttachment(file,file.name)));
+    const question=submitted.trim() || pendingFiles.map(file=>file.name).join("、");
+    // Show the question immediately; answer fills in when the request returns.
+    setPrompt("");setFiles([]);setFileError("");
+    setMessages((previous) => [...previous, { q: question, a: "", files: pendingFiles, pending: true }]);
+    try {
+      const result = await request(
+        ws,
+        "/side-work",
+        z.object({ answer: z.string() }),
+        { kind, id, prompt:submitted, project_id:project, permission, files:inputs, history: messages.slice(-8).map(({q,a}) => ({question:q,answer:Array.from(a).slice(-4000).join("")})) },
+      );
+      setMessages((previous) => {
+        const next = [...previous];
+        let last = -1;
+        for (let i = next.length - 1; i >= 0; i--) if (next[i].pending && next[i].q === question) { last = i; break; }
+        if (last >= 0) next[last] = { q: question, a: result.answer, files: pendingFiles };
+        else next.push({ q: question, a: result.answer, files: pendingFiles });
+        return next;
+      });
+    } catch (error) {
+      setMessages((previous) => {
+        const next = [...previous];
+        let last = -1;
+        for (let i = next.length - 1; i >= 0; i--) if (next[i].pending && next[i].q === question) { last = i; break; }
+        const failure = error instanceof Error ? error.message : "临时问答失败，请重试";
+        if (last >= 0) next[last] = { q: question, a: failure, files: pendingFiles };
+        return next;
+      });
+      throw error;
+    }
   });
   useEffect(()=>{if(firstPrompt && !seeded.current){seeded.current=true;send.mutate(firstPrompt)}},[firstPrompt,send.mutate]);
   useEffect(()=>{
@@ -77,19 +100,28 @@ export function SidePanel({
   return (
     <aside className={"v3-side-chat"+(embedded?" v3-side-chat-embedded":"")} role={embedded?undefined:"dialog"} aria-label="临时 Work 会话" onKeyDown={e=>{if(e.key==="Escape" && !e.defaultPrevented){e.stopPropagation();close();}}}>
       {!embedded && <header>
-        <h3>Work</h3>
-        <button aria-label={issue?"关闭":"关闭聊天"} onClick={close}><X size={17}/></button>
+        <h3>{workName}</h3>
+        <button aria-label="关闭临时 Work" onClick={close}><X size={17}/></button>
       </header>}
       {issue && <div className="v3-side-context"><ListTodo size={15}/><span><small>当前任务 · {issue.identifier}</small><strong>{issue.title}</strong></span></div>}
       <div className="v3-side-messages" ref={history} aria-live="polite">
+      {!messages.length && <p className="v3-side-empty">临时问答，不写回主会话。问完可直接关闭。</p>}
       {messages.map((m, i) => (
         <article key={i}>
           <div className="v3-side-question"><TeamMarkdown content={m.q} images={false}/></div>
           {m.files.map((file,index)=><button className="v3-side-file" key={index} onClick={()=>download(file)}><Paperclip size={13}/>{file.name}</button>)}
-          <div className="v3-side-answer"><img src={workAvatar} alt=""/><div><strong>Work</strong><AnswerMarkdown content={m.a}/></div></div>
+          {m.pending ? (
+            <p className="wb-progress" role="status">
+              <span className="wb-progress-live">
+                <span className="wb-building-dot" aria-hidden="true" />
+                <span className="wb-progress-label">正在整理答复…</span>
+              </span>
+            </p>
+          ) : (
+            <div className="v3-side-answer"><img src={workAvatar} alt=""/><div><strong>{workName}</strong><AnswerMarkdown content={m.a}/></div></div>
+          )}
         </article>
       ))}
-        {send.isPending && <p role="status">Work 正在思考…</p>}
       </div>
       <div className="v3-side-input">
         <ConversationComposer className="v3-side-composer">
@@ -97,10 +129,9 @@ export function SidePanel({
             <button key={index} className="v3-side-file" disabled={send.isPending} aria-label={"移除 "+file.name}
               onClick={()=>{setFiles(previous=>previous.filter((_,i)=>i!==index));setFileError("");}}><Paperclip size={13}/>{file.name}<X size={12}/></button>)}</div>}
           <Textarea aria-label="临时会话消息" value={prompt} disabled={send.isPending}
-            placeholder="今天帮你做些什么？ @ 邀请伙伴" maxLength={8000}
-            onChange={e=>{setPrompt(e.target.value);setMentions(e.target.value.endsWith("@"));}}
+            placeholder="基于当前会话问一句，得到答复即可" maxLength={8000}
+            onChange={e=>setPrompt(e.target.value)}
             onKeyDown={e=>{
-              if(e.key==="Escape" && mentions){e.preventDefault();e.stopPropagation();setMentions(false);}
               if(e.key==="Enter" && !e.shiftKey && !e.nativeEvent.isComposing){
                 e.preventDefault(); if((prompt.trim()||files.length) && !send.isPending) send.mutate(undefined);
               }
@@ -109,8 +140,6 @@ export function SidePanel({
             <input type="file" ref={upload} multiple hidden aria-label="选择临时附件"
               onChange={e=>{pickFiles(Array.from(e.target.files||[]));e.target.value="";}}/>
             <button aria-label="添加附件" disabled={send.isPending} onClick={()=>upload.current?.click()}><Plus size={18}/></button>
-            <button aria-label="提及协作者" aria-expanded={mentions} disabled={send.isPending} onClick={()=>setMentions(!mentions)}><AtSign size={16}/></button>
-            {mentions && <div className="v3-side-mentions" role="status">临时会话仅限你与 Work 讨论<button aria-label="收起候选" onClick={()=>setMentions(false)}><X size={13}/></button></div>}
             <button className="v3-side-send" aria-label="发送" disabled={(!prompt.trim()&&!files.length)||send.isPending} onClick={()=>send.mutate(undefined)}><Send size={16}/></button>
           </ConversationTools>
           <div className="v3-side-scope">
@@ -126,7 +155,7 @@ export function SidePanel({
         </ConversationComposer>
         {fileError && <p role="alert">{fileError}</p>}
         <Failure error={send.error || projects.error} />
-        <small>Work 与你一起，把想法变成成果</small>
+        <small>仅你可见 · 关闭或刷新后清空</small>
       </div>
     </aside>
   );
