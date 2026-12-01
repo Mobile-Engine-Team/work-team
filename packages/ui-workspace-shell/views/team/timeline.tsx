@@ -107,18 +107,20 @@ export function TimelineComposer({
   const candidates = [
     ...(people.agents.data || []).map((a) => ({
       id: a.id,
-      name: a.name,
+      name: people.name(a.id),
       type: "agent",
       disabled: !people.allowed(a),
       detail: text("mentionAgent"),
     })),
-    ...(people.members.data || []).map((m) => ({
-      id: m.user_id,
-      name: m.name || m.email,
-      type: "member",
-      disabled: false,
-      detail: text("mentionMember"),
-    })),
+    ...(people.members.data || [])
+      .filter((m) => m.user_id !== user.id)
+      .map((m) => ({
+        id: m.user_id,
+        name: m.name || m.email,
+        type: "member",
+        disabled: false,
+        detail: text("mentionMember"),
+      })),
     ...(people.squads.data || [])
       .filter((s) => !s.archived_at)
       .map((s) => ({
@@ -155,7 +157,14 @@ export function TimelineComposer({
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [menu]);
-  const entryName = (entry: TimelineEntry) => entry.actor_type === "system" ? text("systemNotice") : entry.actor_name || people.name(entry.actor_id);
+  const entryName = (entry: TimelineEntry) => {
+    if (entry.actor_type === "system") return text("systemNotice");
+    if (entry.actor_type === "agent" || entry.actor_type === "member") {
+      const labeled = people.name(entry.actor_id);
+      if (labeled && labeled !== text("unknownPerson") && labeled !== text("unassigned")) return labeled;
+    }
+    return entry.actor_name || people.name(entry.actor_id);
+  };
   const previewEntry = (entry: TimelineEntry) => {
     if (isRecoveryNotice(entry)) return text("delegatedFailureNotice");
     const failure = failureForEntry(entry, runs);
