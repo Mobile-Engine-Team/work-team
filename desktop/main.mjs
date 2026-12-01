@@ -28,6 +28,7 @@ if (replayOffset && !/^[0-9]{1,4}$/.test(replayOffset)) throw new Error('Invalid
 const runtime = checkout ? base : replay ? replayRoot || join(base, 'isolated-replay') : base
 const profileDir = join(runtime, profile)
 const data = join(profileDir, 'desktop')
+const serverFile = join(runtime, 'server.json')
 const testLab = replay || Boolean(installation.testLab)
 const portOffset = installation.portOffset ?? Number(replayOffset || 0)
 const origin = 'http://127.0.0.1:' + ((testLab ? 19116 : 19016) + (profile === 'a' ? 0 : 1) + portOffset)
@@ -49,14 +50,115 @@ function reveal() {
   win.show()
   win.focus()
 }
+
+async function readRemoteApi() {
+  try {
+    const value = JSON.parse(await readFile(serverFile, 'utf8')).apiUrl
+    return typeof value === 'string' ? value.trim().replace(/\/$/, '') : ''
+  } catch {
+    return ''
+  }
+}
+
+function validateRemoteApi(value) {
+  if (!value) return ''
+  let parsed
+  try { parsed = new URL(value) } catch { throw new Error('invalid') }
+  if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('invalid')
+  }
+  return parsed.origin + (parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/$/, ''))
+}
+
+async function writeRemoteApi(apiUrl) {
+  const tmp = serverFile + '.tmp'
+  if (!apiUrl) {
+    await rm(serverFile, { force: true })
+    return
+  }
+  await writeFile(tmp, JSON.stringify({ apiUrl }, null, 2), { mode: 0o600 })
+  await rename(tmp, serverFile)
+}
+
+async function promptRemoteApi(current) {
+  const script = [
+    'try',
+    `  set r to display dialog "请输入协作 API 根地址。留空则使用本机服务。" & return & "例如 http://192.168.1.10:8080" default answer ${JSON.stringify(current || '')} buttons {"取消", "保存"} default button "保存" with title "服务器地址"`,
+    '  return text returned of r',
+    'on error number -128',
+    '  return "__cancel__"',
+    'end try',
+  ].join('\n')
+  const { stdout } = await exec('/usr/bin/osascript', ['-e', script])
+  const text = stdout.trim()
+  if (text === '__cancel__') return null
+  return text
+}
+
+async function configureRemoteApi() {
+  reveal()
+  const current = await readRemoteApi()
+  const next = await promptRemoteApi(current)
+  if (next === null) return
+  let apiUrl = ''
+  try {
+    apiUrl = validateRemoteApi(next.trim())
+  } catch {
+    await dialog.showMessageBox(win, {
+      type: 'warning', title: '团队工作台', message: '服务器地址无效',
+      detail: '请使用 http(s)://主机[:端口] 形式，例如 http://192.168.1.10:8080。留空表示本机服务。',
+      buttons: ['好'],
+    })
+    return
+  }
+  if (apiUrl) {
+    try {
+      const response = await fetch(apiUrl + '/health', { signal: AbortSignal.timeout(5000) })
+      if (!response.ok) throw new Error('health')
+    } catch {
+      const result = await dialog.showMessageBox(win, {
+        type: 'warning', title: '团队工作台', message: '无法访问该 API 的 /health',
+        detail: apiUrl + '\n仍要保存并尝试连接吗？',
+        buttons: ['取消', '仍要保存'], defaultId: 0, cancelId: 0,
+      })
+      if (result.response !== 1) return
+    }
+  }
+  await writeRemoteApi(apiUrl)
+  // Restart local Host against the new target without touching business pages.
+  try {
+    await exec(installation.standalone ? join(product, 'libexec/python/bin/python3') : installation.python || '/usr/bin/python3',
+      [join(checkout || product, 'scripts/local'), 'stop', 'all'], {
+        env: launchEnv(''),
+        timeout: 60000,
+      })
+  } catch { /* best effort */ }
+  await connect()
+}
+
+function launchEnv(remoteApi) {
+  return {
+    HOME: app.getPath('home'),
+    PATH: [installation.nodeDir, '/usr/bin:/bin:/usr/sbin:/sbin'].filter(Boolean).join(':'),
+    ...(checkout ? { WORKBENCH_NODE_DIR: installation.nodeDir, WORKBENCH_PG_BIN: installation.pgBin } : {}),
+    WORKBENCH_RUNTIME: runtime,
+    WORKBENCH_TEST_LAB: testLab ? '1' : '0',
+    WORKBENCH_PORT_OFFSET: String(portOffset),
+    ...(remoteApi ? { WORKBENCH_REMOTE_API: remoteApi } : {}),
+    ...(!replay ? Object.fromEntries(['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG'].filter(key => process.env[key]?.trim()).map(key => [key, process.env[key].trim()])) : {}),
+    ...(replay && process.argv.includes('--workbench-work-mock') ? { MOBILEWORK_WORK_ADAPTER: 'mock' } : {}),
+  }
+}
+
 async function connect() {
   if (loading) return
   loading = true
   try {
+    const remoteApi = await readRemoteApi()
     const args = [join(checkout || product, 'scripts/local'), 'start', profile]
     if (process.argv.includes('--workbench-fixture')) args.push('--fixture')
     await exec(installation.standalone ? join(product, 'libexec/python/bin/python3') : installation.python || '/usr/bin/python3', args, {
-      env: { HOME: app.getPath('home'), PATH: [installation.nodeDir, '/usr/bin:/bin:/usr/sbin:/sbin'].filter(Boolean).join(':'), ...(checkout ? { WORKBENCH_NODE_DIR: installation.nodeDir, WORKBENCH_PG_BIN: installation.pgBin } : {}), WORKBENCH_RUNTIME: runtime, WORKBENCH_TEST_LAB: testLab ? '1' : '0', WORKBENCH_PORT_OFFSET: String(portOffset), ...(!replay ? Object.fromEntries(['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG'].filter(key => process.env[key]?.trim()).map(key => [key, process.env[key].trim()])) : {}), ...(replay && process.argv.includes('--workbench-work-mock') ? { MOBILEWORK_WORK_ADAPTER: 'mock' } : {}) },
+      env: launchEnv(remoteApi),
       timeout: 140000,
     })
     const entry = new URL((await readFile(join(profileDir, 'entry.private'), 'utf8')).trim())
@@ -64,9 +166,10 @@ async function connect() {
     await win.loadURL(entry.href)
   } catch {
     const result = await dialog.showMessageBox(win, { type: 'error', title: '团队工作台',
-      message: '无法连接本机工作台', detail: '请检查本机协作服务与端口，修复后可重新连接。\n' + join(runtime, 'logs'),
-      buttons: ['重新连接', '退出'], defaultId: 0, cancelId: 1 })
+      message: '无法连接工作台', detail: '请检查本机 Host、远程 API 地址与端口，或在菜单中重新设置服务器地址。\n' + join(runtime, 'logs'),
+      buttons: ['重新连接', '服务器地址…', '退出'], defaultId: 0, cancelId: 2 })
     if (result.response === 0) setImmediate(connect)
+    else if (result.response === 1) setImmediate(() => { void configureRemoteApi() })
     else app.quit()
   } finally { loading = false }
 }
@@ -140,7 +243,13 @@ async function open() {
     tray.setContextMenu(Menu.buildFromTemplate([{label:'显示主窗口', click:reveal},{type:'separator'},{label:'退出',click:() => app.quit()}]))
     tray.on('click',reveal)
   }
-  installMenu(reveal, command => win.webContents.send('workbench:native-menu',command))
+  installMenu(reveal, command => {
+    if (command === 'server') {
+      void configureRemoteApi()
+      return
+    }
+    win.webContents.send('workbench:native-menu', command)
+  })
   await startDialogBroker()
   await session.defaultSession.cookies.remove(origin + '/api/workbench','team_workbench_' + profile)
   await connect()
