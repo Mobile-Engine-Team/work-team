@@ -19,8 +19,9 @@ const CommentReceipt = IDSchema.extend({
 });
 
 export async function saveTaskComment(workspace:string, path:string, method:"POST"|"PUT", body:Record<string,unknown>) {
-  // Only a newly posted, explicit @agent/@squad request should start a run.
-  // Editing a comment must not run the original request again.
+  // New comments may start a run via explicit @agent/@squad, or via server-side
+  // reply-to-agent routing when parent_id points at an agent comment. Edits must
+  // not re-run the original request; suppress_run is ignored by CreateComment.
   const explicit = method === "POST" && typeof body.content === "string" &&
     /\[@?[^\n]+?\]\(mention:\/\/(?:agent|squad)\/[0-9a-f-]{36}\)/i.test(body.content);
   const response=await teamFetch(location.origin+"/api/"+path,{
