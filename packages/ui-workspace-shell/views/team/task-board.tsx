@@ -5,6 +5,7 @@ import { z } from "zod";
 import { IssueTableRowsResponseSchema } from "@multica/core/api/schemas";
 import { MoreHorizontal, Pin, Pencil, Copy, Trash2, Columns3, List, Download, ListTodo, Table2, Ban, Circle, CircleCheck, CircleDot, Flag, Folder, Layers, Check, ChevronDown, ChevronRight, Plus, Search, ArrowUpDown, X } from "../icons";
 import { ClipboardCheck, ListFilter, UserRound, Waves } from "lucide-react";
+import { suppressRunForAssignee } from "./assignee-run";
 import {
   teamApi,
   teamServer,
@@ -301,8 +302,21 @@ export function TaskBoard({
   };
   const patchRow = async (id: string, patch: UpdateIssueRequest, checkRevision = true) => {
     const archivedRevision = archiveRevision(id);
-    if (archivedRevision === undefined) await teamApi.updateIssue(id, { ...patch, ...(checkRevision ? { expected_revision: rows.find(row => row.id === id)?.revision } : {}), suppress_run: true });
-    else await updateArchivedTask(workspace.id, id, { ...patch, expected_revision: archivedRevision });
+    const row = rows.find((item) => item.id === id);
+    // Only assignee writes may start a run; other field edits stay suppressed.
+    const suppress =
+      "suppress_run" in patch
+        ? !!patch.suppress_run
+        : "assignee_type" in patch
+          ? suppressRunForAssignee(patch.assignee_type)
+          : true;
+    if (archivedRevision === undefined) {
+      await teamApi.updateIssue(id, {
+        ...patch,
+        ...(checkRevision ? { expected_revision: row?.revision } : {}),
+        suppress_run: suppress,
+      });
+    } else await updateArchivedTask(workspace.id, id, { ...patch, expected_revision: archivedRevision });
   };
   const deleteRow = (id: string) => {
     const revision = archiveRevision(id);
@@ -347,7 +361,7 @@ export function TaskBoard({
           owner === "none"
             ? { suppress_run: true, assignee_type: null, assignee_id: null }
             : {
-                suppress_run: true,
+                suppress_run: suppressRunForAssignee(type),
                 assignee_type: type as "member" | "agent" | "squad",
                 assignee_id: id,
               },
