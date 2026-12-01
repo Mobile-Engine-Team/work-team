@@ -228,6 +228,10 @@ def start_api(fixture=False):
         raise SystemExit('Run scripts/local prepare first')
     start_db()
     env = settings() | model_settings(fixture) | {'WORKBENCH_WORK_MC_PATH': '' if fixture else mobile_coder_path()}
+    # Built-in Work defaults to the signed-in user's Mobile Coder model.
+    # Replay / fixture keeps the isolated private model slot.
+    if fixture:
+        env['WORKBENCH_WORK_USE_PRIVATE_MODEL'] = '1'
     run([TOOLS / 'bin/migrate', 'up'], 'migrate', env, TOOLS)
     launch([TOOLS / 'bin/api'], 'api', env, STATE)
     (STATE / 'api-model-mode.json').write_text(json.dumps({
@@ -267,7 +271,8 @@ def dsh_env(name, variant='default', fixture=False):
     return LOCAL_ENV | {
         'HOME': str(target), 'DSH_HOME': str(target / ('dsh-no-inbox' if variant == 'no-inbox' else 'dsh')), 'TMPDIR': str(STATE / 'tmp') + '/',
         'WORKBENCH_STATE': str(target), 'WORKBENCH_API': URL + str(PORTS['api']),
-        'WORKBENCH_CLIENT': name, 'WORKBENCH_MULTICA_BIN': str(TOOLS / 'bin/multica'),
+        'WORKBENCH_CLIENT': name, 'WORKBENCH_WORKTEAM_BIN': str(TOOLS / 'bin/workteam'),
+        'WORKBENCH_MULTICA_BIN': str(TOOLS / 'bin/workteam'),
         'WORKBENCH_FIXTURE': str(ROOT / 'scripts/fixture-codex'),
         'WORKBENCH_ENROLL_FIXTURE': '1' if fixture or legacy else '0',
         'WORKBENCH_RUNTIME': str(STATE),
