@@ -908,8 +908,6 @@ export function TaskDetail({ id }: { id: string }) {
       />
       <div className="v3-issue-columns" data-inspector-open={true} data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
         <div className="v3-issue-main"><TimelineComposer key={item.id} heading="动态" runs={visibleRuns} issue={item} entries={visibleEntries} people={people} fileInput={commentFile}
-          linkedActivityCount={source.conversations?.length}
-          activityContext={!fromProject && !!source.conversations?.length && <IssueSource data={source} mode="activity"/>}
           subscription={<div className="v3-subscribers">
             {notice && <button className="v3-reply-indicator" onClick={() => {
               const commentID = notice.details?.comment_id;
