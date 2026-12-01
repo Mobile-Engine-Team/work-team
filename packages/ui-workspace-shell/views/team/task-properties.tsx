@@ -2,6 +2,7 @@ import { Bell, Copy, MoreHorizontal, Pencil, Pin, Plus, Trash2 } from "../icons"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useState } from "react";
 import type { Issue, UpdateIssueRequest } from "@multica/core/types";
+import { suppressRunForAssignee } from "./assignee-run";
 import { teamApi, useTeam, useTeamAction, useTeamQuery } from "./client";
 import { Action, Field, Failure, Modal, Picker } from "./ui";
 
@@ -37,7 +38,13 @@ export function TaskProperties({issue}: {issue: Issue}) {
   );
   const update = useTeamAction(async (patch: UpdateIssueRequest) => {
     if (archived) await updateArchivedTask(workspace.id, issue.id, { ...patch, expected_revision: issue.revision });
-    else await teamApi.updateIssue(issue.id, { ...patch, suppress_run: true, expected_revision: issue.revision });
+    else {
+      await teamApi.updateIssue(issue.id, {
+        ...patch,
+        suppress_run: "assignee_type" in patch ? suppressRunForAssignee(patch.assignee_type) : true,
+        expected_revision: issue.revision,
+      });
+    }
   });
   return (
     <section className="team-task-properties" aria-label="任务属性与操作">
