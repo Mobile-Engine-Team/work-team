@@ -356,7 +356,7 @@ export default {
   "team.noSquadRole": "尚未填写角色说明",
   "team.squadRole": "角色说明",
   "team.squadScopeHint":
-    "@小队由队长协调；@个体智能体仅请求该个体处理。普通留言与回复不会启动智能体。",
+    "@小队由队长协调；@个体智能体仅请求该个体处理。普通留言不会启动智能体；直接回复智能体评论会继续该智能体。",
   "team.removeSquadMember": "移出小队",
   "team.archiveSquadHint":
     "归档后小队将不再接受新的指派或提及。已有未完成任务按原生规则转交队长，历史记录保留。",
@@ -653,7 +653,7 @@ export default {
   "team.deletedComment": "这条评论已删除",
   "team.cancelReply": "取消回复",
   "team.comment": "评论",
-  "team.commentHint": "补充要求，或 @智能体一起处理…",
+  "team.commentHint": "补充要求、@智能体，或直接回复智能体继续处理…",
   "team.checkingTrigger": "正在确认触发对象…",
   "team.willTrigger": "发送后将调用：",
   "team.onlyComment": "这条留言不会启动智能体",
