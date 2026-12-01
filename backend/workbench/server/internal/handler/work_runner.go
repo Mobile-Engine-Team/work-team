@@ -57,7 +57,7 @@ func (h *Handler) RunBuiltinTasks(ctx context.Context) {
 				ORDER BY cm.created_at DESC,cm.id DESC LIMIT 16) recent`, source, ws, uid, agentID, task).Scan(&input)
 			}
 			if err == nil {
-				answer, err = h.workText(run, instructions, input, prompt)
+				answer, err = h.workText(run, ws, instructions, input, prompt)
 			}
 			cancel()
 		} else {

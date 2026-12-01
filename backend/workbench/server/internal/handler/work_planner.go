@@ -36,9 +36,9 @@ func (h *Handler) RunWorkPlanner(ctx context.Context) {
 			}
 			if err == nil {
 				if input.Purpose == "task_draft" {
-					result, err = h.builtinTaskDraft(ctx, input)
+					result, err = h.builtinTaskDraft(ctx, ws, input)
 				} else {
-					result, err = h.workPlan(ctx, input)
+					result, err = h.workPlan(ctx, ws, input)
 				}
 			}
 			status, reason := "succeeded", ""
@@ -51,7 +51,7 @@ func (h *Handler) RunWorkPlanner(ctx context.Context) {
 		}
 	}
 }
-func (h *Handler) workPlan(ctx context.Context, input planningInput) (projectplan.Suggestion, error) {
+func (h *Handler) workPlan(ctx context.Context, workspaceID string, input planningInput) (projectplan.Suggestion, error) {
 	var raw []byte
 	if mockWork() {
 		change := projectplan.Change{ID: "clarify-delivery", Kind: "add", Reason: "Mock · 增加可核对的验收步骤", Node: &projectplan.Node{ID: "new-review", Contract: projectplan.Contract{Title: "复核交付与验收证据", Requirements: "逐项记录复现条件、结果与交付证据。"}, Position: projectplan.Position{X: 360, Y: 180}}}
@@ -72,7 +72,7 @@ func (h *Handler) workPlan(ctx context.Context, input planningInput) (projectpla
 		for i, n := range input.Graph.Nodes {
 			nodes = append(nodes, map[string]string{"id": fmt.Sprintf("n%d", i+1), "title": n.Title, "requirements": n.Requirements})
 		}
-		answer, err := h.workText(ctx, `根据目标生成蓝图建议，只输出 JSON，格式 {"schema_version":1,"changes":[{"id":"c1","kind":"add","reason":"说明","node":{"id":"new1","title":"任务","requirements":"交付要求","position":{"x":360,"y":180}}}],"questions":[]}。新增 ID 以 new 开头，更新需提供 target 节点别名，禁止设置实际任务 ID 或负责人 ID。`, string(benchJSON(map[string]any{"goal": input.Goal, "scope": input.Scope, "nodes": nodes, "materials": input.Materials})), input.Instructions)
+		answer, err := h.workText(ctx, workspaceID, `根据目标生成蓝图建议，只输出 JSON，格式 {"schema_version":1,"changes":[{"id":"c1","kind":"add","reason":"说明","node":{"id":"new1","title":"任务","requirements":"交付要求","position":{"x":360,"y":180}}}],"questions":[]}。新增 ID 以 new 开头，更新需提供 target 节点别名，禁止设置实际任务 ID 或负责人 ID。`, string(benchJSON(map[string]any{"goal": input.Goal, "scope": input.Scope, "nodes": nodes, "materials": input.Materials})), input.Instructions)
 		if err != nil {
 			return projectplan.Suggestion{}, err
 		}
@@ -89,7 +89,7 @@ func (h *Handler) workPlan(ctx context.Context, input planningInput) (projectpla
 	return result, err
 }
 
-func (h *Handler) builtinTaskDraft(ctx context.Context, input planningInput) (taskDraftResult, error) {
+func (h *Handler) builtinTaskDraft(ctx context.Context, workspaceID string, input planningInput) (taskDraftResult, error) {
 	var result taskDraftResult
 	if mockWork() {
 		prompt := strings.TrimSpace(input.Instructions)
@@ -103,7 +103,7 @@ func (h *Handler) builtinTaskDraft(ctx context.Context, input planningInput) (ta
 		result = taskDraftResult{Title: string(title), Description: "【Mock】" + prompt, Questions: []string{}}
 	} else {
 		spec := taskDraftContext{Instructions: input.Instructions, Goal: input.Goal, TopicTitle: input.TopicTitle, Conclusion: input.Conclusion, ConclusionRevision: input.ConclusionRevision, ReferenceDate: input.ReferenceDate, Timezone: input.Timezone}
-		answer, err := h.workText(ctx, "你是内置 Work，按任务草稿协议返回 JSON。", "", taskDraftPrompt(spec))
+		answer, err := h.workText(ctx, workspaceID, "你是内置 Work，按任务草稿协议返回 JSON。", "", taskDraftPrompt(spec))
 		if err != nil {
 			return result, err
 		}
