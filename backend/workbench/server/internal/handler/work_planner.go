@@ -36,9 +36,9 @@ func (h *Handler) RunWorkPlanner(ctx context.Context) {
 			}
 			if err == nil {
 				if input.Purpose == "task_draft" {
-					result, err = h.builtinTaskDraft(ctx, ws, input)
+					result, err = h.builtinTaskDraft(h.withWorkCLICreds(ctx, m), ws, input)
 				} else {
-					result, err = h.workPlan(ctx, ws, input)
+					result, err = h.workPlan(h.withWorkCLICreds(ctx, m), ws, input)
 				}
 			}
 			status, reason := "succeeded", ""
