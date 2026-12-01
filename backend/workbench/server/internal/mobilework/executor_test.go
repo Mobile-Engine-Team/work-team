@@ -23,6 +23,41 @@ func configureMobileWorkTest(t *testing.T, binary, url string) {
 	t.Setenv("MULTICA_LLM_API_KEY", "local-test-only")
 }
 
+
+func TestOpenWorkDirReusesSession(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("WORKBENCH_WORK_SESSIONS", root)
+	first, cleanup, err := openWorkDir("conv-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup()
+	marker := filepath.Join(first, "session", "keep.txt")
+	if err := os.WriteFile(marker, []byte("alive"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	second, cleanup, err := openWorkDir("conv-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup()
+	if first != second {
+		t.Fatalf("dirs differ: %q vs %q", first, second)
+	}
+	raw, err := os.ReadFile(marker)
+	if err != nil || string(raw) != "alive" {
+		t.Fatalf("session file missing: %v %q", err, raw)
+	}
+	ephemeral, cleanup, err := openWorkDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup()
+	if _, err := os.Stat(ephemeral); !os.IsNotExist(err) {
+		t.Fatalf("ephemeral dir should be removed, err=%v", err)
+	}
+}
+
 func TestMobileWorkUsesManagedMC(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "mc")
 	script := `#!/bin/sh
@@ -30,7 +65,7 @@ set -eu
 [ -z "${MULTICA_LLM_API_KEY+x}" ]
 [ -z "${MOBILE_CODER_TEST_INHERITED+x}" ]
 [ "$HOME/session" = "$PWD" ]
-[ "$1 $2 $3 $4 $5 $6 $7 $8 ${10} ${11}" = "run --format json --agent work --title Work --dir --model workbench/test-work-model" ]
+[ "$1 $2 $3 $4 $5 $6 $7 $8 $9 ${11} ${12}" = "run --format json --yolo --agent work --title Work --dir --model workbench/test-work-model" ]
 [ "$(stat -f %Lp "$MOBILE_CODER_CONFIG" 2>/dev/null || stat -c %a "$MOBILE_CODER_CONFIG" 2>/dev/null)" = 600 ]
 grep -F '"permission":{"*":"deny"}' "$MOBILE_CODER_CONFIG" >/dev/null
 grep -F '"memory":{"auto_dream":false,"auto_extract":false,"auto_recall":false,"session_memory":false}' "$MOBILE_CODER_CONFIG" >/dev/null
@@ -65,6 +100,25 @@ printf '%s\n' '{"type":"text","sessionID":"test","part":{"text":"{\"kind\":\"cha
 	}
 }
 
+func TestStripJSONCKeepsURLSchemes(t *testing.T) {
+	raw := []byte(`{
+  // product default
+  "$schema": "https://placeholder.mobile-coder/config.json",
+  "model": "jiutian-moma/deepseek/deepseek-v4-flash" /* keep */
+}`)
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(stripJSONC(raw), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var model, schema string
+	if json.Unmarshal(doc["model"], &model) != nil || model != "jiutian-moma/deepseek/deepseek-v4-flash" {
+		t.Fatalf("model=%q", model)
+	}
+	if json.Unmarshal(doc["$schema"], &schema) != nil || schema != "https://placeholder.mobile-coder/config.json" {
+		t.Fatalf("schema=%q", schema)
+	}
+}
+
 func TestMobileWorkDefaultsToMobileCoderModel(t *testing.T) {
 	home := t.TempDir()
 	configDir := filepath.Join(home, ".config", "mobile-coder")
@@ -73,11 +127,13 @@ func TestMobileWorkDefaultsToMobileCoderModel(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(configDir, "mobile-coder.jsonc"), []byte(`{
   // product default
+  "$schema": "https://placeholder.mobile-coder/config.json",
   "model": "jiutian-moma/deepseek/deepseek-v4-flash",
   "memory": { "model": "ignore-me" }
 }`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// No inline provider block → keep the remembered default (auth-backed).
 	binary := filepath.Join(t.TempDir(), "mc")
 	if err := os.WriteFile(binary, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 		t.Fatal(err)
@@ -95,6 +151,32 @@ func TestMobileWorkDefaultsToMobileCoderModel(t *testing.T) {
 	override, err := ResolveModel("openai/gpt-test")
 	if err != nil || override != "openai/gpt-test" {
 		t.Fatalf("override=%q err=%v", override, err)
+	}
+}
+
+
+func TestMobileWorkPrefersConfiguredProvider(t *testing.T) {
+	home := t.TempDir()
+	configDir := filepath.Join(home, ".config", "mobile-coder")
+	if err := os.MkdirAll(configDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "mobile-coder.jsonc"), []byte(`{
+  "model": "jiutian-moma/deepseek/deepseek-v4-flash",
+  "provider": {"joinai": {"models": {"glm-local": {"name": "glm-local"}}}}
+}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(t.TempDir(), "mc")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WORKBENCH_WORK_MC_PATH", binary)
+	t.Setenv("WORKBENCH_PRODUCT_HOME", home)
+	t.Setenv("WORKBENCH_WORK_USE_PRIVATE_MODEL", "")
+	got, err := Model()
+	if err != nil || got != "joinai/glm-local" {
+		t.Fatalf("got %q err=%v", got, err)
 	}
 }
 
@@ -125,6 +207,9 @@ func TestMobileWorkNativeCLI(t *testing.T) {
 		messages, _ := json.Marshal(body["messages"])
 		answer := `{"kind":"chat","markdown":"**回路验证**"}`
 		if strings.Contains(string(messages), "读取协作空间的真实任务") {
+			answer = `{"kind":"work","markdown":""}`
+		}
+		if strings.Contains(string(messages), "生成数据看板") {
 			answer = `{"kind":"view","markdown":""}`
 		}
 		if !strings.Contains(string(messages), "MobileWork 的默认助手 Work") {
@@ -142,7 +227,7 @@ func TestMobileWorkNativeCLI(t *testing.T) {
 	}))
 	defer server.Close()
 	configureMobileWorkTest(t, binary, server.URL+"/v1")
-	for _, tc := range []struct{ prompt, kind string }{{"请记住我喜欢简洁的回复", "chat"}, {"读取协作空间的真实任务", "view"}} {
+	for _, tc := range []struct{ prompt, kind string }{{"请记住我喜欢简洁的回复", "chat"}, {"读取协作空间的真实任务", "work"}, {"生成数据看板", "view"}} {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		turn, err := Conversation(ctx, "用户的个人偏好：简洁", tc.prompt, "")
 		cancel()
@@ -150,7 +235,7 @@ func TestMobileWorkNativeCLI(t *testing.T) {
 			t.Fatalf("turn=%+v err=%v", turn, err)
 		}
 	}
-	if got := calls.Load(); got != 2 {
+	if got := calls.Load(); got != 3 {
 		t.Errorf("got %d model calls; want one per Work turn", got)
 	}
 }
