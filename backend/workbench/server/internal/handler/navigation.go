@@ -46,7 +46,7 @@ func (h *Handler) Navigation(w http.ResponseWriter, r *http.Request) {
 		UNION ALL
 		SELECT c.id,c.title,'work',NULL,false,'',coalesce((SELECT max(updated_at) FROM workbench_message msg
 			WHERE msg.conversation_id=c.id AND msg.workspace_id=$1 AND msg.owner_id=$2),c.created_at),0,''
-		FROM workbench_conversation c WHERE c.workspace_id=$1 AND c.owner_id=$2
+		FROM workbench_conversation c WHERE c.workspace_id=$1 AND c.owner_id=$2 AND c.room_id IS NULL
 		UNION ALL
 		SELECT c.id,coalesce(nullif(c.title,''),a.name),'agent',NULL,false,'',coalesce(activity.latest,c.updated_at),activity.unread,''
 		FROM chat_session c JOIN agent a ON a.id=c.agent_id AND a.workspace_id=c.workspace_id
