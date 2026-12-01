@@ -57,6 +57,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		Agents               []string `json:"agent_ids,omitempty"`
 		ProjectID            string   `json:"project_id"`
 		SourceRoom           string   `json:"source_room_id,omitempty"`
+		SourceConversation   string   `json:"source_conversation_id,omitempty"`
 		Squads               []string `json:"squad_ids,omitempty"`
 		FirstAgent           string   `json:"first_agent_id,omitempty"`
 	}
@@ -68,7 +69,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Title = strings.TrimSpace(body.Title)
-	if body.Title == "" || len([]rune(body.Title)) > 100 || (len(body.Members) == 0 && len(body.Agents) == 0 && len(body.Squads) == 0 && body.SourceRoom == "") || len(body.Members) > 100 || len(body.Agents) > 20 || len(body.Squads) > 10 || (body.SourceRoom != "" && (body.Kind != "group" || body.RequestID == "" || body.ProjectID != "")) || ((len(body.Agents) > 0 || len(body.Squads) > 0 || body.FirstAgent != "") && body.Kind != "group") || (body.Kind != "direct" && body.Kind != "group") {
+	if body.Title == "" || len([]rune(body.Title)) > 100 || (len(body.Members) == 0 && len(body.Agents) == 0 && len(body.Squads) == 0 && body.SourceRoom == "" && body.SourceConversation == "") || len(body.Members) > 100 || len(body.Agents) > 20 || len(body.Squads) > 10 || (body.SourceRoom != "" && (body.Kind != "group" || body.RequestID == "" || body.ProjectID != "" || body.SourceConversation != "")) || (body.SourceConversation != "" && (body.Kind != "group" || body.RequestID == "" || body.SourceRoom != "")) || ((len(body.Agents) > 0 || len(body.Squads) > 0 || body.FirstAgent != "" || body.SourceConversation != "") && body.Kind != "group") || (body.Kind != "direct" && body.Kind != "group") {
 		writeError(w, 422, "请填写会话名称并选择参与成员")
 		return
 	}
@@ -122,11 +123,46 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var sourceConv pgtype.UUID
+	var existingRoom pgtype.UUID
+	openedExisting := false
+	if body.SourceConversation != "" {
+		sourceConv, ok = parseUUIDOrBadRequest(w, body.SourceConversation, "source_conversation_id")
+		if !ok {
+			return
+		}
+		var convTitle string
+		var roomID pgtype.UUID
+		err = tx.QueryRow(ctx, `SELECT title,room_id FROM workbench_conversation WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 FOR UPDATE`, sourceConv, m.WorkspaceID, m.UserID).Scan(&convTitle, &roomID)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+		if strings.TrimSpace(convTitle) != "" {
+			body.Title = convTitle
+			if len([]rune(body.Title)) > 100 {
+				body.Title = string([]rune(body.Title)[:100])
+			}
+		}
+		if roomID.Valid {
+			existingRoom = roomID
+			openedExisting = true
+		}
+	}
 	var id pgtype.UUID
-	err = tx.QueryRow(ctx, `INSERT INTO collaboration_room(workspace_id,owner_id,title,kind,project_id) VALUES($1,$2,$3,$4,$5) RETURNING id`, m.WorkspaceID, m.UserID, body.Title, body.Kind, project).Scan(&id)
-	if err != nil {
-		roomError(w, err)
-		return
+	if openedExisting {
+		id = existingRoom
+		err = tx.QueryRow(ctx, "SELECT id"+visibleRoom+" AND r.id=$3 FOR UPDATE", m.WorkspaceID, m.UserID, id).Scan(&id)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+	} else {
+		err = tx.QueryRow(ctx, `INSERT INTO collaboration_room(workspace_id,owner_id,title,kind,project_id) VALUES($1,$2,$3,$4,$5) RETURNING id`, m.WorkspaceID, m.UserID, body.Title, body.Kind, project).Scan(&id)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
 	}
 	members := map[pgtype.UUID]bool{m.UserID: true}
 	for _, raw := range body.Members {
@@ -225,14 +261,25 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for uid := range members {
-		tag, err := tx.Exec(ctx, `INSERT INTO collaboration_participant(room_id,member_id) SELECT $1,id FROM member WHERE workspace_id=$2 AND user_id=$3`, id, m.WorkspaceID, uid)
+		tag, err := tx.Exec(ctx, `INSERT INTO collaboration_participant(room_id,member_id) SELECT $1,id FROM member WHERE workspace_id=$2 AND user_id=$3 ON CONFLICT DO NOTHING`, id, m.WorkspaceID, uid)
 		if err != nil {
 			roomError(w, err)
 			return
 		}
-		if tag.RowsAffected() != 1 {
+		if !openedExisting && tag.RowsAffected() != 1 {
 			writeError(w, 422, "成员不可用")
 			return
+		}
+		if openedExisting && tag.RowsAffected() == 0 {
+			var present bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM collaboration_participant p JOIN member me ON me.id=p.member_id WHERE p.room_id=$1 AND me.workspace_id=$2 AND me.user_id=$3)`, id, m.WorkspaceID, uid).Scan(&present); err != nil {
+				roomError(w, err)
+				return
+			}
+			if !present {
+				writeError(w, 422, "成员不可用")
+				return
+			}
 		}
 	}
 	for _, raw := range agents {
@@ -246,6 +293,25 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO collaboration_room_agent(room_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, id, agent); err != nil {
 			roomError(w, err)
+			return
+		}
+	}
+	if sourceConv.Valid && !openedExisting {
+		if _, err = h.ensureWorkRoomAgent(ctx, tx, m.WorkspaceID, id, m.ID); err != nil {
+			roomError(w, err)
+			return
+		}
+		if err = h.copyWorkHistoryToRoom(ctx, tx, m, sourceConv, id); err != nil {
+			roomError(w, err)
+			return
+		}
+		tag, linkErr := tx.Exec(ctx, `UPDATE workbench_conversation SET room_id=$2 WHERE id=$1 AND workspace_id=$3 AND owner_id=$4 AND room_id IS NULL`, sourceConv, id, m.WorkspaceID, m.UserID)
+		if linkErr != nil {
+			roomError(w, linkErr)
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			writeError(w, 409, "当前 Work 会话已打开协作")
 			return
 		}
 	}
@@ -312,6 +378,8 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
 	var data json.RawMessage
 	err := h.DB.QueryRow(r.Context(), `SELECT jsonb_build_object('id',r.id,'title',r.title,'revision',r.revision,'owner_id',r.owner_id,'kind',r.kind,'project_id',r.project_id,'members',
         (SELECT jsonb_agg(member.user_id) FROM collaboration_participant cp JOIN member ON member.id=cp.member_id WHERE cp.room_id=r.id),
+        'work_hosts',(SELECT coalesce(jsonb_agg(jsonb_build_object('user_id',u.id,'name',coalesce(nullif(u.name,''),u.email)) ORDER BY u.name,u.id),'[]')
+            FROM collaboration_room_work_host h JOIN member me ON me.id=h.member_id JOIN "user" u ON u.id=me.user_id WHERE h.room_id=r.id),
         'project_title',(SELECT p.title FROM project p WHERE p.id=r.project_id AND p.workspace_id=r.workspace_id),
         'linked_tasks',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'manual',EXISTS(SELECT 1 FROM room_issue_link WHERE room_id=r.id AND issue_id=i.id)) ORDER BY i.number),'[]')
             FROM issue i WHERE i.workspace_id=r.workspace_id AND i.id IN (
@@ -479,18 +547,40 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if selected.Valid && !(chosen.SystemKey.Valid && chosen.SystemKey.String == "mobilework") {
-		var joined bool
-		err = tx.QueryRow(r.Context(), `INSERT INTO collaboration_room_agent(room_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING true`, id, selected).Scan(&joined)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			roomError(w, err)
-			return
-		}
-		if joined {
-			_, err = tx.Exec(r.Context(), `UPDATE collaboration_message SET invited_names=array_append(invited_names,$2) WHERE id=$1`, out, chosen.Name)
+	if selected.Valid {
+		if chosen.SystemKey.Valid && chosen.SystemKey.String == "mobilework" {
+			var hostName string
+			err = tx.QueryRow(r.Context(), `SELECT coalesce(nullif(u.name,''),u.email) FROM "user" u WHERE u.id=$1`, m.UserID).Scan(&hostName)
 			if err != nil {
 				roomError(w, err)
 				return
+			}
+			var hosted bool
+			hosted, err = h.ensureWorkRoomAgent(r.Context(), tx, m.WorkspaceID, id, m.ID)
+			if err != nil {
+				roomError(w, err)
+				return
+			}
+			if hosted {
+				_, err = tx.Exec(r.Context(), `UPDATE collaboration_message SET invited_names=array_append(invited_names,$2) WHERE id=$1`, out, hostName+"的 Work 助手")
+				if err != nil {
+					roomError(w, err)
+					return
+				}
+			}
+		} else {
+			var joined bool
+			err = tx.QueryRow(r.Context(), `INSERT INTO collaboration_room_agent(room_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING true`, id, selected).Scan(&joined)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				roomError(w, err)
+				return
+			}
+			if joined {
+				_, err = tx.Exec(r.Context(), `UPDATE collaboration_message SET invited_names=array_append(invited_names,$2) WHERE id=$1`, out, chosen.Name)
+				if err != nil {
+					roomError(w, err)
+					return
+				}
 			}
 		}
 	}
@@ -797,13 +887,14 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		NewProject   string `json:"new_project"`
-		Title        string
-		Members      []string
-		AddAgents    []string `json:"add_agents"`
-		RemoveAgents []string `json:"remove_agents"`
-		Revision     int
-		Project      string `json:"project_id"`
+		NewProject      string   `json:"new_project"`
+		Title           string
+		Members         []string
+		AddAgents       []string `json:"add_agents"`
+		RemoveAgents    []string `json:"remove_agents"`
+		RemoveWorkHosts []string `json:"remove_work_hosts"`
+		Revision        int
+		Project         string `json:"project_id"`
 	}
 	if !decodePlan(w, r, &req) {
 		return
@@ -895,6 +986,16 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 			roomError(w, err)
 			return
 		}
+		if _, err = tx.Exec(ctx, `DELETE FROM collaboration_room_work_host h USING member m WHERE h.room_id=$1 AND h.member_id=m.id AND NOT(m.user_id=ANY($2::uuid[]))`, id, keep); err != nil {
+			roomError(w, err)
+			return
+		}
+		if _, err = tx.Exec(ctx, `DELETE FROM collaboration_room_agent ra USING agent a
+			WHERE ra.room_id=$1 AND ra.agent_id=a.id AND a.system_key='mobilework'
+			AND NOT EXISTS(SELECT 1 FROM collaboration_room_work_host h WHERE h.room_id=$1)`, id); err != nil {
+			roomError(w, err)
+			return
+		}
 		for uid := range ids {
 			if uid == m.UserID {
 				continue
@@ -906,19 +1007,50 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if len(req.AddAgents)+len(req.RemoveAgents) > 0 {
+	if len(req.AddAgents)+len(req.RemoveAgents)+len(req.RemoveWorkHosts) > 0 {
 		if kind != "group" {
 			writeError(w, 422, "只能在群聊中调整智能体成员")
 			return
+		}
+		for _, raw := range req.RemoveWorkHosts {
+			host, ok := parseUUIDOrBadRequest(w, raw, "work_host")
+			if !ok {
+				return
+			}
+			if _, err = tx.Exec(ctx, `DELETE FROM collaboration_room_work_host h USING member m
+				WHERE h.room_id=$1 AND h.member_id=m.id AND m.user_id=$2`, id, host); err != nil {
+				roomError(w, err)
+				return
+			}
+		}
+		if len(req.RemoveWorkHosts) > 0 {
+			if _, err = tx.Exec(ctx, `DELETE FROM collaboration_room_agent ra USING agent a
+				WHERE ra.room_id=$1 AND ra.agent_id=a.id AND a.system_key='mobilework'
+				AND NOT EXISTS(SELECT 1 FROM collaboration_room_work_host h WHERE h.room_id=$1)`, id); err != nil {
+				roomError(w, err)
+				return
+			}
 		}
 		for _, raw := range req.RemoveAgents {
 			agent, ok := parseUUIDOrBadRequest(w, raw, "agent_id")
 			if !ok {
 				return
 			}
+			var builtin bool
+			err = tx.QueryRow(ctx, `SELECT coalesce(system_key='mobilework',false) FROM agent WHERE id=$1 AND workspace_id=$2`, agent, m.WorkspaceID).Scan(&builtin)
+			if err != nil {
+				roomError(w, err)
+				return
+			}
 			if _, err = tx.Exec(ctx, "DELETE FROM collaboration_room_agent WHERE room_id=$1 AND agent_id=$2", id, agent); err != nil {
 				roomError(w, err)
 				return
+			}
+			if builtin {
+				if _, err = tx.Exec(ctx, "DELETE FROM collaboration_room_work_host WHERE room_id=$1", id); err != nil {
+					roomError(w, err)
+					return
+				}
 			}
 		}
 		for _, raw := range req.AddAgents {
@@ -928,7 +1060,8 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 			}
 			// Hold the agent row until the room edit commits, including concurrent archival.
 			var locked pgtype.UUID
-			err = tx.QueryRow(ctx, `SELECT id FROM agent WHERE id=$1 AND workspace_id=$2 AND archived_at IS NULL FOR SHARE`, agent, m.WorkspaceID).Scan(&locked)
+			var builtin bool
+			err = tx.QueryRow(ctx, `SELECT id, coalesce(system_key='mobilework',false) FROM agent WHERE id=$1 AND workspace_id=$2 AND archived_at IS NULL FOR SHARE`, agent, m.WorkspaceID).Scan(&locked, &builtin)
 			if err != nil {
 				roomError(w, err)
 				return
@@ -936,6 +1069,13 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 			if _, err = h.authorizedRoomAgent(ctx, tx, m, id, locked, nil); err != nil {
 				roomError(w, err)
 				return
+			}
+			if builtin {
+				if _, err = h.ensureWorkRoomAgent(ctx, tx, m.WorkspaceID, id, m.ID); err != nil {
+					roomError(w, err)
+					return
+				}
+				continue
 			}
 			if _, err = tx.Exec(ctx, "INSERT INTO collaboration_room_agent(room_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING", id, agent); err != nil {
 				roomError(w, err)
@@ -952,6 +1092,66 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": uuidToString(id), "revision": revision + 1, "title": req.Title, "project_id": project})
+}
+
+// BringRoomWork lets any group participant bring their own Work assistant.
+func (h *Handler) BringRoomWork(w http.ResponseWriter, r *http.Request) {
+	m, ok := h.benchAccess(w, r)
+	if !ok {
+		return
+	}
+	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "room")
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	tx, err := h.TxStarter.Begin(ctx)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var kind string
+	err = tx.QueryRow(ctx, "SELECT r.kind"+visibleRoom+" AND r.id=$3 FOR UPDATE OF r", m.WorkspaceID, m.UserID, id).Scan(&kind)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	if kind != "group" {
+		writeError(w, 422, "只能在群聊中带入 Work 助手")
+		return
+	}
+	var work pgtype.UUID
+	err = tx.QueryRow(ctx, `SELECT id FROM agent WHERE workspace_id=$1 AND system_key='mobilework' AND archived_at IS NULL`, m.WorkspaceID).Scan(&work)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, 404, "Work 助手不可用")
+		return
+	}
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	if _, err = h.authorizedRoomAgent(ctx, tx, m, id, work, nil); err != nil {
+		roomError(w, err)
+		return
+	}
+	hosted, err := h.ensureWorkRoomAgent(ctx, tx, m.WorkspaceID, id, m.ID)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	if hosted {
+		_, err = tx.Exec(ctx, "UPDATE collaboration_room SET revision=revision+1 WHERE id=$1", id)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		roomError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "hosted": hosted})
 }
 
 func (h *Handler) ReadRoom(w http.ResponseWriter, r *http.Request) {
