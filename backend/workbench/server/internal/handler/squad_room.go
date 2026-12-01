@@ -111,7 +111,9 @@ func (h *Handler) sendRoomAgent(ctx context.Context, msg, agent, room, uid, ws, 
 	if err != nil {
 		return empty, err
 	}
-	result, err := h.TaskService.SendDirectChatMessage(ctx, chat, a, uid, strings.TrimSpace(prompt), nil, "member", uid, msg)
+	// Thin injection: current message + session id; agent self-fetches via workteam CLI.
+	dispatch := thinRoomSeed(uuidToString(room), strings.TrimSpace(prompt))
+	result, err := h.TaskService.SendDirectChatMessage(ctx, chat, a, uid, dispatch, nil, "member", uid, msg)
 	if err != nil {
 		return empty, err
 	}
