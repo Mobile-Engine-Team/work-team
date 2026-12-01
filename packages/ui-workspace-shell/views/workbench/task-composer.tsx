@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeftRight, ArrowUpRight, Bot, Check, ChevronDown, Circle, CircleDashed, Flag, Folder, ListTodo, MessageSquare, Tag, UserRound } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { resolveTaskDraftAgentId, suppressRunForAssignee, waitForTaskDraft } from "../team/assignee-run";
 import { teamApi, useTeam, useTeamAction, useTeamQuery } from "../team/client";
 import { DraftSchema, type TeamDraft } from "../team/draft";
+import { ensureAgentAuth } from "../team/model-auth";
 import { UploadFiles } from "../team/task-files";
 import { useStatuses, useTeamPeople } from "../team/tasks";
 import { Avatar, Failure, Picker, SearchPicker } from "../team/ui";
@@ -43,6 +45,10 @@ function Labels({ value, update, disabled }: { value: string; update: (value: st
   </Popover>;
 }
 
+function fallbackTitle(prompt: string) {
+  return Array.from(prompt.split("\n").find((line) => line.trim())?.trim() || "新任务").slice(0, 40).join("");
+}
+
 export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
   const { workspace, user } = useTeam();
   const people = useTeamPeople();
@@ -54,7 +60,14 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
     const defaults = { status: "todo" };
     try {
       const saved = JSON.parse(sessionStorage.getItem(draftKey) || "{}");
-      return DraftSchema.parse({ ...defaults, ...saved, mode: localStorage.getItem(modeKey) === "agent" ? "agent" : "manual" });
+      // Agent mode is one-shot now; never resume a half-finished draft review.
+      const mode = localStorage.getItem(modeKey) === "agent" ? "agent" : "manual";
+      return DraftSchema.parse({
+        ...defaults,
+        ...saved,
+        mode,
+        ...(mode === "agent" ? { generated: false, draftConfirmed: false, draftRequestID: undefined, appliedDraftRequestID: undefined } : {}),
+      });
     } catch { return DraftSchema.parse(defaults); }
   });
   const draftRef = useRef(draft);
@@ -78,31 +91,78 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
     if (saving.current) return;
     saving.current = true;
     try {
-      const prompt = draft.description.trim();
-      const [assignee_type, assignee_id] = (agentMode ? executor?.value || "none" : draft.owner).split(":");
+      if (agentMode) {
+        const prompt = (draft.draftPrompt || draft.description).trim();
+        const choice = executor!.value;
+        const leader = choice.startsWith("squad:")
+          ? people.squads.data?.find((s) => s.id === choice.slice(6))?.leader_id
+          : choice.startsWith("agent:")
+            ? choice.slice(6)
+            : choice;
+        if (leader && leader !== "work" && !people.agents.data?.some((a) => a.id === leader && a.system_key === "mobilework")) {
+          await ensureAgentAuth(leader, user.id, workspace.id);
+        }
+        const pending = await teamApi.generateTaskDraft({
+          request_id: crypto.randomUUID(),
+          agent_id: resolveTaskDraftAgentId(choice, people.agents.data),
+          prompt,
+          project_id: draft.projectID || undefined,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        });
+        const generated = await waitForTaskDraft(pending.id);
+        if (generated.status !== "succeeded" || !generated.draft) {
+          throw new Error(generated.error || "智能体创建失败，请重试");
+        }
+        const [assignee_type, assignee_id] = choice.split(":");
+        const issue = await teamApi.createIssue({
+          title: generated.draft.title.trim() || fallbackTitle(prompt),
+          description: generated.draft.description.trim() || prompt,
+          status: "todo",
+          priority: "none",
+          project_id: draft.projectID || undefined,
+          attachment_ids: draft.files.map((f) => f.id),
+          ...(generated.draft.due_date && { due_date: generated.draft.due_date }),
+          ...((assignee_type === "agent" || assignee_type === "squad") && { assignee_type, assignee_id }),
+          suppress_run: suppressRunForAssignee(assignee_type),
+        });
+        try { sessionStorage.removeItem(draftKey); } catch { /* The saved task is authoritative. */ }
+        onCreated(issue.id);
+        return;
+      }
+      const [assignee_type, assignee_id] = draft.owner.split(":");
       const issue = await teamApi.createIssue({
-        title: agentMode ? (Array.from(prompt.split("\n").find(line => line.trim())?.trim() || "新任务").slice(0, 40).join("")) : draft.title.trim(),
-        description: prompt,
-        status: agentMode ? "backlog" : draft.status,
-        priority: agentMode ? "none" : draft.priority,
+        title: draft.title.trim(),
+        description: draft.description.trim(),
+        status: draft.status,
+        priority: draft.priority,
         project_id: draft.projectID || undefined,
-        attachment_ids: draft.files.map(f => f.id),
-        ...(!agentMode && { label_names: draft.labels.split(/[,，]/).map(s => s.trim()).filter(Boolean) }),
+        attachment_ids: draft.files.map((f) => f.id),
+        ...(draft.dueDate && { due_date: draft.dueDate }),
+        label_names: draft.labels.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
         ...((assignee_type === "member" || assignee_type === "agent" || assignee_type === "squad") && { assignee_type, assignee_id }),
-        suppress_run: true,
+        suppress_run: suppressRunForAssignee(assignee_type),
       });
       try { sessionStorage.removeItem(draftKey); } catch { /* The saved task is authoritative. */ }
       onCreated(issue.id);
     } finally { saving.current = false; }
   });
   const busy = uploading || create.isPending;
-  const canSubmit = !busy && !uploadFailed && (agentMode ? !!draft.description.trim() && !!executor && !executor.disabled : !!draft.title.trim());
+  const promptReady = !!(draft.draftPrompt || draft.description).trim();
+  const canSubmit = !busy && !uploadFailed && (agentMode
+    ? promptReady && !!executor && !executor.disabled
+    : !!draft.title.trim());
   useEffect(() => { (agentMode ? description.current : title.current)?.focus(); }, [agentMode]);
   const switchMode = () => {
     const mode = agentMode ? "manual" : "agent";
-    update({ mode });
+    update({ mode, generated: false, draftConfirmed: false, draftRequestID: undefined, appliedDraftRequestID: undefined });
     try { localStorage.setItem(modeKey, mode); } catch { /* Continue with the current selection. */ }
   };
+  const footerHint = !agentMode
+    ? "创建后可在任务看板中跟进"
+    : create.isPending
+      ? `正在由 ${executor?.label || "智能体"} 起草并创建…`
+      : `点击后由 ${executor?.label || "所选智能体"} 起草并创建任务`;
+  const submitLabel = create.isPending ? "正在创建…" : "创建任务";
   const statusIcon: ReactNode = draft.status === "backlog" ? <CircleDashed size={14} /> : draft.status === "done" ? <Check size={14} /> : <Circle size={14} />;
   return <section ref={card} className="wb-home-task" aria-label="新建任务">
     <header>
@@ -120,13 +180,16 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
       <div className="wb-task-content">
         {agentMode ? <>
           <label className="wb-task-title" htmlFor={requirements}>描述任务需求</label>
-          <p id={`${requirements}-hint`} className="wb-task-agent-hint">只需描述需求，标题、负责人、优先级和标签可在草稿里调整。</p>
-        </> : <input ref={title} className="wb-task-title" aria-label="任务标题" placeholder="用一句话概括任务" maxLength={500} value={draft.title} disabled={create.isPending} onChange={e => update({ title: e.target.value })} />}
-        <textarea ref={description} id={requirements} aria-describedby={agentMode ? `${requirements}-hint` : undefined} aria-label={agentMode ? "任务需求" : "任务补充说明"} placeholder={agentMode ? "告诉智能体要做什么、期望怎样的结果…" : "补充背景、具体要求或期望结果…"} maxLength={12000} value={draft.description} disabled={create.isPending} onChange={e => update({ description: e.target.value })} />
+          <p id={`${requirements}-hint`} className="wb-task-agent-hint">写好需求后直接创建，智能体会起草并创建任务。</p>
+          <textarea ref={description} id={requirements} aria-describedby={`${requirements}-hint`} aria-label="任务需求" placeholder="告诉智能体要做什么、期望怎样的结果…" maxLength={12000} value={draft.draftPrompt || draft.description} disabled={create.isPending} onChange={e => update({ draftPrompt: e.target.value, description: e.target.value, generated: false })} />
+        </> : <>
+          <input ref={title} className="wb-task-title" aria-label="任务标题" placeholder="用一句话概括任务" maxLength={500} value={draft.title} disabled={create.isPending} onChange={e => update({ title: e.target.value })} />
+          <textarea ref={description} id={requirements} aria-label="任务补充说明" placeholder="补充背景、具体要求或期望结果…" maxLength={12000} value={draft.description} disabled={create.isPending} onChange={e => update({ description: e.target.value })} />
+        </>}
         <UploadFiles presentation="task-composer" dropTarget={card} disabled={create.isPending} files={draft.files} onChange={files => update({ files })} onPendingChange={setUploading} onFailureChange={setUploadFailed} />
       </div>
       <div className="wb-task-properties" aria-label={agentMode ? "起草设置" : "任务属性"}>
-        {agentMode ? <SearchPicker icon={<Bot size={14} />} label="选择智能体或小队" searchLabel="搜索智能体或小队" value={executor?.value || ""} options={executors} onChange={draftAgentID => update({ draftAgentID })} disabled={busy} /> : <>
+        {agentMode ? <SearchPicker icon={<Bot size={14} />} label="选择智能体或小队" searchLabel="搜索智能体或小队" value={executor?.value || ""} options={executors} onChange={draftAgentID => update({ draftAgentID, generated: false, draftRequestID: undefined, appliedDraftRequestID: undefined })} disabled={busy} /> : <>
           <Picker icon={statusIcon} label="任务状态" value={draft.status} options={statuses.options} onChange={status => update({ status })} disabled={busy} />
           <SearchPicker icon={<UserRound size={14} />} label="任务负责人" searchLabel="搜索负责人" value={draft.owner} options={people.assigneeOptions.map(o => o.value === "none" ? { ...o, label: "暂不分配" } : o)} onChange={owner => update({ owner })} disabled={busy} />
           <Picker icon={<Flag size={14} />} label="任务优先级" value={draft.priority} options={priorities} onChange={priority => update({ priority: priority as TeamDraft["priority"] })} disabled={busy} />
@@ -139,8 +202,8 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
       </div>
       <Failure error={create.error || projects.error || statuses.catalog.error || people.members.error || people.agents.error || people.squads.error} />
       <footer className="wb-task-footer">
-        <span><Check size={13} />{agentMode ? "保存为待规划任务 · 不调用真实智能体" : "创建后可在任务看板中跟进"}</span>
-        <div><kbd>⌘ / Ctrl ↵</kbd><button className="wb-task-submit" type="submit" disabled={!canSubmit}>{create.isPending ? "正在保存…" : agentMode ? "创建任务草稿" : "创建任务"}<ArrowUpRight size={16} /></button></div>
+        <span><Check size={13} />{footerHint}</span>
+        <div><kbd>⌘ / Ctrl ↵</kbd><button className="wb-task-submit" type="submit" disabled={!canSubmit}>{submitLabel}<ArrowUpRight size={16} /></button></div>
       </footer>
     </form>
   </section>;
