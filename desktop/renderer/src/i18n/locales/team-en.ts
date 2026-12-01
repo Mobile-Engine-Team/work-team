@@ -373,7 +373,7 @@ export default {
   "team.noSquadRole": "No role description yet",
   "team.squadRole": "Role",
   "team.squadScopeHint":
-    "Mention a squad for coordination or an agent for individual work. Plain comments and replies do not start agents.",
+    "Mention a squad for coordination or an agent for individual work. Plain comments do not start agents; replying to an agent comment continues that agent.",
   "team.removeSquadMember": "Remove member",
   "team.archiveSquadHint":
     "The squad will no longer accept new assignments or mentions. Unfinished assigned issues transfer to its leader under native rules. History is preserved.",
@@ -695,7 +695,7 @@ export default {
   "team.deletedComment": "This comment was deleted",
   "team.cancelReply": "Cancel reply",
   "team.comment": "Comment",
-  "team.commentHint": "Add context, or @mention an agent…",
+  "team.commentHint": "Add context, @mention an agent, or reply to an agent to continue…",
   "team.checkingTrigger": "Checking who will run…",
   "team.willTrigger": "Will trigger",
   "team.onlyComment": "This comment will not start an agent",
