@@ -55,3 +55,17 @@ test("新设备和旧默认配置自动启动，主动关闭后持久保留", as
   await store.save({...migrated,daemonAutoStart:false});
   assert.equal((await devicePreferences(dir).read()).daemonAutoStart,false);
 });
+
+test("新消息提示音默认开启，可关闭并持久保存", async (t) => {
+  const { dir, store } = await profile(t);
+  assert.equal((await store.read()).messageSound, true);
+  await writeFile(
+    join(dir, "device-preferences.json"),
+    JSON.stringify({ version: 2, theme: "light" }),
+  );
+  const migrated = await store.read();
+  assert.equal(migrated.messageSound, true);
+  const saved = await store.save({ ...migrated, messageSound: false });
+  assert.equal(saved.messageSound, false);
+  assert.equal((await devicePreferences(dir).read()).messageSound, false);
+});
