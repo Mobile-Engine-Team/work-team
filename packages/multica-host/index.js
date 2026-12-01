@@ -69,7 +69,7 @@ export function apply(ctx) {
       },
     }
   }
-  ctx.provide('workbenchMultica', { authorize, directory: join(state, 'daemons') })
+  ctx.provide('workbenchMultica', { authorize, devicePreferences: device, directory: join(state, 'daemons') })
   protectedRoute(ctx, '/api/workbench/operation', async (request, { operation, workspaceId, args = {} }) => {
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new WorkbenchError(400, '参数格式无效。')
     if (operation === 'session.logout') {

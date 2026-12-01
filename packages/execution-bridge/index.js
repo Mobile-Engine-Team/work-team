@@ -1,8 +1,6 @@
 import { protectedRoute } from '@team-workbench/multica-host/service'
 import { json, WorkbenchError, workspacePath } from '@team-workbench/multica-host/service'
 import { daemonController } from './daemon.js'
-import { devicePreferences } from '../multica-host/device-preferences.js'
-import { dirname } from 'node:path'
 
 export const inject = ['connection', 'workbenchMultica']
 
@@ -18,7 +16,7 @@ export function apply(ctx) {
     if (!actions.has(action)) throw new WorkbenchError(404, '未知桌面操作。')
     const auth = await service.authorize(request)
     try {
-      if (action === 'team:autoStartDaemon' && !(await devicePreferences(dirname(service.directory)).read()).daemonAutoStart) {
+      if (action === 'team:autoStartDaemon' && !(await service.devicePreferences.read()).daemonAutoStart) {
         const status = await control('daemon.status', auth)
         await auth.finish()
         return json({ok:true, ...status})
