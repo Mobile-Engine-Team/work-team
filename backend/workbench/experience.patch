@@ -81,17 +81,15 @@ diff --git a/server/internal/handler/workbench.go b/server/internal/handler/work
  	var result workbench.Result
  	action, _ := workAction(prompt)
  	if action != "" && err == nil && pinID == "" {
-@@ -570,8 +536,8 @@
- 			turn := mobilework.Turn{Kind: "view"}
- 			if pinID == "" && !(len(bases) > 0 && bases[0] != nil) {
+@@ -578,6 +544,6 @@
  				progress("Work 正在思考")
 -				// Do not forward prior board claims or permission-bound records into
 -				// an answer that cannot carry their evidence IDs.
 +				// Routing receives prior view questions and titles, so follow-ups
-+                // stay in context. Business claims still require fresh retrieval.
- 				turn, err = mobilework.Conversation(ctx, chatHistory+"\n"+input, prompt, h.workspaceWorkModel(ctx, uuidToString(m.WorkspaceID)))
++				// stay in context. Business claims still require fresh retrieval.
+ 				turn, err = mobilework.Conversation(h.withWorkCLICreds(ctx, m, conversation), chatHistory+"\n"+input, prompt, h.workspaceWorkModel(ctx, uuidToString(m.WorkspaceID)))
  			}
- 			if err == nil && turn.Kind == "chat" {
+ 			if err == nil && turn.Kind == "work" {
 diff --git a/server/internal/workbench/dynamic_prompt.txt b/server/internal/workbench/dynamic_prompt.txt
 --- a/server/internal/workbench/dynamic_prompt.txt
 +++ b/server/internal/workbench/dynamic_prompt.txt
