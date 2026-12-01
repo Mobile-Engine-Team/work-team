@@ -134,18 +134,7 @@ index e38bd66..836d80f 100644
  	if err := agent.ValidateCustomArgs(runtime.Provider, req.CustomArgs); err != nil {
  		writeError(w, http.StatusBadRequest, err.Error())
  		return
-@@ -1999,6 +2003,10 @@ func (h *Handler) UpdateAgent(w http.ResponseWriter, r *http.Request) {
- 	if !ok {
- 		return
- 	}
-+	if existing.SystemKey.String == "mobilework" {
-+		writeError(w, 403, "Work 使用服务端预配")
-+		return
-+	}
- 	if !h.canManageAgent(w, r, existing) {
- 		return
- 	}
-@@ -2801,24 +2809,56 @@ func (h *Handler) ArchiveAgent(w http.ResponseWriter, r *http.Request) {
+@@ -2801,24 +2805,56 @@ func (h *Handler) ArchiveAgent(w http.ResponseWriter, r *http.Request) {
  	}
  
  	userID := requestUserID(r)
@@ -250,18 +239,7 @@ index 6661ace..bbff894 100644
  // envSentinel is the masked marker the UI / clients see in place of a
  // real value. A PUT body carrying it for a given key means "do not
  // overwrite the existing value for that key" — a defense-in-depth
-@@ -81,6 +97,10 @@ func (h *Handler) authorizeAgentEnv(w http.ResponseWriter, r *http.Request) (db.
- 		return db.Agent{}, db.Member{}, false
- 	}
- 
-+	if agent.SystemKey.String == "mobilework" {
-+		writeError(w, 403, "Work 使用服务端预配")
-+		return db.Agent{}, db.Member{}, false
-+	}
- 	workspaceID := uuidToString(agent.WorkspaceID)
- 	userID := requestUserID(r)
- 
-@@ -204,6 +224,10 @@ func (h *Handler) UpdateAgentEnv(w http.ResponseWriter, r *http.Request) {
+@@ -204,6 +220,10 @@ func (h *Handler) UpdateAgentEnv(w http.ResponseWriter, r *http.Request) {
  
  	existing := unmarshalCustomEnv(agent)
  	merged, audit := mergeAgentEnv(existing, req.CustomEnv)
@@ -1558,7 +1536,7 @@ index 2c5dde2..7f6f651 100644
  }
  func (h *Handler) WorkbenchConversation(w http.ResponseWriter, r *http.Request) {
  	m, ok := h.benchAccess(w, r)
-@@ -225,16 +231,37 @@
+@@ -225,16 +231,33 @@
  		return
  	}
  	var req struct {
@@ -1576,10 +1554,6 @@ index 2c5dde2..7f6f651 100644
 +	if !decodeWithFiles(w, r, &req) || !validWorkInputs(w, req.Files) {
  		return
  	}
-+	if req.ModelID != "" {
-+		writeError(w, 422, "Work 使用预配置模型")
-+		return
-+	}
 +	if req.Permission == "" {
 +		req.Permission = "default"
 +	}
