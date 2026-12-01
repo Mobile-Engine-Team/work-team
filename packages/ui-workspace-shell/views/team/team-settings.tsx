@@ -395,11 +395,14 @@ export function TeamSettings({
               </Empty>
             </div>
           ) : (() => {
-            const manageable = !current.archived_at && !current.system_key && current.owner_id === user.id;
+            const builtin = current.system_key === "mobilework";
+            const manageable = !current.archived_at && (builtin
+              ? role === "owner" || role === "admin"
+              : !current.system_key && current.owner_id === user.id);
             const item = entries.find(i => i.id === current.id);
             const rt = runtimeOf(current);
             const provider = rt?.provider;
-            const providerLabel = provider === "codex" ? "Codex" : rt?.name;
+            const providerLabel = provider === "mobilework" ? "Work 服务" : provider === "codex" ? "Codex" : rt?.name;
             const teams = squadsFor(current.id);
             const permission = current.system_key === "mobilework" || isWorkspaceShared(current) ? "整个工作区" : current.permission_mode === "public_to" ? "指定成员" : "仅自己";
             const openAvatar = () => { identitySave.reset(); setAvatar(current.avatar_url || ""); setAvatarTarget(current); };
@@ -419,7 +422,7 @@ export function TeamSettings({
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => clipboard.mutate(location.href)}><Link2 size={15}/>复制链接</DropdownMenuItem>
                       <DropdownMenuItem onClick={() => clipboard.mutate(current.id)}><Copy size={15}/>复制 ID</DropdownMenuItem>
-                      {manageable && <>
+                      {manageable && !builtin && <>
                         <DropdownMenuItem onClick={() => openAgent(current, true)}><Copy size={15}/>复制智能体</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => setArchiving(current.id)}><Archive size={15}/>归档智能体</DropdownMenuItem>
                       </>}
@@ -514,7 +517,12 @@ export function TeamSettings({
             </Field>
           ) : (
             <div className="team-agent-settings-layout">
-              <nav aria-label="智能体设置"><span>设置</span>{agentSettingsTabs.filter(([key]) => (key !== "access" || workspace.kind !== "personal") && (key !== "env" || !!editId)).map(([key, label]) =>
+              <nav aria-label="智能体设置"><span>设置</span>{agentSettingsTabs.filter(([key]) => {
+                const builtin = !!editId && current?.id === editId && current.system_key === "mobilework";
+                if (key === "access" && (workspace.kind === "personal" || builtin)) return false;
+                if (key === "env" && !editId) return false;
+                return true;
+              }).map(([key, label]) =>
                 <button type="button" key={key} aria-current={tab === key ? "page" : undefined} onClick={() => { setTab(key); setValidated(false); }}>{label}</button>)}</nav>
               <section className="team-agent-settings-body" aria-label={agentSettingsTabs.find(([key]) => key === tab)?.[1]} key={tab}>
                 <h2>{agentSettingsTabs.find(([key]) => key === tab)?.[1]}</h2>
@@ -604,8 +612,13 @@ export function TeamSettings({
                       ? [
                           {
                             value: runtime,
-                            label: text("boundOtherEndpoint"),
-                            disabled: true,
+                            label:
+                              current?.system_key === "mobilework" &&
+                              (current.runtime_id === runtime ||
+                                selectedRuntime?.provider === "mobilework")
+                                ? "Work 服务"
+                                : text("boundOtherEndpoint"),
+                            disabled: false,
                           },
                         ]
                       : []),
@@ -619,19 +632,40 @@ export function TeamSettings({
               {!availableRuntimes.length && <p>{text("enableFirst")}</p>}
               <div className="team-field">
                 <span>{text("model")}</span>
+                {(() => {
+                  const catalogRuntime =
+                    selectedRuntime?.provider === "mobilework"
+                      ? availableRuntimes.find(
+                          (r) =>
+                            r.provider === "mc" &&
+                            r.status === "online" &&
+                            !!daemon.data?.daemonId &&
+                            r.daemon_id === daemon.data.daemonId &&
+                            r.owner_id === user.id,
+                        ) ||
+                        availableRuntimes.find(
+                          (r) => r.provider === "mc" && r.status === "online",
+                        )
+                      : selectedRuntime;
+                  return (
                 <ModelPicker
-                  key={runtime}
-                  runtimeId={runtime}
-                  online={selectedRuntime?.status === "online"}
-                  provider={selectedRuntime?.provider}
+                  key={catalogRuntime?.id || runtime}
+                  runtimeId={catalogRuntime?.id || runtime}
+                  online={
+                    catalogRuntime?.status === "online" ||
+                    (selectedRuntime?.provider === "mobilework" && workReady === true)
+                  }
+                  provider={catalogRuntime?.provider || selectedRuntime?.provider}
                   local={
                     !!daemon.data?.daemonId &&
-                    selectedRuntime?.daemon_id === daemon.data.daemonId &&
-                    selectedRuntime?.owner_id === user.id
+                    catalogRuntime?.daemon_id === daemon.data.daemonId &&
+                    catalogRuntime?.owner_id === user.id
                   }
                   value={model}
                   onChange={setModel}
                 />
+                  );
+                })()}
               </div>
               <Field label="并发任务数">
                 <Input
