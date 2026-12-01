@@ -339,9 +339,69 @@
   color: var(--mw-brand);
 }
 .wb-progress {
-  color: var(--mw-brand);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 10px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--mw-text-secondary, var(--mw-gray-3));
   font-size: 13px;
-  padding: 15px 0;
+  line-height: 1.4;
+}
+.wb-progress-live {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0;
+}
+.wb-progress-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-progress-stop {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mw-gray-3);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.wb-progress-stop:hover {
+  color: var(--mw-brand);
+  background: var(--mw-row-active-bg);
+}
+.wb-progress-stop:focus-visible {
+  outline: 2px solid var(--mw-brand);
+  outline-offset: 2px;
+}
+.wb-pin-toolbar + .wb-progress,
+.wb-messages > section > .wb-progress {
+  color: var(--mw-text-secondary, var(--mw-gray-3));
+}
+@keyframes wb-breathe {
+  50% { opacity: 0.3; }
+}
+.wb-progress .wb-building-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--mw-brand);
+  animation: wb-breathe 1.5s ease-in-out infinite;
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wb-progress .wb-building-dot { animation: none; }
 }
  .wb-evidence { overflow-wrap: anywhere; }
 .wb-evidence-snapshot, .wb-evidence-meta, .wb-evidence-fields dt, .wb-evidence-empty { color: var(--muted-foreground); font-size: 13px; }
