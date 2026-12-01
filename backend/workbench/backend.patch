@@ -45,7 +45,7 @@ index bb8bdc5..1be7b48 100644
  		r.Post("/api/invitations/{id}/accept", h.AcceptInvitation)
  		r.Post("/api/invitations/{id}/decline", h.DeclineInvitation)
  		r.Post("/api/share-links/join", h.JoinByShareLink)
-@@ -2230,15 +2231,65 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
+@@ -2230,15 +2231,66 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
  				})
  			})
  
@@ -76,6 +76,7 @@ index bb8bdc5..1be7b48 100644
 +			r.Get("/api/workbench/rooms/{id}/mentions", h.RoomMentions)
 +			r.Get("/api/workbench/rooms/{id}/search", h.SearchRoom)
 +			r.Post("/api/workbench/rooms/{id}/read", h.ReadRoom)
++			r.Post("/api/workbench/rooms/{id}/work", h.BringRoomWork)
 +			r.Put("/api/workbench/rooms/{id}", h.RoomUpdate)
 +			r.Put("/api/workbench/rooms/{id}/tasks/{issueId}", h.RoomIssueLink)
 +			r.Delete("/api/workbench/rooms/{id}/tasks/{issueId}", h.RoomIssueLink)
