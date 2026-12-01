@@ -21,7 +21,7 @@ def run(app,out):
     sp.run(['/usr/bin/codesign','--verify','--strict',app],check=True)
     audit=json.loads((resource/'payload-audit.json').read_text())
     assert audit['privateStateMatches']==[] and audit['externalDependencyLinks']==[]
-    files=[contents/'MacOS/Electron',tools/'bin/api',tools/'bin/multica',tools/'bin/node',tools/'pg-tools/bin/postgres']
+    files=[contents/'MacOS/Electron',tools/'bin/api',tools/'bin/workteam',tools/'bin/node',tools/'pg-tools/bin/postgres']
     binaries=[{'path':str(file.relative_to(contents)),'sha256':digest(file),
                'arch':sp.check_output(['/usr/bin/lipo','-archs',file],text=True).strip()} for file in files]
     with tempfile.TemporaryDirectory(prefix='workbench-config-check-') as tmp:

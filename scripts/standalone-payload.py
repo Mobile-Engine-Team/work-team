@@ -114,8 +114,9 @@ def stage(resources, state, node, pg_bin):
     product = resources/'product'
     tools = product/'libexec'
     package_mobile_coder(tools)
-    for file in ('api', 'migrate', 'multica'):
+    for file in ('api', 'migrate', 'workteam'):
         copy(state/'bin'/file, tools/'bin'/file)
+    (tools/'bin/multica').symlink_to('workteam')
     copy(node/'node', tools/'bin/node')
     copy(state/'migrations', tools/'migrations')
     dsh = tools/'dsh-cli'
