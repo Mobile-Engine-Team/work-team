@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // WorkConversationSettings keeps private Work titles and task links owner-scoped.
@@ -43,12 +44,17 @@ func (h *Handler) WorkConversationSettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var title string
+	var room pgtype.UUID
 	var tasks json.RawMessage
-	err := h.DB.QueryRow(r.Context(), `SELECT c.title,coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'title',t.title) ORDER BY t.created_at DESC,t.id) FROM issue t WHERE t.workspace_id=c.workspace_id AND EXISTS (SELECT 1 FROM work_message_task link JOIN workbench_message msg ON msg.id=link.message_id WHERE link.issue_id=t.id AND msg.conversation_id=c.id AND msg.workspace_id=c.workspace_id AND msg.owner_id=c.owner_id)),'[]'::jsonb) FROM workbench_conversation c WHERE c.id=$1 AND c.workspace_id=$2 AND c.owner_id=$3`, id, m.WorkspaceID, m.UserID).Scan(&title, &tasks)
+	err := h.DB.QueryRow(r.Context(), `SELECT c.title,c.room_id,coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'title',t.title) ORDER BY t.created_at DESC,t.id) FROM issue t WHERE t.workspace_id=c.workspace_id AND EXISTS (SELECT 1 FROM work_message_task link JOIN workbench_message msg ON msg.id=link.message_id WHERE link.issue_id=t.id AND msg.conversation_id=c.id AND msg.workspace_id=c.workspace_id AND msg.owner_id=c.owner_id)),'[]'::jsonb) FROM workbench_conversation c WHERE c.id=$1 AND c.workspace_id=$2 AND c.owner_id=$3`, id, m.WorkspaceID, m.UserID).Scan(&title, &room, &tasks)
 	if err != nil {
 		roomError(w, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"title": title, "tasks": tasks})
+	out := map[string]any{"title": title, "tasks": tasks}
+	if room.Valid {
+		out["room_id"] = uuidToString(room)
+	}
+	writeJSON(w, 200, out)
 }
