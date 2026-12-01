@@ -171,11 +171,13 @@ def settings():
         'MOBILEWORK_WORK_ADAPTER': os.environ.get('MOBILEWORK_WORK_ADAPTER',''),
         'RATE_LIMIT_AUTH': '25',
         'LOCAL_UPLOAD_DIR': str(STATE / 'uploads'),
+        'WORKBENCH_WORK_SESSIONS': str(STATE / 'work-sessions'),
         'FRONTEND_ORIGIN': URL + str(PORTS['a']),
         'CORS_ALLOWED_ORIGINS': ','.join(URL + str(PORTS[name]) for name in ('a', 'b')),
         'ATTACHMENT_DOWNLOAD_MODE': 'proxy',
         'LOCAL_UPLOAD_BASE_URL': URL + str(PORTS['api']),
         'MULTICA_PUBLIC_URL': URL + str(PORTS['api']),
+        'MULTICA_SERVER_URL': URL + str(PORTS['api']),
         'MULTICA_WORKBENCH_PI_SCRIPT': str(PI),
         'MULTICA_WORKBENCH_PRO_ENABLED': '0',
     }
