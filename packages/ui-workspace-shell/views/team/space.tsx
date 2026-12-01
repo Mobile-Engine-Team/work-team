@@ -102,7 +102,7 @@ export function SpacePage() {
     ];
     if (
       !targets.length ||
-      targets.some((s) => s.includes("@") ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) : !/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(s))
+      targets.some((s) => s.includes("@") ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) : !/^[a-z0-9][a-z0-9_.-]{1,39}$/.test(s))
     ) {
       setLocalError("请输入有效的用户名或邮箱");
       return;
@@ -110,31 +110,33 @@ export function SpacePage() {
     if (
       targets.some(
         (email) =>
-          members.data?.some((m) => m.email.toLowerCase() === email) ||
+          members.data?.some((m) => (m.email.toLowerCase() === email || m.email.toLowerCase() === email + "@demo.mobilework.invalid")) ||
           invites.data?.some(
             (i) =>
-              i.invitee_email.toLowerCase() === email && i.status === "pending",
+              (i.invitee_email.toLowerCase() === email || i.invitee_email.toLowerCase() === email + "@demo.mobilework.invalid") && i.status === "pending",
           ),
       )
     ) {
       setLocalError("该账号已是成员或已有待接受邀请");
       return;
     }
-    const failures = [];
+    const failures: string[] = [];
+    const reasons: string[] = [];
     for (const email of targets) {
       try {
         await teamApi.createMember(ws, {
           ...(email.includes("@") ? {email} : {username:email}),
           role: inviteRole as "member" | "admin",
         });
-      } catch {
+      } catch (error) {
         failures.push(email);
+        reasons.push(email + "：" + (error instanceof Error ? error.message : "请稍后重试"));
       }
     }
     await invites.refetch();
     setEmails(failures.join(", "));
     if (failures.length) {
-      setLocalError("邀请未创建：" + failures.join("、"));
+      setLocalError("邀请未创建：" + reasons.join("；"));
       return;
     }
     setPanel("members");
