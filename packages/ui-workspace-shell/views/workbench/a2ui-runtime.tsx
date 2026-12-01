@@ -13,10 +13,11 @@ export function createAnswerSurface(
   section: DynamicSection,
   onAction: ActionListener,
 ) {
+  const errors: unknown[] = [];
   const processor = new MessageProcessor<ReactCatalogComponent>(
     [reactAnswerCatalog],
     onAction,
-    { version: "v1.0" },
+    { version: "v1.0", errorHandler: (error) => errors.push(error) },
   );
   const surfaceId = `a${answer.attemptId}_${section.id}`;
   let seq = -1;
@@ -43,6 +44,7 @@ export function createAnswerSurface(
         version: "1.0",
         updateComponents: { surfaceId, components: definition.components },
       });
+    if (errors.length) throw Error("surface_processing_failed");
     seq = next.seq;
     hash = nextSection.hash;
     return true;
