@@ -564,33 +564,26 @@ export function WorkbenchShell({
       if(!retry && !regenerate && /(^|\s)@[^\s@]/u.test(prompt)){
         const mentioned=mentionTargets(prompt,partnerDirectory);
         if(mentioned.length){
-          const routing=JSON.stringify([projectId,mentioned.map(t=>[t.kind,t.id])]);
+          const routing=JSON.stringify([projectId,mentioned.map(t=>[t.kind,t.id]),conversation||""]);
           const sameMention=cached.success && cached.data.routing===routing && cached.data.prompt===prompt && (cached.data.inputKey||"")===inputKey;
           const key=sameMention?cached.data.requestId:crypto.randomUUID();
           await prepareMentionAgents(workspace.id,user.id,mentioned);
-          const agent=mentioned.length===1 && mentioned[0].kind==="agent" ? mentioned[0] : null;
-          if(agent){
-            // Persist the created session before posting, so a network retry
-            // cannot create another private chat or lose the original draft.
-            let chat=sameMention ? cached.data.conversationId : "";
-            if(!chat) chat=(await teamApi.createChatSession({agent_id:agent.id,title:agent.label,project_id:projectId||null},workspace.slug)).id;
-            const attachments:Record<string,string>={...(sameMention ? cached.data.attachments : {})};
-            const persist=()=>sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:chat,prompt,inputKey,routing,attachments}));
-            persist();
-            for(const upload of uploads){
-              if(!attachments[upload.key]){
-                attachments[upload.key]=(await teamApi.uploadFile(upload.file,{chatSessionId:chat})).id;
-                persist();
-              }
-            }
-            const response=await teamFetch(`${teamServer}/api/chat/sessions/${chat}/messages`,{method:"POST",headers:{"X-Workspace-ID":workspace.id,"Content-Type":"application/json"},body:JSON.stringify({content:prompt,request_id:key,attachment_ids:uploads.map(f=>attachments[f.key])})});
-            if(!response.ok){const error=await response.json().catch(()=>null);throw Error(error?.error || "发送失败，请重试");}
-            setParams({view:"agent-chat",chat});
-          } else {
-            sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:"",prompt,inputKey,routing}));
-            const room=await request(workspace.id,"/rooms",IDSchema,{kind:mentioned.length===1 && mentioned[0].kind==="member"?"direct":"group",members:mentioned.filter(t=>t.kind==="member").map(t=>t.id),agent_ids:mentioned.filter(t=>t.kind==="agent").map(t=>t.id),squad_ids:mentioned.filter(t=>t.kind==="squad").map(t=>t.id),first_agent_id:mentioned.find(t=>t.kind==="agent")?.id,title:mentioned.map(t=>t.aliases?.[0]||t.label).join("、").slice(0,100),request_id:key,content:prompt,files,project_id:projectId||""});
-            setParams({view:"rooms",room:room.id});
-          }
+          // @ 人/智能体：拉进当前 Work 会话（转协作并保留历史），不另开 agent-chat / 空白房。
+          sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:conversation||"",prompt,inputKey,routing}));
+          const room=await request(workspace.id,"/rooms",IDSchema,{
+            kind: conversation || mentioned.some(t=>t.kind!=="member") || mentioned.length!==1 ? "group" : "direct",
+            members:mentioned.filter(t=>t.kind==="member").map(t=>t.id),
+            agent_ids:mentioned.filter(t=>t.kind==="agent").map(t=>t.id),
+            squad_ids:mentioned.filter(t=>t.kind==="squad").map(t=>t.id),
+            first_agent_id:mentioned.find(t=>t.kind==="agent")?.id,
+            title:(conversationName?.trim() || data.conversations.find(c=>c.id===conversation)?.title || mentioned.map(t=>t.aliases?.[0]||t.label).join("、")).slice(0,100),
+            request_id:key,
+            content:prompt,
+            files,
+            project_id:conversation ? "" : (projectId||""),
+            ...(conversation ? {source_conversation_id:conversation} : {}),
+          });
+          setParams({view:"rooms",room:room.id});
           sessionStorage.removeItem(pendingKey);sessionStorage.removeItem(draftKey);setDraft("");setUploads([]);
           await refreshNavigation();
           return;
@@ -770,7 +763,11 @@ export function WorkbenchShell({
     } catch { /* A mention Work cannot route must not bypass model readiness. */ }
   }
   const canSend=!!(draft.trim() || uploads.length) && !!data && (editingBoard || (sourcePin && !conversation) ? data.modelReady : assistantReady || canSendToPeople) && !send.isPending && !active && !projectUnavailable && !sourceUnavailable;
-  const conversationSettings=useTeamQuery(["work-conversation-settings",user.id,conversation],()=>request(workspace.id,`/conversations/${conversation}`,z.object({title:z.string(),tasks:z.array(z.object({id:z.string(),title:z.string()}))})),!!conversation&&openConversationPanel==="settings");
+  const conversationSettings=useTeamQuery(["work-conversation-settings",user.id,conversation],()=>request(workspace.id,`/conversations/${conversation}`,z.object({title:z.string(),room_id:z.string().uuid().optional(),tasks:z.array(z.object({id:z.string(),title:z.string()}))})),!!conversation);
+  useEffect(()=>{
+    const room=conversationSettings.data?.room_id;
+    if(room) setParams({view:"rooms",room});
+  },[conversationSettings.data?.room_id]);
   const renameConversation=useMutation({mutationFn:async()=>{
     if(!conversationName?.trim())return;
     await request(workspace.id,`/conversations/${conversation}`,StatusSchema,{title:conversationName.trim()},"PUT");
@@ -892,7 +889,7 @@ export function WorkbenchShell({
                   </div>
                   {runtimeNotice && <p role="status">{runtimeNotice}</p>}
                   {pin.status === "refreshing" && (
-                    <p className="wb-progress">{text("wb.refreshing")}</p>
+                    <p className="wb-progress" role="status"><span className="wb-progress-live"><span className="wb-building-dot" aria-hidden="true" /><span className="wb-progress-label">{text("wb.refreshing")}</span></span></p>
                   )}
                   {pin.status !== "refreshing" && pin.error && <p role="alert" className="wb-answer-failure">{text("wb.refreshFailed")}</p>}
                   {pin.status === "ready" && pin.result?.fingerprint === pin.refreshKey && refresh.data?.id === pin.id && refresh.data.status === "ready" && !refresh.isPending && <p role="status">{text("wb.upToDate")}</p>}
@@ -922,11 +919,14 @@ export function WorkbenchShell({
                       <div className="wb-user-turn"><header><strong>{user.name}</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-question"><TeamMarkdown content={m.prompt} images={false}/>{m.files?.map(f=><button key={f.id} onClick={()=>to({view:"files",file:f.id})}><Paperclip size={14}/>{f.filename}</button>)}</div></div>
                       <div className="wb-assistant-turn"><header><img src={workAvatar} alt=""/><strong>Work</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-assistant-body">
                       {m.status === "running" && (
-                        <div className="wb-progress">
-                          {progress || m.progress || text("wb.working")}{" "}
-                          <Action onClick={() => cancelRun.mutate(m.id)}>
+                        <div className="wb-progress" role="status" aria-live="polite">
+                          <span className="wb-progress-live">
+                            <span className="wb-building-dot" aria-hidden="true" />
+                            <span className="wb-progress-label">{progress || m.progress || text("wb.working")}</span>
+                          </span>
+                          <button type="button" className="wb-progress-stop" onClick={() => cancelRun.mutate(m.id)}>
                             {text("wb.cancel")}
-                          </Action>
+                          </button>
                         </div>
                       )}
                       <AnswerOutcome
