@@ -3,6 +3,8 @@ package handler
 import (
 	"context"
 	"errors"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,10 +13,32 @@ import (
 	"github.com/multica-ai/multica/server/pkg/protocol"
 )
 
+// workAgentConcurrency reads the agent max_concurrent_tasks setting (1–50).
+// Empty agentID falls back to the workspace builtin Work agent.
+func (h *Handler) workAgentConcurrency(ctx context.Context, agentID string) int {
+	var n int
+	var err error
+	if agentID != "" {
+		err = h.DB.QueryRow(ctx, `SELECT coalesce(nullif(max_concurrent_tasks,0),6) FROM agent WHERE id=$1 AND archived_at IS NULL`, agentID).Scan(&n)
+	} else {
+		err = h.DB.QueryRow(ctx, `SELECT coalesce(nullif(max_concurrent_tasks,0),6) FROM agent WHERE system_key='mobilework' AND archived_at IS NULL ORDER BY created_at LIMIT 1`).Scan(&n)
+	}
+	if err != nil || n < 1 {
+		return 6
+	}
+	if n > 50 {
+		return 50
+	}
+	return n
+}
+
 // Built-in Work consumes only its own managed queue, never custom agents' jobs.
 func (h *Handler) RunBuiltinTasks(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
+	// Heartbeat must not wait on model calls; otherwise daemons mark Work offline mid-run.
+	go h.keepWorkRuntimesOnline(ctx)
+	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
+	var inflight atomic.Int32
 	for {
 		select {
 		case <-ctx.Done():
@@ -23,6 +47,10 @@ func (h *Handler) RunBuiltinTasks(ctx context.Context) {
 		}
 		_, _ = h.DB.Exec(ctx, `UPDATE agent_task_queue q SET status='failed',error='运行超时或服务重启，请在任务页重试',completed_at=now()
             FROM workspace_work w WHERE q.agent_id=w.id AND q.runtime_id=w.id AND q.status='running' AND q.started_at<now()-interval '3 minutes'`)
+		limit := h.workAgentConcurrency(ctx, "")
+		if int(inflight.Load()) >= limit {
+			continue
+		}
 		var task, ws, uid, kind, source, prompt, issueContext, agentID string
 		err := h.DB.QueryRow(ctx, `WITH next AS(SELECT q.id,w.workspace_id,coalesce(q.originator_user_id,q.initiator_user_id,i.creator_id,c.creator_id) AS actor,
         CASE WHEN q.chat_session_id IS NULL THEN 'issue' ELSE 'chat' END AS kind,coalesce(q.chat_session_id,q.issue_id) AS source,
@@ -31,39 +59,76 @@ func (h *Handler) RunBuiltinTasks(ctx context.Context) {
              ELSE concat_ws(E'\n',i.title,i.description,q.handoff_note) END AS prompt,
         CASE WHEN request_comment.id IS NOT NULL THEN concat_ws(E'\n',i.title,i.description) ELSE '' END AS issue_context
         FROM agent_task_queue q JOIN workspace_work w ON w.id=q.agent_id AND w.id=q.runtime_id
+        JOIN agent a ON a.id=q.agent_id
         LEFT JOIN issue i ON i.id=q.issue_id AND i.workspace_id=w.workspace_id
         LEFT JOIN chat_session c ON c.id=q.chat_session_id AND c.workspace_id=w.workspace_id
         LEFT JOIN comment request_comment ON request_comment.id=q.trigger_comment_id AND request_comment.issue_id=i.id AND request_comment.workspace_id=w.workspace_id AND request_comment.deleted_at IS NULL
         WHERE q.status='queued' AND (q.fire_at IS NULL OR q.fire_at<=now()) AND (i.id IS NOT NULL OR c.id IS NOT NULL)
+          AND (SELECT count(*) FROM agent_task_queue r WHERE r.agent_id=q.agent_id AND r.status='running')
+              < coalesce(nullif(a.max_concurrent_tasks,0),6)
         ORDER BY q.created_at FOR UPDATE OF q SKIP LOCKED LIMIT 1)
         UPDATE agent_task_queue q SET status='running',started_at=now() FROM next WHERE q.id=next.id
         RETURNING q.id,next.workspace_id,coalesce(next.actor::text,''),next.kind,next.source,coalesce(next.prompt,''),next.issue_context,q.agent_id`).Scan(&task, &ws, &uid, &kind, &source, &prompt, &issueContext, &agentID)
 		if err != nil {
 			continue
 		}
-		m, err := h.getWorkspaceMember(ctx, uid, ws)
-		var answer string
-		if err == nil && m.Role != "guest" && prompt != "" {
-			run, cancel := context.WithTimeout(ctx, 95*time.Second)
-			var instructions string
-			input := issueContext
-			instructions, err = h.textAgentInstructions(run, agentID, ws, uid)
-			if err == nil && kind == "chat" {
-				err = h.DB.QueryRow(run, `SELECT coalesce(string_agg(turn, E'\n' ORDER BY created_at,id),'') FROM (
+		inflight.Add(1)
+		go func(task, ws, uid, kind, source, prompt, issueContext, agentID string) {
+			defer inflight.Add(-1)
+			h.runOneBuiltinTask(ctx, task, ws, uid, kind, source, prompt, issueContext, agentID)
+		}(task, ws, uid, kind, source, prompt, issueContext, agentID)
+	}
+}
+
+func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, source, prompt, issueContext, agentID string) {
+	m, err := h.getWorkspaceMember(ctx, uid, ws)
+	var answer string
+	if err == nil && m.Role != "guest" && prompt != "" {
+		run, cancel := context.WithTimeout(ctx, 180*time.Second)
+		var instructions string
+		instructions, err = h.textAgentInstructions(run, agentID, ws, uid)
+		if err == nil && kind == "chat" {
+			var input string
+			err = h.DB.QueryRow(run, `SELECT coalesce(string_agg(turn, E'\n' ORDER BY created_at,id),'') FROM (
 				SELECT cm.id,cm.created_at,cm.role||'：'||left(cm.content,3000) AS turn FROM chat_message cm
 				JOIN chat_session c ON c.id=cm.chat_session_id AND c.workspace_id=$2 AND c.creator_id=$3 AND c.agent_id=$4
 				WHERE cm.chat_session_id=$1 AND cm.task_id IS DISTINCT FROM $5 AND cm.role IN ('user','assistant')
 				AND cm.created_at<(SELECT min(created_at) FROM chat_message WHERE task_id=$5 AND role='user')
 				ORDER BY cm.created_at DESC,cm.id DESC LIMIT 16) recent`, source, ws, uid, agentID, task).Scan(&input)
-			}
 			if err == nil {
-				answer, err = h.workText(run, ws, instructions, input, prompt)
+				answer, err = h.workTextForSession(run, m, source+":"+task, instructions, thickPersonalSeed("", input), prompt)
 			}
-			cancel()
-		} else {
-			err = errors.New("成员权限已变更或输入为空")
+		} else if err == nil {
+			seed := "当前任务触发：\n" + strings.TrimSpace(prompt)
+			if issueContext != "" {
+				seed += "\n任务摘要：\n" + issueContext
+			}
+			if corpus := h.issueWorkCorpus(run, ws, source); corpus != "" {
+				seed += "\n任务详情与最近评论：\n" + corpus
+			}
+			// Issue replies already carry DB context; avoid tool/CLI loops.
+			replyInstructions := "你是工作区智能体「Work」。只根据已提供的任务材料写一条可执行的中文评论回复，包含方案要点、验收标准与负责人建议。" +
+				"不要调用工具、CLI，不要输出 tool_call/JSON/XML，不要复述这些限制。"
+			answer, err = h.workAnswerForSession(run, m, source+":"+task, replyInstructions, seed, prompt)
 		}
-		h.finishBuiltinTask(ctx, task, ws, uid, kind, source, answer, err)
+		cancel()
+	} else {
+		err = errors.New("成员权限已变更或输入为空")
+	}
+	h.finishBuiltinTask(ctx, task, ws, uid, kind, source, answer, err)
+}
+
+func (h *Handler) keepWorkRuntimesOnline(ctx context.Context) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_, _ = h.DB.Exec(ctx, `UPDATE agent_runtime SET status='online', last_seen_at=now(), updated_at=now()
+                WHERE provider='mobilework'`)
+		}
 	}
 }
 func (h *Handler) finishBuiltinTask(ctx context.Context, task, ws, uid, kind, source, answer string, runErr error) {
@@ -130,6 +195,44 @@ func (h *Handler) finishBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 	}
 }
 
+func (h *Handler) issueWorkCorpus(ctx context.Context, workspaceID, issueID string) string {
+	var title, description string
+	if err := h.DB.QueryRow(ctx, `SELECT title, coalesce(description,'') FROM issue WHERE id=$1 AND workspace_id=$2`, issueID, workspaceID).Scan(&title, &description); err != nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("标题：")
+	b.WriteString(title)
+	if strings.TrimSpace(description) != "" {
+		b.WriteString("\n描述：")
+		b.WriteString(description)
+	}
+	rows, err := h.DB.Query(ctx, `SELECT CASE WHEN author_type='agent' THEN '智能体' ELSE '成员' END || '：' || left(content,2000)
+		FROM comment WHERE issue_id=$1 AND workspace_id=$2 AND deleted_at IS NULL
+		ORDER BY created_at DESC, id DESC LIMIT 8`, issueID, workspaceID)
+	if err != nil {
+		return b.String()
+	}
+	defer rows.Close()
+	var comments []string
+	for rows.Next() {
+		var line string
+		if rows.Scan(&line) != nil {
+			continue
+		}
+		comments = append(comments, line)
+	}
+	if len(comments) == 0 {
+		return b.String()
+	}
+	b.WriteString("\n最近评论（新→旧）：\n")
+	for i := len(comments) - 1; i >= 0; i-- {
+		b.WriteString(comments[i])
+		b.WriteByte('\n')
+	}
+	return strings.TrimSpace(b.String())
+}
+
 // Recheck both membership and invocation, including after a long model request.
 func (h *Handler) textAgentInstructions(ctx context.Context, agentID, ws, uid string) (string, error) {
 	id, err := util.ParseUUID(agentID)
@@ -150,5 +253,5 @@ func (h *Handler) textAgentInstructions(ctx context.Context, agentID, ws, uid st
 	if !registered {
 		return "", errors.New("智能体未绑定内置 Work 执行端")
 	}
-	return "你是工作区智能体「" + agent.Name + "」。基于提供的材料回答，不要声称已经执行未执行的操作。\n" + agent.Instructions, nil
+	return "你是工作区智能体「" + agent.Name + "」。基于提供的材料与 workteam CLI 自查结果回答；聊天消息只读。不要声称已经执行未执行的操作。\n" + agent.Instructions + "\n" + workteamCLIHint, nil
 }
