@@ -17,6 +17,7 @@ import (
 func configureMobileWorkTest(t *testing.T, binary, url string) {
 	t.Helper()
 	t.Setenv("WORKBENCH_WORK_MC_PATH", binary)
+	t.Setenv("WORKBENCH_WORK_USE_PRIVATE_MODEL", "1")
 	t.Setenv("MULTICA_LLM_DEFAULT_MODEL", "test-work-model")
 	t.Setenv("MULTICA_LLM_BASE_URL", url)
 	t.Setenv("MULTICA_LLM_API_KEY", "local-test-only")
@@ -41,13 +42,59 @@ printf '%s\n' '{"type":"text","sessionID":"test","part":{"text":"{\"kind\":\"cha
 	}
 	configureMobileWorkTest(t, binary, "http://127.0.0.1:1")
 	t.Setenv("MOBILE_CODER_TEST_INHERITED", "private-test-value")
-	turn, err := Conversation(context.Background(), "本地测试材料", "测试问题")
+	turn, err := Conversation(context.Background(), "本地测试材料", "测试问题", "")
 	if err != nil || turn.Kind != "chat" || turn.Markdown != "**测试回复**" {
 		t.Fatalf("turn=%+v err=%v", turn, err)
+	}
+	override := filepath.Join(t.TempDir(), "mc-override")
+	if err := os.WriteFile(override, []byte(`#!/bin/sh
+set -eu
+[ "$1 $2 $3 $4 $5 $6 $7 $8 ${10} ${11}" = "run --format json --agent work --title Work --dir --model workbench/agent-chosen" ]
+printf '%s\n' '{"type":"text","sessionID":"test","part":{"text":"{\"kind\":\"chat\",\"markdown\":\"**覆盖模型**\"}"}}' '{"type":"step_finish","part":{"reason":"stop"}}'
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WORKBENCH_WORK_MC_PATH", override)
+	turn, err = Conversation(context.Background(), "本地测试材料", "测试问题", "agent-chosen")
+	if err != nil || turn.Markdown != "**覆盖模型**" {
+		t.Fatalf("override turn=%+v err=%v", turn, err)
 	}
 	t.Setenv("WORKBENCH_WORK_MC_PATH", filepath.Join(t.TempDir(), "missing-cli"))
 	if _, err := Model(); err == nil {
 		t.Fatal("missing CLI should not be accepted")
+	}
+}
+
+func TestMobileWorkDefaultsToMobileCoderModel(t *testing.T) {
+	home := t.TempDir()
+	configDir := filepath.Join(home, ".config", "mobile-coder")
+	if err := os.MkdirAll(configDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "mobile-coder.jsonc"), []byte(`{
+  // product default
+  "model": "jiutian-moma/deepseek/deepseek-v4-flash",
+  "memory": { "model": "ignore-me" }
+}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(t.TempDir(), "mc")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WORKBENCH_WORK_MC_PATH", binary)
+	t.Setenv("WORKBENCH_PRODUCT_HOME", home)
+	t.Setenv("WORKBENCH_WORK_USE_PRIVATE_MODEL", "")
+	t.Setenv("MULTICA_LLM_DEFAULT_MODEL", "deepseek-flash")
+	t.Setenv("MULTICA_LLM_BASE_URL", "https://api.deepseek.com")
+	t.Setenv("MULTICA_LLM_API_KEY", "private-should-not-win")
+	got, err := Model()
+	if err != nil || got != "jiutian-moma/deepseek/deepseek-v4-flash" {
+		t.Fatalf("got %q err=%v", got, err)
+	}
+	override, err := ResolveModel("openai/gpt-test")
+	if err != nil || override != "openai/gpt-test" {
+		t.Fatalf("override=%q err=%v", override, err)
 	}
 }
 
@@ -97,7 +144,7 @@ func TestMobileWorkNativeCLI(t *testing.T) {
 	configureMobileWorkTest(t, binary, server.URL+"/v1")
 	for _, tc := range []struct{ prompt, kind string }{{"请记住我喜欢简洁的回复", "chat"}, {"读取协作空间的真实任务", "view"}} {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		turn, err := Conversation(ctx, "用户的个人偏好：简洁", tc.prompt)
+		turn, err := Conversation(ctx, "用户的个人偏好：简洁", tc.prompt, "")
 		cancel()
 		if err != nil || turn.Kind != tc.kind {
 			t.Fatalf("turn=%+v err=%v", turn, err)
