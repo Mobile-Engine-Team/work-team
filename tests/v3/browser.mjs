@@ -72,7 +72,8 @@ try {
           item.setSavePath(directory+'/'+Date.now()+'-'+item.getFilename());
         });
       },artifacts);
-      p=await instance.firstWindow();windowsApps.push({instance,home,cfg,base,page:p});await p.getByPlaceholder('请输入账号').waitFor({timeout:60000});await p.setViewportSize({width:1440,height:900});
+      const client={instance,home,cfg,base};windowsApps.push(client);
+      p=await instance.firstWindow();client.page=p;await p.getByPlaceholder('请输入账号').waitFor({timeout:60000});await p.setViewportSize({width:1440,height:900});
     } else if (native && profile !== "c") {
       const port = profile === "a" ? 19366 : 19367,
         endpoint = "http://127.0.0.1:" + port;
@@ -1252,7 +1253,9 @@ try {
   await a.locator(".wb-messages .team-located").getByRole("button",{name:"冻结清单.txt",exact:true}).waitFor();
   await a.reload();
   await a.locator(".wb-question button").filter({hasText:"冻结清单.txt"}).waitFor();
-  console.log("PASS 首页建议、内联任务模式切换和创建、取消附件、仅附件提交、文件详情与刷新回到来源");
+  console.log(process.argv.includes('--demo-only')
+    ? "PASS 仅附件提交、原生下载字节、文件详情与刷新回到来源"
+    : "PASS 首页建议、内联任务模式切换和创建、取消附件、仅附件提交、文件详情与刷新回到来源");
 
   for (const [label, key] of [
     ["协作空间", "space"],
@@ -1655,9 +1658,9 @@ try {
   );
   await btn(a, "新建").click();
   const box = a.locator(".wb-composer textarea");
-  await box.fill("汇总项目进展");
+  await box.fill(windowsInstall ? "请生成 A2UI 任务列表看板，展示当前工作区各项目实际任务及进展。" : "汇总项目进展");
   await box.press("Enter");
-  await a.getByRole("button", { name: /固定/ }).last().click();
+  await a.getByRole("button", { name: /固定/ }).last().click({timeout:180000});
   await a.waitForURL(url=>url.hash.includes("pin="));
   const versions = a.getByRole("combobox", { name: "视图版本", exact:true });
   await versions.waitFor();
@@ -1669,7 +1672,7 @@ try {
     .click();
   await a
     .locator('select[aria-label="视图版本"] option[value="2"]')
-    .waitFor({ state: "attached", timeout: 30000 });
+    .waitFor({ state: "attached", timeout: 180000 });
   await versions.selectOption("1");
   await a.getByRole("button", { name: /取消固定/ }).click();
   await a.waitForURL((url) => !url.hash.includes("pin="));
@@ -1844,6 +1847,7 @@ try {
   await btn(a,"新建演示工作区").click();
   await a.waitForURL(url => url.hash !== previousTeamHash);
   await heading(a, "体验调研").click();
+  if(windowsInstall){const current=a.url();await configureOnlineWork(a);await a.goto(current);}
   await heading(a, "从一张小蓝图开始").waitFor();
   const demoTabs = a.getByRole("navigation", {name:"项目页面"});
   await btn(demoTabs, "施工蓝图").click();
@@ -1988,13 +1992,13 @@ try {
       .first()
       .click({ timeout: 400 })
       .catch(() => {});
-    await page.screenshot({ path: resolve(artifacts, "failed-" + i + ".png") });
-    console.error((await page.locator("body").innerText()).slice(-1300));
+    await page.screenshot({ path: resolve(artifacts, "failed-" + i + ".png") }).catch(()=>{});
+    console.error((await page.locator("body").innerText().catch(()=>"")).slice(-1300));
   }
   throw error;
 } finally {
   for (const {instance,home,cfg,base} of windowsApps.reverse()) {
-    await instance.close();
+    await instance.close().catch(()=>{});
     const {createHash}=await import('node:crypto');
     execFileSync(process.execPath,['packages/execution-bridge/stop.js'],{windowsHide:true,env:{...process.env,WORKBENCH_WORKTEAM_BIN:cfg.workteam,WORKBENCH_API:base,WORKBENCH_STATE:resolve(home,'a/servers',createHash('sha256').update(base).digest('hex'))}});
   }

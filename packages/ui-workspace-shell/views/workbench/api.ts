@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseWithFallback } from "@multica/core/api/schema";
+import { ApiError } from "@multica/core/api";
 import { teamServer, text } from "../team/client";
 import { hostFetch, teamFetch } from "../team/request-transport";
 export * from "./schemas";
@@ -17,11 +18,13 @@ export async function request<T>(
   schema: z.ZodType<T>,
   body?: unknown,
   method = body === undefined ? "GET" : "POST",
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await teamFetch(`${teamServer}/api/workbench${path}`, {
     method,
     headers: headers(ws),
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   if (!response.ok) {
     if (
@@ -33,11 +36,13 @@ export async function request<T>(
     const error: z.ZodType<{ error?: string }> = z.object({
       error: z.string().optional(),
     });
-    const parsed = error.safeParse(await response.json());
-    throw new Error(
+    const parsed = error.safeParse(await response.json().catch(() => null));
+    throw new ApiError(
       parsed.success
         ? parsed.data.error || `${text("wb.requestError")} (${response.status})`
         : `${text("wb.requestError")} (${response.status})`,
+      response.status,
+      response.statusText,
     );
   }
   const parsed = parseWithFallback<T | null>(

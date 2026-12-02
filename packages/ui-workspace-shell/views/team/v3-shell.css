@@ -228,7 +228,7 @@
   max-height: max(105px, calc(100dvh - 294px));
   overflow-y: auto;
 }
-.team-root:has(.v3-side-chat, [role="dialog"]) .v3-suggestion {
+.team-root:has(.v3-side-chat, [role="dialog"], .mw-conversation-composer:focus-within) .v3-suggestion {
   display: none;
 }
 .wb-messages,

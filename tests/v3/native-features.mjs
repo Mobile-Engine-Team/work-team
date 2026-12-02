@@ -40,10 +40,11 @@ async function main(){
  await btn(dialog,'创建团队').click();await btn(page.getByRole('dialog').last(),'进入团队').click();
  await heading(page,'还没有项目').waitFor();
  await configureOnlineWork(page);
- if(process.argv.includes('--room-work')){await verifyNativeRoomWork(page,stamp);await shot('room-work-verified');return;}
- if(process.argv.includes('--runtime')){await verifyNativeRuntime(page,stamp);await shot('runtime-verified');return;}
- if(process.argv.includes('--planning')){await verifyNativePlanning(page,stamp);await shot('planning-published');return;}
- await btn(page,'智能体').click();await btn(page,'创建智能体').first().click();
+ const all=process.argv.includes('--all');
+ if(all||process.argv.includes('--planning')){await verifyNativePlanning(page,stamp);await shot('planning-published');if(!all)return;}
+ if(all||process.argv.includes('--runtime')){await verifyNativeRuntime(page,stamp);await shot('runtime-verified');if(!all)return;}
+ if(all||process.argv.includes('--room-work')){await verifyNativeRoomWork(page,stamp);await shot('room-work-verified');if(!all)return;}
+ await btn(page.getByLabel('空间导航'),'智能体').click();await btn(page,'创建智能体').first().click();
  dialog=page.getByRole('dialog').last();
  await dialog.getByRole('radio',{name:/Mobile Coder/i}).first().check();
  await btn(dialog,'下一步').click();
@@ -71,11 +72,13 @@ async function main(){
  let card=page.locator('.directory-card').filter({hasText:agentName});await card.waitFor();await page.reload();await card.click();await btn(page,'恢复').click();await card.click();
  await btn(page,'发起对话').click();const input=page.getByRole('textbox',{name:'会话消息',exact:true});await input.waitFor();
  const receipt='MC_NATIVE_'+stamp;
- await input.fill('请只回复以下回执，不执行工具：'+receipt);await btn(page,'发送消息').click();
+ await input.fill('请只回复以下回执，不执行工具：'+receipt);
+ assert.equal(await page.getByRole('complementary',{name:'Work 主动建议'}).isVisible(),false,'输入消息时主动建议不得遮挡发送按钮');
+ await btn(page,'发送消息').click();
  await page.locator('.v3-chat-message:not(.agent-chat-mine) .team-prose').filter({hasText:receipt}).waitFor({timeout:180000});
  assert.equal(await page.locator('.v3-chat-message [role=alert]').count(),0);await page.reload();await page.locator('.v3-chat-message:not(.agent-chat-mine) .team-prose').filter({hasText:receipt}).waitFor();
  await shot('02-real-agent-reply');console.log('PASS 普通智能体取消归档、归档刷新、恢复；真实 MC 对话回执刷新仍在');
- if(process.argv.includes('--task')){await verifyAgentTask(page,agentName,stamp);await shot('task-completed');return;}
+ if(all||process.argv.includes('--task')){await verifyAgentTask(page,agentName,stamp);await shot('task-completed');if(!all)return;}
  await btn(page,'智能体小队').click();await btn(page,'创建小队').first().click();dialog=page.getByRole('dialog').last();
  const squad='验收小队'+stamp;await dialog.getByLabel('小队名称').fill(squad);await dialog.getByRole('combobox',{name:'队长智能体'}).selectOption({label:agentName});
  await dialog.getByRole('textbox',{name:'搜索智能体或成员'}).fill('Work');await dialog.getByRole('checkbox',{name:/^Work/}).check();
@@ -100,5 +103,5 @@ async function main(){
  await btn(page,'更多操作').click();await page.getByRole('menuitem',{name:'归档小队',exact:true}).click();await btn(archive,'确认归档').click();await heading(page,'智能体小队').waitFor();await page.reload();assert.equal(await page.locator('.directory-card').filter({hasText:squad}).count(),0);
  console.log('PASS 小队成员与指引、真实队长执行回执、在任队长归档保护、小队取消归档和归档持久化');
 }
-try{await main()}catch(error){if(page){await shot('failed');console.error((await page.locator('body').innerText()).slice(-2600))}throw error}
+try{await main()}catch(error){if(page){await shot('failed').catch(()=>{});console.error((await page.locator('body').innerText().catch(()=>'' )).slice(-2600))}throw error}
 finally{for(const {app,home} of clients){await app.close();execFileSync(process.execPath,['packages/execution-bridge/stop.js'],{windowsHide:true,env:{...process.env,WORKBENCH_WORKTEAM_BIN:cfg.workteam,WORKBENCH_API:base,WORKBENCH_STATE:resolve(home,'a/servers',createHash('sha256').update(base).digest('hex'))}})}}

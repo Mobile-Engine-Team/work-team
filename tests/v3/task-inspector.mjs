@@ -75,7 +75,16 @@ export async function verifyTaskInspector(page,output,{nativeApp}={}) {
   const handle=rail.getByRole("separator",{name:"调整任务聊天宽度"});
   await handle.press("ArrowLeft");
   assert.equal((await rail.boundingBox()).width,432);
+  assert.equal(page.url(),address,'调整侧栏宽度不能导航到其他任务');
   const prompt = side.getByRole("textbox");
+  if(nativeApp){
+    const interrupted=url=>new URL(url).searchParams.get('path')==='/api/workbench/side-work';
+    await page.route(url=>interrupted(url.href),route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"临时问答验收中断"}'}));
+    await prompt.fill('失败后保留的侧聊草稿');await button(side,'发送').click();
+    await side.getByRole('alert').waitFor();assert.equal(await prompt.inputValue(),'失败后保留的侧聊草稿');
+    assert.equal(await side.locator('article').count(),0,'失败请求不能当作模型回答');
+    await page.unrouteAll({behavior:'wait'});
+  }
   await prompt.fill("侧聊口令青松");
   if(nativeApp)await waitSideAnswer(page,()=>prompt.press('Enter'));
   else {await prompt.press("Enter");await side.locator("article").first().getByText(/【Mock】/).waitFor();}

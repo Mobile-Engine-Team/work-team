@@ -114,6 +114,7 @@ export function SidebarResize({
           e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
         if (!movement && e.key !== "Home" && e.key !== "End") return;
         e.preventDefault();
+        e.stopPropagation();
         save(
           apply(
             e.key === "Home"

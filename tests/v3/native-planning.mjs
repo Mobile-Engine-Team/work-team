@@ -24,8 +24,14 @@ export async function verifyNativePlanning(page,stamp){
   await chosen.getByRole('checkbox').waitFor({state:'attached'});
   await page.waitForFunction(()=>[...document.querySelectorAll('.project-suggestion')].some(row=>row.textContent.includes('已采用')));
   await page.keyboard.press('Escape');await page.locator('.project-node strong').filter({hasText:'核验执行回执'}).waitFor();
-  await btn(page,'查看变更并发布').click();await btn(page.getByRole('dialog').last(),'发布 V1').click();
-  await page.reload();await page.locator('.project-node strong').filter({hasText:'核验执行回执'}).waitFor();
+  await btn(page,'查看变更并发布').click();
+  const publication=page.getByRole('dialog').last();
+  await btn(publication,'发布 V1').click();
+  await publication.waitFor({state:'hidden'});
+  await page.locator('.pd-heading-meta').getByText('V1',{exact:true}).waitFor();
+  await page.reload();
+  await page.locator('.pd-heading-meta').getByText('V1',{exact:true}).waitFor();
+  await page.locator('.project-node strong').filter({hasText:'核验执行回执'}).waitFor();
   console.log('PASS 真实 MC 生成蓝图建议、选择、预览、采用、发布及刷新，未替换模型回复');
 }
 

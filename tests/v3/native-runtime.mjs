@@ -34,7 +34,7 @@ export async function verifyNativeRuntime(page,stamp){
   const receipt=action=>page.waitForResponse(r=>r.url().endsWith('/api/workbench/desktop')&&r.request().postDataJSON()?.action===action);
   let response=receipt('team:daemonLogs');await btn(dialog,'刷新').click();let result=await(await response).json();
   assert.equal(result.ok,true);assert.deepEqual(Object.keys(result.entries[0]).sort(),['event','level','time']);
-  await btn(dialog,'关闭').click();
+  await btn(dialog,'关闭').first().click();
   const stopped=receipt('team:stopDaemon'),started=receipt('team:enableDaemon');
   await btn(ui,'重启本机执行端').click();assert.equal((await(await stopped).json()).state,'stopped');
   result=await(await started).json();assert.equal(result.daemonId,daemonId);assert.ok(['running','starting'].includes(result.state));

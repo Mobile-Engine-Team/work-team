@@ -29,7 +29,13 @@ export async function nativeDownload(app, path, trigger) {
 // No database writes, synthetic runtime, model server or hidden binding.
 export async function configureOnlineWork(page) {
   await page.bringToFront();
-  await button(page,'智能体').click();
+  // Observe the real registered runtime before opening a snapshot-based picker.
+  // Provider probing may finish after the new workspace itself becomes visible.
+  await button(page.getByLabel('空间导航'),'协作空间').click();
+  const directory=page.getByRole('region',{name:'运行时目录'});
+  await directory.locator('.rt-machine-row').first().click({timeout:90000});
+  await directory.locator('.team-cli-row').filter({hasText:/Mobile Coder/i}).first().waitFor({timeout:90000});
+  await button(page.getByLabel('空间导航'),'智能体').click();
   await page.locator('.directory-card').filter({has:page.getByRole('heading',{name:'Work',exact:true})}).click();
   await button(page,'设置').click();
   const dialog=page.getByRole('dialog').last();
@@ -46,6 +52,7 @@ export async function configureOnlineWork(page) {
 }
 
 export async function waitSideAnswer(page, trigger) {
+  const route=page.url(), replies=await page.locator('.v3-side-answer').count();
   const receipt=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).searchParams.get('path')==='/api/workbench/side-work',{timeout:180000});
   await trigger();
   const response=await receipt;
@@ -53,6 +60,8 @@ export async function waitSideAnswer(page, trigger) {
   const result=await response.json();
   assert.ok(result.answer?.trim());
   assert.doesNotMatch(result.answer,/【Mock】/);
+  assert.equal(page.url(),route,'临时 Work 回复不应切换当前任务或会话');
+  await page.waitForFunction(count=>document.querySelectorAll('.v3-side-answer').length>count,replies);
   await page.locator('.v3-side-answer').last().waitFor();
 }
 

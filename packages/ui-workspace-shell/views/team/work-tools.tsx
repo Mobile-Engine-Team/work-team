@@ -4,6 +4,7 @@ import { ChevronDown, Plus, Sparkles, X, Send } from "../icons";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
+import { useMutation } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpRight, Bot, Folder, KeyRound, Layers, Lightbulb, ListTodo, MessageSquare, MessagesSquare, Paperclip, Search, ShieldAlert, UserRound } from "lucide-react";
 import { readAttachment } from "../workbench/composer-files";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
@@ -55,21 +56,29 @@ export function SidePanel({
   const [prompt, setPrompt] = useState(""),
     [messages, setMessages] = useState<{ q: string; a: string; files: File[]; pending?: boolean }[]>([]);
   const workName = `${user?.name || "成员"}的 Work 助手`;
-  const send = useTeamAction(async (seed?:string) => {
+  const activeRequest=useRef<AbortController | null>(null);
+  useEffect(()=>()=>{activeRequest.current?.abort();},[]);
+  // Sidechat is read-only; its completion must not refresh all team editors.
+  const send = useMutation({mutationFn:async (seed?:string) => {
+    if(activeRequest.current)return;
+    const controller=new AbortController();activeRequest.current=controller;
     const submitted=seed ?? prompt;
     const pendingFiles=[...files];
-    const inputs=await Promise.all(pendingFiles.map(file=>readAttachment(file,file.name)));
     const question=submitted.trim() || pendingFiles.map(file=>file.name).join("、");
-    // Show the question immediately; answer fills in when the request returns.
-    setPrompt("");setFiles([]);setFileError("");
-    setMessages((previous) => [...previous, { q: question, a: "", files: pendingFiles, pending: true }]);
     try {
+      const inputs=await Promise.all(pendingFiles.map(file=>readAttachment(file,file.name)));
+      if(controller.signal.aborted)return;
+      // Retain the text and attachments until the reply is acknowledged.
+      setMessages((previous) => [...previous, { q: question, a: "", files: pendingFiles, pending: true }]);
       const result = await request(
         ws,
         "/side-work",
         z.object({ answer: z.string() }),
         { kind, id, prompt:submitted, project_id:project, permission, files:inputs, history: messages.slice(-8).map(({q,a}) => ({question:q,answer:Array.from(a).slice(-4000).join("")})) },
+        "POST",controller.signal,
       );
+      if(controller.signal.aborted)return;
+      setPrompt("");setFiles([]);setFileError("");
       setMessages((previous) => {
         const next = [...previous];
         let last = -1;
@@ -79,17 +88,18 @@ export function SidePanel({
         return next;
       });
     } catch (error) {
+      if(controller.signal.aborted)return;
       setMessages((previous) => {
         const next = [...previous];
         let last = -1;
         for (let i = next.length - 1; i >= 0; i--) if (next[i].pending && next[i].q === question) { last = i; break; }
-        const failure = error instanceof Error ? error.message : "临时问答失败，请重试";
-        if (last >= 0) next[last] = { q: question, a: failure, files: pendingFiles };
+        // Failed calls are not answers and must not enter subsequent history.
+        if (last >= 0) next.splice(last,1);
         return next;
       });
       throw error;
-    }
-  });
+    } finally {if(activeRequest.current===controller)activeRequest.current=null;}
+  }});
   useEffect(()=>{if(firstPrompt && !seeded.current){seeded.current=true;send.mutate(firstPrompt)}},[firstPrompt,send.mutate]);
   useEffect(()=>{
     if (!handoff || lastHandoff.current === handoff || send.isPending) return;
@@ -364,7 +374,7 @@ export function WorkSuggestion() {
       const version = operation.current;
       if (pending || version % 2 || (action === "check" && (
         document.hidden || Date.now() - lastKey < 8000 ||
-        document.querySelector("[role=dialog],.v3-side-chat")
+        document.querySelector("[role=dialog],.v3-side-chat,.mw-conversation-composer:focus-within")
       ))) return;
       pending = true;
       try {
