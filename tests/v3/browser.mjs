@@ -628,6 +628,7 @@ try {
   }
   }
   let currentId;
+  const removeParticipant=a.getByRole('dialog',{name:'移除会话成员',exact:true});
   if(!process.argv.includes('--rooms-only')&&!process.argv.includes('--demo-only')) {
   await btn(a, "全部项目").click();
   await btn(a, "新建项目").first().click();
@@ -1004,7 +1005,6 @@ try {
   const groupSettings = a.getByRole("dialog", {name: "会话设置"});
   const openGroupSettings = () => btn(a, "会话设置").click();
   const removeThird = () => btn(groupSettings, "移除 uic" + stamp).click();
-  const removeParticipant=a.getByRole("dialog",{name:"移除会话成员",exact:true});
   await openGroupSettings();
   await removeThird();await btn(removeParticipant,"取消").click();
   await btn(groupSettings, "关闭会话设置").click();
@@ -1151,7 +1151,7 @@ try {
   await dialog.getByRole("button",{name:"查看",exact:true}).first().click();await btn(sub("问题反馈"),"关闭").first().click();
   await dialog.getByRole("button",{name:"查看",exact:true}).last().click();await btn(sub("关于 MobileWork"),"关闭").first().click();await closeSettings();
   console.log("PASS 账户、系统、记忆、模型、个性化、软件、守护进程、安全与帮助九个设置入口，取消、个人隔离、重复名称及设备保存回读");
-  console.log(
+  if(!process.argv.includes('--demo-only')) console.log(
     "PASS 两个桌面身份收发私聊、刷新清除临时草稿、搜索空态及直达、个人设置刷新恢复",
   );
   await a.getByRole("combobox", { name: "工作区" }).click();
@@ -1217,6 +1217,7 @@ try {
   const seededSettings=a.getByRole("dialog",{name:"会话设置"});
   const participating=seededSettings.locator(".room-member-list");
   await participating.getByRole("button",{name:"移除 交付整理助手",exact:true}).waitFor();
+  if(windowsInstall) await btn(seededSettings,'带入我的 Work 助手').click();
   await participating.getByText(/的 Work 助手/).waitFor();
   await captureRoomSettings(a,artifacts);
   await a.screenshot({path:resolve(artifacts,"demo-room-settings.png"),animations:"disabled"});
