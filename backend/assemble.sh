@@ -26,22 +26,16 @@ GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/bac
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/agent-reply-trigger.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/a2ui-view-fallback.patch"
 cp -R "$root/backend/workbench/server/." "$target/server/"
-# Default LISTEN_ADDR=127.0.0.1 keeps local scripts loopback-only; Docker sets 0.0.0.0.
-# Leave profiling and maintenance disabled for the assembled product binary.
+# Keep this development API loopback-only; leave profiling and maintenance disabled.
 python3 - "$target/server" <<'PY'
 from pathlib import Path
 import sys
 server = Path(sys.argv[1])
 path = server / "cmd/server/main.go"
 source = path.read_text()
-old = 'srv := newMainHTTPServer(":"+port, r)'
-assert source.count(old) == 1, old
-new = '''listenAddr := strings.TrimSpace(os.Getenv("LISTEN_ADDR"))
-	if listenAddr == "" {
-		listenAddr = "127.0.0.1"
-	}
-	srv := newMainHTTPServer(listenAddr+":"+port, r)'''
-source = source.replace(old, new, 1)
+old = 'newMainHTTPServer(":"+port, r)'
+assert source.count(old) == 1
+source = source.replace(old, 'newMainHTTPServer("127.0.0.1:"+port, r)')
 old = """	go func() {
 		slog.Info("pprof server starting", "addr", profilingServer.Addr)
 		if err := profilingServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {

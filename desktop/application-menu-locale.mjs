@@ -2,7 +2,7 @@
 // 菜单跟随系统首选语言；不使用区域格式或渲染层的语言设置。
 const labels = {
   "zh-Hans": {
-    settings: "设置…", server: "服务器地址…", file: "文件", edit: "编辑", speech: "语音", view: "显示",
+    settings: "设置…", file: "文件", edit: "编辑", speech: "语音", view: "显示",
     sidebar: "切换侧边栏", window: "窗口",
     about: "关于 {appName}", services: "服务", hide: "隐藏 {appName}",
     hideothers: "隐藏其他", unhide: "全部显示", quit: "退出 {appName}",
@@ -14,7 +14,7 @@ const labels = {
     minimize: "最小化", zoom: "缩放", front: "全部置于顶层",
   },
   "zh-Hant": {
-    settings: "設定…", server: "伺服器地址…", file: "檔案", edit: "編輯", speech: "語音", view: "顯示",
+    settings: "設定…", file: "檔案", edit: "編輯", speech: "語音", view: "顯示",
     sidebar: "切換側邊欄", window: "視窗",
     about: "關於 {appName}", services: "服務", hide: "隱藏 {appName}",
     hideothers: "隱藏其他", unhide: "顯示全部", quit: "結束 {appName}",

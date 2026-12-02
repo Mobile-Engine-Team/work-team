@@ -1,8 +1,6 @@
 # macOS 本机部署
 
-从组织私有仓库克隆后，在仓库目录执行。需要 Git、Python 3.9+ 和 Homebrew。
-
-若要多人共用一台远程服务，见 [Docker 远程部署](docker-deployment.md)；桌面菜单「服务器地址…」可指向远程 API，留空则仍是本机一体模式。首次准备通过 GitHub、npm 和 Go 模块代理下载公开依赖。
+从组织私有仓库克隆后，在仓库目录执行。需要 Git、Python 3.9+ 和 Homebrew。首次准备通过 GitHub、npm 和 Go 模块代理下载公开依赖。
 
 ```sh
 brew install node@24 go postgresql@18 pgvector
