@@ -5,7 +5,7 @@ import { access, mkdir, readFile, readdir, rename, unlink, writeFile } from 'nod
 import { join, dirname, delimiter } from 'node:path'
 import { createTeamModelAuth } from './team-model-auth.js'
 import { createTeamPersonal } from './team-personal.js'
-import { productHome, productPiAgentDir, productXdgEnv } from './product-runtime-env.js'
+import { productHome, productPiAgentDir, productShellEnv, productXdgEnv } from './product-runtime-env.js'
 import { nativeDialog } from './dialogs.js'
 import { promisify } from 'node:util'
 import { WorkbenchError, id, upstream } from '@team-workbench/multica-host/service'
@@ -49,7 +49,7 @@ function cliEnv(directory, identity) {
     HOME: directory, USERPROFILE: directory, MULTICA_CONFIG_HOME: directory,
     ...(process.platform === 'win32' ? Object.fromEntries(['SystemRoot','ComSpec','PATHEXT','TEMP','TMP','LOCALAPPDATA','APPDATA'].filter(k=>process.env[k]).map(k=>[k,process.env[k]])) : {}),
     PATH: pathDirs,
-    SHELL: '/bin/sh', TMPDIR: process.env.TMPDIR, CODEX_HOME: join(directory, '.codex'),
+    ...productShellEnv(), TMPDIR: process.env.TMPDIR, CODEX_HOME: join(directory, '.codex'),
     MULTICA_DAEMON_ID: identity.daemonId, MULTICA_LAUNCHED_BY: 'team-workbench',
     MULTICA_DAEMON_AUTO_UPDATE: 'false', MULTICA_DAEMON_AUTO_RELOAD: 'false', DO_NOT_TRACK: '1',
   }

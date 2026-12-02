@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import os from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { productHome, productPiAgentDir, productXdgEnv } from '../packages/execution-bridge/product-runtime-env.js'
+import { productHome, productPiAgentDir, productShellEnv, productXdgEnv } from '../packages/execution-bridge/product-runtime-env.js'
 
 test('productHome ignores isolated HOME and uses the login home', () => {
   const previous = process.env.HOME
@@ -24,4 +24,10 @@ test('product XDG and Pi dirs stay on the real user product paths', () => {
     XDG_CACHE_HOME: join(home, '.cache'),
   })
   assert.equal(productPiAgentDir(home), join(home, '.pi', 'agent'))
+})
+
+test('Windows executors discover their native shell instead of spawning /bin/sh', () => {
+  assert.deepEqual(productShellEnv('win32'), {})
+  assert.deepEqual(productShellEnv('darwin'), { SHELL: '/bin/sh' })
+  assert.deepEqual(productShellEnv('linux'), { SHELL: '/bin/sh' })
 })

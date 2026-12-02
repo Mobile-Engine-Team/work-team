@@ -406,7 +406,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     refetchInterval:settings || !!mention ? 2500 : false,
   });
   const bringWork=useTeamAction(async()=>{
-    await request(workspace.id,"/rooms/"+id+"/work",z.object({ok:z.literal(true),hosted:z.boolean()}));
+    await request(workspace.id,"/rooms/"+id+"/work",z.object({ok:z.literal(true),hosted:z.boolean()}),{});
     await room.refetch();
     await agents.refetch();
   });

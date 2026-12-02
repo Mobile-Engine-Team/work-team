@@ -8,6 +8,8 @@ import {resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {configureOnlineWork,onlineModel,nativeDownload} from './windows-online.mjs';
 import {verifyNativePlanning,verifyAgentTask} from './native-planning.mjs';
+import {verifyNativeRuntime} from './native-runtime.mjs';
+import {verifyNativeRoomWork} from './native-room-work.mjs';
 
 const evidence=resolve(process.env.MW_V3_EVIDENCE||'.local/online/native-features');
 await mkdir(evidence,{recursive:true});
@@ -38,6 +40,8 @@ async function main(){
  await btn(dialog,'创建团队').click();await btn(page.getByRole('dialog').last(),'进入团队').click();
  await heading(page,'还没有项目').waitFor();
  await configureOnlineWork(page);
+ if(process.argv.includes('--room-work')){await verifyNativeRoomWork(page,stamp);await shot('room-work-verified');return;}
+ if(process.argv.includes('--runtime')){await verifyNativeRuntime(page,stamp);await shot('runtime-verified');return;}
  if(process.argv.includes('--planning')){await verifyNativePlanning(page,stamp);await shot('planning-published');return;}
  await btn(page,'智能体').click();await btn(page,'创建智能体').first().click();
  dialog=page.getByRole('dialog').last();
