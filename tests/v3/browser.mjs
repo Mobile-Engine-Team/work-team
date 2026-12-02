@@ -1,4 +1,5 @@
 import {verifyBlueprintCandidates} from "./blueprint-candidates.mjs";
+import {configureOnlineWork,waitSideAnswer,nativeDownload,confirmRoomTask} from "./windows-online.mjs";
 import {verifyCanvasGestures} from "./blueprint-gestures.mjs";
 import {verifyTaskInspector,verifyPersonalReminder} from "./task-inspector.mjs";
 import {verifyBlueprintRefresh,verifyHistoricalTaskMembership} from "./blueprint-refresh.mjs";
@@ -71,7 +72,7 @@ try {
           item.setSavePath(directory+'/'+Date.now()+'-'+item.getFilename());
         });
       },artifacts);
-      windowsApps.push({instance,home,cfg,base});p=await instance.firstWindow();await p.getByPlaceholder('请输入账号').waitFor({timeout:60000});await p.setViewportSize({width:1440,height:900});
+      p=await instance.firstWindow();windowsApps.push({instance,home,cfg,base,page:p});await p.getByPlaceholder('请输入账号').waitFor({timeout:60000});await p.setViewportSize({width:1440,height:900});
     } else if (native && profile !== "c") {
       const port = profile === "a" ? 19366 : 19367,
         endpoint = "http://127.0.0.1:" + port;
@@ -139,6 +140,10 @@ try {
     }
     p.setDefaultTimeout(15000);
     if (windowsInstall) p.setDefaultNavigationTimeout(60000);
+    if (windowsInstall) {
+      const screenshot=p.screenshot.bind(p);
+      p.screenshot=async options=>{await p.bringToFront();return screenshot({timeout:60000,...options});};
+    }
     p.on("pageerror", (error) => console.error("PAGE", error.message));
     if (await btn(p, "账户菜单").isVisible()) {
       await btn(p, "账户菜单").click();
@@ -306,6 +311,7 @@ try {
   await btn(manager,"删除链接").click();await btn(a.getByRole("dialog",{name:"删除链接"}),"确认").click();
   await manager.getByText("暂无邀请链接").waitFor();await a.keyboard.press("Escape");
   console.log("PASS 团队设置放弃草稿、头像保存、成员搜索和升降权、取消移除、邀请格式和重复、通用链接启停与删除");
+  if (windowsInstall) await configureOnlineWork(a);
   if (native) {
     await btn(a, "账户菜单").click();
     await btn(a, "运行时").click();
@@ -621,6 +627,8 @@ try {
     console.log("PASS 小队归档取消、确认后退出活跃目录、刷新后原成员仍能回读归档前的会话消息");
   }
   }
+  let currentId;
+  if(!process.argv.includes('--rooms-only')&&!process.argv.includes('--demo-only')) {
   await btn(a, "全部项目").click();
   await btn(a, "新建项目").first().click();
   dialog = a.getByRole("dialog").last();
@@ -732,7 +740,7 @@ try {
   await b.reload();
   await priorityCell.waitFor();
   assert.equal(await priorityCell.inputValue(),nextPriority);
-  const currentId=await projectTaskRow.getAttribute("data-task-id");
+  currentId=await projectTaskRow.getAttribute("data-task-id");
   await a.reload();
   const projectPriority=a.locator(".team-task-properties").getByRole("combobox",{name:"优先级",exact:true});
   await projectPriority.filter({hasText:nextPriority==="high"?"高":"中"}).waitFor();
@@ -772,6 +780,8 @@ try {
   await btn(side, "关闭临时 Work").click();
   await side.waitFor({state:"hidden"});
   await b.setViewportSize({width:1440,height:900});
+  }
+  if(!process.argv.includes('--demo-only')) {
   await btn(a, "新建").click();
   let composer = a.locator(".wb-composer textarea");
   await a.getByRole("heading",{name:"Mobile熠动，Work智简"}).waitFor();
@@ -824,8 +834,10 @@ try {
   await btn(a,"移除附件 移除.txt").click();await btn(a,"发送消息").click();
   await btn(b,"同名回执.txt").nth(1).waitFor();
   for(const [i,expected] of ["甲","乙"].entries()){
-    const downloaded=b.waitForEvent("download");await btn(b,"同名回执.txt").nth(i).click();
-    const path=resolve(artifacts,"room-file-"+i+".txt");await (await downloaded).saveAs(path);assert.equal(await readFile(path,"utf8"),expected);
+    const path=resolve(artifacts,"room-file-"+i+".txt");
+    if(windowsInstall) await nativeDownload(windowsApps.find(app=>app.page===b).instance,path,()=>btn(b,"同名回执.txt").nth(i).click());
+    else {const downloaded=b.waitForEvent("download");await btn(b,"同名回执.txt").nth(i).click();await(await downloaded).saveAs(path);}
+    assert.equal(await readFile(path,"utf8"),expected);
   }
   const lostText="已保存但回执中断 "+stamp;
   const matchRoomPost=url=>(url.searchParams.get("path")||"").endsWith("/messages") && (url.searchParams.get("path")||"").includes("/workbench/rooms/");
@@ -864,8 +876,8 @@ try {
   assert.ok(await a.locator(".room-message:focus").count());
   await btn(a,"搜索会话消息").click();
   await searchRoom.getByRole("searchbox").fill("总结本次会话");
-  await btn(searchRoom,"智能").click();
-  await searchRoom.getByText(/【Mock】已读取可见上下文/).waitFor();
+  if(windowsInstall) await waitSideAnswer(a,()=>btn(searchRoom,"智能").click());
+  else {await btn(searchRoom,"智能").click();await searchRoom.getByText(/【Mock】已读取可见上下文/).waitFor();}
   await a.keyboard.press("Escape");
   assert.equal(await a.locator(".room-history").getByText(/本次问题：总结本次会话/).count(),0);
   console.log("PASS 会话链接复制、快搜无匹配、键盘定位消息、智能搜索仅在临时侧栏回复");
@@ -920,10 +932,11 @@ try {
   const typed = a.getByRole("textbox", { name: "会话消息" });
   assert.match(await typed.inputValue(), /@Work/);
   await typed.fill(
-    "@Work 请分析当前会话记录，创建任务并关联到本会话。\n\n核对实际来源" +
+    "@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。\n\n核对实际来源" +
       stamp,
   );
   await typed.press("Enter");
+  if(windowsInstall) await confirmRoomTask(a,'核对实际来源'+stamp);
   await btn(a, "查看任务").last().click();
   await a.locator(".v3-issue-source").waitFor();
   await a
@@ -955,7 +968,8 @@ try {
   await a.getByRole("dialog",{name:"提及成员、智能体或小队"}).getByRole("option",{name:/Work/}).click();
   const groupInput=a.getByRole("textbox",{name:"会话消息"});assert.equal(await groupInput.inputValue(),"@Work ");
   await groupInput.fill("@Work 核对本次讨论");await groupInput.press("Enter");
-  await a.locator(".room-history .room-agent-reply").getByText(/【Mock】/).first().waitFor();
+  if(windowsInstall) await a.locator('.room-history .room-agent-reply .team-prose').first().waitFor({timeout:180000});
+  else await a.locator(".room-history .room-agent-reply").getByText(/【Mock】/).first().waitFor();
 
   await openFor(b, a);
   await openFor(c, a);
@@ -972,9 +986,10 @@ try {
   await c.getByText("@Work 总结群聊消息", { exact: true }).waitFor();
   await sendTo(
     a,
-    "@Work 请分析当前会话记录，创建任务并关联到本会话。\n\n验证弱网重试 " +
+    "@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。\n\n验证弱网重试 " +
       stamp,
   );
+  if(windowsInstall) await confirmRoomTask(a,'验证弱网重试 '+stamp);
   await btn(c, "查看任务").last().click();
   await heading(c, "验证弱网重试 " + stamp).waitFor();
   await btn(c, "弱网交付" + stamp)
@@ -1027,11 +1042,14 @@ try {
   await globalSearch.fill("查无此项" + stamp);
   await dialog.getByText("没有找到匹配结果", { exact: true }).waitFor();
   await btn(dialog, "任务").click();
-  await globalSearch.fill("复核回归清单");
-  await btn(dialog, /^复核回归清单\s+任务/).click();
+  const searchTitle=process.argv.includes('--rooms-only') ? "验证弱网重试 "+stamp : "复核回归清单";
+  if(process.argv.includes('--rooms-only')) currentId=new URL(groupTaskUrl).hash.split('/issue/')[1].split('?')[0];
+  await globalSearch.fill(searchTitle);
+  await dialog.getByRole('button').filter({hasText:searchTitle}).first().click();
   await a.waitForURL(url => new URL(url).hash.includes("/issue/" + currentId));
   await a.locator(".v3-issue-source").waitFor();
   console.log("PASS 全局搜索空态、按类型筛选、打开同一任务 ID");
+  }
   async function settingsPage(page=a) {
     await btn(page,"账户菜单").click();
     await btn(page,"设置").click();
@@ -1149,6 +1167,7 @@ try {
   await a.getByRole("combobox",{name:"工作区"}).click();
   await btn(a, "新建演示工作区").click();
   await heading(a, "移动端弱网上传").waitFor();
+  if(windowsInstall){const url=a.url();await configureOnlineWork(a);await a.goto(url);await heading(a,'移动端弱网上传').waitFor();}
   await a.screenshot({ path: resolve(artifacts, "demo-catalog.png") });
   await btn(a,"新建项目").first().click();await a.getByLabel("项目名称",{exact:true}).waitFor();
   await checkPanel(a,".mw-project-form-dialog",{x:480,width:480,header:66,blur:"blur(2px)",scrim:"rgba(24, 39, 62, 0.22)"});
@@ -1224,9 +1243,10 @@ try {
   await a.locator(".wb-question button").filter({hasText:"冻结清单.txt"}).click();
   const ownFile=a.getByRole("dialog",{name:"冻结清单.txt"});
   await ownFile.getByText("本地保留文件内容，可下载查看。",{exact:true}).waitFor();
-  const ownDownload = a.waitForEvent("download");
-  await btn(ownFile,"下载文件").click();
-  assert.equal(await readFile(await (await ownDownload).path(),"utf8"),"版本一");
+  let ownPath;
+  if(windowsInstall) ownPath=await nativeDownload(windowsApps.find(app=>app.page===a).instance,resolve(artifacts,'own-file.txt'),()=>btn(ownFile,"下载文件").click());
+  else {const ownDownload=a.waitForEvent('download');await btn(ownFile,'下载文件').click();ownPath=await(await ownDownload).path();}
+  assert.equal(await readFile(ownPath,"utf8"),"版本一");
   await btn(ownFile,"查看来源").click();
   await a.locator(".wb-messages .team-located").getByRole("button",{name:"冻结清单.txt",exact:true}).waitFor();
   await a.reload();
@@ -1348,7 +1368,7 @@ try {
   await a.getByText("前置交付已完成",{exact:true}).waitFor();
   await captureTaskDetail(a,artifacts);
   await a.screenshot({path:resolve(artifacts,"demo-task-detail.png"),animations:"disabled"});
-  await verifyTaskInspector(a,artifacts);
+  await verifyTaskInspector(a,artifacts,{nativeApp:windowsApps.find(app=>app.page===a)?.instance});
   console.log("PASS 任务日期校验、选择及清除后重载，执行日志材料入口，临时侧聊双轮、调整宽度、关闭清空和原地址保持");
   const executionLog = a.getByRole("region",{name:"执行记录",exact:true});
   await a.locator(".v3-inspector-log>summary").click();
@@ -1576,10 +1596,9 @@ try {
   await btn(a, "删除").click();
   await btn(a.getByRole("dialog").last(), "取消").click();
   await btn(a, "取消选择").click();
-  const download = a.waitForEvent("download");
-  await btn(a, "导出 CSV").click();
   const csvPath = resolve(artifacts, "task-filter.csv");
-  await (await download).saveAs(csvPath);
+  if(windowsInstall) await nativeDownload(windowsApps.find(app=>app.page===a).instance,csvPath,()=>btn(a,'导出 CSV').click());
+  else {const download=a.waitForEvent('download');await btn(a,'导出 CSV').click();await(await download).saveAs(csvPath);}
   const csv = await readFile(csvPath, "utf8");
   assert.match(csv, new RegExp("可筛选任务" + stamp));
   assert.equal(csv.trim().split(/\r?\n/).length, 2);

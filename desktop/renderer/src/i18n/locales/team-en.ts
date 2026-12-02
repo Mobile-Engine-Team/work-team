@@ -914,7 +914,7 @@ export default {
   "team.project.aiAssist": "Adjust blueprint with AI",
   "team.project.planningAssistant": "Planning assistant",
   "team.project.chooseAssistant": "Choose an agent",
-  "team.project.planningSupport": "Currently supports updated Pi runtimes.",
+  "team.project.planningSupport": "Work uses its bound local Mobile Coder. Other agents require a planning-capable runtime.",
   "team.project.planningInstructions": "Planning instructions",
   "team.project.selectedTopic": "Include discussion",
   "team.project.noTopicSelected": "No discussion selected",

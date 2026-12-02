@@ -862,7 +862,7 @@ export default {
   "team.project.planningAssistant": "规划助手",
   "team.project.chooseAssistant": "选择一个个体智能体",
   "team.project.planningSupport":
-    "当前支持已升级的 Pi 执行端；其他执行端会说明不可用原因。",
+    "Work 使用已绑定的本机 Mobile Coder；其他智能体可使用支持规划的执行端。",
   "team.project.planningInstructions": "准备调整哪些工作",
   "team.project.selectedTopic": "纳入讨论",
   "team.project.noTopicSelected": "不纳入话题",

@@ -1,8 +1,10 @@
 import {captureTaskControls} from "./layout-geometry.mjs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import {readFile} from 'node:fs/promises';
+import {waitSideAnswer,nativeDownload} from './windows-online.mjs';
 
-export async function verifyTaskInspector(page,output) {
+export async function verifyTaskInspector(page,output,{nativeApp}={}) {
   const button = (scope,name) => scope.getByRole("button",{name,exact:true});
   const inspector = page.locator(".v3-issue-inspector");
   const due = button(inspector,"详情截止日期");
@@ -75,39 +77,37 @@ export async function verifyTaskInspector(page,output) {
   assert.equal((await rail.boundingBox()).width,432);
   const prompt = side.getByRole("textbox");
   await prompt.fill("侧聊口令青松");
-  await prompt.press("Enter");
-  await side.locator("article").first().getByText(/【Mock】/).waitFor();
+  if(nativeApp)await waitSideAnswer(page,()=>prompt.press('Enter'));
+  else {await prompt.press("Enter");await side.locator("article").first().getByText(/【Mock】/).waitFor();}
   await prompt.fill("刚才的口令是什么");
-  await prompt.press("Enter");
+  if(nativeApp)await waitSideAnswer(page,()=>prompt.press('Enter'));
+  else await prompt.press("Enter");
   await side.locator("article").nth(1).locator("p").filter({hasText:"青松"}).first().waitFor();
   const workspace=side.getByRole("combobox",{name:"工作空间"});
   await workspace.selectOption({label:"移动端弱网上传"});
   await side.getByRole("combobox",{name:"执行权限"}).selectOption("full");
-  await button(side,"提及协作者").click();
-  await side.getByText("临时会话仅限你与 Work 讨论").waitFor();
-  await button(side,"收起候选").click();
+  assert.equal(await button(side,'提及协作者').count(),0,'临时问答只与 Work 对话');
   const file={name:"临时测试.txt",mimeType:"text/plain",buffer:Buffer.from("独立侧聊天蓝材料")};
   const upload=side.getByLabel("选择临时附件");
   await upload.setInputFiles(file);
   await button(side,"移除 "+file.name).click();
   assert.equal(await button(side,"发送").isDisabled(),true);
-  await upload.setInputFiles(file);await button(side,"发送").click();
+  await upload.setInputFiles(file);
+  if(nativeApp)await waitSideAnswer(page,()=>button(side,'发送').click());
+  else await button(side,"发送").click();
   const fileTurn=side.locator("article").nth(2);
   await fileTurn.locator("p").filter({hasText:"天蓝材料"}).waitFor();
-  const downloadPromise=page.waitForEvent("download");
-  await button(fileTurn,file.name).click();
-  const stream=await (await downloadPromise).createReadStream();
-  const chunks=[];for await(const chunk of stream) chunks.push(chunk);
-  assert.deepEqual(Buffer.concat(chunks),file.buffer);
+  if(nativeApp){const path=await nativeDownload(nativeApp,resolve(output,'sidechat-file.txt'),()=>button(fileTurn,file.name).click());assert.deepEqual(await readFile(path),file.buffer)}
+  else {const downloadPromise=page.waitForEvent("download");await button(fileTurn,file.name).click();const stream=await(await downloadPromise).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);assert.deepEqual(Buffer.concat(chunks),file.buffer);}
   assert.equal(page.url(),address);
-  await button(side,"关闭").click();
+  await button(side,"关闭临时 Work").click();
   await button(inspector,"发起会话").click();
   assert.equal((await rail.boundingBox()).width,432);
   assert.equal(await side.locator("article").count(),0);
   assert.equal(await workspace.inputValue(),"");
   assert.equal(await side.getByRole("combobox",{name:"执行权限"}).inputValue(),"default");
   await handle.press("ArrowRight");
-  await button(side,"关闭").click();
+  await button(side,"关闭临时 Work").click();
   assert.equal(page.url(),address);
 }
 

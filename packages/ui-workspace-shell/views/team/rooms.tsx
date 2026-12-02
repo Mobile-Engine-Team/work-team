@@ -451,9 +451,10 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     const messageKey=priorFingerprint===fingerprint && priorId ? priorId : crypto.randomUUID();
     sessionStorage.setItem(key,fingerprint+":"+messageKey);
     // Show the sent bubble immediately; server echo replaces it after refetch.
+    // Keep the draft and attachment queue until the server acknowledges it.
+    // The response may be lost after commit; an identical retry must retain
+    // both its content and request ID across a reload.
     setOutgoing({ id: messageKey, content: body });
-    setContent("");
-    setFiles([]);setFileError("");
     try {
       await request(workspace.id, "/rooms/" + id + "/messages", IDSchema, {
         content: body,
@@ -463,8 +464,10 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         invite_squads: invites.filter(i => i.kind === "squad").map(i => i.id).sort(),
         request_id: messageKey,
       });
-      await room.refetch();
+      setContent("");
+      setFiles([]);setFileError("");
       sessionStorage.removeItem(key);
+      await room.refetch();
     } finally {
       setOutgoing(null);
     }
@@ -758,9 +761,9 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           if(files.length+added.length>4 || added.some(f=>f.size>3*1024*1024)){setFileError("每条消息最多四个附件，单个文件上限 3 MB");return}
           setFiles([...files,...added]);setFileError("");
         }}/></label>
-      <button type="button" data-room-mention-trigger aria-label="提及成员" title="提及成员" onClick={()=>openMention("people")}><AtSign size={16}/><span>成员</span></button>
-      <button type="button" data-room-mention-trigger aria-label="智能体" title={isMixed ? "提及智能体" : "加入智能体协作"} onClick={()=>openMention("agents")}><Bot size={16}/><span>智能体</span></button>
-      <button type="button" onClick={() => {
+      <button type="button" disabled={send.isPending} data-room-mention-trigger aria-label="提及成员" title="提及成员" onClick={()=>openMention("people")}><AtSign size={16}/><span>成员</span></button>
+      <button type="button" disabled={send.isPending} data-room-mention-trigger aria-label="智能体" title={isMixed ? "提及智能体" : "加入智能体协作"} onClick={()=>openMention("agents")}><Bot size={16}/><span>智能体</span></button>
+      <button type="button" disabled={send.isPending} onClick={() => {
         setMention("");
         const prompt=conversationTaskPrompt;
         if(!content.startsWith(prompt))setContent(prompt+(content.trim()?"\n\n"+content:""));
