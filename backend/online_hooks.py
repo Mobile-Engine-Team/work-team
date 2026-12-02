@@ -45,3 +45,11 @@ edit("pkg/agent/mc.go", '\t\tcase "error":\n\t\t\tresult.Error = "Mobile Coder r
 edit('internal/handler/workbench.go','fallbackErr := mockWorkbench(corpus, prompt, base)','fallbackErr := h.viewFallback(ctx,m,corpus,prompt,base)')
 edit('internal/handler/agent.go','targetProvider = runtime.Provider','''if onlineWork() && existing.SystemKey.String == "mobilework" && (runtime.Provider != "mc" || runtime.RuntimeMode != "local") {writeError(w,400,"Work 需要绑定本机 mc 执行端");return}
         targetProvider = runtime.Provider''')
+
+p='internal/workbench/dynamic_generate.go'
+edit(p, 'pi *Pi, c Corpus', 'pi DynamicRunner, c Corpus')
+edit(p, 'Runtime: "pi@0.84.2"', 'Runtime: pi.RuntimeName()')
+
+# GenerateDynamic retains previous-attempt errors as diagnostics even after the
+# repaired board passes validation. Do not throw a verified result away.
+edit('internal/handler/workbench.go', 'if err != nil || len(result.ValidationErrors) > 0 || (result.Dynamic', 'if err != nil || (result.Dynamic')

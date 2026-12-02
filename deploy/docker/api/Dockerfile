@@ -11,7 +11,7 @@ RUN mkdir -p /src/.local/downloads /out/bin \
   && go build -trimpath -o /out/bin/migrate ./cmd/migrate \
   && cp -R /tmp/multica/server/migrations /out/migrations
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
   && rm -rf /var/lib/apt/lists/* \
   && useradd --system --home /var/lib/workbench --create-home workbench

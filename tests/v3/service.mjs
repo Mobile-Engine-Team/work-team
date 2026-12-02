@@ -3,6 +3,8 @@ import { labSql } from "./lab-sql.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 const base = process.env.MW_V3_API || "http://127.0.0.1:19115";
+const online = process.argv.includes("--online-team");
+if (online) assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/, "use a disposable loopback API");
 const stamp = randomUUID().slice(0, 8);
 const password = randomUUID();
 async function call(account, path, body, options = {}) {
@@ -309,6 +311,12 @@ assert.equal(
   ).length,
   1,
 );
+if (online) {
+  await api(a, links + "/" + link.id, undefined, { method: "DELETE" });
+  await acceptLink(true, { denied: [404] });
+  console.log("PASS online multi-member project, task, messages, attachments and invitations; no SQL fixtures used");
+  process.exit(0);
+}
 labSql(
   "UPDATE workspace_join_link SET expires_at=now()-interval '1 minute' WHERE id=:'id'",
   { id: link.id },

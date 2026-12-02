@@ -37,20 +37,29 @@ func (d *Daemon) runManagedWork(ctx context.Context, t Task, provider string) (T
 		pi := workbench.NewPi(workbench.PiConfig{Key: os.Getenv("MULTICA_LLM_API_KEY"), BaseURL: os.Getenv("MULTICA_LLM_BASE_URL"), DefaultModel: os.Getenv("MULTICA_LLM_DEFAULT_MODEL"), Script: os.Getenv("MULTICA_WORKBENCH_PI_SCRIPT")})
 		child, stop := context.WithTimeout(ctx, 2*time.Minute)
 		defer stop()
-		model, e := pi.Select("")
-		if e != nil {
-			return TaskResult{}, e
-		}
-		go pi.Warmup(child)
-		for pi.Status() != "ready" {
-			select {
-			case <-child.Done():
-				return TaskResult{}, child.Err()
-			case <-time.After(100 * time.Millisecond):
+		var runner workbench.DynamicRunner = pi
+		model, e := mobilework.ResolveModel(r.Model)
+		if pi.Enabled() {
+			model, e = pi.Select("")
+			if e != nil {
+				return TaskResult{}, e
 			}
+			go pi.Warmup(child)
+			for pi.Status() != "ready" {
+				select {
+				case <-child.Done():
+					return TaskResult{}, child.Err()
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+		} else {
+			if e != nil {
+				return TaskResult{}, e
+			}
+			runner = workbench.MCBoardRunner{Answer: mobilework.Answer}
 		}
 		seq := 0
-		result, e := workbench.GenerateDynamic(child, pi, v.Corpus, v.ID, model, v.User, r.Prompt, v.History, func(string) {}, child.Err, func(p workbench.Result) error {
+		result, e := workbench.GenerateDynamic(child, runner, v.Corpus, v.ID, model, v.User, r.Prompt, v.History, func(string) {}, child.Err, func(p workbench.Result) error {
 			raw, e := json.Marshal(p)
 			if e != nil {
 				return e

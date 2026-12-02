@@ -15,7 +15,7 @@ docker compose --env-file /path/to/private.env -p workteam-online -f deploy/dock
 
 1. 在本机运行本分支的桌面端；原 macOS 入口仍是 `scripts/deploy desktop`。从菜单「服务器地址」设置 HTTPS 根地址（单机验收允许显式端口的 `http://127.0.0.1`），在原登录界面登录。macOS 留空仍可使用原有本地模式。
 2. 在执行电脑安装并配置 Mobile Coder。本机执行端登录后按设备偏好自动连接，也可在运行时页面手动启用。工作区的默认 Work 初始不绑定任何机器；由执行端所有者共享对应 **mc** 运行时，再在智能体设置把 Work 绑定到它。不要把私人执行器分享给不受信任的工作区。执行电脑离线不会改在服务器执行。
-3. 看板生成需要执行端上的 `workbench-pi` 依赖和本地模型配置；云端不配置模型。Windows 源码启动方式如下（需要 Node、pnpm、Git Bash、Python、Go 1.26.9、Windows Electron 35.7.5 和原生 Mobile Coder）。在 Git Bash 运行：
+3. 看板可以直接使用本机已登录的 MC 模型。MC 只对当前可见数据发起只读查询，并经过与 Pi 相同的 A2UI 数据绑定和格式校验。若显式配置了本机 Pi 的兼容接口，则改由 Pi 生成；服务端不配置模型。Windows 源码启动方式如下（需要 Node、pnpm、Git Bash、Python、Go 1.26.9、Windows Electron 35.7.5 和原生 Mobile Coder）。在 Git Bash 运行：
 
 ```sh
 pnpm install --frozen-lockfile && pnpm build
@@ -31,7 +31,7 @@ npm install --prefix .local/online-desktop/tools @deepseek-ai/dsh@0.2.1-rc.3
 然后在 PowerShell 启动：
 
 ```powershell
-# Pi 需要执行电脑的 MULTICA_LLM_BASE_URL / MULTICA_LLM_API_KEY / MULTICA_LLM_DEFAULT_MODEL。
+# 仅显式启用 Pi 时才需要执行电脑的 MULTICA_LLM_BASE_URL / MULTICA_LLM_API_KEY / MULTICA_LLM_DEFAULT_MODEL。
 .\scripts\windows-desktop.ps1 -Electron C:\Tools\Electron\electron.exe -Workteam .local\online-desktop\workteam.exe -Tools .local\online-desktop\tools -MobileCoder C:\Tools\MobileCoder\mobile-bin.exe -PiScript .local\online-desktop\src\server\workbench-pi\main.mjs
 ```
 
@@ -48,3 +48,9 @@ node tests/online-native.mjs http://127.0.0.1:8080 /path/to/workteam /path/to/mo
 在本机使用 Mobile Coder 仓库规定版本的 Bun。在独立的 Mobile Coder 检出目录按该仓库指南准备依赖，再运行 `bun run --cwd apps/cli build --single`（构建脚本会重新生成该检出目录中的 `apps/cli/dist`）。Windows x64 可执行文件位于 `apps/cli/dist/mobile-coder-dist/mobile-coder-windows-x64/bin/`。同一程序支持交互 TUI、`login` 和 `run --format json`；把它的绝对路径传给启动器 `-MobileCoder`。登录只在执行端进行，不把个人配置、token 或模型环境变量复制到 Compose。
 
 `tests/online-native.mjs` 使用一次性工作区和本机可控的模型响应，测试原生进程、队列、真实 CLI 写入及 API 独立读回。运行 A2UI 用例须提供 `MULTICA_WORKBENCH_PI_SCRIPT`，运行桌面用例须传 Electron 和 DSH 路径。它不能替代已登录生产模型的自由对话、真实团队多人交互或另一操作系统的验收。服务探活只说明 HTTP 进程可访问，不代表数据库写入可用。
+
+### 真实模型与团队验收
+
+在独立的验收部署运行 `node tests/v3/service.mjs --online-team`（环境变量 `MW_V3_API` 指向本机 API），检查邀请、蓝图发布、任务交接、私聊附件及访问隔离，无需 SQL fixture。将 `WORKBENCH_TEST_LIVE_MODEL` 设置为本机 MC 的完整 `provider/model` 后运行 `tests/online-native.mjs`，可实测 MC 生成看板和保存刷新、真实 CLI 写入，以及独立 API 回读。此模式会向用户已选的模型发送合成测试数据。清除该变量即可运行固定响应回归。
+
+在 Windows 启动命令后追加 `-InitialServerUrl http://127.0.0.1:8080 -InstallShortcut` 可安装桌面快捷方式（不会覆盖已有服务器设置）；快捷方式引用本机源码和二进制，不能删除其所在目录。已安装 `mobile-coder.exe` 时可省略 `-MobileCoder`。容器健康检查使用 `/readyz` 同时确认数据库和迁移可用。
