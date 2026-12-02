@@ -12,6 +12,7 @@ import {
 } from "./settings-scope";
 import { AgentCreate } from "./agent-create";
 import { AgentDelete } from "./agent-delete";
+import { UserActionError } from "./action-error";
 import { AgentProbe } from "./agent-probe";
 import type { Agent, AgentRuntime } from "@multica/core/types";
 import { ModelPicker } from "./model-picker";
@@ -173,6 +174,8 @@ export function TeamSettings({
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState<EnvironmentRow[] | null>(null);
   const [envDirty, setEnvDirty] = useState(false);
+  const [shareForWork, setShareForWork] = useState(false);
+  const privateWorkRuntime = current?.system_key === "mobilework" && current?.runtime_id !== runtime && selectedRuntime?.visibility === "private";
   const [validated, setValidated] = useState(false);
   const [discardSettings, setDiscardSettings] = useState(false);
   const [initialSettings, setInitialSettings] = useState("");
@@ -184,6 +187,7 @@ export function TeamSettings({
   });
   const openAgent = (agent: Agent, copy = false, page: AgentSettingsTab = "general") => {
     save.reset();
+    setShareForWork(false);
     unlock.reset();
     const initialName = agent.name + (copy ? " 副本" : "");
     const initialAccess = copy ? "private" : isWorkspaceShared(agent) ? "workspace" : agent.permission_mode === "public_to" ? "members" : "private";
@@ -232,7 +236,7 @@ export function TeamSettings({
     envNames.some(key => !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) ? "变量名只能使用字母、数字和下划线，且不能以数字开头" :
     new Set(envNames).size !== envNames.length ? "变量名不能重复" : ""
   );
-  const editProblem = !name.trim() ? "请输入名称" :
+  const editProblem = privateWorkRuntime && selectedRuntime?.owner_id !== user.id ? "请让执行端所有者先将它共享给本工作区。" : privateWorkRuntime && !shareForWork ? "请先确认将执行端共享给本工作区，再保存绑定。" : !name.trim() ? "请输入名称" :
     !Number.isInteger(concurrency) || concurrency < 1 || concurrency > 50 ? "并发数必须为 1–50 的整数" :
     starters.some(s => !s.label.trim() || !s.prompt.trim()) ? "请填写完整的对话开场" :
     !runtime && !editId ? "请选择运行时" :
@@ -280,9 +284,9 @@ export function TeamSettings({
           ...(original?.max_concurrent_tasks !== concurrency ? { max_concurrent_tasks: concurrency } : {}),
           ...(JSON.stringify(original?.conversation_starters || []) !== JSON.stringify(starters) ? { conversation_starters: starters } : {}),
           ...(original?.name !== name.trim() ? { name: name.trim() } : {}),
-          ...(original?.description !== data.description ? { description: data.description } : {}),
+          ...((original?.description || "") !== data.description ? { description: data.description } : {}),
           ...(runtime && original?.runtime_id !== runtime ? { runtime_id: runtime } : {}),
-          ...(original?.model !== data.model ? { model: data.model } : {}),
+          ...((original?.model || "") !== data.model ? { model: data.model } : {}),
           ...(JSON.stringify(original?.custom_args || []) !== JSON.stringify(custom_args) ? { custom_args } : {}),
           ...(original?.permission_mode !== data.permission_mode ||
             (access === "workspace" && (!original || !isWorkspaceShared(original))) ||
@@ -290,7 +294,19 @@ export function TeamSettings({
               JSON.stringify([...grants].sort()) !== JSON.stringify(original.invocation_targets.map(x => x.target_id).sort())))
             ? { permission_mode: data.permission_mode, invocation_targets: data.invocation_targets } : {}),
         };
-        if (Object.keys(patch).length) await teamApi.updateAgent(editId, patch);
+        if (privateWorkRuntime) {
+          if (!shareForWork || selectedRuntime?.owner_id !== user.id) throw Error("请让执行端所有者先将它共享给本工作区。");
+          await teamApi.updateRuntime(runtime, {visibility:"public", shared_with:[]});
+        }
+        if (Object.keys(patch).length) {
+          try { await teamApi.updateAgent(editId, patch); }
+          catch (error) {
+            if (!privateWorkRuntime) throw error;
+            await runtimes.refetch();
+            throw new UserActionError("执行端已共享，但智能体设置未保存。请重试保存；也可以在运行时设置中撤销共享。");
+          }
+          await people.agents.refetch();
+        }
         if (envDirty && env) {
           await teamApi.updateAgentEnv(editId, {custom_env: Object.fromEntries(env.map((row, i) => [envNames[i], row.value]))});
         }
@@ -624,11 +640,13 @@ export function TeamSettings({
                       : []),
                   ]}
                   onChange={(id) => {
+                    setShareForWork(false);
                     setRuntime(id);
                     setModel("");
                   }}
                 />
               </Field>
+              {privateWorkRuntime && (selectedRuntime?.owner_id === user.id ? <label><input type="checkbox" checked={shareForWork} onChange={e=>setShareForWork(e.target.checked)}/> 保存时将此执行端共享给整个工作区，允许成员通过 Work 使用它</label> : <p role="status">此执行端为私有，请其所有者先共享给本工作区。</p>)}
               {!availableRuntimes.length && <p>{text("enableFirst")}</p>}
               <div className="team-field">
                 <span>{text("model")}</span>
@@ -677,7 +695,7 @@ export function TeamSettings({
                 />
               </Field>
               </div>
-              {editId && current?.id === editId && <div className="team-agent-settings-actions team-agent-diagnostics"><AgentProbe agent={current} endpointHint={runtimeOf(current)?.daemon_id === daemon.data?.daemonId && endpointMismatch ? "endpointMismatch" : undefined} remote={runtimeOf(current)?.daemon_id !== daemon.data?.daemonId} provider={runtimeOf(current)?.provider}/></div>}
+              {editId && current?.id === editId && (!current.runtime_id || current.runtime_id !== runtime || (current.model || "") !== model ? <p role="status">请先保存运行时和模型设置，再测试模型调用。</p> : <div className="team-agent-settings-actions team-agent-diagnostics"><AgentProbe agent={current} endpointHint={runtimeOf(current)?.daemon_id === daemon.data?.daemonId && endpointMismatch ? "endpointMismatch" : undefined} remote={(current.system_key === "mobilework" && runtimeOf(current)?.provider === "mc") || runtimeOf(current)?.daemon_id !== daemon.data?.daemonId} provider={runtimeOf(current)?.provider}/></div>)}
               </>}
               {tab === "access" && <>
                 <h3>谁可以运行该智能体</h3>

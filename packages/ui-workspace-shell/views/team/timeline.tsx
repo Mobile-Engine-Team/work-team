@@ -437,7 +437,7 @@ export function TimelineComposer({
               </div>
             )}
           </div>
-          {detail && <small className="v3-comment-shortcut">⌘ Enter 发送</small>}
+          {detail && <small className="v3-comment-shortcut">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+"} Enter 发送</small>}
           <Action
             primary
             aria-label={detail ? "发送评论" : undefined}

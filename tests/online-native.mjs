@@ -323,7 +323,7 @@ try {
         checkout: resolve('.'),
         node: process.execPath,
         runtime: home,
-        portOffset: 650,
+        portOffset: Number(process.env.WORKBENCH_TEST_PORT_OFFSET || 650),
         workteam: resolve(cliPath),
         tools: resolve(toolsPath),
       }),
@@ -382,12 +382,40 @@ try {
     if (!rt) await sleep(500)
   }
   assert.ok(rt, 'native mc runtime did not register')
-  await api('/api/runtimes/' + rt.id + '/', { visibility: 'public' }, 'PATCH')
-  await api(
-    '/api/agents/' + work.id,
-    { runtime_id: rt.id, runtime_mode: 'local' },
-    'PUT',
-  )
+  if (page && live) {
+    const button = (scope, name) => scope.getByRole('button', {name, exact:true})
+    const evidence = process.env.WORKBENCH_TEST_EVIDENCE
+    const shot = async name => {if(evidence){await mkdir(evidence,{recursive:true});await page.screenshot({path:join(evidence,name+'.png')})}}
+    await button(page,'智能体').click()
+    await page.locator('.directory-card').filter({has:page.getByRole('heading',{name:'Work',exact:true})}).click()
+    await button(page,'设置').click()
+    const dialog = page.getByRole('dialog').last()
+    await dialog.getByRole('combobox',{name:'选择执行端'}).click()
+    await page.getByRole('option',{name:/Mobile Coder/i}).first().click()
+    await dialog.locator('.team-model-trigger').click()
+    await page.locator('.team-model-options button').filter({hasText:live}).click()
+    await button(dialog,'保存').click()
+    await dialog.getByRole('alert').filter({hasText:'请先确认'}).waitFor()
+    assert.equal((await api('/api/runtimes/')).find(x=>x.id===rt.id).visibility,'private')
+    await shot('01-private-before-consent')
+    await dialog.getByRole('checkbox',{name:/共享给整个工作区/}).check()
+    await button(dialog,'保存').click()
+    await dialog.waitFor({state:'hidden'})
+    const saved=(await api('/api/agents/')).find(a=>a.id===work.id)
+    assert.equal(saved.runtime_id,rt.id);assert.equal(saved.model,live)
+    await button(page,'设置').click()
+    for(const tab of ['环境变量','自定义参数','通用']) await button(dialog,tab).click()
+    await shot('02-saved-settings');
+    await button(dialog,'测试模型调用').click();await button(dialog,'测试模型调用').click()
+    try {await dialog.getByText('模型调用通过',{exact:true}).waitFor({timeout:100000})}
+    finally {await shot('02-work-model-probe');console.log('probe:',await dialog.locator('.team-probe-result').allTextContents())}
+    await button(dialog,'完成').click();await button(dialog,'取消更改').click()
+    await button(page,'发起对话').click()
+    console.log('PASS: desktop Work settings, private binding consent, explicit model persisted, actual model probe')
+  } else {
+    await api('/api/runtimes/' + rt.id + '/', { visibility: 'public' }, 'PATCH')
+    await api('/api/agents/' + work.id, { runtime_id: rt.id, runtime_mode: 'local' }, 'PUT')
+  }
   if (page) {
     await page.reload()
     const input = page.locator('.wb-composer textarea')
@@ -407,6 +435,17 @@ try {
   }
   if (live) {
     const liveTurn = async (prompt) => {
+      if(page){
+        const input=page.locator('.wb-composer textarea');await input.fill(prompt);
+        const submitted=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).searchParams.get('path')==='/api/workbench/messages');
+        await input.press('Enter');const response=await submitted;assert.ok(response.ok());const {id:requestId}=await response.json();assert.ok(requestId);
+        for(let n=0;n<240;n++){
+          const row=await api('/api/workbench/messages/'+requestId);
+          if(row.status!=='running'){assert.equal(row.status,'completed',row.error);return row}
+          await sleep(1000)
+        }
+        throw Error('desktop Work turn did not complete')
+      }
       const id = randomUUID()
       const conversation = await api('/api/workbench/conversations', {
         title: 'Live ' + stamp,
@@ -446,15 +485,24 @@ try {
     assert.equal(v.result.model, live)
     assert.ok(v.result.dynamic.complete)
     assert.ok(v.result.evidence.some((e) => e.title === objectTitle))
-    const pin = await api('/api/workbench/pins', { messageId: v.id })
+    let pin
+    if(page){
+      const preview=page.locator('#wb-view-preview');
+      if(!await preview.isVisible()) await page.getByRole('button',{name:'在侧栏查看',exact:true}).last().click();
+      await preview.getByRole('button',{name:'固定视图',exact:true}).click();
+      await page.locator('.wb-pin-toolbar').waitFor();await page.reload();await page.locator('.wb-pin-toolbar').waitFor();
+      pin=(await api('/api/workbench')).pins[0];assert.ok(pin);
+      if(process.env.WORKBENCH_TEST_EVIDENCE)await page.screenshot({path:join(process.env.WORKBENCH_TEST_EVIDENCE,'03-live-board.png')});
+    } else pin=await api('/api/workbench/pins', {messageId:v.id})
     const read = async () =>
       (await api('/api/workbench')).pins.find((p) => p.id === pin.id)
     const first = await read()
-    await api('/api/workbench/pins/' + pin.id + '/refresh?force=1', {})
+    if(page)await page.locator('.wb-pin-toolbar').getByRole('button',{name:'刷新',exact:true}).click();
+    else await api('/api/workbench/pins/'+pin.id+'/refresh?force=1',{})
     let last
     for (let n = 0; n < 160; n++) {
       last = await read()
-      if (last.status !== 'refreshing') break
+      if (last.status !== 'refreshing' && (last.revision>first.revision || last.error)) break
       await sleep(1000)
     }
     assert.equal(last.status, 'ready', last.error)

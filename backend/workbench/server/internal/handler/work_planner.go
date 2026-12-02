@@ -21,7 +21,7 @@ func (h *Handler) RunWorkPlanner(ctx context.Context) {
 			var id, actor, ws, claim string
 			var raw []byte
 			err := h.DB.QueryRow(ctx, `WITH candidate AS (SELECT pr.id FROM project_planning_request pr JOIN workspace_work w ON w.workspace_id=pr.workspace_id AND w.id=pr.agent_id
-			WHERE pr.status='queued' ORDER BY pr.created_at FOR UPDATE OF pr SKIP LOCKED LIMIT 1)
+			WHERE pr.status='queued' AND COALESCE(pr.input->>'purpose','') IN ('blueprint','task_draft','conclusion') ORDER BY pr.created_at FOR UPDATE OF pr SKIP LOCKED LIMIT 1)
 			UPDATE project_planning_request p SET status='running',run_id=gen_random_uuid(),lease_expires_at=now()+interval '2 minutes',updated_at=now()
 			FROM candidate c WHERE p.id=c.id RETURNING p.id,p.input,p.created_by,p.workspace_id,p.run_id`).Scan(&id, &raw, &actor, &ws, &claim)
 			if err != nil {

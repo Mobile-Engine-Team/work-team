@@ -53,3 +53,9 @@ edit(p, 'Runtime: "pi@0.84.2"', 'Runtime: pi.RuntimeName()')
 # GenerateDynamic retains previous-attempt errors as diagnostics even after the
 # repaired board passes validation. Do not throw a verified result away.
 edit('internal/handler/workbench.go', 'if err != nil || len(result.ValidationErrors) > 0 || (result.Dynamic', 'if err != nil || (result.Dynamic')
+
+edit("internal/handler/model_probe.go", 'if err != nil || a.OwnerID != m.UserID {', 'systemWork := onlineWork() && a.SystemKey.String == "mobilework" && roleAllowed(m.Role, "owner", "admin")\n\tif err != nil || (a.OwnerID != m.UserID && !systemWork) {')
+
+edit('internal/daemon/project_planning.go', 'import (', 'import (\n "github.com/multica-ai/multica/server/internal/mobilework"')
+
+edit('internal/daemon/project_planning.go', 'if request.Purpose == "task_draft" || request.Purpose == "model_probe" {', 'if provider == "mc" && os.Getenv("WORKBENCH_WORK_MC_PATH") != "" && (request.Purpose == "task_draft" || request.Purpose == "model_probe") {\n                output, err = mobilework.Answer(runCtx, "Follow the supplied read-only request. Return only the requested response.", "", request.Prompt, model)\n            } else if request.Purpose == "task_draft" || request.Purpose == "model_probe" {')

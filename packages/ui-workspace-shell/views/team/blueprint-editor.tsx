@@ -456,6 +456,7 @@ export function BlueprintEditor({
       back ? step.before : step.after,
       graph,
     );
+    graphRef.current = merged.graph;
     setGraph(merged.graph);
     if (back) {
       setHistory((h) => h.slice(0, -1));
@@ -815,9 +816,10 @@ export function BlueprintEditor({
           aria-label={text("project.blueprint")}
           onKeyDown={(e) => {
             if (e.target !== e.currentTarget) return;
-            if ((e.metaKey || e.ctrlKey) && e.key === "z" && editable) {
+            const key = e.key.toLowerCase();
+            if (editable && !e.altKey && ((e.metaKey || e.ctrlKey) && key === "z" || e.ctrlKey && key === "y")) {
               e.preventDefault();
-              undoChange(!e.shiftKey);
+              undoChange(key === "z" && !e.shiftKey);
             }
           }}
           onPointerCancel={e => cancelGesture(e.pointerId)}

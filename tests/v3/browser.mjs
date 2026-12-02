@@ -4,10 +4,11 @@ import {verifyTaskInspector,verifyPersonalReminder} from "./task-inspector.mjs";
 import {verifyBlueprintRefresh,verifyHistoricalTaskMembership} from "./blueprint-refresh.mjs";
 import {captureThemeColors,captureRoomSettings,captureSwimlane,captureTaskControls,captureHandoff,captureFiles,captureBlueprintCandidates,captureVersionHistory,capturePublishPreview,captureTaskDetail,captureManagementGeometry,captureDirectoryGeometry,captureRuntimeGeometry,captureRuntimePanel,captureProjectControls} from "./layout-geometry.mjs";
 import assert from "node:assert/strict";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { readFile, mkdir, writeFile, mkdtemp } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { chromium } from "playwright";
+import { tmpdir } from "node:os";
+import { chromium, _electron } from "playwright";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -16,9 +17,12 @@ const artifacts = resolve(process.env.MW_V3_EVIDENCE || ".local/v3-browser");
 await mkdir(artifacts, { recursive: true });
 const native = process.env.MW_V3_NATIVE_APP;
 const apps = [];
-const browser = await chromium.launch({
+const windowsInstall = process.env.MW_TEST_WINDOWS_INSTALL;
+const windowsApps = [];
+const browser = windowsInstall ? null : await chromium.launch({
   ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: process.env.MW_CHROME_CHANNEL || "chrome" }),
 });
+const canvasOnly = process.argv.includes('--blueprint-keyboard');
 const stamp = randomUUID().slice(0, 8);
 const btn = (p, name) =>
   p.getByRole("button", { name, exact: typeof name === "string" });
@@ -48,9 +52,20 @@ async function checkPanel(page, selector, expected) {
 }
 const pages = [];
 try {
-  for (const profile of ["a", "b", "c"]) {
+  for (const profile of (canvasOnly ? ["a"] : ["a","b","c"])) {
     let p;
-    if (native && profile !== "c") {
+    if (windowsInstall) {
+      const base = process.env.MW_V3_API;
+      assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
+      const home = await mkdtemp(resolve(tmpdir(), 'workteam-ui-review-'));
+      const manifest = resolve(home, 'installation.json');
+      const cfg = JSON.parse(await readFile(windowsInstall, 'utf8'));
+      await writeFile(manifest, JSON.stringify({...cfg, runtime:home,portOffset:910+windowsApps.length}));
+      await mkdir(resolve(home,'a/desktop'),{recursive:true});
+      await writeFile(resolve(home,'a/desktop/server.json'),JSON.stringify({apiUrl:base}));
+      const instance=await _electron.launch({executablePath:process.env.MW_TEST_ELECTRON,args:[resolve('desktop')],env:{...process.env,WORKBENCH_DEV_INSTALLATION:manifest}});
+      windowsApps.push({instance,home,cfg,base});p=await instance.firstWindow();await p.getByPlaceholder('请输入账号').waitFor({timeout:60000});await p.setViewportSize({width:1440,height:900});
+    } else if (native && profile !== "c") {
       const port = profile === "a" ? 19366 : 19367,
         endpoint = "http://127.0.0.1:" + port;
       assert.equal(
@@ -116,6 +131,7 @@ try {
       );
     }
     p.setDefaultTimeout(15000);
+    if (windowsInstall) p.setDefaultNavigationTimeout(60000);
     p.on("pageerror", (error) => console.error("PAGE", error.message));
     if (await btn(p, "账户菜单").isVisible()) {
       await btn(p, "账户菜单").click();
@@ -132,6 +148,7 @@ try {
     await p.getByRole("combobox", { name: "工作区" }).waitFor();
     pages.push(p);
   }
+  scenarios: {
   const [a, b, c] = pages;
   await a.getByRole("combobox", { name: "工作区" }).click();
   await btn(a, "创建团队").click();
@@ -145,6 +162,7 @@ try {
   await btn(dialog, "创建团队").click();
   await btn(a.getByRole("dialog").last(), "进入团队").click();
   await heading(a, "还没有项目").waitFor();
+  if(!canvasOnly){
   await btn(a, "协作空间").click();
   await heading(a, "协作空间").waitFor();
   await a.locator(".space-avatar img").waitFor();
@@ -200,10 +218,10 @@ try {
   await a.screenshot({ path: resolve(artifacts, "space.png") });
   await btn(a, "邀请成员").click();
   dialog = a.getByRole("dialog",{name:"邀请成员",exact:true});
-  await dialog.getByRole("textbox").fill("invalid");
-  await btn(dialog,"创建邀请").click();await dialog.getByText("请输入有效邮箱").waitFor();
+  await dialog.getByRole("textbox").fill("invalid@");
+  await btn(dialog,"创建邀请").click();await dialog.getByText("请输入有效的用户名或邮箱").waitFor();
   await dialog.getByRole("textbox").fill("uia"+stamp+"@demo.mobilework.invalid");
-  await btn(dialog,"创建邀请").click();await dialog.getByText("邮箱已是成员或已有待接受邀请").waitFor();
+  await btn(dialog,"创建邀请").click();await dialog.getByText("该账号已是成员或已有待接受邀请").waitFor();
   await dialog
     .getByRole("textbox")
     .fill(
@@ -595,6 +613,7 @@ try {
     await b.getByText(squadMessage,{exact:true}).first().waitFor();
     console.log("PASS 小队归档取消、确认后退出活跃目录、刷新后原成员仍能回读归档前的会话消息");
   }
+  }
   await btn(a, "全部项目").click();
   await btn(a, "新建项目").first().click();
   dialog = a.getByRole("dialog").last();
@@ -637,6 +656,8 @@ try {
   await btn(a, "编辑草案").click();
   await btn(a, "新增任务").click();
   await a.getByRole("textbox", { name: "任务标题" }).fill("复核回归清单");
+  await a.locator(".project-node strong").filter({hasText:"复核回归清单"}).first().waitFor();
+  await a.bringToFront();
   const canvas = a.locator(".project-canvas"),
     tile = a.locator(".project-node").first();
   await a.setViewportSize({ width: 880, height: 840 });
@@ -657,6 +678,7 @@ try {
     },
     [position.x, position.y],
   );
+  await tile.getByText("复核回归清单",{exact:true}).waitFor();
   await canvas.focus();
   await a.keyboard.press("Control+z");
   await a.waitForFunction(
@@ -666,7 +688,10 @@ try {
     },
     [position.x, position.y],
   );
+  await tile.getByText("复核回归清单",{exact:true}).waitFor();
   await a.keyboard.press("Control+Shift+z");
+  await tile.getByText("复核回归清单",{exact:true}).waitFor();
+  await a.waitForFunction(([x,y])=>{const n=document.querySelector(".project-node");return n && (n.style.left!==x || n.style.top!==y)},[position.x,position.y]);
   await a.setViewportSize({ width: 1440, height: 900 });
   await btn(a, "查看变更并发布").click();
   dialog = a.getByRole("dialog").last();
@@ -679,6 +704,7 @@ try {
   await a.keyboard.press("Escape");
   await a.reload();
   await btn(a, "版本历史").waitFor();
+  if(canvasOnly){await a.locator(".project-node strong").filter({hasText:"复核回归清单"}).first().waitFor();console.log("PASS 重命名后拖动、撤销、重做，发布 V1 后刷新名称与位置");break scenarios;}
   await verifyBlueprintRefresh(a);
   await verifyCanvasGestures(a);
   await btn(a, /^任务 ?1/).click();
@@ -736,7 +762,8 @@ try {
   assert.ok(sideRect && sideRect.x>=0 && sideRect.x+sideRect.width<=391);
   assert.ok(await side.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await b.screenshot({path:resolve(artifacts,"task-side-390.png")});
-  await btn(side, "关闭").click();
+  await btn(side, "关闭临时 Work").click();
+  await side.waitFor({state:"hidden"});
   await b.setViewportSize({width:1440,height:900});
   await btn(a, "新建").click();
   let composer = a.locator(".wb-composer textarea");
@@ -1925,6 +1952,7 @@ try {
   assert.ok([401,403].includes(afterLogout),"退出后服务端仍允许读取原会话");
   assert.ok(await btn(b,"账户菜单").isVisible());
   console.log("PASS 账户管理确认退出，刷新维持退出，原 Host 会话拒绝访问，另一账号保持登录");
+  }
 } catch (error) {
   console.error(error);
   for (const [i, page] of pages.entries()) {
@@ -1938,6 +1966,11 @@ try {
   }
   throw error;
 } finally {
+  for (const {instance,home,cfg,base} of windowsApps.reverse()) {
+    await instance.close();
+    const {createHash}=await import('node:crypto');
+    execFileSync(process.execPath,['packages/execution-bridge/stop.js'],{windowsHide:true,env:{...process.env,WORKBENCH_WORKTEAM_BIN:cfg.workteam,WORKBENCH_API:base,WORKBENCH_STATE:resolve(home,'a/servers',createHash('sha256').update(base).digest('hex'))}});
+  }
   await browser?.close();
   for (const app of apps) {
     const cdp = await app.newBrowserCDPSession();

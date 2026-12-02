@@ -69,6 +69,14 @@ async function invite(who) {
 }
 await invite(b);
 await invite(c);
+if (online) {
+  const work = (await api(a, "/agents")).find(agent => agent.system_key === "mobilework");
+  assert.ok(work);
+  for (const account of [b, outsider]) {
+    await api(account,"/model-probes",{agent_id:work.id, request_id:randomUUID()},{denied:account===b?[403]:[403,404]});
+  }
+  console.log("PASS 普通成员和空间外账号不能以系统 Work 身份发起模型测试");
+}
 const navigation=who=>api(who,"/workbench/navigation");
 assert.deepEqual(await navigation(b),[]);
 await api(outsider,"/workbench/navigation",undefined,{denied:[403,404]});
