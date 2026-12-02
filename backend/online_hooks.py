@@ -1,0 +1,47 @@
+"""Apply small integration hooks to the version-locked upstream Go sources."""
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+def edit(file, old, new):
+    p = root / file
+    s = p.read_text()
+    assert s.count(old) == 1, (file, old)
+    p.write_text(s.replace(old, new))
+for path, struct in [('internal/handler/agent.go','AgentTaskResponse'), ('internal/daemon/types.go','Task')]:
+    edit(path,'import (','import (\n "github.com/multica-ai/multica/server/internal/workdispatch"')
+    edit(path,'type '+struct+' struct {','type '+struct+' struct {\n WorkRequest *workdispatch.Request `json:"work_request,omitempty"`')
+p='internal/handler/daemon.go'
+edit(p,'import (','import (\n "github.com/multica-ai/multica/server/internal/workdispatch"')
+edit(p,'// Catch-all workspace isolation check.', '''if onlineWork() && !task.IssueID.Valid && !task.ChatSessionID.Valid && !task.AutopilotRunID.Valid && !hasQuickCreate {
+        var raw []byte
+        err := h.DB.QueryRow(r.Context(), `SELECT i.body FROM work_daemon_input i JOIN workspace_work w ON w.id=$2 JOIN agent a ON a.id=w.id JOIN agent_runtime rt ON rt.id=a.runtime_id AND rt.workspace_id=w.workspace_id WHERE i.task_id=$1 AND i.expires_at>now() AND a.runtime_id=$3 AND rt.provider='mc' AND rt.runtime_mode='local'`, task.ID,task.AgentID,task.RuntimeID).Scan(&raw)
+        if err == nil { var request workdispatch.Request; if json.Unmarshal(raw,&request)==nil && request.Workspace==runtimeWorkspaceID {resp.WorkRequest=&request;resp.WorkspaceID=request.Workspace} }
+    }
+    // Catch-all workspace isolation check.''')
+p='internal/daemon/daemon.go'
+edit(p,'taskCtx = execenv.ApplyPreparedSkillNames(taskCtx, env.PreparedSkillNames)', '''if task.WorkRequest!=nil { return d.runManagedWork(ctx,task,provider) }
+    taskCtx = execenv.ApplyPreparedSkillNames(taskCtx, env.PreparedSkillNames)''')
+p='internal/handler/workbench.go'
+edit(p,'turn, err = mobilework.Conversation','turn, err = h.workConversation')
+edit(p,'runtimeStatus := h.workRuntimeStatus()', '''runtimeStatus := "offline"
+    var assistantReady, modelReady bool
+    if onlineWork() { assistantReady=h.onlineReady(r.Context(),uuidToString(m.WorkspaceID));modelReady=assistantReady;runtimeStatus="offline";if assistantReady{runtimeStatus="ready"} } else { runtimeStatus=h.workRuntimeStatus(); assistantReady, modelReady=workAssistantAccepting(), h.workModelAccepting() }''')
+edit(p,'"modelReady": h.workModelAccepting(), "assistantReady": workAssistantAccepting()', '"modelReady": modelReady, "assistantReady": assistantReady')
+edit(p,'if req.SourceViewID != "" || req.SourcePinID != "" {\n\t\t\t\tmodel', '''if onlineWork() {if !h.onlineReady(r.Context(),uuidToString(m.WorkspaceID)){err=fmt.Errorf("Work 未绑定在线执行端")} } else if req.SourceViewID != "" || req.SourcePinID != "" {
+                model''')
+edit('cmd/server/main.go','go h.WorkbenchPi.Warmup(sweepCtx)','if os.Getenv("WORKBENCH_ONLINE")!="1" { go h.WorkbenchPi.Warmup(sweepCtx) }')
+
+edit('internal/handler/daemon.go','h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)','''if onlineWork() && strings.HasPrefix(req.Summary,"work-partial:") { tag,err:=h.DB.Exec(r.Context(),`UPDATE work_daemon_input SET partial=$2,seq=$3 WHERE task_id=$1 AND body->>'Kind'='view' AND seq<$3`, taskID,strings.TrimPrefix(req.Summary,"work-partial:"),req.Step);if err!=nil || tag.RowsAffected()!=1{writeError(w,409,"stale progress");return};writeJSON(w,200,map[string]string{"status":"ok"});return }
+ h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)''')
+edit(p,'} else if err == nil {\n\t\t\t\tmodel, err = h.WorkbenchPi.Select','} else if err == nil && !onlineWork() {\n\t\t\t\tmodel, err = h.WorkbenchPi.Select')
+edit(p,'workbench.GenerateDynamic(ctx, h.WorkbenchPi, corpus','h.generateView(h.withWorkCLICreds(ctx,m,conversation),uuidToString(m.WorkspaceID), corpus')
+edit(p,'model, ready := h.readyWorkModel(w)','model, ready := "MobileWork",true; if onlineWork(){ready=h.onlineReady(r.Context(),uuidToString(m.WorkspaceID));if !ready{writeError(w,503,"Work 执行端离线")}}else{model,ready=h.readyWorkModel(w)}')
+
+edit('internal/service/task.go','// Quick-create tasks have no issue / chat / autopilot link — workspace','''if !task.IssueID.Valid && !task.ChatSessionID.Valid && !task.AutopilotRunID.Valid && len(task.Context)>0 {var marker struct{Type string `json:"type"`};if json.Unmarshal(task.Context,&marker)==nil && marker.Type=="workbench_turn"{a,e:=s.Queries.GetAgent(ctx,task.AgentID);if e!=nil{return TaskScope{},e};if a.SystemKey.String=="mobilework" {return TaskScope{WorkspaceID:util.UUIDToString(a.WorkspaceID)},nil}}}
+    // Quick-create tasks have no issue / chat / autopilot link — workspace''')
+
+edit("pkg/agent/mc.go", '\t\tcase "error":\n\t\t\tresult.Error = "Mobile Coder reported a session error"', '\t\tcase "error":\n\t\t\t// MC 1.3.6 can emit an abort during shutdown after a productive\n\t\t\t// terminal stop. A real process cancellation is checked after Wait.\n\t\t\tif finished && stepProducedText && event.SessionID == result.SessionID && event.Error != nil && event.Error.Name == "MessageAbortedError" { continue }\n\t\t\tresult.Error = "Mobile Coder reported a session error"')
+
+edit('internal/handler/workbench.go','fallbackErr := mockWorkbench(corpus, prompt, base)','fallbackErr := h.viewFallback(ctx,m,corpus,prompt,base)')
+edit('internal/handler/agent.go','targetProvider = runtime.Provider','''if onlineWork() && existing.SystemKey.String == "mobilework" && (runtime.Provider != "mc" || runtime.RuntimeMode != "local") {writeError(w,400,"Work 需要绑定本机 mc 执行端");return}
+        targetProvider = runtime.Provider''')

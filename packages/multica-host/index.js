@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { devicePreferences } from './device-preferences.js'
 import { installTransport } from './transport.js'
 import { join } from 'node:path'
@@ -47,8 +48,8 @@ export function protectedRoute(ctx, path, handler) {
 export function apply(ctx) {
   const { WORKBENCH_STATE: state, WORKBENCH_CLIENT: client, WORKBENCH_API: origin } = process.env
   if (!state || !['a', 'b'].includes(client)) throw new Error('missing isolated workbench profile')
-  const device=devicePreferences(join(state,client))
-  const sessions = sessionStore(state, client)
+  const device=devicePreferences(process.env.WORKBENCH_DEVICE_DIR || join(state,client))
+  const sessions = sessionStore(join(state, 'origins', createHash('sha256').update(new URL(origin).origin).digest('hex')), client)
   const api = upstream(origin)
   const revoke = installTransport(ctx, new URL(origin).origin, sessions)
   async function clearSession(request) {
@@ -69,7 +70,7 @@ export function apply(ctx) {
       },
     }
   }
-  ctx.provide('workbenchMultica', { authorize, devicePreferences: device, directory: join(state, 'daemons') })
+  ctx.provide('workbenchMultica', { authorize, devicePreferences: device, directory: process.env.WORKBENCH_DAEMON_DIR || join(state, 'daemons') })
   protectedRoute(ctx, '/api/workbench/operation', async (request, { operation, workspaceId, args = {} }) => {
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new WorkbenchError(400, '参数格式无效。')
     if (operation === 'session.logout') {

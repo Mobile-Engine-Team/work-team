@@ -4,6 +4,7 @@ import argparse
 import base64
 import fcntl
 import getpass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -142,6 +143,19 @@ def prepare_checkout():
     sp.run([ROOT/'scripts/prepare-multica.sh'],env=env,check=True)
     print('部署就绪。运行 scripts/deploy desktop 打开桌面端，或 scripts/deploy open 打开浏览器。')
 
+def remote_api():
+    """Optional remote Multica API. When set, local Host skips starting db/api."""
+    value = os.environ.get('WORKBENCH_REMOTE_API', '').strip().rstrip('/')
+    if not value:
+        return ''
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.path not in ('', '/') or not (parsed.scheme == 'https' or (parsed.scheme == 'http' and parsed.hostname == '127.0.0.1' and parsed.port)) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise SystemExit('WORKBENCH_REMOTE_API 必须是 http(s)://host[:port] 形式的 API 根地址')
+    return value
+
+def api_origin():
+    return remote_api() or (URL + str(PORTS['api']))
+
 def settings():
     file = STATE / 'api-signing-key'
     if not file.exists():
@@ -221,6 +235,11 @@ def wait_for(name, ready):
     raise SystemExit(f'{name} not ready, see {STATE / "logs" / (name + ".log")}')
 
 def start_api(fixture=False):
+    if remote_api():
+        # Desktop/remote clients use a shared server; do not start local db/api.
+        if status_code(remote_api() + '/health') != 200:
+            raise SystemExit('无法连接远程 API：' + remote_api() + '/health')
+        return
     if process('api'):
         # The API process can outlive PostgreSQL and reconnect when it returns.
         start_db()
@@ -272,7 +291,9 @@ def dsh_env(name, variant='default', fixture=False):
     target.mkdir(exist_ok=True)
     return LOCAL_ENV | {
         'HOME': str(target), 'DSH_HOME': str(target / ('dsh-no-inbox' if variant == 'no-inbox' else 'dsh')), 'TMPDIR': str(STATE / 'tmp') + '/',
-        'WORKBENCH_STATE': str(target), 'WORKBENCH_API': URL + str(PORTS['api']),
+        'WORKBENCH_STATE': str(target), 'WORKBENCH_API': api_origin(),
+        **(model_settings() | {'MULTICA_WORKBENCH_PI_SCRIPT':str(PI),
+            'WORKBENCH_DAEMON_DIR':str(target / 'servers' / hashlib.sha256(api_origin().encode()).hexdigest() / 'daemons')} if remote_api() else {}),
         'WORKBENCH_CLIENT': name, 'WORKBENCH_WORKTEAM_BIN': str(TOOLS / 'bin/workteam'),
         'WORKBENCH_MULTICA_BIN': str(TOOLS / 'bin/workteam'),
         'WORKBENCH_FIXTURE': str(ROOT / 'scripts/fixture-codex'),
@@ -386,10 +407,11 @@ def run_dsh(name, command):
     return child.wait()
 
 def stop_daemons(name):
-    if not (STATE / name / 'daemons').exists():
+    env = dsh_env(name)
+    if not Path(env.get('WORKBENCH_DAEMON_DIR', STATE / name / 'daemons')).exists():
         return
     run([Path(NODE) / 'node', ROOT / 'packages/execution-bridge/stop.js'],
-        name + '-daemon-control', dsh_env(name))
+        name + '-daemon-control', env)
 
 def stop(name):
     pid = process(name)
@@ -468,7 +490,7 @@ def main():
                 if name in targets:
                     stop(name)
         if args.action in ('start', 'restart'):
-            if not (PI.is_file() and DSH.is_file()):
+            if not (DSH.is_file() and (remote_api() or PI.is_file())):
                 raise SystemExit('请先运行 scripts/deploy setup。')
             if 'api' in targets or 'a' in targets or 'b' in targets:
                 start_api(args.fixture)

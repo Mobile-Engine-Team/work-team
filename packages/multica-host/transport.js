@@ -59,7 +59,7 @@ function workspaceEvents(url, session, signal) {
   const workspace = url.searchParams.get('workspace')
   if (!workspace) throw new WorkbenchError(400, '缺少工作区。')
   const endpoint = new URL('/ws', url.origin)
-  endpoint.protocol = 'ws:'
+  endpoint.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   endpoint.searchParams.set('workspace_slug', workspace)
   const socket = new WebSocket(endpoint)
   const encoder = new TextEncoder()

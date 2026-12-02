@@ -19,12 +19,12 @@ test("批量停用先核对全部身份，停止本产品进程并保留占用�
         owner, origin, daemonId: owner, profile:"wb-" + String(index).repeat(16),
       }));
     }
-    await writeFile(fixture, `#!${process.execPath}
+    const program = `#!${process.execPath}
 const fs = require("node:fs");
 const marker = ${JSON.stringify(marker)};
 const live = fs.readFileSync(marker,"utf8");
 const owner = process.env.MULTICA_DAEMON_ID;
-if (process.argv[3] === "stop") {
+if (process.argv[process.platform === "win32" ? 2 : 3] === "stop") {
   fs.appendFileSync(marker+".calls",owner+"\\n");
   if (live !== owner) process.exit(1);
   fs.writeFileSync(marker,"");
@@ -34,9 +34,14 @@ if (process.argv[3] === "stop") {
     daemon_id: live, launched_by: "team-workbench", server_url:${JSON.stringify(origin)}, profile: process.argv.at(-1),
   }));
 }
-`, {mode:0o700});
+`;
+    // POSIX executes the shebang; on Windows execFile needs a native exe.
+    // node.exe receives "daemon" as its first argument in each profile cwd.
+    if (process.platform === "win32") {
+      for (const owner of owners) await writeFile(join(lab,"daemons",owner,"daemon"),program);
+    } else await writeFile(fixture, program, {mode:0o700});
     const stop = () => spawnSync(process.execPath,[resolve("packages/execution-bridge/stop.js")],{
-      encoding:"utf8", env:{...process.env, WORKBENCH_API:origin, WORKBENCH_STATE:lab, WORKBENCH_MULTICA_BIN:fixture},
+      encoding:"utf8", env:{...process.env, WORKBENCH_API:origin, WORKBENCH_STATE:lab, WORKBENCH_MULTICA_BIN:process.platform === "win32" ? process.execPath : fixture},
     });
     await writeFile(marker,owners[1]);
     let result = stop();

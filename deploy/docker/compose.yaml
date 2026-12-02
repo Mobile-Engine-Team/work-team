@@ -1,0 +1,36 @@
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: workbench
+      POSTGRES_DB: workbench
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a random URL-safe password}
+    volumes: [database:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD, pg_isready, -U, workbench]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/api/Dockerfile
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql://workbench:${POSTGRES_PASSWORD}@db/workbench?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?set a random signing key}
+      MULTICA_VCS_SECRET_KEY: ${MULTICA_VCS_SECRET_KEY:?set a persistent encryption key}
+      MULTICA_PUBLIC_URL: ${MULTICA_PUBLIC_URL:?set public API origin}
+      FRONTEND_ORIGIN: ${MULTICA_PUBLIC_URL}
+      WORKBENCH_ONLINE: '1'
+    ports: ['127.0.0.1:${API_PORT:-8080}:8080']
+    volumes: [uploads:/var/lib/workbench/uploads]
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:8080/health]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+volumes:
+  database:
+  uploads:

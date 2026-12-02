@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,7 +25,6 @@ func configureMobileWorkTest(t *testing.T, binary, url string) {
 	t.Setenv("MULTICA_LLM_BASE_URL", url)
 	t.Setenv("MULTICA_LLM_API_KEY", "local-test-only")
 }
-
 
 func TestOpenWorkDirReusesSession(t *testing.T) {
 	root := t.TempDir()
@@ -58,41 +60,60 @@ func TestOpenWorkDirReusesSession(t *testing.T) {
 	}
 }
 
+// This test executable doubles as the recording MC on every host, including
+// Windows where CreateProcess cannot execute a POSIX shebang fixture.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "run" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			os.Exit(2)
+		}
+		home := os.Getenv("HOME")
+		config := os.Getenv("MOBILE_CODER_CONFIG")
+		raw, err := os.ReadFile(config)
+		if err != nil {
+			os.Exit(3)
+		}
+		info, err := os.Stat(config)
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
+			os.Exit(4)
+		}
+		model := os.Args[len(os.Args)-1]
+		reply := "**测试回复**"
+		if model == "workbench/agent-chosen" {
+			reply = "**覆盖模型**"
+		} else if model != "workbench/test-work-model" {
+			os.Exit(5)
+		}
+		prompt, _ := io.ReadAll(os.Stdin)
+		if !slices.Equal(os.Args[1:], []string{"run", "--format", "json", "--yolo", "--agent", "work", "--title", "Work", "--dir", cwd, "--model", model}) || filepath.Clean(cwd) != filepath.Join(home, "session") || !strings.Contains(string(prompt), "当前问题：") || !strings.Contains(string(raw), `"permission":{"*":"deny"}`) || !strings.Contains(string(raw), `"memory":{"auto_dream":false,"auto_extract":false,"auto_recall":false,"session_memory":false}`) {
+			os.Exit(6)
+		}
+		for _, name := range []string{"MULTICA_LLM_API_KEY", "MOBILE_CODER_TEST_INHERITED"} {
+			if _, ok := os.LookupEnv(name); ok {
+				os.Exit(7)
+			}
+		}
+		turn, _ := json.Marshal(Turn{Kind: "chat", Markdown: reply})
+		json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "text", "sessionID": "test", "part": map[string]string{"text": string(turn)}})
+		fmt.Println(`{"type":"step_finish","part":{"reason":"stop"}}`)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
 func TestMobileWorkUsesManagedMC(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "mc")
-	script := `#!/bin/sh
-set -eu
-[ -z "${MULTICA_LLM_API_KEY+x}" ]
-[ -z "${MOBILE_CODER_TEST_INHERITED+x}" ]
-[ "$HOME/session" = "$PWD" ]
-[ "$1 $2 $3 $4 $5 $6 $7 $8 $9 ${11} ${12}" = "run --format json --yolo --agent work --title Work --dir --model workbench/test-work-model" ]
-[ "$(stat -f %Lp "$MOBILE_CODER_CONFIG" 2>/dev/null || stat -c %a "$MOBILE_CODER_CONFIG" 2>/dev/null)" = 600 ]
-grep -F '"permission":{"*":"deny"}' "$MOBILE_CODER_CONFIG" >/dev/null
-grep -F '"memory":{"auto_dream":false,"auto_extract":false,"auto_recall":false,"session_memory":false}' "$MOBILE_CODER_CONFIG" >/dev/null
-grep -F '当前问题：' >/dev/null
-printf '%s\n' '{"type":"text","sessionID":"test","part":{"text":"{\"kind\":\"chat\",\"markdown\":\"**测试回复**\"}"}}' '{"type":"step_finish","part":{"reason":"stop"}}'
-`
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+	binary, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
 	configureMobileWorkTest(t, binary, "http://127.0.0.1:1")
 	t.Setenv("MOBILE_CODER_TEST_INHERITED", "private-test-value")
-	turn, err := Conversation(context.Background(), "本地测试材料", "测试问题", "")
-	if err != nil || turn.Kind != "chat" || turn.Markdown != "**测试回复**" {
-		t.Fatalf("turn=%+v err=%v", turn, err)
-	}
-	override := filepath.Join(t.TempDir(), "mc-override")
-	if err := os.WriteFile(override, []byte(`#!/bin/sh
-set -eu
-[ "$1 $2 $3 $4 $5 $6 $7 $8 ${10} ${11}" = "run --format json --agent work --title Work --dir --model workbench/agent-chosen" ]
-printf '%s\n' '{"type":"text","sessionID":"test","part":{"text":"{\"kind\":\"chat\",\"markdown\":\"**覆盖模型**\"}"}}' '{"type":"step_finish","part":{"reason":"stop"}}'
-`), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("WORKBENCH_WORK_MC_PATH", override)
-	turn, err = Conversation(context.Background(), "本地测试材料", "测试问题", "agent-chosen")
-	if err != nil || turn.Markdown != "**覆盖模型**" {
-		t.Fatalf("override turn=%+v err=%v", turn, err)
+	for _, tc := range []struct{ model, reply string }{{"", "**测试回复**"}, {"agent-chosen", "**覆盖模型**"}} {
+		turn, err := Conversation(context.Background(), "本地测试材料", "测试问题", tc.model)
+		if err != nil || turn.Kind != "chat" || turn.Markdown != tc.reply {
+			t.Fatalf("turn=%+v err=%v", turn, err)
+		}
 	}
 	t.Setenv("WORKBENCH_WORK_MC_PATH", filepath.Join(t.TempDir(), "missing-cli"))
 	if _, err := Model(); err == nil {
@@ -153,7 +174,6 @@ func TestMobileWorkDefaultsToMobileCoderModel(t *testing.T) {
 		t.Fatalf("override=%q err=%v", override, err)
 	}
 }
-
 
 func TestMobileWorkPrefersConfiguredProvider(t *testing.T) {
 	home := t.TempDir()

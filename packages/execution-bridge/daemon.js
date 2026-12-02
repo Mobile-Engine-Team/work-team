@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
-import { join, dirname } from 'node:path'
+import { join, dirname, delimiter } from 'node:path'
 import { createTeamModelAuth } from './team-model-auth.js'
 import { createTeamPersonal } from './team-personal.js'
 import { productHome, productPiAgentDir, productXdgEnv } from './product-runtime-env.js'
@@ -44,9 +44,10 @@ function cliEnv(directory, identity) {
   const cliBin = binary()
   const pathDirs = replay
     ? '/usr/bin:/bin:/usr/sbin:/sbin'
-    : [cliBin ? dirname(cliBin) : '', process.env.PATH].filter(Boolean).join(':')
+    : [cliBin ? dirname(cliBin) : '', process.env.PATH].filter(Boolean).join(delimiter)
   const env = {
     HOME: directory, USERPROFILE: directory, MULTICA_CONFIG_HOME: directory,
+    ...(process.platform === 'win32' ? Object.fromEntries(['SystemRoot','ComSpec','PATHEXT','TEMP','TMP','LOCALAPPDATA','APPDATA'].filter(k=>process.env[k]).map(k=>[k,process.env[k]])) : {}),
     PATH: pathDirs,
     SHELL: '/bin/sh', TMPDIR: process.env.TMPDIR, CODEX_HOME: join(directory, '.codex'),
     MULTICA_DAEMON_ID: identity.daemonId, MULTICA_LAUNCHED_BY: 'team-workbench',
@@ -65,10 +66,14 @@ function cliEnv(directory, identity) {
     // Keep daemon state under the isolated HOME, but let mc / Pi read the
     // signed-in user's real product config, auth, and default models.
     const home = productHome()
-    Object.assign(env, productXdgEnv(home))
+    Object.assign(env, productXdgEnv(home), { WORKBENCH_PRODUCT_HOME: home, WORKBENCH_WORKTEAM_PATH: cliBin, WORKBENCH_WORK_SESSIONS: process.platform === 'win32'
+      ? join(process.env.LOCALAPPDATA || home, 'WorkTeam', 'sessions', createHash('sha256').update(directory).digest('hex').slice(0, 24))
+      : join(directory, 'work-sessions') })
     for (const key of ['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG']) {
       if (process.env[key]?.trim()) env[key] = process.env[key].trim()
     }
+    for (const key of ['WORKBENCH_WORK_USE_PRIVATE_MODEL','MULTICA_WORKBENCH_PI_SCRIPT','MULTICA_LLM_API_KEY','MULTICA_LLM_BASE_URL','MULTICA_LLM_DEFAULT_MODEL']) if (process.env[key]) env[key]=process.env[key]
+    if (env.MULTICA_MC_PATH) env.WORKBENCH_WORK_MC_PATH = env.MULTICA_MC_PATH
     env.MOBILE_CODER_DISABLE_AUTOUPDATE = '1'
     if (managedPi()) Object.assign(env, {
       MULTICA_PI_PATH: managedPi(),
@@ -266,7 +271,8 @@ export function daemonController(root) {
       if (operation === 'team:connectRemote') return connectRemote(auth, args, directory)
       if (operation !== 'daemon.start') throw new WorkbenchError(404, '未知执行端操作。')
       if ((await auth.call('GET', '/api/me')).id !== userId) throw new WorkbenchError(403, '执行端登记身份有误。')
-      await Promise.all([access(binary()), access(fixture())])
+      await access(binary())
+      if (process.env.WORKBENCH_ENROLL_FIXTURE === '1') await access(fixture())
       const current = await state(directory, identity)
       if (current.state === 'running' || current.state === 'starting') return current
       if (!identity) {

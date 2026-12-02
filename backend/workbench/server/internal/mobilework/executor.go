@@ -12,6 +12,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -33,7 +34,7 @@ var (
 func requireWorkBinary() (string, error) {
 	binary := strings.TrimSpace(os.Getenv("WORKBENCH_WORK_MC_PATH"))
 	info, err := os.Stat(binary)
-	if !filepath.IsAbs(binary) || err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+	if !filepath.IsAbs(binary) || err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0) {
 		return "", errors.New("内置 Work 未配置 Mobile Coder 执行器")
 	}
 	return binary, nil
@@ -279,7 +280,7 @@ func workOverlay(instructions string, full bool, skillsDir string) map[string]an
 		// including on turns that just mention a preference.
 		"memory":        map[string]bool{"auto_extract": false, "auto_recall": false, "auto_dream": false, "session_memory": false},
 		"default_agent": "work",
-		"agent": map[string]any{"title": map[string]any{"disable": true}, "summary": map[string]any{"disable": true}, "work": agentCfg},
+		"agent":         map[string]any{"title": map[string]any{"disable": true}, "summary": map[string]any{"disable": true}, "work": agentCfg},
 	}
 	if skillsDir != "" {
 		config["skills"] = map[string]any{"paths": []string{skillsDir}}
@@ -374,7 +375,11 @@ func workteamPathDir() string {
 	}
 	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
-		for _, name := range []string{"workteam", "multica"} {
+		names := []string{"workteam", "multica"}
+		if runtime.GOOS == "windows" {
+			names = []string{"workteam.exe", "multica.exe"}
+		}
+		for _, name := range names {
 			if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.Mode().IsRegular() {
 				return dir
 			}
@@ -434,8 +439,18 @@ func run(ctx context.Context, instructions, input, prompt, model string, full bo
 		"PATH": pathEnv, "DO_NOT_TRACK": "1", "CI": "1",
 		"MOBILE_CODER_DISABLE_PROJECT_CONFIG": "1",
 		"MOBILE_CODER_DISABLE_AUTOUPDATE":     "1",
-		"MOBILE_CODER_DISABLE_CONFIG_WATCH":  "1", "MOBILE_CODER_DISABLE_RULES": "1",
+		"MOBILE_CODER_DISABLE_CONFIG_WATCH":   "1", "MOBILE_CODER_DISABLE_RULES": "1",
 		"MOBILE_CODER_DISABLE_EXTERNAL_SKILLS": "1", "MOBILE_CODER_DISABLE_CLAUDE_CODE": "1",
+	}
+	if runtime.GOOS == "windows" {
+		for _, name := range []string{"SystemRoot", "ComSpec", "PATHEXT"} {
+			if value := os.Getenv(name); value != "" {
+				env[name] = value
+			}
+		}
+		for _, name := range []string{"TMP", "TEMP"} {
+			env[name] = filepath.Join(dir, "tmp")
+		}
 	}
 	if creds, ok := CredsFrom(ctx); ok {
 		env["MULTICA_SERVER_URL"] = strings.TrimRight(strings.TrimSpace(creds.ServerURL), "/")

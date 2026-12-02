@@ -28,7 +28,7 @@ export function endpoint(method, path, scoped = false) {
 
 export function upstream(origin) {
   const url = new URL(origin)
-  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.pathname !== '/' || !url.port ||
+  if (!(url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port)) || url.pathname !== '/' ||
       url.username || url.password || url.search || url.hash) throw new Error('invalid isolated API origin')
 
   return async function call(method, path, { token, workspaceId, body, signal } = {}) {

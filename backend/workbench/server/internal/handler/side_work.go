@@ -25,6 +25,9 @@ func (h *Handler) workspaceWorkModel(ctx context.Context, workspaceID string) st
 }
 
 func (h *Handler) workText(ctx context.Context, workspaceID, instructions, input, prompt string) (string, error) {
+	if onlineWork() {
+		return h.dispatchWork(ctx, workspaceID, "text", instructions, input, prompt)
+	}
 	if mockWork() {
 		if strings.Contains(prompt, "【模拟失败】") {
 			return "", errors.New("Mock 运行失败")
@@ -39,6 +42,9 @@ func (h *Handler) workText(ctx context.Context, workspaceID, instructions, input
 }
 
 func (h *Handler) workAnswer(ctx context.Context, workspaceID, instructions, input, prompt string) (string, error) {
+	if onlineWork() {
+		return h.dispatchWork(ctx, workspaceID, "answer", instructions, input, prompt)
+	}
 	if mockWork() {
 		return h.workText(ctx, workspaceID, instructions, input, prompt)
 	}

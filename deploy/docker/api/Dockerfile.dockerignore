@@ -1,0 +1,7 @@
+**
+!backend/
+!backend/**
+!deploy/
+!deploy/docker/
+!deploy/docker/api/
+!deploy/docker/api/**

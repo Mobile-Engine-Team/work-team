@@ -1,3 +1,7 @@
 # Context lines in generated unified diffs keep their original whitespace.
 backend/upstream/demo-v2.patch whitespace=-blank-at-eol,-space-before-tab
 backend/workbench/backend.patch whitespace=-blank-at-eol,-space-before-tab
+
+*.patch text eol=lf
+*.sh text eol=lf
+scripts/local text eol=lf

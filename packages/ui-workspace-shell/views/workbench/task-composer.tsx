@@ -138,7 +138,7 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
         project_id: draft.projectID || undefined,
         attachment_ids: draft.files.map((f) => f.id),
         ...(draft.dueDate && { due_date: draft.dueDate }),
-        label_names: draft.labels.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        ...{label_names: draft.labels.split(/[,，]/).map((s) => s.trim()).filter(Boolean)},
         ...((assignee_type === "member" || assignee_type === "agent" || assignee_type === "squad") && { assignee_type, assignee_id }),
         suppress_run: suppressRunForAssignee(assignee_type),
       });

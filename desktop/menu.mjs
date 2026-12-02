@@ -11,6 +11,7 @@ export function installMenu(reveal, send) {
     { label: app.name, submenu: [
       { role: 'about', label: 'About ' + name }, separator,
       { id: 'settings', label: 'Settings…', accelerator: 'Command+,', click() { reveal(); send('settings') } },
+      { id: 'server', label: 'Server…', click() { send('server') } },
       separator, ...roles('services'), separator, ...roles('hide', 'hideOthers', 'unhide'), separator, ...roles('quit'),
     ] },
     { id: 'file', label: 'File', submenu: roles('close') },

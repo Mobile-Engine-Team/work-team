@@ -35,7 +35,8 @@ func (h *Handler) workAgentConcurrency(ctx context.Context, agentID string) int 
 // Built-in Work consumes only its own managed queue, never custom agents' jobs.
 func (h *Handler) RunBuiltinTasks(ctx context.Context) {
 	// Heartbeat must not wait on model calls; otherwise daemons mark Work offline mid-run.
-	go h.keepWorkRuntimesOnline(ctx)
+	if onlineWork(){return}
+ go h.keepWorkRuntimesOnline(ctx)
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	var inflight atomic.Int32

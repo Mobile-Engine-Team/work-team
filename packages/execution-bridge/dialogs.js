@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 export async function nativeDialog(type, args = {}) {
   let socketPath
-  try { socketPath = await readFile(join(process.env.WORKBENCH_STATE, 'desktop/dialog-socket'), 'utf8') }
+  try { socketPath = await readFile(process.env.WORKBENCH_DIALOG_FILE || join(process.env.WORKBENCH_STATE, 'desktop/dialog-socket'), 'utf8') }
   catch { throw new Error('请从本机应用打开此操作。') }
   const body = JSON.stringify({type, ...args})
   return new Promise((resolve,reject) => {

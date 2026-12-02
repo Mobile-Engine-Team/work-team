@@ -30,6 +30,9 @@ func (h *Handler) withWorkCLICreds(ctx context.Context, m db.Member, sessionKey 
 	if key != "" {
 		ctx = mobilework.WithSessionKey(ctx, key)
 	}
+	if onlineWork() {
+		return context.WithValue(ctx, workMemberKey{}, m)
+	}
 	user, err := h.Queries.GetUser(ctx, m.UserID)
 	if err != nil {
 		return ctx

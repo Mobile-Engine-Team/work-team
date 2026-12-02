@@ -21,7 +21,8 @@ test('business operations construct scoped paths and ignore incoming upstream ov
   await tasks['issues.update']({ call, workspaceId, args: { id, data: { title: 'test', suppress_run: false, origin_type: 'untrusted' } } })
   assert.deepEqual(requests[1], ['PUT', '/api/issues/' + id + '/', { workspaceId, body: { title: 'test', suppress_run: true } }])
   assert.throws(() => tasks['issues.get']({ call, workspaceId: 'bogus', args: { id } }), /有效的记录/)
-  assert.throws(() => upstream('https://example.com:8080'), /invalid isolated API/)
+  assert.doesNotThrow(() => upstream('https://example.com:8080'))
+  for (const value of ['http://example.com:8080', 'https://user@example.com', 'https://example.com/path']) assert.throws(() => upstream(value), /invalid isolated API/)
 })
 
 test('exact protected route validates provenance and JSON before running a business operation', async () => {
@@ -50,7 +51,8 @@ test('host keeps browser session files private, isolated by client and revocable
     const request = new Request('http://127.0.0.1/api/workbench/operation', { headers: { cookie: cookie.split(';')[0] } })
     const session = await a.get(request)
     assert.equal(session.user.id, 'actor')
-    assert.equal((await stat(join(state, 'a', 'sessions', session.id))).mode & 0o777, 0o600)
+    // POSIX mode bits do not represent a Windows ACL.
+    if (process.platform !== 'win32') assert.equal((await stat(join(state, 'a', 'sessions', session.id))).mode & 0o777, 0o600)
     assert.equal(await b.get(request), undefined)
     await a.remove(session.id)
     assert.equal(await a.get(request), undefined)
@@ -60,7 +62,7 @@ test('host keeps browser session files private, isolated by client and revocable
 })
 
 test('deterministic provider reports a local terminal receipt through the app-server protocol', () => {
-  const task = spawnSync('scripts/fixture-codex', ['app-server', '--listen', 'stdio://'], {
+  const task = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['scripts/fixture-codex', 'app-server', '--listen', 'stdio://'], {
     input: [
       { id: 1, method: 'initialize' },
       { id: 2, method: 'thread/start' },
@@ -68,7 +70,7 @@ test('deterministic provider reports a local terminal receipt through the app-se
       { id: 4, method: 'turn/start' },
     ].map(value => JSON.stringify(value)).join('\n') + '\n',
     encoding: 'utf8',
-    env: { PATH: '/usr/bin:/bin' },
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PYTHONUTF8: '1' },
   })
   assert.equal(task.status, 0)
   const frames = task.stdout.trim().split('\n').map(line => JSON.parse(line))

@@ -137,7 +137,7 @@ export function TeamSettings({
       description: a.description,
       owner: builtin ? "系统" : ownerName(a.owner_id),
       mine: !builtin && a.owner_id === user.id,
-      first: builtin
+      first: builtin && a.runtime_id === a.id
         ? "Work 服务"
         : rt?.custom_name || rt?.name || "未绑定执行端",
       second: a.model || text("modelDefault"),
@@ -601,7 +601,7 @@ export function TeamSettings({
                   label={text("chooseRuntime")}
                   value={runtime}
                   options={[
-                    ...availableRuntimes.map((r) => ({
+                    ...availableRuntimes.filter(r => !editId || current?.system_key !== "mobilework" || ["mc", "mobilework"].includes(r.provider)).map((r) => ({
                       value: r.id,
                       label: runtimeLabel(r),
                       disabled: r.status !== "online" && r.id !== runtime,
@@ -614,7 +614,7 @@ export function TeamSettings({
                             value: runtime,
                             label:
                               current?.system_key === "mobilework" &&
-                              (current.runtime_id === runtime ||
+                              (current.id === runtime ||
                                 selectedRuntime?.provider === "mobilework")
                                 ? "Work 服务"
                                 : text("boundOtherEndpoint"),

@@ -6,6 +6,7 @@ target=${1:?target directory required}
 cache=${2:?download cache directory required}
 base=7a12304f1473c71e0cee970c773246eaf96abc49
 expected=7525deff9e94eccbda10ea80febac0c5f30352df1ba0ee5ab70dabce082201b1
+hash256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
 archive="$cache/multica-$base.tar.gz"
 mkdir -p "$cache" "$target"
 if [ ! -f "$archive" ]; then
@@ -13,10 +14,10 @@ if [ ! -f "$archive" ]; then
   trap 'rm -f "$download"' EXIT
   curl --fail --silent --show-error --location --retry 2 \
     -o "$download" "https://codeload.github.com/multica-ai/multica/tar.gz/$base"
-  [ "$(shasum -a 256 "$download" | cut -d ' ' -f 1)" = "$expected" ] || { echo 'Multica 源码校验失败' >&2; exit 1; }
+  [ "$(hash256 "$download" | cut -d ' ' -f 1)" = "$expected" ] || { echo 'Multica 源码校验失败' >&2; exit 1; }
   mv "$download" "$archive"
 fi
-[ "$(shasum -a 256 "$archive" | cut -d ' ' -f 1)" = "$expected" ] || { echo "Multica 源码校验失败：$archive" >&2; exit 1; }
+[ "$(hash256 "$archive" | cut -d ' ' -f 1)" = "$expected" ] || { echo "Multica 源码校验失败：$archive" >&2; exit 1; }
 tar -xzf "$archive" -C "$target" --strip-components 1 "multica-$base/server"
 # Do not let git apply discover the enclosing work-team repository.
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/upstream/demo-v2.patch"
@@ -26,16 +27,22 @@ GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/bac
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/agent-reply-trigger.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/a2ui-view-fallback.patch"
 cp -R "$root/backend/workbench/server/." "$target/server/"
-# Keep this development API loopback-only; leave profiling and maintenance disabled.
+# Default LISTEN_ADDR=127.0.0.1 keeps local scripts loopback-only; Docker sets 0.0.0.0.
+# Leave profiling and maintenance disabled for the assembled product binary.
 python3 - "$target/server" <<'PY'
 from pathlib import Path
 import sys
 server = Path(sys.argv[1])
 path = server / "cmd/server/main.go"
 source = path.read_text()
-old = 'newMainHTTPServer(":"+port, r)'
-assert source.count(old) == 1
-source = source.replace(old, 'newMainHTTPServer("127.0.0.1:"+port, r)')
+old = 'srv := newMainHTTPServer(":"+port, r)'
+assert source.count(old) == 1, old
+new = '''listenAddr := strings.TrimSpace(os.Getenv("LISTEN_ADDR"))
+	if listenAddr == "" {
+		listenAddr = "127.0.0.1"
+	}
+	srv := newMainHTTPServer(listenAddr+":"+port, r)'''
+source = source.replace(old, new, 1)
 old = """	go func() {
 		slog.Info("pprof server starting", "addr", profilingServer.Addr)
 		if err := profilingServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -203,3 +210,4 @@ if mika.is_file():
     text = text.replace("`multica", "`workteam").replace("multica CLI", "workteam CLI")
     mika.write_text(text)
 PY
+python3 "$root/backend/online_hooks.py" "$target/server"
