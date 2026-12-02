@@ -64,6 +64,13 @@ try {
       await mkdir(resolve(home,'a/desktop'),{recursive:true});
       await writeFile(resolve(home,'a/desktop/server.json'),JSON.stringify({apiUrl:base}));
       const instance=await _electron.launch({executablePath:process.env.MW_TEST_ELECTRON,args:[resolve('desktop')],env:{...process.env,WORKBENCH_DEV_INSTALLATION:manifest}});
+      // Native downloads otherwise open an OS save dialog that cannot be
+      // completed by page automation. Keep the real file transfer and bytes.
+      await instance.evaluate(({session}, directory)=>{
+        session.defaultSession.on('will-download',(_event,item)=>{
+          item.setSavePath(directory+'/'+Date.now()+'-'+item.getFilename());
+        });
+      },artifacts);
       windowsApps.push({instance,home,cfg,base});p=await instance.firstWindow();await p.getByPlaceholder('请输入账号').waitFor({timeout:60000});await p.setViewportSize({width:1440,height:900});
     } else if (native && profile !== "c") {
       const port = profile === "a" ? 19366 : 19367,

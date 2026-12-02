@@ -414,6 +414,7 @@ export function BlueprintEditor({
   function change(next: BlueprintGraph) {
     if (!editable) return;
     const before = graphRef.current;
+    if (graphEqual(before, next)) return;
     graphRef.current = next;
     setHistory((h) => [...h.slice(-49), { before, after: next }]);
     setRedo([]);
@@ -440,9 +441,10 @@ export function BlueprintEditor({
     setEdgeID(id);
   }
   function patchNode(patch: Partial<BlueprintNode>) {
+    const latest = graphRef.current;
     change({
-      ...graph,
-      nodes: graph.nodes.map((n) =>
+      ...latest,
+      nodes: latest.nodes.map((n) =>
         n.id === selected ? { ...n, ...patch } : n,
       ),
     });
@@ -454,7 +456,7 @@ export function BlueprintEditor({
     const merged = mergeGraphs(
       back ? step.after : step.before,
       back ? step.before : step.after,
-      graph,
+      graphRef.current,
     );
     graphRef.current = merged.graph;
     setGraph(merged.graph);

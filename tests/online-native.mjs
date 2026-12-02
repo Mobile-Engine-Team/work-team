@@ -436,7 +436,9 @@ try {
   if (live) {
     const liveTurn = async (prompt) => {
       if(page){
+        await page.bringToFront();
         const input=page.locator('.wb-composer textarea');await input.fill(prompt);
+        await page.waitForFunction(()=>{const button=document.querySelector('.wb-composer .wb-send');return button && !button.disabled});
         const submitted=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).searchParams.get('path')==='/api/workbench/messages');
         await input.press('Enter');const response=await submitted;assert.ok(response.ok());const {id:requestId}=await response.json();assert.ok(requestId);
         for(let n=0;n<240;n++){
