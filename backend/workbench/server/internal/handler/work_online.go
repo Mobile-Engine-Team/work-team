@@ -25,6 +25,44 @@ func (h *Handler) onlineReady(ctx context.Context, ws string) bool {
 	var ok bool
 	return h.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1"+onlineBinding+")", ws).Scan(&ok) == nil && ok
 }
+
+// ensureOnlineWork binds Work to an online local Mobile Coder as soon as one is
+// available for this member. Model may stay empty: the desktop daemon resolves
+// Mobile Coder's own default. Opening the workbench should not require a
+// settings visit when the user's MC is already online.
+func (h *Handler) ensureOnlineWork(ctx context.Context, ws, userID string) bool {
+	if h.onlineReady(ctx, ws) {
+		return true
+	}
+	user := parseUUID(userID)
+	if !user.Valid {
+		return false
+	}
+	var runtimeID pgtype.UUID
+	err := h.DB.QueryRow(ctx, `
+		SELECT r.id FROM agent_runtime r
+		WHERE r.workspace_id=$1::uuid AND r.provider='mc' AND r.runtime_mode='local'
+		  AND r.daemon_id IS NOT NULL AND r.status='online'
+		  AND (r.owner_id=$2 OR r.visibility='public' OR $2 = ANY(r.shared_with))
+		ORDER BY (r.owner_id=$2) DESC, r.last_seen_at DESC NULLS LAST
+		LIMIT 1`, ws, user).Scan(&runtimeID)
+	if err != nil || !runtimeID.Valid {
+		return false
+	}
+	_, _ = h.DB.Exec(ctx, `
+		UPDATE agent_runtime SET visibility='public', shared_with='{}', updated_at=now()
+		WHERE id=$1 AND owner_id=$2 AND visibility<>'public'`, runtimeID, user)
+	_, err = h.DB.Exec(ctx, `
+		UPDATE agent AS a SET runtime_id=$2, runtime_mode='local', updated_at=now()
+		FROM workspace_work w
+		WHERE w.workspace_id=$1::uuid AND a.id=w.id AND a.workspace_id=w.workspace_id
+		  AND a.archived_at IS NULL AND a.runtime_id IS DISTINCT FROM $2`, ws, runtimeID)
+	if err != nil {
+		return false
+	}
+	return h.onlineReady(ctx, ws)
+}
+
 func (h *Handler) dispatchWork(ctx context.Context, ws, kind, instructions, input, prompt string) (string, error) {
 	return h.awaitWork(ctx, ws, kind, instructions, input, prompt, nil, nil)
 }
@@ -34,6 +72,9 @@ func (h *Handler) awaitWork(ctx context.Context, ws, kind, instructions, input, 
 	member, ok := ctx.Value(workMemberKey{}).(db.Member)
 	if !ok || uuidToString(member.WorkspaceID) != ws {
 		return "", errors.New("Work 调用身份缺失")
+	}
+	if !h.ensureOnlineWork(ctx, ws, uuidToString(member.UserID)) {
+		return "", errors.New("Work 未绑定在线的 mc 执行端")
 	}
 	var agentID pgtype.UUID
 	if err := h.DB.QueryRow(ctx, "SELECT w.id"+onlineBinding, ws).Scan(&agentID); err != nil {

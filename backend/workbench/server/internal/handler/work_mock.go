@@ -24,7 +24,7 @@ func (h *Handler) WorkModelReadiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if onlineWork() {
-		ready := h.onlineReady(r.Context(), uuidToString(m.WorkspaceID))
+		ready := h.ensureOnlineWork(r.Context(), uuidToString(m.WorkspaceID), uuidToString(m.UserID))
 		status := "offline"
 		if ready {
 			status = "ready"

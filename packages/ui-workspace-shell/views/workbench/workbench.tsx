@@ -476,7 +476,9 @@ export function WorkbenchShell({
   }, [conversation, targetMessage, lastMessage, view, issueId, pinID]);
   const active = data?.messages.find((m) => m.status === "running");
   const assistantReady = data?.assistantReady ?? data?.modelReady;
-  const runtimeNotice = data?.assistantReady === false ? "内置 Work 尚未配置 Mobile Coder 执行器或模型" : assistantReady ? "" : text(
+  // Online Work auto-binds the local Mobile Coder when the daemon is online.
+  // Only nudge when nothing is ready yet (daemon offline / MC missing).
+  const runtimeNotice = assistantReady ? "" : data?.assistantReady === false ? "请先启用本机执行端；启用后 Work 会自动接上 Mobile Coder" : text(
     data?.runtimeStatus === "warming" ? "wb.warming" :
     data?.runtimeStatus === "unavailable" ? "wb.recovering" : "wb.noModel",
   );

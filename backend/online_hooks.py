@@ -25,9 +25,9 @@ p='internal/handler/workbench.go'
 edit(p,'turn, err = mobilework.Conversation','turn, err = h.workConversation')
 edit(p,'runtimeStatus := h.workRuntimeStatus()', '''runtimeStatus := "offline"
     var assistantReady, modelReady bool
-    if onlineWork() { assistantReady=h.onlineReady(r.Context(),uuidToString(m.WorkspaceID));modelReady=assistantReady;runtimeStatus="offline";if assistantReady{runtimeStatus="ready"} } else { runtimeStatus=h.workRuntimeStatus(); assistantReady, modelReady=workAssistantAccepting(), h.workModelAccepting() }''')
+    if onlineWork() { assistantReady=h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID));modelReady=assistantReady;runtimeStatus="offline";if assistantReady{runtimeStatus="ready"} } else { runtimeStatus=h.workRuntimeStatus(); assistantReady, modelReady=workAssistantAccepting(), h.workModelAccepting() }''')
 edit(p,'"modelReady": h.workModelAccepting(), "assistantReady": workAssistantAccepting()', '"modelReady": modelReady, "assistantReady": assistantReady')
-edit(p,'if req.SourceViewID != "" || req.SourcePinID != "" {\n\t\t\t\tmodel', '''if onlineWork() {if !h.onlineReady(r.Context(),uuidToString(m.WorkspaceID)){err=fmt.Errorf("Work 未绑定在线执行端")} } else if req.SourceViewID != "" || req.SourcePinID != "" {
+edit(p,'if req.SourceViewID != "" || req.SourcePinID != "" {\n\t\t\t\tmodel', '''if onlineWork() {if !h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID)){err=fmt.Errorf("Work 未绑定在线执行端")} } else if req.SourceViewID != "" || req.SourcePinID != "" {
                 model''')
 edit('cmd/server/main.go','go h.WorkbenchPi.Warmup(sweepCtx)','if os.Getenv("WORKBENCH_ONLINE")!="1" { go h.WorkbenchPi.Warmup(sweepCtx) }')
 
@@ -35,7 +35,7 @@ edit('internal/handler/daemon.go','h.TaskService.ReportProgress(r.Context(), tas
  h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)''')
 edit(p,'} else if err == nil {\n\t\t\t\tmodel, err = h.WorkbenchPi.Select','} else if err == nil && !onlineWork() {\n\t\t\t\tmodel, err = h.WorkbenchPi.Select')
 edit(p,'workbench.GenerateDynamic(ctx, h.WorkbenchPi, corpus','h.generateView(h.withWorkCLICreds(ctx,m,conversation),uuidToString(m.WorkspaceID), corpus')
-edit(p,'model, ready := h.readyWorkModel(w)','model, ready := "MobileWork",true; if onlineWork(){ready=h.onlineReady(r.Context(),uuidToString(m.WorkspaceID));if !ready{writeError(w,503,"Work 执行端离线")}}else{model,ready=h.readyWorkModel(w)}')
+edit(p,'model, ready := h.readyWorkModel(w)','model, ready := "MobileWork",true; if onlineWork(){ready=h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID));if !ready{writeError(w,503,"Work 执行端离线")}}else{model,ready=h.readyWorkModel(w)}')
 
 edit('internal/service/task.go','// Quick-create tasks have no issue / chat / autopilot link — workspace','''if !task.IssueID.Valid && !task.ChatSessionID.Valid && !task.AutopilotRunID.Valid && len(task.Context)>0 {var marker struct{Type string `json:"type"`};if json.Unmarshal(task.Context,&marker)==nil && marker.Type=="workbench_turn"{a,e:=s.Queries.GetAgent(ctx,task.AgentID);if e!=nil{return TaskScope{},e};if a.SystemKey.String=="mobilework" {return TaskScope{WorkspaceID:util.UUIDToString(a.WorkspaceID)},nil}}}
     // Quick-create tasks have no issue / chat / autopilot link — workspace''')
@@ -45,6 +45,14 @@ edit("pkg/agent/mc.go", '\t\tcase "error":\n\t\t\tresult.Error = "Mobile Coder r
 edit('internal/handler/workbench.go','fallbackErr := mockWorkbench(corpus, prompt, base)','fallbackErr := h.viewFallback(ctx,m,corpus,prompt,base)')
 edit('internal/handler/agent.go','targetProvider = runtime.Provider','''if onlineWork() && existing.SystemKey.String == "mobilework" && (runtime.Provider != "mc" || runtime.RuntimeMode != "local") {writeError(w,400,"Work 需要绑定本机 mc 执行端");return}
         targetProvider = runtime.Provider''')
+# Built-in Work has no personal owner. Binding the caller's own private
+# endpoint shares it for workspace Work by default.
+edit('internal/handler/agent.go',
+     '''\tif runtime.Visibility == "private" && !service.RuntimeAllowsUser(runtime, existing.OwnerID) {\n\t\t\twriteError(w, http.StatusForbidden, "this runtime is private; its owner must grant the agent owner access")\n\t\t\treturn\n\t\t}''',
+     '''\tif runtime.Visibility == "private" && !service.RuntimeAllowsUser(runtime, existing.OwnerID) {\n\t\t\tif existing.SystemKey.Valid && existing.SystemKey.String == "mobilework" && uuidToString(runtime.OwnerID) == requestUserID(r) {\n\t\t\t\tshared, shareErr := h.Queries.UpdateAgentRuntimeVisibility(r.Context(), db.UpdateAgentRuntimeVisibilityParams{ID: runtime.ID, Visibility: "public", SharedWith: []pgtype.UUID{}})\n\t\t\t\tif shareErr != nil { writeError(w, http.StatusInternalServerError, "failed to share runtime for Work"); return }\n\t\t\t\truntime = shared\n\t\t\t} else {\n\t\t\t\twriteError(w, http.StatusForbidden, "this runtime is private; its owner must grant the agent owner access")\n\t\t\t\treturn\n\t\t\t}\n\t\t}''')
+edit('internal/handler/agent.go',
+     '''\tif runtime.Visibility == "private" && !service.RuntimeAllowsUser(runtime, existing.OwnerID) {\n\t\t\twriteError(w, http.StatusForbidden, "the agent owner does not have access to this runtime")\n\t\t\treturn\n\t\t}''',
+     '''\tif runtime.Visibility == "private" && !service.RuntimeAllowsUser(runtime, existing.OwnerID) {\n\t\t\tif existing.SystemKey.Valid && existing.SystemKey.String == "mobilework" && uuidToString(runtime.OwnerID) == requestUserID(r) {\n\t\t\t\tshared, shareErr := updateQueries.UpdateAgentRuntimeVisibility(r.Context(), db.UpdateAgentRuntimeVisibilityParams{ID: runtime.ID, Visibility: "public", SharedWith: []pgtype.UUID{}})\n\t\t\t\tif shareErr != nil { writeError(w, http.StatusInternalServerError, "failed to share runtime for Work"); return }\n\t\t\t\truntime = shared\n\t\t\t} else {\n\t\t\t\twriteError(w, http.StatusForbidden, "the agent owner does not have access to this runtime")\n\t\t\t\treturn\n\t\t\t}\n\t\t}''')
 
 p='internal/workbench/dynamic_generate.go'
 edit(p, 'pi *Pi, c Corpus', 'pi DynamicRunner, c Corpus')

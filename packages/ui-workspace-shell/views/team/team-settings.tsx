@@ -174,8 +174,8 @@ export function TeamSettings({
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState<EnvironmentRow[] | null>(null);
   const [envDirty, setEnvDirty] = useState(false);
-  const [shareForWork, setShareForWork] = useState(false);
   const privateWorkRuntime = current?.system_key === "mobilework" && current?.runtime_id !== runtime && selectedRuntime?.visibility === "private";
+  const ownPrivateWorkRuntime = privateWorkRuntime && selectedRuntime?.owner_id === user.id;
   const [validated, setValidated] = useState(false);
   const [discardSettings, setDiscardSettings] = useState(false);
   const [initialSettings, setInitialSettings] = useState("");
@@ -187,7 +187,6 @@ export function TeamSettings({
   });
   const openAgent = (agent: Agent, copy = false, page: AgentSettingsTab = "general") => {
     save.reset();
-    setShareForWork(false);
     unlock.reset();
     const initialName = agent.name + (copy ? " 副本" : "");
     const initialAccess = copy ? "private" : isWorkspaceShared(agent) ? "workspace" : agent.permission_mode === "public_to" ? "members" : "private";
@@ -236,7 +235,7 @@ export function TeamSettings({
     envNames.some(key => !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) ? "变量名只能使用字母、数字和下划线，且不能以数字开头" :
     new Set(envNames).size !== envNames.length ? "变量名不能重复" : ""
   );
-  const editProblem = privateWorkRuntime && selectedRuntime?.owner_id !== user.id ? "请让执行端所有者先将它共享给本工作区。" : privateWorkRuntime && !shareForWork ? "请先确认将执行端共享给本工作区，再保存绑定。" : !name.trim() ? "请输入名称" :
+  const editProblem = privateWorkRuntime && !ownPrivateWorkRuntime ? "请让执行端所有者先将它共享给本工作区。" : !name.trim() ? "请输入名称" :
     !Number.isInteger(concurrency) || concurrency < 1 || concurrency > 50 ? "并发数必须为 1–50 的整数" :
     starters.some(s => !s.label.trim() || !s.prompt.trim()) ? "请填写完整的对话开场" :
     !runtime && !editId ? "请选择运行时" :
@@ -294,14 +293,17 @@ export function TeamSettings({
               JSON.stringify([...grants].sort()) !== JSON.stringify(original.invocation_targets.map(x => x.target_id).sort())))
             ? { permission_mode: data.permission_mode, invocation_targets: data.invocation_targets } : {}),
         };
-        if (privateWorkRuntime) {
-          if (!shareForWork || selectedRuntime?.owner_id !== user.id) throw Error("请让执行端所有者先将它共享给本工作区。");
+        // Work has no personal owner; binding your own private endpoint shares
+        // it for workspace Work by default — no extra confirmation step.
+        if (ownPrivateWorkRuntime) {
           await teamApi.updateRuntime(runtime, {visibility:"public", shared_with:[]});
+        } else if (privateWorkRuntime) {
+          throw new UserActionError("请让执行端所有者先将它共享给本工作区。");
         }
         if (Object.keys(patch).length) {
           try { await teamApi.updateAgent(editId, patch); }
           catch (error) {
-            if (!privateWorkRuntime) throw error;
+            if (!ownPrivateWorkRuntime) throw error;
             await runtimes.refetch();
             throw new UserActionError("执行端已共享，但智能体设置未保存。请重试保存；也可以在运行时设置中撤销共享。");
           }
@@ -640,13 +642,12 @@ export function TeamSettings({
                       : []),
                   ]}
                   onChange={(id) => {
-                    setShareForWork(false);
                     setRuntime(id);
                     setModel("");
                   }}
                 />
               </Field>
-              {privateWorkRuntime && (selectedRuntime?.owner_id === user.id ? <label><input type="checkbox" checked={shareForWork} onChange={e=>setShareForWork(e.target.checked)}/> 保存时将此执行端共享给整个工作区，允许成员通过 Work 使用它</label> : <p role="status">此执行端为私有，请其所有者先共享给本工作区。</p>)}
+              {ownPrivateWorkRuntime ? <p role="status">保存后会自动将此执行端共享给工作区，供 Work 使用。</p> : privateWorkRuntime ? <p role="status">此执行端为私有，请其所有者先共享给本工作区。</p> : null}
               {!availableRuntimes.length && <p>{text("enableFirst")}</p>}
               <div className="team-field">
                 <span>{text("model")}</span>
