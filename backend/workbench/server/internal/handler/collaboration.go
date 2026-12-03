@@ -397,7 +397,28 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
               UNION SELECT s.issue_id FROM room_task_receipt s JOIN collaboration_message cm ON cm.id=s.message_id WHERE cm.room_id=r.id
               UNION SELECT issue_id FROM room_issue_link WHERE room_id=r.id)),
         'messages',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',msg.id,'sender_id',msg.sender_id,'content',msg.content,'filename',msg.filename,'created_at',msg.created_at,'invited',msg.invited_names,
-        'reply_to',(SELECT jsonb_build_object('id',parent.id,'sender_id',parent.sender_id,'content',left(parent.content,240)) FROM collaboration_message parent WHERE parent.id=msg.reply_to AND parent.room_id=r.id),
+        'reply_to',(SELECT jsonb_build_object(
+            'id',parent.id,
+            'sender_id',parent.sender_id,
+            'content',left(coalesce(
+                CASE WHEN msg.selected_agent_id IS NOT NULL THEN nullif((SELECT string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id)
+                    FROM room_agent_turn turn JOIN chat_message cm ON cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant'
+                    WHERE turn.message_id=parent.id AND turn.agent_id=msg.selected_agent_id),'') END,
+                CASE WHEN EXISTS(SELECT 1 FROM collaboration_work child_w WHERE child_w.message_id=msg.id)
+                    THEN nullif((SELECT parent_w.answer FROM collaboration_work parent_w WHERE parent_w.message_id=parent.id),'') END,
+                parent.content
+            ),240),
+            'name',coalesce(
+                (SELECT coalesce(nullif(ra.nickname,''),a.name) FROM agent a
+                    LEFT JOIN collaboration_room_agent ra ON ra.room_id=r.id AND ra.agent_id=a.id
+                    WHERE a.id=msg.selected_agent_id),
+                CASE WHEN EXISTS(SELECT 1 FROM collaboration_work child_w WHERE child_w.message_id=msg.id)
+                    THEN (SELECT coalesce(nullif(nullif(me.real_name,''),u.name),u.email)||'的 Work 助手'
+                        FROM "user" u LEFT JOIN member me ON me.user_id=u.id AND me.workspace_id=r.workspace_id
+                        WHERE u.id=msg.sender_id)
+                END
+            )
+        ) FROM collaboration_message parent WHERE parent.id=msg.reply_to AND parent.room_id=r.id),
         'files',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename) ORDER BY f.position),'[]') FROM collaboration_file f WHERE f.message_id=msg.id),
         'agent',(SELECT jsonb_build_object('id',a.id,'name',coalesce(nullif(ra.nickname,''),a.name),'status',coalesce(t.status,turn.status),'error',turn.error,'answer',(SELECT coalesce(string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id),'') FROM chat_message cm WHERE cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant')) FROM room_agent_turn turn JOIN agent a ON a.id=turn.agent_id LEFT JOIN collaboration_room_agent ra ON ra.room_id=r.id AND ra.agent_id=a.id LEFT JOIN agent_task_queue t ON t.id=turn.task_id WHERE turn.message_id=msg.id),
         'work',(SELECT jsonb_build_object('status',w.status,'answer',w.answer,'failure',w.failure) FROM collaboration_work w WHERE w.message_id=msg.id),

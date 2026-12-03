@@ -132,7 +132,7 @@ const Detail = Room.extend({
       created_at: z.string(),
       filename: z.string(),
       invited: z.array(z.string()).optional(),
-      reply_to: z.object({id:z.string(),sender_id:z.string(),content:z.string()}).nullable().optional(),
+      reply_to: z.object({id:z.string(),sender_id:z.string(),content:z.string(),name:z.string().optional()}).nullable().optional(),
       files:z.array(z.object({id:z.string(),filename:z.string()})),
       tasks: z.array(z.string()),
     }),
@@ -464,8 +464,17 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     await room.refetch();
     await agents.refetch();
   });
-  const [replyTo,setReplyTo]=useState<{id:string;sender_id:string;content:string}|null>(null);
+  const [replyTo,setReplyTo]=useState<{id:string;content:string;label:string;agent?:z.infer<typeof agentTargetSchema>}|null>(null);
   const [nickEdit,setNickEdit]=useState<{id:string;name:string;value:string}|null>(null);
+  function beginReply(next:NonNullable<typeof replyTo>){
+    setReplyTo(next);
+    selectTarget(next.agent || null);
+    requestAnimationFrame(()=>input.current?.focus());
+  }
+  function clearReply(){
+    if(replyTo?.agent) selectTarget(null);
+    setReplyTo(null);
+  }
   const saveNickname=useTeamAction(async()=>{
     if(!nickEdit)return;
     await request(workspace.id,"/rooms/"+id+"/agents/"+nickEdit.id,z.object({id:z.string(),nickname:z.string()}),{nickname:nickEdit.value.trim()},"PUT");
@@ -499,7 +508,8 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     setDraft(value);
     const retained=retainedInvites(value);
     if(retained.length!==invites.length) saveInvites(retained);
-    if(target && !value.includes("@"+target.name))selectTarget(null);
+    // Keep the agent pinned by "reply to AI"; only clear free @-selection when the mention disappears.
+    if(target && !replyTo?.agent && !value.includes("@"+target.name))selectTarget(null);
     if(value) sessionStorage.setItem(draftKey,value);
     else sessionStorage.removeItem(draftKey);
   };
@@ -510,7 +520,8 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     const attachments = await Promise.all(files.map(file=>readAttachment(file,file.name)));
     const key=draftKey+":pending";
     const body = content;
-    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([body,attachments,target?.id||"",...invites.map(i=>[i.kind,i.id])])))),b=>b.toString(16).padStart(2,"0")).join("");
+    const trigger=replyTo?.agent || target;
+    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([body,attachments,trigger?.id||"",replyTo?.id||"",...invites.map(i=>[i.kind,i.id])])))),b=>b.toString(16).padStart(2,"0")).join("");
     const [priorFingerprint,priorId]=(sessionStorage.getItem(key)||"").split(":");
     const messageKey=priorFingerprint===fingerprint && priorId ? priorId : crypto.randomUUID();
     sessionStorage.setItem(key,fingerprint+":"+messageKey);
@@ -523,7 +534,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       await request(workspace.id, "/rooms/" + id + "/messages", IDSchema, {
         content: body,
         files: attachments,
-        agent_id: target?.id,
+        agent_id: trigger?.id,
         reply_to: replyTo?.id,
         invite_members: invites.filter(i => i.kind === "member").map(i => i.id).sort(),
         invite_squads: invites.filter(i => i.kind === "squad").map(i => i.id).sort(),
@@ -531,7 +542,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       });
       setContent("");
       setFiles([]);setFileError("");
-      setReplyTo(null);
+      clearReply();
       sessionStorage.removeItem(key);
       await room.refetch();
     } finally {
@@ -741,18 +752,20 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
             </header><div className="room-message-body">
             <div className="room-message-payload">
             {m.reply_to && <button type="button" className="room-reply-quote" onClick={()=>locate("msg-"+m.reply_to!.id)}>
-              <CornerDownRight size={12}/><span><strong>{participantName(m.reply_to.sender_id)}</strong>{m.reply_to.content || "附件"}</span>
+              <span><strong>{m.reply_to.name || participantName(m.reply_to.sender_id)}</strong>{m.reply_to.content || "附件"}</span>
             </button>}
             {m.content && <TeamMarkdown content={m.content} images={false}/>}
             {m.files.map(f=>isImageName(f.filename)
               ? <RoomImage key={f.id} id={f.id} name={f.filename} workspace={workspace.id}/>
               : <button key={f.id} className="room-file" aria-label={f.filename} onClick={()=>download.mutate({msg:f.id,name:f.filename})}><i><FileText size={20}/></i><span><strong>{f.filename}</strong><small>附件 · 点击下载</small></span><ArrowUpRight size={13}/></button>)}
-            <button type="button" className="room-message-action room-message-reply" title="回复" aria-label="回复此消息"
-              onClick={()=>{setReplyTo({id:m.id,sender_id:m.sender_id,content:m.content});input.current?.focus();}}><CornerDownRight size={15}/></button>
-            {!!m.content && <button type="button" className="room-message-action room-message-copy" title="复制消息" aria-label="复制消息"
-              onClick={()=>void copyText(m.content)}><Copy size={15}/></button>}
-            <button type="button" className="room-message-action" title="将此消息整理为任务" aria-label="将此消息整理为任务"
-              onClick={() => setTask({msg:m.id,description:room.data.kind==="group" ? m.content.slice(0,18000) : ""})}><ListTodo size={15}/></button>
+            </div>
+            <div className="room-message-foot">
+              <button type="button" className="room-message-action" title="回复" aria-label="回复此消息"
+                onClick={()=>beginReply({id:m.id,content:m.content,label:participantName(m.sender_id)})}><CornerDownRight size={14}/><span>回复</span></button>
+              {!!m.content && <button type="button" className="room-message-action" title="复制消息" aria-label="复制消息"
+                onClick={()=>void copyText(m.content)}><Copy size={14}/></button>}
+              <button type="button" className="room-message-action" title="将此消息整理为任务" aria-label="将此消息整理为任务"
+                onClick={() => setTask({msg:m.id,description:room.data.kind==="group" ? m.content.slice(0,18000) : ""})}><ListTodo size={14}/></button>
             </div>
             {m.tasks.map((issue) => (
               <button type="button" className="room-task-link" key={issue} onClick={() => openIssue(issue)}><ListTodo size={14}/><span>查看任务</span><ChevronRight size={12}/></button>
@@ -762,7 +775,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               <article className="room-message room-agent-reply" aria-label={m.agent.name+" 回复"}>
                 <header><i className="room-avatar"><img src={workAvatar} alt=""/></i><strong>{m.agent.name}</strong><span className="room-kind">智能体</span></header>
                 <div className="room-message-body">
-                {m.agent.status === "failed" && (m.agent.error || m.agent.answer) ? <div className="room-execution-error" role="alert"><p>{executionErrorMessage(m.agent.error || m.agent.answer)}</p><details><summary>查看错误详情</summary><pre>{m.agent.error || m.agent.answer}</pre></details></div> : m.agent.answer ? <div className="room-message-payload"><CollapsibleAnswer content={m.agent.answer}/><button type="button" className="room-message-action room-message-copy" title="复制回复" aria-label="复制回复" onClick={()=>void copyText(m.agent!.answer)}><Copy size={15}/></button></div> : <p>
+                {m.agent.status === "failed" && (m.agent.error || m.agent.answer) ? <div className="room-execution-error" role="alert"><p>{executionErrorMessage(m.agent.error || m.agent.answer)}</p><details><summary>查看错误详情</summary><pre>{m.agent.error || m.agent.answer}</pre></details></div> : m.agent.answer ? <div className="room-message-payload"><CollapsibleAnswer content={m.agent.answer}/></div> : <p>
                   {m.agent.error ||
                     {
                       pending: "等待派发",
@@ -784,6 +797,14 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
                       重试派发
                     </Action>
                   )}
+                {(m.agent.answer || m.agent.status==="completed" || m.agent.status==="failed") && <div className="room-message-foot">
+                  <button type="button" className="room-message-action" title="回复并继续调用" aria-label={"回复 "+m.agent.name}
+                    onClick={()=>{
+                      const agent=availableAgents.find(a=>a.id===m.agent?.id) || (m.agent?.id ? {id:m.agent.id,name:m.agent.name,builtin:false as const} : undefined);
+                      beginReply({id:m.id,content:m.agent?.answer || m.content,label:m.agent.name,agent});
+                    }}><CornerDownRight size={14}/><span>回复</span></button>
+                  {!!m.agent.answer && <button type="button" className="room-message-action" title="复制回复" aria-label="复制回复" onClick={()=>void copyText(m.agent!.answer)}><Copy size={14}/></button>}
+                </div>}
                 </div>
               </article>
             )}
@@ -791,7 +812,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               <article className="room-message room-agent-reply" aria-label="Work 回复">
                 <header><i className="room-avatar"><img src={workAvatar} alt=""/></i><strong>{participantName(m.sender_id)+"的 Work 助手"}</strong></header>
                 <div className="room-message-body">
-                {m.work.status === "completed" && !proposal ? <div className="room-message-payload"><CollapsibleAnswer content={m.work.answer || ""}/><button type="button" className="room-message-action room-message-copy" title="复制回复" aria-label="复制回复" onClick={()=>void copyText(m.work!.answer || "")}><Copy size={15}/></button></div> : <p>
+                {m.work.status === "completed" && !proposal ? <div className="room-message-payload"><CollapsibleAnswer content={m.work.answer || ""}/></div> : <p>
                   {m.work.status === "completed"
                     ? "已根据会话整理出以下任务建议。"
                     : m.work.status === "failed"
@@ -816,6 +837,19 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
                     重试
                   </Action>
                 )}
+                {(m.work.status==="completed" || m.work.status==="failed") && <div className="room-message-foot">
+                  <button type="button" className="room-message-action" title="回复并继续调用 Work" aria-label="回复 Work 助手"
+                    onClick={()=>{
+                      const agent=workAgent || availableAgents.find(a=>a.builtin);
+                      beginReply({
+                        id:m.id,
+                        content:m.work?.answer || m.content,
+                        label:participantName(m.sender_id)+"的 Work 助手",
+                        agent:agent ? {...agent,name:agent.name || "Work"} : undefined,
+                      });
+                    }}><CornerDownRight size={14}/><span>回复</span></button>
+                  {!!m.work.answer && <button type="button" className="room-message-action" title="复制回复" aria-label="复制回复" onClick={()=>void copyText(m.work!.answer || "")}><Copy size={14}/></button>}
+                </div>}
                 </div>
               </article>
             )}
@@ -841,8 +875,9 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         }}
       >
         {replyTo && <div className="room-reply-draft" role="status">
-          <CornerDownRight size={14}/><span>回复 {participantName(replyTo.sender_id)}：{replyTo.content || "附件"}</span>
-          <button type="button" aria-label="取消回复" onClick={()=>setReplyTo(null)}><X size={14}/></button>
+          <i><CornerDownRight size={14}/></i>
+          <span><strong>回复 {replyTo.label}{replyTo.agent?" · 将继续调用":""}</strong>{replyTo.content || "附件"}</span>
+          <button type="button" aria-label="取消回复" onClick={clearReply}><X size={14}/></button>
         </div>}
         {!!files.length && <div className="room-file-queue">{files.map((f,i)=><button type="button" key={i} disabled={send.isPending} aria-label={"移除附件 "+f.name} onClick={()=>{setFiles(files.filter((_,index)=>index!==i));}}><FileText size={14}/>{f.name}<X size={12}/></button>)}</div>}
         {fileError && <small role="alert">{fileError}</small>}
