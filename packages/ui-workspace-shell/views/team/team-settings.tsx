@@ -99,7 +99,9 @@ export function TeamSettings({
     : (people.agents.data || []).filter(
         (a) =>
           !a.archived_at &&
-          (accessible.has(a.id) || a.system_key === "mobilework"),
+          (accessible.has(a.id) ||
+            // Ownerless workspace Work is a legacy singleton; prefer per-member Work.
+            (a.system_key === "mobilework" && !!a.owner_id)),
       );
   const current = agents.find((a) => a.id === selected);
   const activity = useTeamQuery(["agents", "activity-30d"],
@@ -128,16 +130,22 @@ export function TeamSettings({
   const entries: DirectoryItem[] = agents.map((a) => {
     const rt = runtimeOf(a),
       builtin = a.system_key === "mobilework";
-    const online =
-      builtin ? workReady : (rt?.status || a.runtime_availability) === "online";
+    const mineWork = builtin && a.owner_id === user.id;
+    const online = builtin
+      ? a.owner_id
+        ? mineWork
+          ? workReady === true || (rt?.status || a.runtime_availability) === "online"
+          : (rt?.status || a.runtime_availability) === "online"
+        : workReady
+      : (rt?.status || a.runtime_availability) === "online";
     return {
       id: a.id,
       squadCount:squadCount(a.id),
       name: a.name,
       avatar: a.avatar_url,
       description: a.description,
-      owner: builtin ? "系统" : ownerName(a.owner_id),
-      mine: !builtin && a.owner_id === user.id,
+      owner: a.owner_id ? (a.owner_id === user.id ? "我" : ownerName(a.owner_id)) : builtin ? "系统" : ownerName(a.owner_id),
+      mine: a.owner_id === user.id,
       first: builtin && a.runtime_id === a.id
         ? "Work 服务"
         : rt?.custom_name || rt?.name || "未绑定执行端",

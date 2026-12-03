@@ -28,7 +28,7 @@ func (d *Daemon) runManagedWork(ctx context.Context, t Task, provider string) (T
 		// Online retries must use the real selected model. Never turn a
 		// failed generation into a successful explicit-mock board.
 		pi := workbench.NewPi(workbench.PiConfig{Key: os.Getenv("MULTICA_LLM_API_KEY"), BaseURL: os.Getenv("MULTICA_LLM_BASE_URL"), DefaultModel: os.Getenv("MULTICA_LLM_DEFAULT_MODEL"), Script: os.Getenv("MULTICA_WORKBENCH_PI_SCRIPT")})
-		child, stop := context.WithTimeout(ctx, 170*time.Second)
+		child, stop := context.WithTimeout(ctx, 9*time.Minute)
 		defer stop()
 		var runner workbench.DynamicRunner = pi
 		model, e := mobilework.ResolveModel(r.Model)

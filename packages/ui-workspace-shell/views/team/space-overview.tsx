@@ -71,7 +71,7 @@ export function SpaceOverview({
         ...allowed.mine,
         ...allowed.team,
         ...(people.agents.data || []).filter(
-          (a) => a.system_key === "mobilework",
+          (a) => a.system_key === "mobilework" && !!a.owner_id,
         ),
       ].map((a) => [a.id, a]),
     ).values(),
@@ -84,9 +84,15 @@ export function SpaceOverview({
   }
   const activeAgents = agents.filter(
     (a) =>
-      a.system_key === "mobilework" ? workReady === true :
-      (runtimes.data?.find((r) => r.id === a.runtime_id)?.status ||
-        a.runtime_availability) === "online",
+      a.system_key === "mobilework"
+        ? a.owner_id === user.id
+          ? workReady === true ||
+            (runtimes.data?.find((r) => r.id === a.runtime_id)?.status ||
+              a.runtime_availability) === "online"
+          : (runtimes.data?.find((r) => r.id === a.runtime_id)?.status ||
+              a.runtime_availability) === "online"
+        : (runtimes.data?.find((r) => r.id === a.runtime_id)?.status ||
+            a.runtime_availability) === "online",
   ).length;
   const onlineMachines = [...machines.values()].filter(Boolean).length;
   const manage = people.role === "owner" || people.role === "admin";

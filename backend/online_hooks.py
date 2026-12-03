@@ -14,7 +14,7 @@ p='internal/handler/daemon.go'
 edit(p,'import (','import (\n "github.com/multica-ai/multica/server/internal/workdispatch"')
 edit(p,'// Catch-all workspace isolation check.', '''if onlineWork() && !task.IssueID.Valid && !task.ChatSessionID.Valid && !task.AutopilotRunID.Valid && !hasQuickCreate {
         var raw []byte
-        err := h.DB.QueryRow(r.Context(), `SELECT i.body FROM work_daemon_input i JOIN workspace_work w ON w.id=$2 JOIN agent a ON a.id=w.id JOIN agent_runtime rt ON rt.id=a.runtime_id AND rt.workspace_id=w.workspace_id WHERE i.task_id=$1 AND i.expires_at>now() AND a.runtime_id=$3 AND rt.provider='mc' AND rt.runtime_mode='local'`, task.ID,task.AgentID,task.RuntimeID).Scan(&raw)
+        err := h.DB.QueryRow(r.Context(), `SELECT i.body FROM work_daemon_input i JOIN agent a ON a.id=$2 AND a.system_key='mobilework' JOIN agent_runtime rt ON rt.id=a.runtime_id AND rt.workspace_id=a.workspace_id WHERE i.task_id=$1 AND i.expires_at>now() AND a.runtime_id=$3 AND rt.provider='mc' AND rt.runtime_mode='local'`, task.ID,task.AgentID,task.RuntimeID).Scan(&raw)
         if err == nil { var request workdispatch.Request; if json.Unmarshal(raw,&request)==nil && request.Workspace==runtimeWorkspaceID {resp.WorkRequest=&request;resp.WorkspaceID=request.Workspace} }
     }
     // Catch-all workspace isolation check.''')
