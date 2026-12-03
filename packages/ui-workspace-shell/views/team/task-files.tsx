@@ -7,7 +7,7 @@ import {
 } from "./model-auth";
 import { requestIssueRun } from "./issue-followup";
 import { ExecutionStatus } from "./execution-status";
-import { useRef, useState, useEffect, type ReactNode, type RefObject } from "react";
+import { useRef, useState, useEffect, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import {
   FileText,
   Download,
@@ -36,6 +36,7 @@ export function UploadFiles({
   onFailureChange,
   chatSessionId,
   inputRef,
+  pasteRef,
   buttonLabel,
   buttonIcon,
   stageFile,
@@ -46,6 +47,7 @@ export function UploadFiles({
   presentation?: "task-composer";
   dropTarget?: RefObject<HTMLElement | null>;
   inputRef?: RefObject<HTMLInputElement | null>;
+  pasteRef?: MutableRefObject<((files: File[]) => void) | null>;
   buttonLabel?: string;
   buttonIcon?: ReactNode;
   stageFile?: (file: File) => Attachment;
@@ -118,6 +120,11 @@ export function UploadFiles({
     target.addEventListener("drop", drop);
     return () => { target.removeEventListener("dragover", over); target.removeEventListener("drop", drop); };
   }, [dropTarget, upload.mutate]);
+  useEffect(() => {
+    if (!pasteRef) return;
+    pasteRef.current = (selected) => { upload.mutate(selected); };
+    return () => { pasteRef.current = null; };
+  }, [pasteRef, upload.mutate]);
   return (
     <div className={taskComposer ? "wb-task-upload" : "team-upload"}>
       <input

@@ -5,26 +5,45 @@ import {request} from "../workbench/api";
 import {useTeam} from "./client";
 import {inboxKey,useNotificationItems} from "./notification-center";
 
+const readAck=z.object({count:z.number()});
+
+function refreshUnread(client:ReturnType<typeof useQueryClient>,workspace:string,user:string){
+  void client.invalidateQueries({queryKey:inboxKey(workspace,user),exact:true});
+  void client.invalidateQueries({queryKey:["team",workspace,"navigation",user]});
+}
+
 /** A room opened from a deep link must not mark the off-screen history read. */
-export function useRoomRead(id:string, history:RefObject<HTMLDivElement|null>, authorized:boolean,lastMessage:string|undefined){
+export function useRoomRead(id:string, history:RefObject<HTMLDivElement|null>, authorized:boolean,lastMessage:string|undefined,markAllVisible=true){
   const {workspace,user}=useTeam(),client=useQueryClient();
   const items=useNotificationItems();
-  const ids=(items.data||[]).flatMap(item=>!item.read&&item.details?.room_id===id&&item.details?.message_id?[item.details.message_id]:[]).sort().join("|");
+  const unreadIds=(items.data||[]).flatMap(item=>!item.read&&item.details?.room_id===id&&item.details?.message_id?[item.details.message_id]:[]);
+  const ids=unreadIds.slice().sort().join("|");
+  // Entering an open room should clear the left-rail badge even when Electron
+  // focus / IntersectionObserver timing fails to observe every bubble.
+  useEffect(()=>{
+    if(!authorized||!markAllVisible||!lastMessage||!unreadIds.length)return;
+    if(document.visibilityState!=="visible")return;
+    let active=true;
+    const timer=window.setTimeout(()=>{
+      void request(workspace.id,"/rooms/"+id+"/read",readAck,{message_ids:unreadIds.slice(0,100)})
+        .then(()=>{if(active)refreshUnread(client,workspace.id,user.id)})
+        .catch(()=>{});
+    },200);
+    return ()=>{active=false;window.clearTimeout(timer)};
+  },[authorized,client,id,ids,lastMessage,markAllVisible,workspace.id,user.id]);
   useEffect(()=>{
     const root=history.current;
     if(!authorized||!root||!ids||!window.IntersectionObserver)return;
     const wanted=ids.split("|").map(key=>document.getElementById("msg-"+key)).filter((el):el is HTMLElement=>!!el&&root.contains(el));
     if(!wanted.length)return;
     const timers=new Map<HTMLElement,number>(),visible=new Map<HTMLElement,number>();
-    const paused=()=>document.visibilityState!=="visible"||!document.hasFocus()||!!document.querySelector(".mw-notice-panel, .team-modal");
+    const paused=()=>document.visibilityState!=="visible"||!!document.querySelector(".mw-notice-panel, .team-modal");
     let active=true,covered=paused();
     const save=(el:HTMLElement)=>{
       visible.delete(el);
-      void request(workspace.id,"/rooms/"+id+"/read",z.object({count:z.number()}),{message_ids:[el.id.slice(4)]})
-        .then(()=>{
-          void client.invalidateQueries({queryKey:inboxKey(workspace.id,user.id),exact:true});
-          void client.invalidateQueries({queryKey:["team",workspace.id,"navigation",user.id]});
-        }).catch(()=>{if(active&&el.isConnected&&!paused())observer.observe(el)});
+      void request(workspace.id,"/rooms/"+id+"/read",readAck,{message_ids:[el.id.slice(4)]})
+        .then(()=>{if(active)refreshUnread(client,workspace.id,user.id)})
+        .catch(()=>{if(active&&el.isConnected&&!paused())observer.observe(el)});
     };
     const update=(el:HTMLElement)=>{
       clearTimeout(timers.get(el));timers.delete(el);
@@ -33,7 +52,7 @@ export function useRoomRead(id:string, history:RefObject<HTMLDivElement|null>, a
         timers.set(el,window.setTimeout(()=>{
           timers.delete(el);
           if(!paused()&&el.isConnected){observer.unobserve(el);save(el)}
-        },800));
+        },400));
       }
     };
     const observer=new IntersectionObserver(entries=>{

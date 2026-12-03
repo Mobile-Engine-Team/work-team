@@ -307,6 +307,10 @@ export function daemonController(root) {
       const start = ['start', '--no-auto-update', '--no-auto-reload']
       if (process.env.WORKBENCH_ENROLL_FIXTURE === '1') {
         start.push('--poll-interval', '1s', '--heartbeat-interval', '3s', '--agent-timeout', '45s')
+      } else {
+        // Keep live daemons from stampeding the API when many members are online.
+        start.push('--poll-interval', process.env.WORKBENCH_DAEMON_POLL || '3s',
+          '--heartbeat-interval', process.env.WORKBENCH_DAEMON_HEARTBEAT || '10s')
       }
       await cli(directory, identity, start)
       const status = await state(directory, identity)

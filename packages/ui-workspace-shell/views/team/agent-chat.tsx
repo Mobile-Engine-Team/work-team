@@ -53,6 +53,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
   };
   const key = useRef(crypto.randomUUID()), sending = useRef(false), tail = useRef(true);
   const scroll = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
+  const pasteFiles = useRef<((files: File[]) => void) | null>(null);
   const [files,setFiles] = useState<Attachment[]>([]), [uploading,setUploading] = useState(false), [failedUpload,setFailedUpload] = useState(false);
   const changeFiles = useCallback((value: Attachment[]) => { setFiles(value); key.current = crypto.randomUUID(); }, []);
   const [panel,setPanel] = useState<"search"|"settings"|"work"|"info"|"">(""), [jump,setJump] = useState(false);
@@ -191,8 +192,14 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
             {rows.length===0 && !!agent.data?.conversation_starters?.length && <div className="agent-chat-prompts">{agent.data.conversation_starters.map((starter,i)=><Action key={i} disabled={disabled} onClick={()=>{saveDraft(starter.prompt);key.current=crypto.randomUUID();input.current?.focus();}}>{starter.label}</Action>)}</div>}
             <textarea ref={input} aria-label="会话消息" placeholder={current?.status==="archived" ? "会话已归档" : `向 ${agentName} 发送消息…`} disabled={disabled} value={draft}
               onChange={event=>{saveDraft(event.target.value);key.current=crypto.randomUUID();mentions.read(event.currentTarget);}}
+              onPaste={event=>{
+                const pasted=Array.from(event.clipboardData?.files||[]).filter(f=>f.type.startsWith("image/"));
+                if(!pasted.length||disabled)return;
+                event.preventDefault();
+                pasteFiles.current?.(pasted);
+              }}
               onKeyDown={event=>{if(mentions.keyboard(event))return;if(event.key==="Enter" && !event.shiftKey && !event.nativeEvent.isComposing){event.preventDefault();if(canSend)send.mutate();}}}/>
-            <UploadFiles chatSessionId={id} files={files} onChange={changeFiles} disabled={disabled} onPendingChange={setUploading} onFailureChange={setFailedUpload} buttonLabel="添加附件" buttonIcon={<Plus size={18}/> }>
+            <UploadFiles chatSessionId={id} files={files} onChange={changeFiles} disabled={disabled} onPendingChange={setUploading} onFailureChange={setFailedUpload} buttonLabel="添加附件" buttonIcon={<Plus size={18}/> } pasteRef={pasteFiles}>
               <button type="button" className="mw-composer-action" aria-label="提及成员" onClick={()=>mentions.show("member")}><AtSign size={16}/>成员</button>
               <button type="button" className="mw-composer-action" aria-label="智能体" onClick={()=>mentions.show("agent")}><Bot size={16}/>智能体</button>
               <button type="button" className="mw-composer-action" onClick={openTask}><ListTodo size={15}/>转为任务</button>

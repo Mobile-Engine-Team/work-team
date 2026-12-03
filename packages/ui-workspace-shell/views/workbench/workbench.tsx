@@ -1014,6 +1014,12 @@ export function WorkbenchShell({
                     if(home || isPrivateWork)composerMentions.read(e.currentTarget);
                     sessionStorage.setItem(draftKey, e.target.value);
                   }}
+                  onPaste={(e) => {
+                    const pasted=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith("image/"));
+                    if(!pasted.length)return;
+                    e.preventDefault();
+                    addFiles(pasted);
+                  }}
                   onKeyDown={(e) => {
                     if(composerMentions.keyboard(e))return;
                     if(home && !draft && e.key==="ArrowRight"){e.preventDefault();suggest();return}
