@@ -25,6 +25,7 @@
 .pd-project-tabs{display:flex;gap:25px;margin-top:15px}.pd-project-tabs a{display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--mw-gray-3);text-decoration:none;border-bottom:2px solid transparent;min-height:43px}.pd-project-tabs a[aria-current]{border-color:var(--mw-brand);color:var(--mw-brand);font-weight:600}.pd-project-tabs small{color:var(--mw-gray-3);background:var(--mw-row-active-bg);border-radius:5px;min-width:20px;text-align:center;font-size:11px;line-height:19px}
 .pd-project-body{padding-top:22px}
 .pd-form{display:grid;gap:14px}.pd-form label{display:grid;gap:6px;font-size:13px;color:var(--mw-gray-2);margin:0!important}.pd-form small,.pd-form>p{color:var(--mw-gray-3);font-size:12px}.pd-form label:has(small){display:block}.pd-form label:has(small) textarea{margin-top:6px}.pd-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.pd-form input,.pd-form textarea{width:100%;border:1px solid var(--mw-divider);padding:8px 10px;border-radius:6px;color:var(--mw-gray-1);background:var(--mw-home-pane);outline:0}.pd-form input:focus,.pd-form textarea:focus{border-color:var(--mw-brand)}.pd-form textarea{resize:vertical}.pd-danger,.pd-error{color:var(--mw-danger-normal,#c84547)!important}.pd-error{font-size:13px;margin:4px 0}.pd-dialog footer .pd-danger{margin-right:auto}.pd-danger{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.pd-workdir{grid-column:1/-1}.pd-workdir-row{display:flex;gap:8px;align-items:center;margin-top:6px}.pd-workdir-row input{flex:1;min-width:0}.pd-workdir>small:last-child{display:block;margin-top:6px}
 body[data-page="work"] .wb-view-name h1{color:var(--mw-gray-1);font-size:16px;font-weight:650;margin:0}
 .wb-sort-heading{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.wb-sort-heading:hover,th[aria-sort] .wb-sort-heading{color:var(--mw-brand)}
 @media(max-width:780px){.pd-shell,.pd-project-header,.pd-project-body{padding-inline:16px}}
@@ -85,6 +86,9 @@ html.openwork-electron .mw-handoff-body .project-start-list {scrollbar-width:aut
 .mw-project-form-body {padding:22px;overflow:auto}
 .mw-project-form-dialog .pd-form label {gap:0;font-size:13px;line-height:22px;font-weight:400}
 .mw-project-form-dialog .pd-form input,.mw-project-form-dialog .pd-form textarea {display:block;height:36px;min-height:36px;padding:6px 11px;font-size:14px;line-height:22px;font-weight:400}
+.mw-project-form-dialog .pd-workdir-row input {height:36px;min-height:36px}
+.mw-project-form-dialog .pd-workdir {margin-top:2px}
+.mw-project-form-dialog .pd-workdir>small:last-child {line-height:18px}
 .mw-project-form-dialog .pd-form>p {margin:0;font-size:12px;line-height:20px}
 .mw-project-form-dialog footer {display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:14px 22px;border-top:1px solid var(--mw-divider)}
 .mw-project-form-dialog .pd-danger {margin-right:auto}

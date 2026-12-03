@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Check, ChevronDown, Folder, Search, UserRoundCheck } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useProjectWorkdir } from "../team/project-workdir";
 import type { ComposerScope } from "./schemas";
 
 const permissions = [
@@ -22,6 +23,8 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const selected = projects.find(p => p.id === value.projectId);
+  const workdir = useProjectWorkdir(value.projectId || undefined);
+  const path = workdir.data?.path || "";
   const keyword = query.trim().toLocaleLowerCase();
   const rows = [{ id: "", title: "当前协作空间" }, ...projects].filter(p => p.title.toLocaleLowerCase().includes(keyword));
   const handleKeys = (event: React.KeyboardEvent) => {
@@ -35,7 +38,7 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
   };
   return <div className="wb-composer-scope">
     <Popover open={open} onOpenChange={next => { setOpen(next); if (next) setQuery(""); }}>
-      <PopoverTrigger type="button" aria-label="工作空间" title={selected?.title} data-unavailable={unavailable || undefined}>
+      <PopoverTrigger type="button" aria-label="工作空间" title={path || selected?.title} data-unavailable={unavailable || undefined}>
         <Folder size={14}/><span>{selected?.title || (unavailable ? "范围不可用" : value.projectId ? "正在加载项目…" : "当前协作空间")}</span><ChevronDown size={12}/>
       </PopoverTrigger>
       <PopoverContent className="wb-scope-popup" side="top" align="start" sideOffset={8} initialFocus={search}
@@ -62,5 +65,8 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
         <p>仅保存 Work 请求的选项，不授予额外的团队、工具或设备权限。</p>
       </PopoverContent>
     </Popover>
+    {value.projectId ? <span className="wb-composer-workdir" title={path || "未设置本机工作目录"}>
+      {path || "临时目录"}
+    </span> : null}
   </div>;
 }

@@ -135,6 +135,7 @@
 .room-management section {border-color:var(--mw-gray-7)}
 
 .team-root .v3-room > .room-management {scrollbar-width:thin}
+.room-project-workdir{margin:8px 0 0;font-size:12px;color:var(--mw-gray-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .room-management .room-project-select {
   width:100%;min-width:0;border:1px solid var(--mw-gray-6);border-radius:5px;padding:8px 10px;
   appearance:auto;font:inherit;font-size:13px;height:37px;line-height:1.5;color:var(--mw-gray-2);background:var(--mw-home-pane);

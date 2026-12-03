@@ -78,7 +78,7 @@ function cliEnv(directory, identity) {
       if (/^MULTICA_[A-Z0-9]+_(PATH|MODEL)$/.test(key) || key === 'MOBILE_CODER_CONFIG') env[key] = value.trim()
     }
     Object.assign(env, discoverMulticaExecutorEnv({ home, env: process.env }))
-    for (const key of ['WORKBENCH_WORK_USE_PRIVATE_MODEL','MULTICA_WORKBENCH_PI_SCRIPT','MULTICA_LLM_API_KEY','MULTICA_LLM_BASE_URL','MULTICA_LLM_DEFAULT_MODEL','MULTICA_WORKBENCH_DIAGNOSTICS_DIR']) if (process.env[key]) env[key]=process.env[key]
+    for (const key of ['WORKBENCH_WORK_USE_PRIVATE_MODEL','MULTICA_WORKBENCH_PI_SCRIPT','MULTICA_LLM_API_KEY','MULTICA_LLM_BASE_URL','MULTICA_LLM_DEFAULT_MODEL','MULTICA_WORKBENCH_DIAGNOSTICS_DIR','WORKBENCH_PROJECT_WORKDIRS']) if (process.env[key]) env[key]=process.env[key]
     if (env.MULTICA_MC_PATH) env.WORKBENCH_WORK_MC_PATH = env.MULTICA_MC_PATH
     env.MOBILE_CODER_DISABLE_AUTOUPDATE = '1'
     if (managedPi()) Object.assign(env, {

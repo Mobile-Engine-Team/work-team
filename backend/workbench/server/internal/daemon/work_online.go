@@ -16,7 +16,13 @@ func (d *Daemon) runManagedWork(ctx context.Context, t Task, provider string) (T
 	if r.Workspace != t.WorkspaceID || provider != "mc" || t.AuthToken == "" {
 		return TaskResult{}, errors.New("invalid managed Work claim")
 	}
-	ctx = mobilework.WithCreds(ctx, mobilework.Creds{ServerURL: d.cfg.ServerBaseURL, Token: t.AuthToken, WorkspaceID: t.WorkspaceID, SessionKey: r.Session})
+	ctx = mobilework.WithCreds(ctx, mobilework.Creds{
+		ServerURL: d.cfg.ServerBaseURL, Token: t.AuthToken, WorkspaceID: t.WorkspaceID,
+		UserID: r.Owner, SessionKey: r.Session, Project: r.Project,
+	})
+	if dir := mobilework.LookupProjectWorkDir(r.Owner, r.Project); dir != "" {
+		ctx = mobilework.WithWorkDir(ctx, dir)
+	}
 	var answer string
 	var err error
 	switch r.Kind {

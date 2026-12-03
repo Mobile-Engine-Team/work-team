@@ -10,9 +10,14 @@ type Creds struct {
 	ServerURL   string
 	Token       string
 	WorkspaceID string
+	UserID      string
 	// SessionKey pins the on-disk execution directory across turns of one
 	// product conversation / room / issue / chat session.
 	SessionKey string
+	// Project selects a machine-local working directory for this account.
+	Project string
+	// WorkDir is an already-resolved absolute cwd override.
+	WorkDir string
 }
 
 type credsKey struct{}
@@ -26,8 +31,19 @@ func WithCreds(ctx context.Context, creds Creds) context.Context {
 	if strings.TrimSpace(creds.ServerURL) == "" || strings.TrimSpace(creds.Token) == "" {
 		return ctx
 	}
-	if existing, ok := credsValue(ctx); ok && strings.TrimSpace(creds.SessionKey) == "" {
-		creds.SessionKey = existing.SessionKey
+	if existing, ok := credsValue(ctx); ok {
+		if strings.TrimSpace(creds.SessionKey) == "" {
+			creds.SessionKey = existing.SessionKey
+		}
+		if strings.TrimSpace(creds.Project) == "" {
+			creds.Project = existing.Project
+		}
+		if strings.TrimSpace(creds.WorkDir) == "" {
+			creds.WorkDir = existing.WorkDir
+		}
+		if strings.TrimSpace(creds.UserID) == "" {
+			creds.UserID = existing.UserID
+		}
 	}
 	return context.WithValue(ctx, credsKey{}, creds)
 }
@@ -54,4 +70,54 @@ func SessionKeyFrom(ctx context.Context) string {
 		return ""
 	}
 	return strings.TrimSpace(creds.SessionKey)
+}
+
+// WithProject selects the local working directory for a product project.
+func WithProject(ctx context.Context, projectID string) context.Context {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return ctx
+	}
+	creds, _ := credsValue(ctx)
+	creds.Project = projectID
+	return context.WithValue(ctx, credsKey{}, creds)
+}
+
+func ProjectFrom(ctx context.Context) string {
+	creds, ok := credsValue(ctx)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(creds.Project)
+}
+
+func WithWorkDir(ctx context.Context, dir string) context.Context {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return ctx
+	}
+	creds, _ := credsValue(ctx)
+	creds.WorkDir = dir
+	return context.WithValue(ctx, credsKey{}, creds)
+}
+
+func WorkDirFrom(ctx context.Context) string {
+	creds, ok := credsValue(ctx)
+	if !ok {
+		return ""
+	}
+	if dir := strings.TrimSpace(creds.WorkDir); dir != "" {
+		return dir
+	}
+	return LookupProjectWorkDir(creds.UserID, creds.Project)
+}
+
+func WithUserID(ctx context.Context, userID string) context.Context {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return ctx
+	}
+	creds, _ := credsValue(ctx)
+	creds.UserID = userID
+	return context.WithValue(ctx, credsKey{}, creds)
 }

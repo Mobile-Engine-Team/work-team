@@ -229,7 +229,11 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 		instructions += "用户选择了完全访问偏好；仍须在获准材料与 CLI 可见范围内操作。"
 	}
 	seed := sidechatSeed(body.Kind, uuidToString(id), string(runes)) + sideFileContext(body.Files)
-	answer, err := h.workTextForSession(r.Context(), m, body.Kind+":"+uuidToString(id), instructions, seed, prompt)
+	run := h.withWorkCLICreds(r.Context(), m, body.Kind+":"+uuidToString(id))
+	if projectID.Valid {
+		run = mobilework.WithProject(run, uuidToString(projectID))
+	}
+	answer, err := h.workText(run, uuidToString(m.WorkspaceID), instructions, seed, prompt)
 	if err != nil {
 		writeError(w, 503, fmt.Sprint(err))
 		return

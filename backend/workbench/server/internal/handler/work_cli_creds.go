@@ -30,6 +30,7 @@ func (h *Handler) withWorkCLICreds(ctx context.Context, m db.Member, sessionKey 
 	if key != "" {
 		ctx = mobilework.WithSessionKey(ctx, key)
 	}
+	ctx = mobilework.WithUserID(ctx, uuidToString(m.UserID))
 	if onlineWork() {
 		return context.WithValue(ctx, workMemberKey{}, m)
 	}
@@ -45,6 +46,8 @@ func (h *Handler) withWorkCLICreds(ctx context.Context, m db.Member, sessionKey 
 		ServerURL:   workteamServerURL(),
 		Token:       token,
 		WorkspaceID: uuidToString(m.WorkspaceID),
+		UserID:      uuidToString(m.UserID),
 		SessionKey:  mobilework.SessionKeyFrom(ctx),
+		Project:     mobilework.ProjectFrom(ctx),
 	})
 }

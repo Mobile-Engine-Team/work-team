@@ -12,8 +12,8 @@ import (
 )
 
 type Request struct {
-	Kind, Workspace, Session, Instructions, Input, Prompt, Model string
-	Key                                                          []byte
+	Kind, Workspace, Session, Project, Owner, Instructions, Input, Prompt, Model string
+	Key                                                                          []byte
 }
 
 func (r Request) aead() (cipher.AEAD, error) {

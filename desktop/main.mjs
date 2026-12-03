@@ -212,6 +212,12 @@ async function startDialogBroker() {
           ? { title: '选择 SSH 私钥', properties: ['openFile','showHiddenFiles'] }
           : { properties: ['openFile','showHiddenFiles'], filters: [{ name: 'Codex auth.json', extensions: ['json'] }] })
         value = result.canceled ? null : result.filePaths[0]
+      } else if (type === 'directory') {
+        const result = await dialog.showOpenDialog(win, {
+          title: '选择项目工作目录',
+          properties: ['openDirectory', 'createDirectory'],
+        })
+        value = result.canceled ? null : result.filePaths[0]
       } else if (type === 'trust' && typeof host === 'string' && typeof fingerprint === 'string') {
         const result = await dialog.showMessageBox(win, { type: 'question', title: '连接远程主机', message: '确认连接 ' + host + '？',
           detail: '请核对主机指纹：\n' + fingerprint + '\n确认后保存此指纹；指纹变化时将拒绝连接。',

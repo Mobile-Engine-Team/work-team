@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronRight, Folder, Search, CalendarDays, FolderKanban, GitBranch, Plus, Settings2, Trash2, Target } from "../icons";
@@ -23,6 +23,7 @@ import { useTeamPeople } from "./tasks";
 import { allProjectIssues } from "./project-issues";
 import { BlueprintEditor } from "./blueprint-editor";
 import { ProjectStart } from "./project-planning";
+import { pickProjectDirectory, useProjectWorkdir, useSaveProjectWorkdir } from "./project-workdir";
 import "./project-desk.css";
 import { TeamMarkdown } from "./markdown";
 import "./projects.css";
@@ -376,6 +377,8 @@ function ProjectForm({
   error: unknown;
 }) {
   const people = useTeamPeople();
+  const workdir = useProjectWorkdir(project?.id);
+  const saveWorkdir = useSaveProjectWorkdir(project?.id);
   const [title, setTitle] = useState(project?.title || ""),
     [goal, setGoal] = useState(project?.description || ""),
     [start,setStart] = useState(project?.start_date || ""),
@@ -383,7 +386,12 @@ function ProjectForm({
     [confirmDelete,setConfirmDelete] = useState(false),
     [date, setDate] = useState(project?.due_date || ""),
     [lead, setLead] = useState(project?.lead_id || ""),
-    [status, setStatus] = useState<ProjectStatus>(project?.status || "planned");
+    [status, setStatus] = useState<ProjectStatus>(project?.status || "planned"),
+    [localPath, setLocalPath] = useState(""),
+    [picking, setPicking] = useState(false);
+  useEffect(() => {
+    if (workdir.data) setLocalPath(workdir.data.path || "");
+  }, [workdir.data]);
   const statusOptions: ProjectStatus[] = [
     "planned",
     "in_progress",
@@ -392,11 +400,15 @@ function ProjectForm({
     "cancelled",
   ];
   const [validation,setValidation]=useState("");
-  function submit(){
-    if(busy) return;
+  async function submit(){
+    if(busy || saveWorkdir.isPending) return;
     if(!title.trim()){setValidation("请输入项目名称");return}
     if(start && date && start>date){setValidation("截止日期不能早于开始日期");return}
     setValidation("");
+    if (project) {
+      try { await saveWorkdir.mutateAsync(localPath); }
+      catch { return; }
+    }
     onSave({title:title.trim(),description:goal.trim(),...(project?{
       start_date:start||null,due_date:date||null,status,priority,
       ...(lead===(project.lead_id||"")?{}:{lead_type:lead?"member":null,lead_id:lead||null}),
@@ -409,8 +421,9 @@ function ProjectForm({
   const owners=(people.members.data||[]).map(m=>({value:m.user_id,label:m.name||m.email}));
   if(project?.lead_id&&!owners.some(m=>m.value===project.lead_id))
     owners.push({value:project.lead_id,label:people.name(project.lead_id)});
+  const saving = busy || saveWorkdir.isPending;
   return <Modal title={project?"项目设置":"新建项目"} onClose={onClose} className="mw-project-form-dialog">
-    <div className="mw-project-form-body"><form id="mw-project-form" className="pd-form" onSubmit={event=>{event.preventDefault();submit()}}>
+    <div className="mw-project-form-body"><form id="mw-project-form" className="pd-form" onSubmit={event=>{event.preventDefault();void submit()}}>
       <label>项目名称<input aria-label="项目名称" autoFocus maxLength={100} value={title} onChange={e=>{setTitle(e.target.value);setValidation("")}} placeholder="例如：品牌内容计划"/></label>
       <label>目标与交付标准 <small>可选</small><textarea aria-label="目标与交付标准" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="计划完成什么？怎样算交付完成？"/></label>
       {project?<div className="pd-form-grid">
@@ -422,11 +435,27 @@ function ProjectForm({
         <label>开始日期<input aria-label="开始日期" type="date" value={start} onChange={e=>{setStart(e.target.value);setValidation("")}}/></label>
         <label>截止日期<input aria-label="截止日期" type="date" value={date} onChange={e=>{setDate(e.target.value);setValidation("")}}/></label>
       </div>:<p>创建后进入项目总览。负责人、日期等信息可在项目设置中补充。</p>}
+      {project&&<label className="pd-workdir">本机工作目录 <small>仅保存在当前账号与本机，可选</small>
+        <div className="pd-workdir-row">
+          <input aria-label="本机工作目录" value={localPath} onChange={e=>setLocalPath(e.target.value)} placeholder="例如：C:\code\my-app 或 /Users/me/project"/>
+          <Action type="button" disabled={picking || saving} onClick={async()=>{
+            setPicking(true);
+            try {
+              const path = await pickProjectDirectory();
+              if (path) setLocalPath(path);
+            } catch (e) {
+              setValidation(e instanceof Error ? e.message : "未能选择目录");
+            } finally { setPicking(false); }
+          }}>选择</Action>
+          {!!localPath && <Action type="button" disabled={saving} onClick={()=>setLocalPath("")}>清除</Action>}
+        </div>
+        <small>智能体执行本项目任务时使用此目录；未设置则使用临时目录。</small>
+      </label>}
       {validation&&<p role="alert" className="pd-error">{validation}</p>}
-      <Failure error={error}/>
+      <Failure error={error || saveWorkdir.error || workdir.error}/>
     </form></div>
-    <footer>{onDelete&&<button className="pd-danger" disabled={busy} onClick={()=>setConfirmDelete(true)}><Trash2 size={15}/>删除项目</button>}
-      <Action onClick={onClose}>取消</Action><Action primary disabled={busy} onClick={submit}>{project?"保存设置":"创建项目"}</Action>
+    <footer>{onDelete&&<button className="pd-danger" disabled={saving} onClick={()=>setConfirmDelete(true)}><Trash2 size={15}/>删除项目</button>}
+      <Action onClick={onClose}>取消</Action><Action primary disabled={saving} onClick={()=>void submit()}>{project?"保存设置":"创建项目"}</Action>
     </footer>
   </Modal>;
 }

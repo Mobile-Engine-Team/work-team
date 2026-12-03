@@ -11,7 +11,8 @@ export function apply(ctx) {
     'team:enableDaemon': 'daemon.start', 'team:autoStartDaemon': 'daemon.start', 'team:daemonStatus': 'daemon.status', 'team:stopDaemon': 'daemon.stop', 'team:daemonLogs': 'daemon.logs',
   }
   const actions = new Set([...Object.keys(lifecycle), 'team:serverInfo', 'team:personalLinks', 'team:savePersonalLink',
-    'team:modelAuthStatus', 'team:loginModel', 'team:importModelAuth', 'team:testAgent', 'team:connectRemote'])
+    'team:modelAuthStatus', 'team:loginModel', 'team:importModelAuth', 'team:testAgent', 'team:connectRemote',
+    'team:pickDirectory'])
   protectedRoute(ctx, '/api/workbench/desktop', async (request, {action, payload = {}}) => {
     if (!actions.has(action)) throw new WorkbenchError(404, '未知桌面操作。')
     const auth = await service.authorize(request)
@@ -20,6 +21,12 @@ export function apply(ctx) {
         const status = await control('daemon.status', auth)
         await auth.finish()
         return json({ok:true, ...status})
+      }
+      if (action === 'team:pickDirectory') {
+        const { nativeDialog } = await import('./dialogs.js')
+        const path = await nativeDialog('directory')
+        await auth.finish()
+        return json({ ok: true, path: path || '' })
       }
       const result = action === 'team:serverInfo'
         ? { serverUrl: process.env.WORKBENCH_API }

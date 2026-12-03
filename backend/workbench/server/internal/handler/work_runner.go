@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/mobilework"
 	"github.com/multica-ai/multica/server/internal/util"
 	"github.com/multica-ai/multica/server/pkg/protocol"
 )
@@ -88,7 +89,9 @@ func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 		run, cancel := context.WithTimeout(ctx, 180*time.Second)
 		var instructions string
 		instructions, err = h.textAgentInstructions(run, agentID, ws, uid)
+		var projectID string
 		if err == nil && kind == "chat" {
+			_ = h.DB.QueryRow(run, `SELECT coalesce(project_id::text,'') FROM chat_session WHERE id=$1 AND workspace_id=$2`, source, ws).Scan(&projectID)
 			var input string
 			err = h.DB.QueryRow(run, `SELECT coalesce(string_agg(turn, E'\n' ORDER BY created_at,id),'') FROM (
 				SELECT cm.id,cm.created_at,cm.role||'：'||left(cm.content,3000) AS turn FROM chat_message cm
@@ -97,9 +100,14 @@ func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 				AND cm.created_at<(SELECT min(created_at) FROM chat_message WHERE task_id=$5 AND role='user')
 				ORDER BY cm.created_at DESC,cm.id DESC LIMIT 16) recent`, source, ws, uid, agentID, task).Scan(&input)
 			if err == nil {
-				answer, err = h.workTextForSession(run, m, source+":"+task, instructions, thickPersonalSeed("", input), prompt)
+				session := h.withWorkCLICreds(run, m, source+":"+task)
+				if projectID != "" {
+					session = mobilework.WithProject(session, projectID)
+				}
+				answer, err = h.workText(session, ws, instructions, thickPersonalSeed("", input), prompt)
 			}
 		} else if err == nil {
+			_ = h.DB.QueryRow(run, `SELECT coalesce(project_id::text,'') FROM issue WHERE id=$1 AND workspace_id=$2`, source, ws).Scan(&projectID)
 			seed := "当前任务触发：\n" + strings.TrimSpace(prompt)
 			if issueContext != "" {
 				seed += "\n任务摘要：\n" + issueContext
@@ -110,7 +118,11 @@ func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 			// Issue replies already carry DB context; avoid tool/CLI loops.
 			replyInstructions := "你是工作区智能体「Work」。只根据已提供的任务材料写一条可执行的中文评论回复，包含方案要点、验收标准与负责人建议。" +
 				"不要调用工具、CLI，不要输出 tool_call/JSON/XML，不要复述这些限制。"
-			answer, err = h.workAnswerForSession(run, m, source+":"+task, replyInstructions, seed, prompt)
+			session := h.withWorkCLICreds(run, m, source+":"+task)
+			if projectID != "" {
+				session = mobilework.WithProject(session, projectID)
+			}
+			answer, err = h.workAnswer(session, ws, replyInstructions, seed, prompt)
 		}
 		cancel()
 	} else {

@@ -1,6 +1,7 @@
 import type {ReactNode} from "react";
 import {Folder, MessageSquare, Users, X} from "lucide-react";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
+import { useProjectWorkdir } from "./project-workdir";
 
 export function ConversationPeople({name, agent, onClick, open, disabled}: {name:string; agent:string; onClick:()=>void; open:boolean; disabled?:boolean}) {
   return <button type="button" className="room-people" aria-label="查看参与成员" title="参与成员" aria-expanded={open} disabled={disabled} onClick={onClick}>
@@ -42,11 +43,14 @@ export function ConversationProject({value,projects,disabled,onChange,newProject
   value:string;projects:readonly {id:string;title:string}[];disabled?:boolean;onChange:(id:string)=>void;
   newProject?:string;onNewProject?:(title:string)=>void;onCreate?:()=>void;
 }) {
+  const workdir = useProjectWorkdir(value || undefined);
+  const path = workdir.data?.path || "";
   return <section><h3><Folder size={16}/>所属项目</h3>
     <select className="room-project-select" aria-label="会话所属项目" value={value} disabled={disabled} onChange={event=>onChange(event.target.value)}>
       <option value="">未关联项目</option>{value&&!projects.some(p=>p.id===value)&&<option value={value}>关联项目</option>}
       {projects.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}
     </select>
+    {value ? <p className="room-project-workdir" title={path || "未设置本机工作目录"}>{path || "执行时使用临时目录"}</p> : null}
     {onNewProject&&onCreate&&<div className="room-setting-inline"><input aria-label="新项目名称" placeholder="或创建一个项目" maxLength={100} value={newProject||""} onChange={event=>onNewProject(event.target.value)}/>
       <button type="button" disabled={disabled||!newProject?.trim()} onClick={onCreate}>创建并关联</button></div>}
   </section>;

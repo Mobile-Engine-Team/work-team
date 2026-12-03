@@ -151,7 +151,12 @@ func (h *Handler) awaitWork(ctx context.Context, ws, kind, instructions, input, 
 	if err != nil || !h.canInvokeAgent(ctx, agent, "member", user, user, ws) {
 		return "", errors.New("无权调用 Work")
 	}
-	req := workdispatch.Request{Workspace: ws, Kind: kind, Session: mobilework.SessionKeyFrom(ctx), Instructions: instructions, Input: input, Prompt: prompt, Model: h.workspaceWorkModel(ctx, ws), Key: make([]byte, 32)}
+	req := workdispatch.Request{
+		Workspace: ws, Kind: kind, Session: mobilework.SessionKeyFrom(ctx),
+		Project: mobilework.ProjectFrom(ctx), Owner: user,
+		Instructions: instructions, Input: input, Prompt: prompt,
+		Model: h.workspaceWorkModel(ctx, ws), Key: make([]byte, 32),
+	}
 	if _, e := rand.Read(req.Key); e != nil {
 		return "", e
 	}

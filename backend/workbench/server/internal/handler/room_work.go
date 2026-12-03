@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/mobilework"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
@@ -122,8 +123,14 @@ func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room 
 		} else {
 			// Isolate each turn's execution dir so parallel room replies do not
 			// contend on one shared session folder.
-			session := uuidToString(room) + ":" + msg
-			answer, err = h.workTextForSession(run, m, session, "你是群聊中的 Work。根据当前消息回答；需要历史时用 workteam CLI 自查。人对人普通消息不会自动召唤你。", thinRoomSeed(uuidToString(room), prompt), prompt)
+			sessionKey := uuidToString(room) + ":" + msg
+			session := h.withWorkCLICreds(run, m, sessionKey)
+			var projectID string
+			_ = h.DB.QueryRow(run, `SELECT coalesce(project_id::text,'') FROM collaboration_room WHERE id=$1 AND workspace_id=$2`, room, m.WorkspaceID).Scan(&projectID)
+			if projectID != "" {
+				session = mobilework.WithProject(session, projectID)
+			}
+			answer, err = h.workText(session, ws, "你是群聊中的 Work。根据当前消息回答；需要历史时用 workteam CLI 自查。人对人普通消息不会自动召唤你。", thinRoomSeed(uuidToString(room), prompt), prompt)
 		}
 	} else {
 		err = errors.New("发起成员已无权限")

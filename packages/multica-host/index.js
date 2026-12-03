@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { devicePreferences } from './device-preferences.js'
+import { projectWorkdirs } from './project-workdirs.js'
 import { installTransport } from './transport.js'
 import { join } from 'node:path'
 import { sessionStore } from './session.js'
@@ -48,7 +49,10 @@ export function protectedRoute(ctx, path, handler) {
 export function apply(ctx) {
   const { WORKBENCH_STATE: state, WORKBENCH_CLIENT: client, WORKBENCH_API: origin } = process.env
   if (!state || !['a', 'b'].includes(client)) throw new Error('missing isolated workbench profile')
-  const device=devicePreferences(process.env.WORKBENCH_DEVICE_DIR || join(state,client))
+  const deviceDir = process.env.WORKBENCH_DEVICE_DIR || join(state, client)
+  const device = devicePreferences(deviceDir)
+  const workdirs = projectWorkdirs(deviceDir)
+  process.env.WORKBENCH_PROJECT_WORKDIRS = workdirs.file
   const sessions = sessionStore(join(state, 'origins', createHash('sha256').update(new URL(origin).origin).digest('hex')), client)
   const api = upstream(origin)
   const revoke = installTransport(ctx, new URL(origin).origin, sessions)
@@ -70,7 +74,12 @@ export function apply(ctx) {
       },
     }
   }
-  ctx.provide('workbenchMultica', { authorize, devicePreferences: device, directory: process.env.WORKBENCH_DAEMON_DIR || join(state, 'daemons') })
+  ctx.provide('workbenchMultica', {
+    authorize,
+    devicePreferences: device,
+    projectWorkdirs: workdirs,
+    directory: process.env.WORKBENCH_DAEMON_DIR || join(state, 'daemons'),
+  })
   protectedRoute(ctx, '/api/workbench/operation', async (request, { operation, workspaceId, args = {} }) => {
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new WorkbenchError(400, '参数格式无效。')
     if (operation === 'session.logout') {
@@ -92,7 +101,11 @@ export function apply(ctx) {
     let result
     if(operation==='device.read') result=await device.read()
     else if(operation==='device.save') result=await device.save(args)
-    else if (operation === 'session.current') {
+    else if (operation === 'projectWorkdir.get') {
+      result = await workdirs.get(auth.user.id, args.projectId)
+    } else if (operation === 'projectWorkdir.set') {
+      result = await workdirs.set(auth.user.id, args.projectId, args.path)
+    } else if (operation === 'session.current') {
       const [user, data] = await Promise.all([auth.call('GET', '/api/me'), auth.call('GET', '/api/workspaces/')])
       result = { user, workspaces: data }
     } else {

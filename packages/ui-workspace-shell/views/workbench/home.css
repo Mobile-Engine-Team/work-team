@@ -19,6 +19,7 @@
 .wb-composer-scope>button[data-unavailable] {color:var(--destructive);}
 .wb-composer-scope>button span,.wb-scope-options button span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .wb-composer-scope svg,.wb-scope-options svg {flex:none;}
+.wb-composer-workdir{min-width:0;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.78;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;}
 .wb-main .wb-composer {position:relative;}
 .wb-model-status {position:absolute;right:17px;bottom:-19px;max-width:calc(100% - 34px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;color:var(--muted-foreground);}
 .wb-main:not(.wb-home) .wb-composer:has(.wb-model-status) {margin-bottom:30px;}
