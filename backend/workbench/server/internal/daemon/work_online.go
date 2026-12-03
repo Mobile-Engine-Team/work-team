@@ -25,17 +25,10 @@ func (d *Daemon) runManagedWork(ctx context.Context, t Task, provider string) (T
 		if err = json.Unmarshal([]byte(r.Input), &v); err != nil {
 			return TaskResult{}, err
 		}
-		if r.Kind == "fallback" {
-			result, e := workbench.CorpusBoard(v.Corpus, r.Prompt, v.Base)
-			if e != nil {
-				return TaskResult{}, e
-			}
-			raw, e := json.Marshal(result)
-			answer, err = string(raw), e
-			break
-		}
+		// Online retries must use the real selected model. Never turn a
+		// failed generation into a successful explicit-mock board.
 		pi := workbench.NewPi(workbench.PiConfig{Key: os.Getenv("MULTICA_LLM_API_KEY"), BaseURL: os.Getenv("MULTICA_LLM_BASE_URL"), DefaultModel: os.Getenv("MULTICA_LLM_DEFAULT_MODEL"), Script: os.Getenv("MULTICA_WORKBENCH_PI_SCRIPT")})
-		child, stop := context.WithTimeout(ctx, 2*time.Minute)
+		child, stop := context.WithTimeout(ctx, 170*time.Second)
 		defer stop()
 		var runner workbench.DynamicRunner = pi
 		model, e := mobilework.ResolveModel(r.Model)
@@ -56,7 +49,7 @@ func (d *Daemon) runManagedWork(ctx context.Context, t Task, provider string) (T
 			if e != nil {
 				return TaskResult{}, e
 			}
-			runner = workbench.MCBoardRunner{Answer: mobilework.Answer}
+			runner = workbench.MCBoardRunner{Answer: mobilework.BoardAnswer}
 		}
 		seq := 0
 		result, e := workbench.GenerateDynamic(child, runner, v.Corpus, v.ID, model, v.User, r.Prompt, v.History, func(string) {}, child.Err, func(p workbench.Result) error {

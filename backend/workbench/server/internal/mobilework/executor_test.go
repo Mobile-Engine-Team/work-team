@@ -121,6 +121,19 @@ func TestMobileWorkUsesManagedMC(t *testing.T) {
 	}
 }
 
+func TestBoardAnswerRemainsReadonly(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	configureMobileWorkTest(t, binary, "http://127.0.0.1:1")
+	t.Setenv("MOBILE_CODER_TEST_INHERITED", "private-test-value")
+	answer, err := BoardAnswer(context.Background(), "只读看板", "本地测试材料", "测试问题", "")
+	if err != nil || !strings.Contains(answer, "测试回复") {
+		t.Fatalf("readonly board execution: %q %v", answer, err)
+	}
+}
+
 func TestStripJSONCKeepsURLSchemes(t *testing.T) {
 	raw := []byte(`{
   // product default

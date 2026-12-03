@@ -105,7 +105,7 @@ export async function verifyTaskInspector(page,output,{nativeApp}={}) {
   if(nativeApp)await waitSideAnswer(page,()=>button(side,'发送').click());
   else await button(side,"发送").click();
   const fileTurn=side.locator("article").nth(2);
-  await fileTurn.locator("p").filter({hasText:"天蓝材料"}).waitFor();
+  await fileTurn.locator('.v3-side-answer').filter({hasText:"天蓝材料"}).waitFor();
   if(nativeApp){const path=await nativeDownload(nativeApp,resolve(output,'sidechat-file.txt'),()=>button(fileTurn,file.name).click());assert.deepEqual(await readFile(path),file.buffer)}
   else {const downloadPromise=page.waitForEvent("download");await button(fileTurn,file.name).click();const stream=await(await downloadPromise).createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);assert.deepEqual(Buffer.concat(chunks),file.buffer);}
   assert.equal(page.url(),address);

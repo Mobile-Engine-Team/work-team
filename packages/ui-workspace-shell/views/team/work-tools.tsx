@@ -2,7 +2,7 @@ import { ConversationComposer, ConversationTools } from "./conversation-composer
 import { TeamMarkdown } from "./markdown";
 import { ChevronDown, Plus, Sparkles, X, Send } from "../icons";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpRight, Bot, Folder, KeyRound, Layers, Lightbulb, ListTodo, MessageSquare, MessagesSquare, Paperclip, Search, ShieldAlert, UserRound } from "lucide-react";
@@ -356,19 +356,20 @@ const Suggestion = z.object({
 });
 export function WorkSuggestion() {
   const { workspace, user } = useTeam(),
-    navigate = useNavigate();
+    navigate = useNavigate(), location = useLocation();
   const [offer, setOffer] = useState<z.infer<typeof Suggestion> | null>(null),
     [why, setWhy] = useState(false),
     [expanded, setExpanded] = useState(false);
   const operation = useRef(0); // Odd while an action is in flight; completed actions invalidate older polls.
-  const preference = `mw-reminder:${workspace.id}:${user.id}`;
   const toggle = (next: boolean) => {
     setExpanded(next);
     setWhy(false);
-    try { localStorage.setItem(preference, next ? "open" : "closed"); } catch { /* Server pending state is independent of storage. */ }
   };
+  // New offers update the badge, never cover files/messages with an unsolicited
+  // popup. The panel opens only by an explicit click and closes on navigation.
+  useEffect(() => {setExpanded(false);setWhy(false);}, [location.key]);
   useEffect(() => {
-    let alive = true, pending = false, lastKey = Date.now(), restore = true;
+    let alive = true, pending = false, lastKey = Date.now();
     const key = () => { lastKey = Date.now(); };
     const check = async (action: "check" | "pending") => {
       const version = operation.current;
@@ -382,14 +383,6 @@ export function WorkSuggestion() {
         const parsed = Suggestion.safeParse(data);
         if (!alive || version !== operation.current) return;
         setOffer(parsed.success ? parsed.data : null);
-        if (parsed.success && parsed.data.fresh) {
-          setExpanded(true);
-          setWhy(false);
-          try { localStorage.setItem(preference, "open"); } catch { /* optional UI preference */ }
-        } else if (restore && parsed.success) {
-          try { setExpanded(localStorage.getItem(preference) === "open"); } catch { /* optional UI preference */ }
-        }
-        restore = false;
       } catch {
         /* Retry on the next foreground check. */
       } finally {
@@ -407,7 +400,7 @@ export function WorkSuggestion() {
       window.removeEventListener("keydown", key);
       clearInterval(interval);
     };
-  }, [workspace.id, preference]);
+  }, [workspace.id, user.id]);
   const act = useTeamAction(async (action: "snooze" | "open") => {
     if (!offer || operation.current % 2) return;
     operation.current++;

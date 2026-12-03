@@ -6,7 +6,7 @@ import {readFile,writeFile,mkdir,mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {configureOnlineWork,onlineModel,nativeDownload} from './windows-online.mjs';
+import {configureOnlineWork,onlineModel,nativeDownload,observeNativeProcesses} from './windows-online.mjs';
 import {verifyNativePlanning,verifyAgentTask} from './native-planning.mjs';
 import {verifyNativeRuntime} from './native-runtime.mjs';
 import {verifyNativeRoomWork} from './native-room-work.mjs';
@@ -28,7 +28,7 @@ async function main(){
  await mkdir(resolve(home,'a/desktop'),{recursive:true});
  await writeFile(resolve(home,'a/desktop/server.json'),JSON.stringify({apiUrl:base}));
  const app=await _electron.launch({executablePath:process.env.MW_TEST_ELECTRON,args:[resolve('desktop')],env:{...process.env,WORKBENCH_DEV_INSTALLATION:manifest}});
- clients.push({app,home});page=await app.firstWindow();page.setDefaultTimeout(30000);
+ clients.push({app,home});await observeNativeProcesses(app,evidence);page=await app.firstWindow();page.setDefaultTimeout(30000);
  await page.getByPlaceholder('请输入账号').waitFor({timeout:60000});
  await page.setViewportSize({width:1440,height:900});
  await btn(page,'没有账号？注册账号').click();
@@ -92,6 +92,7 @@ async function main(){
    {name:'同名验收.txt',mimeType:'text/plain',buffer:Buffer.from('乙')},
  ]);
  await btn(page,'发送消息').click();await btn(page,'同名验收.txt').nth(1).waitFor();
+ assert.equal(await page.getByRole('complementary',{name:'Work 主动建议'}).isVisible(),false,'新建议不得自动展开并遮挡附件');
  for(const [i,value]of ['甲','乙'].entries()){
    const path=await nativeDownload(app,resolve(evidence,'download-'+i+'.txt'),()=>btn(page,'同名验收.txt').nth(i).click());
    assert.equal(await readFile(path,'utf8'),value);

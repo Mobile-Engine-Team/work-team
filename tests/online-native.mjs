@@ -7,6 +7,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import {observeNativeProcesses} from './v3/windows-online.mjs'
 
 const [base, cliPath, mcPath, electronPath, toolsPath] = process.argv.slice(2)
 assert.match(base ?? '', /^http:\/\/127\.0\.0\.1:\d+$/)
@@ -338,6 +339,7 @@ try {
         ...executorModelEnv,
       },
     })
+    if(process.env.WORKBENCH_TEST_EVIDENCE)await observeNativeProcesses(app,process.env.WORKBENCH_TEST_EVIDENCE)
     page = await app.firstWindow()
     await page.getByPlaceholder('请输入账号').fill('native' + stamp)
     await page.getByPlaceholder('请输入密码').fill(password)
@@ -385,7 +387,24 @@ try {
   if (page && live) {
     const button = (scope, name) => scope.getByRole('button', {name, exact:true})
     const evidence = process.env.WORKBENCH_TEST_EVIDENCE
-    const shot = async name => {if(evidence){await mkdir(evidence,{recursive:true});await page.screenshot({path:join(evidence,name+'.png')})}}
+    const shot = async name => {
+      if (!evidence) return
+      await mkdir(evidence, {recursive:true})
+      const output = join(evidence, name + '.png')
+      try {
+        await page.bringToFront()
+        await page.screenshot({path:output, timeout:15000})
+      } catch (error) {
+        console.error('desktop evidence screenshot fallback:', name, error.message)
+        await app.evaluate(async ({BrowserWindow}, path) => {
+          const {writeFile} = await import('node:fs/promises')
+          const window = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+          if (!window) throw Error('no live BrowserWindow for screenshot')
+          const image = await window.webContents.capturePage()
+          await writeFile(path, image.toPNG())
+        }, output)
+      }
+    }
     await button(page,'智能体').click()
     await page.locator('.directory-card').filter({has:page.getByRole('heading',{name:'Work',exact:true})}).click()
     await button(page,'设置').click()

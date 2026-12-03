@@ -1,5 +1,5 @@
 import {verifyBlueprintCandidates} from "./blueprint-candidates.mjs";
-import {configureOnlineWork,waitSideAnswer,nativeDownload,confirmRoomTask} from "./windows-online.mjs";
+import {configureOnlineWork,waitSideAnswer,nativeDownload,confirmRoomTask,observeNativeProcesses} from "./windows-online.mjs";
 import {verifyCanvasGestures} from "./blueprint-gestures.mjs";
 import {verifyTaskInspector,verifyPersonalReminder} from "./task-inspector.mjs";
 import {verifyBlueprintRefresh,verifyHistoricalTaskMembership} from "./blueprint-refresh.mjs";
@@ -65,6 +65,9 @@ try {
       await mkdir(resolve(home,'a/desktop'),{recursive:true});
       await writeFile(resolve(home,'a/desktop/server.json'),JSON.stringify({apiUrl:base}));
       const instance=await _electron.launch({executablePath:process.env.MW_TEST_ELECTRON,args:[resolve('desktop')],env:{...process.env,WORKBENCH_DEV_INSTALLATION:manifest}});
+      await observeNativeProcesses(instance,artifacts,profile);
+      instance.on('close',()=>console.error('NATIVE process closed',profile));
+      instance.process().on('exit',(code,signal)=>console.error('NATIVE process exit',profile,code,signal));
       // Native downloads otherwise open an OS save dialog that cannot be
       // completed by page automation. Keep the real file transfer and bytes.
       await instance.evaluate(({session}, directory)=>{
@@ -74,6 +77,12 @@ try {
       },artifacts);
       const client={instance,home,cfg,base};windowsApps.push(client);
       p=await instance.firstWindow();client.page=p;await p.getByPlaceholder('请输入账号').waitFor({timeout:60000});await p.setViewportSize({width:1440,height:900});
+      p.on('crash',()=>console.error('NATIVE renderer crashed',profile));
+      p.on('close',()=>console.error('NATIVE page closed',profile));
+      await instance.evaluate(({app})=>{
+        app.on('render-process-gone',(_event,_contents,details)=>console.error('NATIVE renderer gone',details.reason,details.exitCode));
+        app.on('child-process-gone',(_event,details)=>console.error('NATIVE child gone',details.type,details.reason,details.exitCode));
+      });
     } else if (native && profile !== "c") {
       const port = profile === "a" ? 19366 : 19367,
         endpoint = "http://127.0.0.1:" + port;
@@ -143,7 +152,21 @@ try {
     if (windowsInstall) p.setDefaultNavigationTimeout(60000);
     if (windowsInstall) {
       const screenshot=p.screenshot.bind(p);
-      p.screenshot=async options=>{await p.bringToFront();return screenshot({timeout:60000,...options});};
+      p.screenshot=async options=>{
+        await p.bringToFront();
+        try { return await screenshot({timeout:60000,...options}); }
+        catch (error) {
+          if (!options?.path) throw error;
+          console.error('NATIVE page screenshot fallback', options.path, error.message);
+          await instance.evaluate(async ({BrowserWindow}, output) => {
+            const {writeFile} = await import('node:fs/promises');
+            const window = BrowserWindow.getAllWindows().find(w => !w.isDestroyed());
+            if (!window) throw Error('no live BrowserWindow for screenshot');
+            const image = await window.webContents.capturePage();
+            await writeFile(output, image.toPNG());
+          }, options.path);
+        }
+      };
     }
     p.on("pageerror", (error) => console.error("PAGE", error.message));
     if (await btn(p, "账户菜单").isVisible()) {
@@ -982,10 +1005,10 @@ try {
   };
   await sendTo(b, "重试时保留草稿 " + stamp);
   await sendTo(c, "检查上传回执 " + stamp);
-  await a.getByText("重试时保留草稿 " + stamp, { exact: true }).waitFor();
-  await a.getByText("检查上传回执 " + stamp, { exact: true }).waitFor();
+  await a.locator(".room-history").getByText("重试时保留草稿 " + stamp, { exact: true }).first().waitFor();
+  await a.locator(".room-history").getByText("检查上传回执 " + stamp, { exact: true }).first().waitFor();
   await sendTo(a, "@Work 总结群聊消息");
-  await c.getByText("@Work 总结群聊消息", { exact: true }).waitFor();
+  await c.locator(".room-history").getByText("@Work 总结群聊消息", { exact: true }).first().waitFor();
   await sendTo(
     a,
     "@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。\n\n验证弱网重试 " +
@@ -1035,7 +1058,7 @@ try {
   await btn(groupSettings,"关闭会话设置").click();
   await c.reload();
   await btn(c, "弱网交付" + stamp).last().click();
-  await c.getByText("检查上传回执 " + stamp, {exact:true}).waitFor();
+  await c.locator(".room-history").getByText("检查上传回执 " + stamp, {exact:true}).first().waitFor();
   console.log("PASS 会话设置取消移除、确认后撤权、任务保留且隐藏来源、重新邀请恢复原消息");
   await btn(a, "搜索会话与任务").click();
   dialog = a.getByRole("dialog", { name: "全局搜索", exact: true });

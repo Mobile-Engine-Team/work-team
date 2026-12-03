@@ -932,6 +932,7 @@ export function WorkbenchShell({
                       <AnswerOutcome
                         failed={m.status !== "running" && m.status !== "completed"}
                         hasBody={hasAnswerBody(m.result)}
+                        detail={m.status === "failed" ? m.error : undefined}
                         notice={text(m.status === "cancelled" ? "wb.answerStopped" : m.status === "interrupted" ? "wb.answerInterrupted" : hasAnswerBody(m.result) ? "wb.answerPartial" : "wb.answerFailed")}
                         retryLabel={text("wb.answerRetry")}
                         retryDisabled={send.isPending || !!active || !(m.sourceViewId ? data?.modelReady : assistantReady)}

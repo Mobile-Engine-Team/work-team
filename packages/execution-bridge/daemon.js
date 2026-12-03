@@ -72,7 +72,7 @@ function cliEnv(directory, identity) {
     for (const key of ['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG']) {
       if (process.env[key]?.trim()) env[key] = process.env[key].trim()
     }
-    for (const key of ['WORKBENCH_WORK_USE_PRIVATE_MODEL','MULTICA_WORKBENCH_PI_SCRIPT','MULTICA_LLM_API_KEY','MULTICA_LLM_BASE_URL','MULTICA_LLM_DEFAULT_MODEL']) if (process.env[key]) env[key]=process.env[key]
+    for (const key of ['WORKBENCH_WORK_USE_PRIVATE_MODEL','MULTICA_WORKBENCH_PI_SCRIPT','MULTICA_LLM_API_KEY','MULTICA_LLM_BASE_URL','MULTICA_LLM_DEFAULT_MODEL','MULTICA_WORKBENCH_DIAGNOSTICS_DIR']) if (process.env[key]) env[key]=process.env[key]
     if (env.MULTICA_MC_PATH) env.WORKBENCH_WORK_MC_PATH = env.MULTICA_MC_PATH
     env.MOBILE_CODER_DISABLE_AUTOUPDATE = '1'
     if (managedPi()) Object.assign(env, {
@@ -100,7 +100,9 @@ async function state(directory, identity, includeDiagnostics = false) {
   if (!identity) return { state: 'stopped', diagnostics }
   if (includeDiagnostics && !cliAvailable) return { state: 'unavailable', daemonId: identity.daemonId, diagnostics }
   const health = JSON.parse(await cli(directory, identity, ['status', '--output', 'json']))
-  if (health.port_conflict || (['running', 'starting'].includes(health.status) &&
+  // A stopped profile may report another profile on its assigned health port.
+  // Never stop that process; only active identities must match this profile.
+  if (['running', 'starting'].includes(health.status) && (health.port_conflict ||
       (health.daemon_id !== identity.daemonId || health.launched_by !== 'team-workbench' ||
        health.server_url !== identity.origin || health.profile !== profileName(identity)))) {
     throw new WorkbenchError(409, '本机执行端身份或端口冲突。')

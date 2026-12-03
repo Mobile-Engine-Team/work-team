@@ -1,4 +1,15 @@
 import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+
+// Diagnose native crashes without recording URLs, page text or credentials.
+export async function observeNativeProcesses(client, directory, name='native') {
+  await client.evaluate(({app}, file) => {
+    const fs = process.getBuiltinModule('fs');
+    const save = (type, details) => fs.appendFileSync(file, JSON.stringify({at:new Date().toISOString(),type,reason:details.reason,exitCode:details.exitCode})+'\n');
+    app.on('render-process-gone', (_event,_contents,details) => save('renderer',details));
+    app.on('child-process-gone', (_event,details) => save(details.type,details));
+  }, resolve(directory,name+'-process-exits.jsonl'));
+}
 
 export const onlineModel = process.env.MW_V3_LIVE_MODEL || 'joinai/GLM5.2-W4A8-Server2_sort20260710115751348';
 const button = (page, name) => page.getByRole('button', {name, exact:true});

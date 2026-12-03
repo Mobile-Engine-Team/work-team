@@ -51,6 +51,8 @@ node tests/online-native.mjs http://127.0.0.1:8080 /path/to/workteam /path/to/mo
 
 ### 真实模型与团队验收
 
+Windows 可运行 `node tests/online-acceptance.mjs` 顺序执行单元测试、类型检查、构建、四账号 API、原生智能体/执行端/小队、三身份完整桌面及真实 Work/A2UI。设置 `MW_V3_API`、`MW_TEST_WINDOWS_INSTALL`、`MW_TEST_ELECTRON`、`MULTICA_MC_PATH`、`MW_V3_LIVE_MODEL`，可通过 `MW_ACCEPTANCE_EVIDENCE` 指定本机证据目录。所有阶段完成且源码指纹未变化时报告才可能通过。不要在桌面测试运行中重新构建或修改被测源码。
+
 在独立的验收部署运行 `node tests/v3/service.mjs --online-team`（环境变量 `MW_V3_API` 指向本机 API），检查邀请、蓝图发布、任务交接、私聊附件及访问隔离，无需 SQL fixture。将 `WORKBENCH_TEST_LIVE_MODEL` 设置为本机 MC 的完整 `provider/model` 后运行 `tests/online-native.mjs`，可实测 MC 生成看板和保存刷新、真实 CLI 写入，以及独立 API 回读。此模式会向用户已选的模型发送合成测试数据。清除该变量即可运行固定响应回归。
 
 在 Windows 启动命令后追加 `-InitialServerUrl http://127.0.0.1:8080 -InstallShortcut` 可安装桌面快捷方式（不会覆盖已有服务器设置）；快捷方式引用本机源码和二进制，不能删除其所在目录。已安装 `mobile-coder.exe` 时可省略 `-MobileCoder`。容器健康检查使用 `/readyz` 同时确认数据库和迁移可用。

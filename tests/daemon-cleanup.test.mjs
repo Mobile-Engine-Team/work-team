@@ -30,7 +30,7 @@ if (process.argv[process.platform === "win32" ? 2 : 3] === "stop") {
   fs.writeFileSync(marker,"");
 } else {
   console.log(JSON.stringify({
-    status: live ? "running" : "stopped", port_conflict: Boolean(live && live !== owner),
+    status: live === "stopped-conflict" ? "stopped" : live ? "running" : "stopped", port_conflict: Boolean(live && live !== owner),
     daemon_id: live, launched_by: "team-workbench", server_url:${JSON.stringify(origin)}, profile: process.argv.at(-1),
   }));
 }
@@ -47,6 +47,13 @@ if (process.argv[process.platform === "win32" ? 2 : 3] === "stop") {
     let result = stop();
     assert.equal(result.status,0,result.stderr);
     assert.equal(await readFile(marker,"utf8"),"");
+    assert.equal(await readFile(marker+".calls","utf8"),owners[1]+"\n");
+
+    // Real CLI reports stopped + a conflict object for a different profile.
+    await writeFile(marker,"stopped-conflict");
+    result = stop();
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(await readFile(marker,"utf8"),"stopped-conflict");
     assert.equal(await readFile(marker+".calls","utf8"),owners[1]+"\n");
 
     await writeFile(marker,"another-application");

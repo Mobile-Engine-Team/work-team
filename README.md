@@ -2,6 +2,12 @@
 
 只需要这个仓库。首次准备会安装锁定的 npm 依赖、验证并下载 Multica 上游源码，再从当前工作区编译前端和服务端；不需要 V2、Multica 或 DSH 的源码仓库。
 
+## 在线部署（Docker API / 数据库，本机桌面和执行器）
+
+见 [在线部署说明](deploy/docker/README.md)。Compose 仅运行 API 和 PostgreSQL；桌面、守护进程、Mobile Coder 及文件/命令执行始终位于执行电脑。默认 Work 通过服务端队列调度已绑定的本机 MC，不在服务器上运行。
+
+Windows 源码版统一验收入口为 `node tests/online-acceptance.mjs`，使用隔离测试账号、本机原生桌面和已登录的真实 MC 模型。当前实际通过范围与未通过项见 [Windows 验收记录](deploy/docker/WINDOWS-ACCEPTANCE.md)，不可用历史基线代替本分支的完整验收。
+
 ## 在 macOS 上运行
 
 需要 Git、Python 3.9+ 和 Homebrew：

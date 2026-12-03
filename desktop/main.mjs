@@ -227,7 +227,7 @@ async function open() {
   } catch {}
   win = new BrowserWindow({ ...bounds, minWidth: 700, minHeight: 520, useContentSize: true,
     title: '团队工作台' + (profile === 'b' ? ' B' : ''), titleBarStyle: process.platform==='win32'?'default':'hidden', show: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
   win.on('page-title-updated', event => event.preventDefault())
   const persist = () => {
     if (quitting || win.isFullScreen() || win.isMaximized() || win.isMinimized()) return

@@ -29,14 +29,14 @@ func roomError(w http.ResponseWriter, err error) {
 }
 
 func (h *Handler) RoomList(w http.ResponseWriter, r *http.Request) {
-	m, ok := h.benchAccess(w, r)
+	m, task, agent, ok := h.roomReadAccess(w, r)
 	if !ok {
 		return
 	}
 	var data json.RawMessage
 	err := h.DB.QueryRow(r.Context(), `SELECT coalesce(jsonb_agg(to_jsonb(rooms) ORDER BY latest DESC,id),'[]') FROM (
         SELECT r.id,r.title,r.kind,r.project_id,(SELECT count(*) FROM inbox_item n WHERE n.workspace_id=$1 AND n.recipient_id=$2 AND n.type='room_message' AND NOT n.read AND n.details->>'room_id'=r.id::text) AS unread,coalesce((SELECT max(created_at) FROM collaboration_message WHERE room_id=r.id),r.created_at) AS latest`+
-		visibleRoom+` AND ($3='' OR strpos(lower(r.title),lower($3))>0 OR EXISTS(SELECT 1 FROM collaboration_message msg WHERE msg.room_id=r.id AND strpos(lower(msg.content),lower($3))>0))) rooms`, m.WorkspaceID, m.UserID, r.URL.Query().Get("q")).Scan(&data)
+		visibleRoom+roomTaskReadScope+` AND ($3='' OR strpos(lower(r.title),lower($3))>0 OR EXISTS(SELECT 1 FROM collaboration_message msg WHERE msg.room_id=r.id AND strpos(lower(msg.content),lower($3))>0))) rooms`, m.WorkspaceID, m.UserID, r.URL.Query().Get("q"), task, agent).Scan(&data)
 	if err != nil {
 		roomError(w, err)
 		return
@@ -367,7 +367,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
-	m, ok := h.benchAccess(w, r)
+	m, task, agent, ok := h.roomReadAccess(w, r)
 	if !ok {
 		return
 	}
@@ -390,7 +390,7 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
         'files',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename) ORDER BY f.position),'[]') FROM collaboration_file f WHERE f.message_id=msg.id),
         'agent',(SELECT jsonb_build_object('name',a.name,'status',coalesce(t.status,turn.status),'error',turn.error,'answer',(SELECT coalesce(string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id),'') FROM chat_message cm WHERE cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant')) FROM room_agent_turn turn JOIN agent a ON a.id=turn.agent_id LEFT JOIN agent_task_queue t ON t.id=turn.task_id WHERE turn.message_id=msg.id),
         'work',(SELECT jsonb_build_object('status',w.status,'answer',w.answer,'failure',w.failure) FROM collaboration_work w WHERE w.message_id=msg.id),
-        'tasks',(SELECT coalesce(jsonb_agg(i.id),'[]') FROM (SELECT issue_id FROM issue_message_source WHERE message_id=msg.id AND normalized_title IS NOT NULL UNION SELECT issue_id FROM room_task_receipt WHERE message_id=msg.id) s JOIN issue i ON i.id=s.issue_id WHERE true AND i.workspace_id=r.workspace_id)) ORDER BY msg.created_at,msg.id),'[]') FROM collaboration_message msg WHERE msg.room_id=r.id))`+visibleRoom+" AND r.id=$3", m.WorkspaceID, m.UserID, id).Scan(&data)
+		'tasks',(SELECT coalesce(jsonb_agg(i.id),'[]') FROM (SELECT issue_id FROM issue_message_source WHERE message_id=msg.id AND normalized_title IS NOT NULL UNION SELECT issue_id FROM room_task_receipt WHERE message_id=msg.id) s JOIN issue i ON i.id=s.issue_id WHERE true AND i.workspace_id=r.workspace_id)) ORDER BY msg.created_at,msg.id),'[]') FROM collaboration_message msg WHERE msg.room_id=r.id))`+visibleRoom+roomTaskReadScope+" AND r.id=$3", m.WorkspaceID, m.UserID, id, task, agent).Scan(&data)
 	if err != nil {
 		roomError(w, err)
 		return
@@ -649,7 +649,7 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) RoomFile(w http.ResponseWriter, r *http.Request) {
-	m, ok := h.benchAccess(w, r)
+	m, task, agent, ok := h.roomReadAccess(w, r)
 	if !ok {
 		return
 	}
@@ -659,7 +659,7 @@ func (h *Handler) RoomFile(w http.ResponseWriter, r *http.Request) {
 	}
 	var name string
 	var bytes []byte
-	err := h.DB.QueryRow(r.Context(), `SELECT f.filename,f.content FROM collaboration_file f JOIN collaboration_message msg ON msg.id=f.message_id WHERE f.id=$3 AND msg.room_id IN (SELECT r.id`+visibleRoom+")", m.WorkspaceID, m.UserID, id).Scan(&name, &bytes)
+	err := h.DB.QueryRow(r.Context(), `SELECT f.filename,f.content FROM collaboration_file f JOIN collaboration_message msg ON msg.id=f.message_id WHERE f.id=$3 AND msg.room_id IN (SELECT r.id`+visibleRoom+roomTaskReadScope+")", m.WorkspaceID, m.UserID, id, task, agent).Scan(&name, &bytes)
 	if err != nil {
 		roomError(w, err)
 		return
@@ -887,7 +887,7 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		NewProject      string   `json:"new_project"`
+		NewProject      string `json:"new_project"`
 		Title           string
 		Members         []string
 		AddAgents       []string `json:"add_agents"`

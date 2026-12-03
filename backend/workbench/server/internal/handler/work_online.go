@@ -10,6 +10,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/workbench"
 	"github.com/multica-ai/multica/server/internal/workdispatch"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+	"github.com/multica-ai/multica/server/pkg/dbid"
 	"os"
 	"time"
 )
@@ -147,11 +148,11 @@ func (h *Handler) viewFallback(ctx context.Context, member db.Member, corpus wor
 	if !onlineWork() {
 		return mockWorkbench(corpus, prompt, base)
 	}
-	raw, err := json.Marshal(workdispatch.View{Corpus: corpus, Base: base})
+	raw, err := json.Marshal(workdispatch.View{Corpus: corpus, Base: base, ID: uuidToString(dbid.NewV7()), User: uuidToString(member.UserID)})
 	if err != nil {
 		return workbench.Result{}, err
 	}
-	output, err := h.dispatchWork(h.withWorkCLICreds(ctx, member), uuidToString(member.WorkspaceID), "fallback", "", string(raw), prompt)
+	output, err := h.dispatchWork(h.withWorkCLICreds(ctx, member), uuidToString(member.WorkspaceID), "view", "", string(raw), prompt)
 	var result workbench.Result
 	if err == nil {
 		err = json.Unmarshal([]byte(output), &result)
