@@ -37,15 +37,7 @@ function Set-MulticaCliPath([string]$Name, [string[]]$Commands) {
   }
 }
 Set-MulticaCliPath 'CODEX' @('codex.exe','codex.cmd','codex')
-# Codex Desktop/ChatGPT on Windows keeps the CLI under ~/.codex, not PATH.
-if ([string]::IsNullOrWhiteSpace($env:MULTICA_CODEX_PATH)) {
-  foreach ($candidate in @(
-    (Join-Path $env:USERPROFILE '.codex\.sandbox-bin\codex.exe'),
-    (Join-Path $env:USERPROFILE '.codex\plugins\.plugin-appserver\codex.exe')
-  )) {
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $env:MULTICA_CODEX_PATH = $candidate; break }
-  }
-}
+Set-MulticaCliPath 'OMP' @('omp.exe','omp.cmd','omp')
 Set-MulticaCliPath 'CLAUDE' @('claude.exe','claude.cmd','claude')
 Set-MulticaCliPath 'OPENCODE' @('opencode.exe','opencode.cmd','opencode')
 Set-MulticaCliPath 'PI' @('pi.exe','pi.cmd','pi')

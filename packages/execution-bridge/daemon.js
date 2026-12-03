@@ -6,6 +6,7 @@ import { join, dirname, delimiter } from 'node:path'
 import { createTeamModelAuth } from './team-model-auth.js'
 import { createTeamPersonal } from './team-personal.js'
 import { productHome, productPiAgentDir, productShellEnv, productXdgEnv } from './product-runtime-env.js'
+import { discoverMulticaExecutorEnv, mergeProductPath } from './multica-discover.js'
 import { nativeDialog } from './dialogs.js'
 import { promisify } from 'node:util'
 import { WorkbenchError, id, upstream } from '@team-workbench/multica-host/service'
@@ -42,18 +43,22 @@ async function save(file, value) {
 function cliEnv(directory, identity) {
   const replay = process.env.WORKBENCH_ENROLL_FIXTURE === '1'
   const cliBin = binary()
+  const home = productHome()
   const pathDirs = replay
     ? '/usr/bin:/bin:/usr/sbin:/sbin'
-    : [cliBin ? dirname(cliBin) : '', process.env.PATH].filter(Boolean).join(delimiter)
+    : mergeProductPath([cliBin ? dirname(cliBin) : '', process.env.PATH].filter(Boolean).join(delimiter), home)
   const env = {
     HOME: directory, USERPROFILE: directory, MULTICA_CONFIG_HOME: directory,
     ...(process.platform === 'win32' ? Object.fromEntries(['SystemRoot','ComSpec','PATHEXT','TEMP','TMP','LOCALAPPDATA','APPDATA'].filter(k=>process.env[k]).map(k=>[k,process.env[k]])) : {}),
     PATH: pathDirs,
-    ...productShellEnv(), TMPDIR: process.env.TMPDIR, CODEX_HOME: join(directory, '.codex'),
+    ...productShellEnv(), TMPDIR: process.env.TMPDIR,
+    // Prefer the signed-in Codex Desktop home so auth/skills match Multica.
+    CODEX_HOME: join(home, '.codex'),
     MULTICA_DAEMON_ID: identity.daemonId, MULTICA_LAUNCHED_BY: 'team-workbench',
     MULTICA_DAEMON_AUTO_UPDATE: 'false', MULTICA_DAEMON_AUTO_RELOAD: 'false', DO_NOT_TRACK: '1',
   }
   if (replay) {
+    env.CODEX_HOME = join(directory, '.codex')
     for (const provider of blocked) env['MULTICA_' + provider + '_PATH'] = join(directory, inactive)
     for (const provider of ['CLAUDE','OPENCODE','PI']) {
       env['MULTICA_' + provider + '_PATH'] = join(dirname(fixture()), 'fixture-cli')
@@ -63,18 +68,16 @@ function cliEnv(directory, identity) {
       MULTICA_AGENT_RUNTIME_NAME: 'Workbench Fixture', MULTICA_DAEMON_DEVICE_NAME: 'Workbench Fixture',
     })
   } else {
-    // Keep daemon state under the isolated HOME, but let local CLIs read the
-    // signed-in user's real product config, auth, and default models.
-    const home = productHome()
+    // Keep daemon state under the isolated HOME, but discover Multica executors
+    // from the real user home/PATH the same way Multica's Desktop fallbacks do.
     Object.assign(env, productXdgEnv(home), { WORKBENCH_PRODUCT_HOME: home, WORKBENCH_WORKTEAM_PATH: cliBin, WORKBENCH_WORK_SESSIONS: process.platform === 'win32'
       ? join(process.env.LOCALAPPDATA || home, 'WorkTeam', 'sessions', createHash('sha256').update(directory).digest('hex').slice(0, 24))
       : join(directory, 'work-sessions') })
-    // Forward every Multica executor path/model override so Codex/Claude/OpenCode/…
-    // register for custom agents. Built-in Online Work still binds MC only.
     for (const [key, value] of Object.entries(process.env)) {
       if (!value?.trim()) continue
       if (/^MULTICA_[A-Z0-9]+_(PATH|MODEL)$/.test(key) || key === 'MOBILE_CODER_CONFIG') env[key] = value.trim()
     }
+    Object.assign(env, discoverMulticaExecutorEnv({ home, env: process.env }))
     for (const key of ['WORKBENCH_WORK_USE_PRIVATE_MODEL','MULTICA_WORKBENCH_PI_SCRIPT','MULTICA_LLM_API_KEY','MULTICA_LLM_BASE_URL','MULTICA_LLM_DEFAULT_MODEL','MULTICA_WORKBENCH_DIAGNOSTICS_DIR']) if (process.env[key]) env[key]=process.env[key]
     if (env.MULTICA_MC_PATH) env.WORKBENCH_WORK_MC_PATH = env.MULTICA_MC_PATH
     env.MOBILE_CODER_DISABLE_AUTOUPDATE = '1'

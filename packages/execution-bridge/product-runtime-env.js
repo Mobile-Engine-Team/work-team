@@ -21,7 +21,12 @@ export function productPiAgentDir(home = productHome()) {
   return join(home, '.pi', 'agent')
 }
 
-/** Do not override Windows CLIs' native shell discovery with a POSIX path. */
-export function productShellEnv(platform = process.platform) {
-  return platform === 'win32' ? {} : { SHELL: '/bin/sh' }
+/**
+ * Preserve the user's login shell so Multica's POSIX login-shell PATH recovery
+ * can see nvm/fnm/volta installs. Never invent a Windows SHELL.
+ */
+export function productShellEnv(platform = process.platform, env = process.env) {
+  if (platform === 'win32') return {}
+  const shell = env.SHELL?.trim()
+  return shell ? { SHELL: shell } : {}
 }

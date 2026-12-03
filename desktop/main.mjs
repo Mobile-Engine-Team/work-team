@@ -150,9 +150,13 @@ async function configureRemoteApi() {
 }
 
 function launchEnv(remoteApi) {
+  // Keep the user's interactive PATH so Multica can discover CLIs the same way
+  // a terminal-launched daemon would (nvm/fnm/Homebrew prefixes included).
+  const path = [installation.nodeDir, process.env.PATH, '/usr/bin:/bin:/usr/sbin:/sbin'].filter(Boolean).join(':')
   return {
     HOME: app.getPath('home'),
-    PATH: [installation.nodeDir, '/usr/bin:/bin:/usr/sbin:/sbin'].filter(Boolean).join(':'),
+    PATH: path,
+    ...(process.env.SHELL ? { SHELL: process.env.SHELL } : {}),
     ...(checkout ? { WORKBENCH_NODE_DIR: installation.nodeDir, WORKBENCH_PG_BIN: installation.pgBin } : {}),
     WORKBENCH_RUNTIME: runtime,
     WORKBENCH_TEST_LAB: testLab ? '1' : '0',
