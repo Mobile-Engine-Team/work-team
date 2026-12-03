@@ -66,6 +66,82 @@ source = replace_once(path.read_text(), 'r.Post("/api/workbench/conversations", 
             r.Put("/api/workbench/conversations/{id}", h.WorkConversationSettings)''')
 path.write_text(source)
 
+# Multica only falls back to macOS ChatGPT/Codex.app bundles for Codex. Windows
+# Codex Desktop keeps the CLI under ~/.codex off PATH. Mirror DSH's cross-
+# platform desktop discovery so every Windows install sees Codex without a
+# per-machine launcher override.
+path = server / "internal/daemon/config.go"
+source = replace_once(path.read_text(), '''// codexDesktopAppBundlePaths returns candidate macOS app-bundle locations for
+// the bundled Codex CLI. OpenAI relocated the Desktop app from Codex.app to
+// ChatGPT.app (#5205), then nested the CLI under Resources/codex-cli/bin
+// (#8941). Candidates are ordered by install location first (system
+// /Applications before user ~/Applications). Within each location the current
+// ChatGPT.app nested path is tried before the flat Resources/codex path, which
+// is tried before the legacy Codex.app path, so the newest install wins while
+// older installs still resolve.
+var codexDesktopAppBundlePaths = func() []string {
+	paths := []string{
+		"/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+		"/Applications/ChatGPT.app/Contents/Resources/codex",
+		"/Applications/Codex.app/Contents/Resources/codex",
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		paths = append(paths,
+			filepath.Join(home, "Applications", "ChatGPT.app", "Contents", "Resources", "codex-cli", "bin", "codex"),
+			filepath.Join(home, "Applications", "ChatGPT.app", "Contents", "Resources", "codex"),
+			filepath.Join(home, "Applications", "Codex.app", "Contents", "Resources", "codex"),
+		)
+	}
+	return paths
+}
+''', '''// codexDesktopAppBundlePaths returns candidate locations for the Codex CLI that
+// Desktop installs keep off PATH. Same idea as dshDesktopAppBundlePaths: a
+// GUI-launched daemon cannot rely on interactive-shell PATH, and an explicit
+// but missing MULTICA_CODEX_PATH stays a hard miss (no silent fallback).
+//
+// macOS: ChatGPT.app / Codex.app bundle layouts (#5205, #8941).
+// Windows: Codex Desktop materializes the CLI under ~/.codex (sandbox-bin /
+// plugin appserver / standalone package) instead of installing `codex` onto PATH.
+var codexDesktopAppBundlePaths = func() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = ""
+	}
+	return codexDesktopBundlePathsFor(runtime.GOOS, home)
+}
+
+// codexDesktopBundlePathsFor builds the candidate list for one platform so the
+// Windows layout is assertable from any host, matching dshDesktopBundlePathsFor.
+func codexDesktopBundlePathsFor(goos, home string) []string {
+	switch goos {
+	case "windows":
+		if home == "" {
+			return nil
+		}
+		return []string{
+			filepath.Join(home, ".codex", ".sandbox-bin", "codex.exe"),
+			filepath.Join(home, ".codex", "plugins", ".plugin-appserver", "codex.exe"),
+			filepath.Join(home, ".codex", "packages", "standalone", "current", "bin", "codex.exe"),
+		}
+	default:
+		paths := []string{
+			"/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+			"/Applications/ChatGPT.app/Contents/Resources/codex",
+			"/Applications/Codex.app/Contents/Resources/codex",
+		}
+		if home != "" {
+			paths = append(paths,
+				filepath.Join(home, "Applications", "ChatGPT.app", "Contents", "Resources", "codex-cli", "bin", "codex"),
+				filepath.Join(home, "Applications", "ChatGPT.app", "Contents", "Resources", "codex"),
+				filepath.Join(home, "Applications", "Codex.app", "Contents", "Resources", "codex"),
+			)
+		}
+		return paths
+	}
+}
+''')
+path.write_text(source)
+
 # The managed Work assistant uses the same Mobile Coder transport as the
 # daemon. Keep --yolo so permission prompts cannot stall ManagedMC runs.
 path = server / "pkg/agent/agent.go"
