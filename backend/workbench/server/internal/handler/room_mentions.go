@@ -12,12 +12,14 @@ import (
 )
 
 type roomMention struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Label   string `json:"label,omitempty"`
-	Builtin bool   `json:"builtin"`
-	Joined  bool   `json:"joined"`
-	HostID  string `json:"host_id,omitempty"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Label    string `json:"label,omitempty"`
+	Nickname string `json:"nickname,omitempty"`
+	Builtin  bool   `json:"builtin"`
+	Joined   bool   `json:"joined"`
+	Online   bool   `json:"online"`
+	HostID   string `json:"host_id,omitempty"`
 }
 
 type roomWorkHost struct {
@@ -72,20 +74,25 @@ func (h *Handler) RoomMentions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	joined, err := h.DB.Query(ctx, `SELECT ra.agent_id FROM collaboration_room_agent ra JOIN collaboration_room r ON r.id=ra.room_id JOIN collaboration_participant p ON p.room_id=r.id WHERE r.workspace_id=$1 AND p.member_id=$2 AND r.id=$3`, m.WorkspaceID, m.ID, room)
+	joined, err := h.DB.Query(ctx, `SELECT ra.agent_id, coalesce(ra.nickname,'') FROM collaboration_room_agent ra JOIN collaboration_room r ON r.id=ra.room_id JOIN collaboration_participant p ON p.room_id=r.id WHERE r.workspace_id=$1 AND p.member_id=$2 AND r.id=$3`, m.WorkspaceID, m.ID, room)
 	if err != nil {
 		roomError(w, err)
 		return
 	}
 	memberIDs := map[pgtype.UUID]bool{}
+	nicknames := map[pgtype.UUID]string{}
 	for joined.Next() {
 		var id pgtype.UUID
-		if err = joined.Scan(&id); err != nil {
+		var nick string
+		if err = joined.Scan(&id, &nick); err != nil {
 			joined.Close()
 			roomError(w, err)
 			return
 		}
 		memberIDs[id] = true
+		if nick != "" {
+			nicknames[id] = nick
+		}
 	}
 	err = joined.Err()
 	joined.Close()
@@ -114,6 +121,10 @@ func (h *Handler) RoomMentions(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		agentID := uuidToString(a.ID)
+		online := false
+		if a.RuntimeID.Valid {
+			_ = h.DB.QueryRow(ctx, `SELECT status='online' AND coalesce(last_seen_at, now()-interval '1 day')>now()-interval '2 minutes' FROM agent_runtime WHERE id=$1`, a.RuntimeID).Scan(&online)
+		}
 		if builtin {
 			_, selfHosted := hostByUser[uid]
 			result = append(result, roomMention{
@@ -122,6 +133,7 @@ func (h *Handler) RoomMentions(w http.ResponseWriter, r *http.Request) {
 				Label:   callerName + "的 Work 助手",
 				Builtin: true,
 				Joined:  selfHosted,
+				Online:  online,
 				HostID:  uid,
 			})
 			for _, host := range hosts {
@@ -134,12 +146,18 @@ func (h *Handler) RoomMentions(w http.ResponseWriter, r *http.Request) {
 					Label:   host.Name + "的 Work 助手",
 					Builtin: true,
 					Joined:  true,
+					Online:  online,
 					HostID:  host.UserID,
 				})
 			}
 			continue
 		}
-		result = append(result, roomMention{ID: agentID, Name: a.Name, Builtin: false, Joined: memberIDs[a.ID]})
+		nick := nicknames[a.ID]
+		display := a.Name
+		if nick != "" {
+			display = nick
+		}
+		result = append(result, roomMention{ID: agentID, Name: display, Nickname: nick, Label: a.Name, Builtin: false, Joined: memberIDs[a.ID], Online: online})
 	}
 	writeJSON(w, 200, result)
 }

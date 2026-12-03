@@ -12,6 +12,7 @@ func (h *Handler) Navigation(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	_, _ = h.DB.Exec(r.Context(), `UPDATE member SET last_seen_at=now() WHERE id=$1`, m.ID)
 	var data json.RawMessage
 	err := h.DB.QueryRow(r.Context(), `WITH rooms AS (
 		SELECT r.id,r.title,r.project_id,r.created_at`+visibleRoom+`

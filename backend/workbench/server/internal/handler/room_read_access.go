@@ -33,9 +33,12 @@ func (h *Handler) roomReadAccess(w http.ResponseWriter, r *http.Request) (db.Mem
 	}
 	agent, ok := parseUUIDOrBadRequest(w, r.Header.Get("X-Agent-ID"), "agent")
 	if ok {
+		// Task-token self-fetch is already bound to a running agent turn.
+		// Do not re-gate on canInvokeAgent: Work agents are private to their
+		// host, so invoke checks 403 even when the daemon is answering an @.
+		// roomTaskReadScope still limits which rooms the task may read.
 		a, err := h.Queries.GetAgentInWorkspace(r.Context(), db.GetAgentInWorkspaceParams{ID: agent, WorkspaceID: m.WorkspaceID})
-		uid := uuidToString(m.UserID)
-		if err != nil || a.ArchivedAt.Valid || !h.canInvokeAgent(r.Context(), a, "member", uid, uid, ws) {
+		if err != nil || a.ArchivedAt.Valid {
 			writeError(w, 403, "智能体已无会话读取权限")
 			ok = false
 		}

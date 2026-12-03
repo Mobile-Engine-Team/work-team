@@ -378,8 +378,18 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
 	var data json.RawMessage
 	err := h.DB.QueryRow(r.Context(), `SELECT jsonb_build_object('id',r.id,'title',r.title,'revision',r.revision,'owner_id',r.owner_id,'kind',r.kind,'project_id',r.project_id,'members',
         (SELECT jsonb_agg(member.user_id) FROM collaboration_participant cp JOIN member ON member.id=cp.member_id WHERE cp.room_id=r.id),
-        'work_hosts',(SELECT coalesce(jsonb_agg(jsonb_build_object('user_id',u.id,'name',coalesce(nullif(u.name,''),u.email)) ORDER BY u.name,u.id),'[]')
+        'work_hosts',(SELECT coalesce(jsonb_agg(jsonb_build_object('user_id',u.id,'name',coalesce(nullif(nullif(me.real_name,''),u.name),u.email),'online',EXISTS(
+                SELECT 1 FROM agent a JOIN agent_runtime rt ON rt.id=a.runtime_id
+                WHERE a.workspace_id=r.workspace_id AND a.owner_id=u.id AND a.system_key='mobilework' AND a.archived_at IS NULL
+                  AND rt.status='online' AND coalesce(rt.last_seen_at, now()-interval '1 day')>now()-interval '2 minutes'
+            )) ORDER BY u.name,u.id),'[]')
             FROM collaboration_room_work_host h JOIN member me ON me.id=h.member_id JOIN "user" u ON u.id=me.user_id WHERE h.room_id=r.id),
+        'member_presence',(SELECT coalesce(jsonb_object_agg(u.id::text, jsonb_build_object(
+            'real_name',coalesce(me.real_name,''),
+            'online', me.last_seen_at IS NOT NULL AND me.last_seen_at>now()-interval '2 minutes'
+        )),'{}') FROM collaboration_participant cp JOIN member me ON me.id=cp.member_id JOIN "user" u ON u.id=me.user_id WHERE cp.room_id=r.id),
+        'agent_nicknames',(SELECT coalesce(jsonb_object_agg(ra.agent_id::text, ra.nickname),'{}')
+            FROM collaboration_room_agent ra WHERE ra.room_id=r.id AND btrim(ra.nickname)<>''),
         'project_title',(SELECT p.title FROM project p WHERE p.id=r.project_id AND p.workspace_id=r.workspace_id),
         'linked_tasks',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'manual',EXISTS(SELECT 1 FROM room_issue_link WHERE room_id=r.id AND issue_id=i.id)) ORDER BY i.number),'[]')
             FROM issue i WHERE i.workspace_id=r.workspace_id AND i.id IN (
@@ -387,8 +397,9 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
               UNION SELECT s.issue_id FROM room_task_receipt s JOIN collaboration_message cm ON cm.id=s.message_id WHERE cm.room_id=r.id
               UNION SELECT issue_id FROM room_issue_link WHERE room_id=r.id)),
         'messages',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',msg.id,'sender_id',msg.sender_id,'content',msg.content,'filename',msg.filename,'created_at',msg.created_at,'invited',msg.invited_names,
+        'reply_to',(SELECT jsonb_build_object('id',parent.id,'sender_id',parent.sender_id,'content',left(parent.content,240)) FROM collaboration_message parent WHERE parent.id=msg.reply_to AND parent.room_id=r.id),
         'files',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename) ORDER BY f.position),'[]') FROM collaboration_file f WHERE f.message_id=msg.id),
-        'agent',(SELECT jsonb_build_object('name',a.name,'status',coalesce(t.status,turn.status),'error',turn.error,'answer',(SELECT coalesce(string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id),'') FROM chat_message cm WHERE cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant')) FROM room_agent_turn turn JOIN agent a ON a.id=turn.agent_id LEFT JOIN agent_task_queue t ON t.id=turn.task_id WHERE turn.message_id=msg.id),
+        'agent',(SELECT jsonb_build_object('id',a.id,'name',coalesce(nullif(ra.nickname,''),a.name),'status',coalesce(t.status,turn.status),'error',turn.error,'answer',(SELECT coalesce(string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id),'') FROM chat_message cm WHERE cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant')) FROM room_agent_turn turn JOIN agent a ON a.id=turn.agent_id LEFT JOIN collaboration_room_agent ra ON ra.room_id=r.id AND ra.agent_id=a.id LEFT JOIN agent_task_queue t ON t.id=turn.task_id WHERE turn.message_id=msg.id),
         'work',(SELECT jsonb_build_object('status',w.status,'answer',w.answer,'failure',w.failure) FROM collaboration_work w WHERE w.message_id=msg.id),
 		'tasks',(SELECT coalesce(jsonb_agg(i.id),'[]') FROM (SELECT issue_id FROM issue_message_source WHERE message_id=msg.id AND normalized_title IS NOT NULL UNION SELECT issue_id FROM room_task_receipt WHERE message_id=msg.id) s JOIN issue i ON i.id=s.issue_id WHERE true AND i.workspace_id=r.workspace_id)) ORDER BY msg.created_at,msg.id),'[]') FROM collaboration_message msg WHERE msg.room_id=r.id))`+visibleRoom+roomTaskReadScope+" AND r.id=$3", m.WorkspaceID, m.UserID, id, task, agent).Scan(&data)
 	if err != nil {
@@ -410,6 +421,7 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		AgentID           string `json:"agent_id"`
 		RequestID         string `json:"request_id"`
+		ReplyTo           string `json:"reply_to"`
 		Content, Filename string
 		Bytes             []byte
 		Files             []workInput `json:"files"`
@@ -496,10 +508,27 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	var reply pgtype.UUID
+	if body.ReplyTo != "" {
+		reply, ok = parseUUIDOrBadRequest(w, body.ReplyTo, "reply_to")
+		if !ok {
+			return
+		}
+		var sameRoom bool
+		err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM collaboration_message WHERE id=$1 AND room_id=$2)`, reply, id).Scan(&sameRoom)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+		if !sameRoom {
+			writeError(w, 422, "只能回复当前会话中的消息")
+			return
+		}
+	}
 	var out string
-	err = tx.QueryRow(r.Context(), `INSERT INTO collaboration_message(room_id,sender_id,request_id,content,filename,file_bytes,selected_agent_id,invite_members,invite_squads,invited_names)
-        SELECT r.id,$2,$4,$5,$6,$7,$8,$9,$10,$11`+visibleRoom+` AND r.id=$3
-        ON CONFLICT(room_id,sender_id,request_id) DO NOTHING RETURNING id`, m.WorkspaceID, m.UserID, id, req, body.Content, body.Filename, body.Bytes, selected, members, squads, invited).Scan(&out)
+	err = tx.QueryRow(r.Context(), `INSERT INTO collaboration_message(room_id,sender_id,request_id,content,filename,file_bytes,selected_agent_id,invite_members,invite_squads,invited_names,reply_to)
+        SELECT r.id,$2,$4,$5,$6,$7,$8,$9,$10,$11,$12`+visibleRoom+` AND r.id=$3
+        ON CONFLICT(room_id,sender_id,request_id) DO NOTHING RETURNING id`, m.WorkspaceID, m.UserID, id, req, body.Content, body.Filename, body.Bytes, selected, members, squads, invited, reply).Scan(&out)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A retry reads the first delivery decision, even after a squad rotates its leader.
 		err = tx.QueryRow(r.Context(), `SELECT msg.id FROM collaboration_message msg WHERE msg.sender_id=$2 AND msg.request_id=$4 AND msg.content=$5 AND msg.filename=$6 AND msg.file_bytes IS NOT DISTINCT FROM $7 AND msg.selected_agent_id IS NOT DISTINCT FROM $8 AND msg.invite_members=$9 AND msg.invite_squads=$10
@@ -1094,7 +1123,7 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"id": uuidToString(id), "revision": revision + 1, "title": req.Title, "project_id": project})
 }
 
-// BringRoomWork lets any group participant bring their own Work assistant.
+// BringRoomWork lets any group participant bring or remove their own Work assistant.
 func (h *Handler) BringRoomWork(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.benchAccess(w, r)
 	if !ok {
@@ -1118,7 +1147,34 @@ func (h *Handler) BringRoomWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if kind != "group" {
-		writeError(w, 422, "只能在群聊中带入 Work 助手")
+		writeError(w, 422, "只能在群聊中调整 Work 助手")
+		return
+	}
+	if r.Method == http.MethodDelete {
+		tag, e := tx.Exec(ctx, `DELETE FROM collaboration_room_work_host WHERE room_id=$1 AND member_id=$2`, id, m.ID)
+		if e != nil {
+			roomError(w, e)
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			writeError(w, 404, "当前会话没有你的 Work 助手")
+			return
+		}
+		if _, err = tx.Exec(ctx, `DELETE FROM collaboration_room_agent ra USING agent a
+			WHERE ra.room_id=$1 AND ra.agent_id=a.id AND a.system_key='mobilework'
+			AND NOT EXISTS(SELECT 1 FROM collaboration_room_work_host h WHERE h.room_id=$1)`, id); err != nil {
+			roomError(w, err)
+			return
+		}
+		if _, err = tx.Exec(ctx, "UPDATE collaboration_room SET revision=revision+1 WHERE id=$1", id); err != nil {
+			roomError(w, err)
+			return
+		}
+		if err = tx.Commit(ctx); err != nil {
+			roomError(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "hosted": false})
 		return
 	}
 	var work pgtype.UUID
@@ -1152,6 +1208,93 @@ func (h *Handler) BringRoomWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "hosted": hosted})
+}
+
+func (h *Handler) RoomAgentNickname(w http.ResponseWriter, r *http.Request) {
+	m, ok := h.benchAccess(w, r)
+	if !ok {
+		return
+	}
+	room, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "room")
+	if !ok {
+		return
+	}
+	agent, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "agentId"), "agent")
+	if !ok {
+		return
+	}
+	var body struct {
+		Nickname string `json:"nickname"`
+	}
+	if !decodePlan(w, r, &body) {
+		return
+	}
+	body.Nickname = strings.TrimSpace(body.Nickname)
+	if len([]rune(body.Nickname)) > 40 {
+		writeError(w, 422, "昵称最多 40 字")
+		return
+	}
+	var owner pgtype.UUID
+	err := h.DB.QueryRow(r.Context(), "SELECT r.owner_id"+visibleRoom+" AND r.id=$3 AND r.kind='group'", m.WorkspaceID, m.UserID, room).Scan(&owner)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	if owner != m.UserID {
+		writeError(w, 403, "仅会话主人可设置智能体昵称")
+		return
+	}
+	tag, err := h.DB.Exec(r.Context(), `UPDATE collaboration_room_agent SET nickname=$3
+		WHERE room_id=$1 AND agent_id=$2 AND EXISTS(SELECT 1 FROM agent a WHERE a.id=$2 AND a.workspace_id=$4 AND a.archived_at IS NULL AND coalesce(a.system_key,'')<>'mobilework')`,
+		room, agent, body.Nickname, m.WorkspaceID)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, 404, "智能体不在当前会话中")
+		return
+	}
+	_, _ = h.DB.Exec(r.Context(), "UPDATE collaboration_room SET revision=revision+1 WHERE id=$1", room)
+	writeJSON(w, 200, map[string]string{"id": uuidToString(agent), "nickname": body.Nickname})
+}
+
+func (h *Handler) MemberProfile(w http.ResponseWriter, r *http.Request) {
+	m, ok := h.benchAccess(w, r)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodGet {
+		var name, realName string
+		err := h.DB.QueryRow(r.Context(), `SELECT coalesce(nullif(u.name,''),u.email), coalesce(m.real_name,'')
+			FROM member m JOIN "user" u ON u.id=m.user_id WHERE m.id=$1`, m.ID).Scan(&name, &realName)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"name": name, "real_name": realName})
+		return
+	}
+	var body struct {
+		RealName string `json:"real_name"`
+	}
+	if !decodePlan(w, r, &body) {
+		return
+	}
+	body.RealName = strings.TrimSpace(body.RealName)
+	if len([]rune(body.RealName)) > 40 {
+		writeError(w, 422, "真实姓名最多 40 字")
+		return
+	}
+	var name string
+	err := h.DB.QueryRow(r.Context(), `UPDATE member m SET real_name=$2 FROM "user" u
+		WHERE m.id=$1 AND u.id=m.user_id
+		RETURNING coalesce(nullif(u.name,''),u.email)`, m.ID, body.RealName).Scan(&name)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"name": name, "real_name": body.RealName})
 }
 
 func (h *Handler) ReadRoom(w http.ResponseWriter, r *http.Request) {
