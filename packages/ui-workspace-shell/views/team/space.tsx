@@ -12,8 +12,11 @@ import { Action, Failure, Modal, Picker } from "./ui";
 const LinkSchema = z.object({
   id: z.string(),
   token: z.string(),
+  code: z.string().optional().default(""),
   enabled: z.boolean(),
   expires_at: z.string(),
+  max_uses: z.number().optional().default(0),
+  use_count: z.number().optional().default(0),
 });
 export function SpacePage() {
   const { workspace, user } = useTeam();
@@ -558,32 +561,35 @@ export function SpacePage() {
                     <section>
                       <div className="tm-links-intro">
                         <span>
-                          <strong>通过链接邀请成员</strong>
-                          <p>链接有效期为 7 天，可随时停用。</p>
+                          <strong>邀请链接与邀请码</strong>
+                          <p>默认 7 天有效，可复制链接、邀请码，并随时刷新或停用。</p>
                         </span>
                         <Action
                           disabled={change.isPending}
                           onClick={() =>
                             change.mutate(() =>
-                              request(ws, "/join-links", LinkSchema, {}),
+                              request(ws, "/join-links", LinkSchema, { days: 7, max_uses: 0 }),
                             )
                           }
                         >
                           <Plus size={15} />
-                          创建邀请链接
+                          创建邀请
                         </Action>
                       </div>
                       <div className="tm-member-list">
                         {links.data?.map((l) => {
                           const expired =
                             new Date(l.expires_at).getTime() <= Date.now();
+                          const uses = l.max_uses
+                            ? `${l.use_count}/${l.max_uses} 次`
+                            : `${l.use_count} 次使用`;
                           return (
                             <div className="tm-link-row" key={l.id}>
                               <span className="tm-person-avatar">
                                 <LinkIcon size={18} />
                               </span>
                               <span>
-                                <strong>以成员身份加入</strong>
+                                <strong>{l.code ? `邀请码 ${l.code}` : "以成员身份加入"}</strong>
                                 <small>
                                   {!l.enabled
                                     ? "已停用"
@@ -591,9 +597,27 @@ export function SpacePage() {
                                       ? "已过期"
                                       : new Date(
                                           l.expires_at,
-                                        ).toLocaleDateString() + " 到期"}
+                                        ).toLocaleDateString() + " 到期 · " + uses}
                                 </small>
                               </span>
+                              <Action
+                                disabled={!l.enabled || expired || !l.code}
+                                onClick={() => void copyValue(l.code)}
+                              >
+                                <Copy size={14} />
+                                复制邀请码
+                              </Action>
+                              <Action
+                                disabled={!l.enabled || expired || !l.code}
+                                onClick={() =>
+                                  void copyValue(
+                                    location.origin + "/#/team?code=" + encodeURIComponent(l.code),
+                                  )
+                                }
+                              >
+                                <Copy size={14} />
+                                复制邀请码链接
+                              </Action>
                               <Action
                                 disabled={!l.enabled || expired}
                                 onClick={() =>
@@ -624,6 +648,22 @@ export function SpacePage() {
                                           request(
                                             ws,
                                             "/join-links/" + l.id,
+                                            LinkSchema,
+                                            { refresh: true, days: 7, max_uses: l.max_uses || 0 },
+                                            "PUT",
+                                          ),
+                                        )
+                                      }
+                                    >
+                                      刷新邀请码
+                                    </button>
+                                    <button
+                                      disabled={change.isPending}
+                                      onClick={() =>
+                                        change.mutate(() =>
+                                          request(
+                                            ws,
+                                            "/join-links/" + l.id,
                                             IDSchema,
                                             { enabled: !l.enabled },
                                             "PUT",
@@ -631,7 +671,7 @@ export function SpacePage() {
                                         )
                                       }
                                     >
-                                      {l.enabled ? "停用链接" : "启用链接"}
+                                      {l.enabled ? "停用邀请" : "启用邀请"}
                                     </button>
                                     <button
                                       onClick={() =>
@@ -648,7 +688,7 @@ export function SpacePage() {
                                         })
                                       }
                                     >
-                                      删除链接
+                                      删除邀请
                                     </button>
                                   </div>
                                 )}
@@ -659,8 +699,8 @@ export function SpacePage() {
                         {!links.data?.length && (
                           <div className="tm-empty">
                             <LinkIcon size={26} />
-                            <strong>暂无邀请链接</strong>
-                            <p>为团队创建一个可分享的加入入口。</p>
+                            <strong>暂无邀请</strong>
+                            <p>创建一个可分享的链接和邀请码。</p>
                           </div>
                         )}
                       </div>
@@ -673,7 +713,7 @@ export function SpacePage() {
                     </p>
                   </div>
                   <p className="tm-preview-note">
-                    成员可通过站内通知或邀请链接接受邀请。
+                    成员可通过站内通知、邀请链接或邀请码加入团队。
                   </p>
                   <Failure
                     error={change.error || invites.error || links.error}
@@ -786,26 +826,54 @@ const JoinInfo = z.object({
 });
 export function JoinLink({
   token,
+  code,
   user,
   onClose,
   onJoined,
 }: {
-  token: string;
+  token?: string;
+  code?: string;
   user: string;
   onClose: () => void;
   onJoined: (slug: string) => void;
 }) {
-  async function join(accept: boolean) {
+  const [draft, setDraft] = useState(code || "");
+  const activeCode = (code || draft).trim();
+  const activeToken = token || "";
+  async function join(accept: boolean, value = { token: activeToken, code: activeCode }) {
     const r = await teamFetch(location.origin + "/api/invitations/join-link", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token, accept }),
+      body: JSON.stringify({ token: value.token || undefined, code: value.code || undefined, accept }),
     });
-    if (!r.ok) throw Error("邀请不可用");
+    if (!r.ok) {
+      const data = await r.json().catch(() => ({}));
+      throw Error(data.error || "邀请不可用");
+    }
     return JoinInfo.parse(await r.json());
   }
-  const info = useTeamQuery(["join-preview", user, token], () => join(false));
+  const ready = !!(activeToken || activeCode);
+  const info = useTeamQuery(["join-preview", user, activeToken, activeCode], () => join(false), ready && (!!token || !!code));
   const accept = useTeamAction(async () => onJoined((await join(true)).slug));
+  const lookup = useTeamAction(async () => {
+    const data = await join(false, { token: "", code: draft.trim() });
+    onJoined(data.member ? data.slug : (await join(true, { token: "", code: draft.trim() })).slug);
+  });
+  if (!token && !code) {
+    return (
+      <Modal title="邀请码加入团队" onClose={onClose}>
+        <label className="team-field">邀请码
+          <input aria-label="邀请码" value={draft} maxLength={16} placeholder="输入 8 位邀请码"
+            onChange={(e) => setDraft(e.target.value.toUpperCase())}/>
+        </label>
+        <Failure error={lookup.error}/>
+        <div className="team-actions">
+          <Action onClick={onClose}>关闭</Action>
+          <Action primary disabled={!draft.trim() || lookup.isPending} onClick={() => lookup.mutate()}>加入团队</Action>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal title="接受邀请" onClose={onClose}>
       <Failure error={info.error || accept.error} />
@@ -813,6 +881,7 @@ export function JoinLink({
         <>
           <h3>{info.data.name}</h3>
           <p>当前身份 · {user}</p>
+          {activeCode && <p>邀请码 · {activeCode}</p>}
           <Action
             disabled={accept.isPending}
             onClick={() =>

@@ -495,6 +495,8 @@ html[data-mw-theme="dark"] .team-root {
 .mw-preference-switch span{width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0001}
 .mw-preference-switch[aria-checked=true] span{transform:translateX(18px)}
 .mw-preferences-body>.team-field{margin:16px 0}.mw-preferences-body .team-actions{align-items:center}.mw-preferences-body [type=checkbox]{accent-color:var(--mw-brand)}
+.mw-preference-inline{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+.mw-preference-inline input{flex:1;min-width:0;height:36px;padding:0 10px;border:1px solid var(--mw-gray-7);border-radius:6px;background:var(--mw-dialog-surface);color:var(--mw-gray-1);font-size:14px}
 .mw-account-card{display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-height:100px;padding:20px;border-radius:8px;background:var(--mw-account-card-background,var(--mw-brand-bg)) center/cover}
 .mw-account-card>i{display:grid;place-items:center;width:50px;height:50px;border-radius:100%;background:var(--mw-brand-bg);color:var(--mw-brand);font-size:24px;font-style:normal}
 .mw-account-card>strong{font-size:18px;font-weight:500;color:var(--mw-account-card-text,var(--mw-gray-1))}.mw-account-card>div{margin-left:auto;display:flex;gap:12px}

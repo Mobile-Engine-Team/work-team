@@ -53,11 +53,23 @@ export function PersonalSettings({
   const pref = useTeamQuery(["preferences", user.id], () =>
     request(workspace.id, "/preferences", Pref),
   );
+  const Profile = z.object({ name: z.string(), real_name: z.string() });
+  const profile = useTeamQuery(["member-profile", workspace.id, user.id], () =>
+    request(workspace.id, "/member-profile", Profile),
+  );
   const device = useDevicePreferences();
   const [layer, setLayer] = useState("");
   const [tab, setTab] = useState(initialTab);
   const [editor, setEditor] = useState("");
   const [instruction, setInstruction] = useState<string | null>(null);
+  const [realName, setRealName] = useState("");
+  useEffect(() => {
+    if (profile.data) setRealName(profile.data.real_name || "");
+  }, [profile.data]);
+  const saveProfile = useTeamAction(async () => {
+    await request(workspace.id, "/member-profile", Profile, { real_name: realName.trim() }, "PUT");
+    await profile.refetch();
+  });
   useEffect(() => {
     if (open) {
       setTab(initialTab);
@@ -144,12 +156,12 @@ export function PersonalSettings({
       </nav>
       <section className="mw-preferences-body">
         {tab !== "守护进程" && <h2>{tab}</h2>}
-        <Failure error={pref.error || save.error} />
+        <Failure error={pref.error || save.error || profile.error || saveProfile.error} />
         {tab === "账户管理" && (
           <>
             <div className="mw-account-card">
-              <i>{user.name.slice(0, 1)}</i>
-              <strong>{user.name}</strong>
+              <i>{(profile.data?.real_name || user.name).slice(0, 1)}</i>
+              <strong>{profile.data?.real_name || user.name}</strong>
               <div>
                 <Action onClick={() => setLayer("退出登录")}>退出登录</Action>
                 <Action primary onClick={() => setLayer("我的积分")}>
@@ -158,6 +170,14 @@ export function PersonalSettings({
               </div>
             </div>
             <p>当前登录账号为 {user.email}。</p>
+            <SettingsRow title="真实姓名" description="在群聊、@提及和任务中优先展示，便于辨认同事。">
+              <div className="mw-preference-inline">
+                <input aria-label="真实姓名" maxLength={40} value={realName} placeholder="例如：张三"
+                  onChange={(e) => setRealName(e.target.value)} disabled={saveProfile.isPending || profile.isPending}/>
+                <Action primary disabled={saveProfile.isPending || profile.isPending || realName.trim() === (profile.data?.real_name || "")}
+                  onClick={() => saveProfile.mutate()}>保存</Action>
+              </div>
+            </SettingsRow>
           </>
         )}
         {["系统设置", "模型", "安全与审计", "守护进程", "软件配置"].includes(

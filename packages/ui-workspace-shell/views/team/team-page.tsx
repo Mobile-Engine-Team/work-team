@@ -65,8 +65,9 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
     document.addEventListener("keydown",esc);
     return ()=>{document.removeEventListener("pointerdown",away);document.removeEventListener("keydown",esc)};
   },[switching]);
-  const inviteQuery=routeParams.has("join")||routeParams.has("invitation")?"?"+routeParams.toString():"";
+  const inviteQuery=routeParams.has("join")||routeParams.has("code")||routeParams.has("invitation")?"?"+routeParams.toString():"";
   const [create, setCreate] = useState(false);
+  const [joinCodeOpen, setJoinCodeOpen] = useState(routeParams.has("code") && !routeParams.get("join"));
   const [created,setCreated]=useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [avatar,setAvatar]=useState(""),[reading,setReading]=useState(false);
@@ -145,6 +146,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
             </button>)}{!matchingSpaces.length&&<p>没有找到团队</p>}</div>
             <div className="mw-switch-actions"><button aria-label="新建演示工作区" disabled={action.isPending} onClick={()=>{setSwitching(false);action.mutate("demo")}}><FlaskConical size={16}/>新建演示工作区<small>独立样例</small></button>
             <button onClick={()=>{setSwitching(false);setCreate(true)}}><Plus size={16}/>创建团队</button>
+            <button onClick={()=>{setSwitching(false);setJoinCodeOpen(true)}}><Users size={16}/>邀请码加入<small>输入邀请码</small></button>
             {workspace&&<button aria-label="团队设置" onClick={()=>{setSwitching(false);navigate("/team/"+workspace.slug+"?view=settings&manage=general")}}><Settings size={16}/>团队设置<small>成员 / 权限</small></button>}</div>
             <footer><Users size={14}/>切换后保留原团队的任务、成员和文件</footer>
           </section>}
@@ -162,7 +164,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
         >
           <NotificationCenter key={workspace.id+session.user.data.id}/>
           {routeParams.get("invitation")&&<InvitationLink id={routeParams.get("invitation")!} userId={session.user.data.id} close={()=>navigate("/team/"+workspace.slug,{replace:true})}/>}
-          {routeParams.get("join")&&<JoinLink token={routeParams.get("join")!} user={session.user.data.email} onClose={()=>navigate(`/team/${workspace.slug}`,{replace:true})} onJoined={async slug=>{await spaces.refetch();navigate(`/team/${slug}?view=settings`,{replace:true})}}/>}
+          {(routeParams.get("join")||routeParams.get("code")||joinCodeOpen)&&<JoinLink token={routeParams.get("join")||undefined} code={routeParams.get("code")||undefined} user={session.user.data.email} onClose={()=>{setJoinCodeOpen(false);navigate(`/team/${workspace.slug}`,{replace:true})}} onJoined={async slug=>{await spaces.refetch();setJoinCodeOpen(false);navigate(`/team/${slug}?view=settings`,{replace:true})}}/>}
           <WorkspaceScreen issueId={issueId} onLogout={()=>action.mutate("logout")}/>
         </TeamScope>
       ) : (
@@ -174,10 +176,26 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
               <Users size={32} />
               <h1>{text("emptyTeamTitle")}</h1>
               <p>{text("emptyTeamHint")}</p>
-              <Action primary onClick={() => setCreate(true)}>
-                <Plus size={16} />
-                {text("createWorkspace")}
-              </Action>
+              <div className="team-actions">
+                <Action primary onClick={() => setCreate(true)}>
+                  <Plus size={16} />
+                  {text("createWorkspace")}
+                </Action>
+                <Action onClick={() => setJoinCodeOpen(true)}>邀请码加入</Action>
+              </div>
+              {(joinCodeOpen || routeParams.get("code") || routeParams.get("join")) && (
+                <JoinLink
+                  token={routeParams.get("join") || undefined}
+                  code={routeParams.get("code") || undefined}
+                  user={session.user.data.email}
+                  onClose={() => { setJoinCodeOpen(false); navigate("/team", { replace: true }); }}
+                  onJoined={async (joinedSlug) => {
+                    await spaces.refetch();
+                    setJoinCodeOpen(false);
+                    navigate(`/team/${joinedSlug}?view=settings`, { replace: true });
+                  }}
+                />
+              )}
             </section>
           ) : (
             <h1>{slug ? "此工作区不存在或你没有访问权限" : text("chooseWorkspace")}</h1>
