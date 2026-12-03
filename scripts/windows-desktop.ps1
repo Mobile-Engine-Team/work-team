@@ -24,6 +24,46 @@ if(!$MobileCoder -and !$env:MULTICA_MC_PATH){
 }
 if($MobileCoder){$env:MULTICA_MC_PATH=(Resolve-Path -LiteralPath $MobileCoder).Path}
 if($PiScript){$env:MULTICA_WORKBENCH_PI_SCRIPT=(Resolve-Path -LiteralPath $PiScript).Path}
+# Discover Multica executors already on PATH so create-agent can bind Codex/Claude/…
+# Built-in Online Work still requires Mobile Coder; these only feed custom agents.
+function Set-MulticaCliPath([string]$Name, [string[]]$Commands) {
+  $key = "MULTICA_${Name}_PATH"
+  if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key, 'Process'))) {
+    foreach ($command in $Commands) {
+      $cmd = Get-Command $command -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+      # Multica probe needs a native launcher; skip PowerShell script shims.
+      if ($cmd -and $cmd.Source -match '\.(exe|cmd|bat)$') { Set-Item -Path "Env:$key" -Value $cmd.Source; break }
+    }
+  }
+}
+Set-MulticaCliPath 'CODEX' @('codex.exe','codex.cmd','codex')
+Set-MulticaCliPath 'CLAUDE' @('claude.exe','claude.cmd','claude')
+Set-MulticaCliPath 'OPENCODE' @('opencode.exe','opencode.cmd','opencode')
+Set-MulticaCliPath 'PI' @('pi.exe','pi.cmd','pi')
+Set-MulticaCliPath 'CURSOR' @('cursor-agent.exe','cursor-agent.cmd','cursor-agent')
+Set-MulticaCliPath 'COPILOT' @('copilot.exe','copilot.cmd','copilot')
+Set-MulticaCliPath 'QWEN' @('qwen.exe','qwen.cmd','qwen')
+Set-MulticaCliPath 'CODEBUDDY' @('codebuddy.exe','codebuddy.cmd','codebuddy')
+Set-MulticaCliPath 'KIRO' @('kiro-cli.exe','kiro-cli.cmd','kiro-cli')
+Set-MulticaCliPath 'QODER' @('qodercli.exe','qodercli.cmd','qodercli')
+Set-MulticaCliPath 'QODERCLICN' @('qoderclicn.exe','qoderclicn.cmd','qoderclicn')
+Set-MulticaCliPath 'GROK' @('grok.exe','grok.cmd','grok')
+Set-MulticaCliPath 'HERMES' @('hermes.exe','hermes.cmd','hermes')
+Set-MulticaCliPath 'TRAECLI' @('traecli.exe','traecli.cmd','traecli')
+Set-MulticaCliPath 'ANTIGRAVITY' @('agy.exe','agy.cmd','agy')
+Set-MulticaCliPath 'DSH' @('dsh.exe','dsh.cmd','dsh')
+Set-MulticaCliPath 'OPENCLAW' @('openclaw.exe','openclaw.cmd','openclaw')
+Set-MulticaCliPath 'CODEARTS' @('codearts.exe','codearts.cmd','codearts')
+Set-MulticaCliPath 'DEVECO' @('deveco.exe','deveco.cmd','deveco')
+Set-MulticaCliPath 'KIMI' @('kimi.exe','kimi.cmd','kimi')
+Set-MulticaCliPath 'REASONIX' @('reasonix.exe','reasonix.cmd','reasonix')
+Set-MulticaCliPath 'MUSE' @('muse.exe','muse.cmd','muse')
+Set-MulticaCliPath 'DEVIN' @('devin.exe','devin.cmd','devin')
+Set-MulticaCliPath 'QWENPAW' @('qwenpaw.exe','qwenpaw.cmd','qwenpaw')
+Set-MulticaCliPath 'DIM' @('dim.exe','dim.cmd','dim')
+Set-MulticaCliPath 'MCODE' @('mcode.exe','mcode.cmd','mcode')
+Set-MulticaCliPath 'ZEROCLAW' @('zeroclaw.exe','zeroclaw.cmd','zeroclaw')
+Set-MulticaCliPath 'ZCODE' @('zcode.exe','zcode.cmd','zcode')
 [IO.File]::WriteAllText($manifest,($config|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
 if($InitialServerUrl){
   if(!$InitialServerUrl.IsAbsoluteUri -or $InitialServerUrl.UserInfo -or $InitialServerUrl.Query -or $InitialServerUrl.Fragment -or $InitialServerUrl.AbsolutePath -ne '/' -or !($InitialServerUrl.Scheme -eq 'https' -or ($InitialServerUrl.Scheme -eq 'http' -and $InitialServerUrl.IsLoopback))){throw 'Server must be an HTTPS origin (HTTP allowed only on loopback)'}

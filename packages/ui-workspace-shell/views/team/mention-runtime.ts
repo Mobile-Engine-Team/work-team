@@ -2,8 +2,8 @@ import {teamApi} from "./client";
 import {ensureAgentAuth} from "./model-auth";
 import {UserActionError} from "./action-error";
 
-// An unconfigured assistant can use its owner's online Mobile Coder endpoint.
-// Never substitute another person's endpoint or a synthetic text executor.
+// An unconfigured custom agent can use its owner's single online local runtime
+// (Codex, Claude, Mobile Coder, …). Never substitute another person's endpoint.
 export async function prepareMentionAgents(workspace: string, user: string, targets: {kind: string; id: string}[]) {
   const ids = new Set(targets.filter(t => t.kind === "agent").map(t => t.id));
   if (targets.some(t => t.kind === "squad")) {
@@ -21,7 +21,7 @@ export async function prepareMentionAgents(workspace: string, user: string, targ
     if (!agent) throw new UserActionError("提及的智能体已不可用，请重新选择。");
     if (agent.system_key === "mobilework") continue;
     if (!agent.runtime_id) {
-      const local = runtimes.filter(r => r.owner_id === user && r.provider === "mc" && r.runtime_mode === "local" && r.status === "online");
+      const local = runtimes.filter(r => r.owner_id === user && r.runtime_mode === "local" && r.status === "online" && r.provider !== "qoder_cloud" && r.provider !== "mobilework");
       if (agent.owner_id !== user || local.length !== 1) throw new UserActionError(`${agent.name} 尚未绑定运行环境，请在智能体设置中选择运行环境后发送。`);
       await teamApi.updateAgent(id, {runtime_id:local[0].id});
     }

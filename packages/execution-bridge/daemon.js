@@ -63,14 +63,17 @@ function cliEnv(directory, identity) {
       MULTICA_AGENT_RUNTIME_NAME: 'Workbench Fixture', MULTICA_DAEMON_DEVICE_NAME: 'Workbench Fixture',
     })
   } else {
-    // Keep daemon state under the isolated HOME, but let mc / Pi read the
+    // Keep daemon state under the isolated HOME, but let local CLIs read the
     // signed-in user's real product config, auth, and default models.
     const home = productHome()
     Object.assign(env, productXdgEnv(home), { WORKBENCH_PRODUCT_HOME: home, WORKBENCH_WORKTEAM_PATH: cliBin, WORKBENCH_WORK_SESSIONS: process.platform === 'win32'
       ? join(process.env.LOCALAPPDATA || home, 'WorkTeam', 'sessions', createHash('sha256').update(directory).digest('hex').slice(0, 24))
       : join(directory, 'work-sessions') })
-    for (const key of ['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG']) {
-      if (process.env[key]?.trim()) env[key] = process.env[key].trim()
+    // Forward every Multica executor path/model override so Codex/Claude/OpenCode/…
+    // register for custom agents. Built-in Online Work still binds MC only.
+    for (const [key, value] of Object.entries(process.env)) {
+      if (!value?.trim()) continue
+      if (/^MULTICA_[A-Z0-9]+_(PATH|MODEL)$/.test(key) || key === 'MOBILE_CODER_CONFIG') env[key] = value.trim()
     }
     for (const key of ['WORKBENCH_WORK_USE_PRIVATE_MODEL','MULTICA_WORKBENCH_PI_SCRIPT','MULTICA_LLM_API_KEY','MULTICA_LLM_BASE_URL','MULTICA_LLM_DEFAULT_MODEL','MULTICA_WORKBENCH_DIAGNOSTICS_DIR']) if (process.env[key]) env[key]=process.env[key]
     if (env.MULTICA_MC_PATH) env.WORKBENCH_WORK_MC_PATH = env.MULTICA_MC_PATH

@@ -158,7 +158,7 @@ function launchEnv(remoteApi) {
     WORKBENCH_TEST_LAB: testLab ? '1' : '0',
     WORKBENCH_PORT_OFFSET: String(portOffset),
     ...(remoteApi ? { WORKBENCH_REMOTE_API: remoteApi } : {}),
-    ...(!replay ? Object.fromEntries(['MULTICA_MC_PATH', 'MULTICA_MC_MODEL', 'MOBILE_CODER_CONFIG'].filter(key => process.env[key]?.trim()).map(key => [key, process.env[key].trim()])) : {}),
+    ...(!replay ? Object.fromEntries(Object.entries(process.env).filter(([key, value]) => value?.trim() && (/^MULTICA_[A-Z0-9]+_(PATH|MODEL)$/.test(key) || key === 'MOBILE_CODER_CONFIG' || key === 'MULTICA_WORKBENCH_PI_SCRIPT')).map(([key, value]) => [key, value.trim()])) : {}),
     ...(replay && process.argv.includes('--workbench-work-mock') ? { MOBILEWORK_WORK_ADAPTER: 'mock' } : {}),
   }
 }
