@@ -16,7 +16,7 @@ const GraphSchema = z.object({
 export const AutomationSchema = z.object({
   id: z.string(),
   workspace_id: z.string(),
-  squad_id: z.string(),
+  squad_id: z.string().optional().default(""),
   title: z.string(),
   enabled: z.boolean(),
   graph_json: z.unknown(),
@@ -69,10 +69,10 @@ export async function getAutomation(ws: string, id: string) {
 export async function createAutomation(
   ws: string,
   body: {
-    squad_id: string;
     title: string;
     graph_json: RelayGraph;
     enabled?: boolean;
+    squad_id?: string;
   },
 ) {
   const a = await request(ws, "/relay/automations", AutomationSchema, body);
@@ -96,16 +96,40 @@ export async function listRuns(ws: string, id: string) {
   return request(ws, `/relay/automations/${id}/runs`, RunsSchema);
 }
 
-export const TRIGGER_OPTIONS = [
-  { value: "room.message_created", label: "群新消息" },
-  { value: "comment.created", label: "任务新评论" },
-  { value: "issue.status_changed", label: "状态变更" },
-  { value: "issue.assignee_changed", label: "负责人变更" },
-  { value: "task.completed", label: "执行成功" },
-  { value: "task.failed", label: "执行失败" },
-  { value: "schedule.at", label: "定时 · 指定时刻" },
-  { value: "schedule.every", label: "定时 · 周期" },
-  { value: "schedule.cron", label: "定时 · Cron" },
+export type TriggerCategory = "群聊" | "任务" | "执行" | "定时";
+
+export const TRIGGER_OPTIONS: {
+  value: string;
+  label: string;
+  category: TriggerCategory;
+  hint: string;
+}[] = [
+  { value: "room.message_created", label: "群新消息", category: "群聊", hint: "群里出现新消息时" },
+  { value: "room.member_joined", label: "新人入群", category: "群聊", hint: "有人加入群聊时" },
+  { value: "issue.created", label: "任务创建", category: "任务", hint: "新建任务时" },
+  { value: "comment.created", label: "任务新评论", category: "任务", hint: "任务下新增评论" },
+  { value: "issue.status_changed", label: "状态变更", category: "任务", hint: "任务状态变化" },
+  { value: "issue.assignee_changed", label: "负责人变更", category: "任务", hint: "任务负责人变化" },
+  { value: "task.completed", label: "执行成功", category: "执行", hint: "智能体任务完成" },
+  { value: "task.failed", label: "执行失败", category: "执行", hint: "智能体任务失败" },
+  { value: "schedule.at", label: "指定时刻", category: "定时", hint: "一次性定时" },
+  { value: "schedule.every", label: "周期", category: "定时", hint: "每隔 N 秒" },
+  { value: "schedule.cron", label: "Cron", category: "定时", hint: "Cron 表达式" },
+];
+
+export const TRIGGER_CATEGORIES: TriggerCategory[] = ["群聊", "任务", "执行", "定时"];
+
+export const CONTEXT_VARS = [
+  { key: "room_id", label: "群 ID" },
+  { key: "issue_id", label: "任务 ID" },
+  { key: "actor_id", label: "触发者 ID" },
+  { key: "user_id", label: "入群用户 ID" },
+  { key: "content", label: "触发正文" },
+  { key: "title", label: "任务标题" },
+  { key: "status", label: "状态" },
+  { key: "recent_messages", label: "群近期消息" },
+  { key: "room_title", label: "群名称" },
+  { key: "fact_type", label: "触发类型" },
 ] as const;
 
 export function isScheduleEvent(event: string) {
@@ -125,7 +149,12 @@ export function emptyGraph(kind: "run" | "notify" = "run"): RelayGraph {
         ? {
             id: "a1",
             type: "run",
-            config: { subject_type: "squad_leader", prompt: "", agent_id: "" },
+            config: {
+              subject_type: "agent",
+              prompt: "",
+              agent_id: "",
+              include_history: "true",
+            },
             position: { x: 420, y: 120 },
           }
         : {
@@ -155,6 +184,5 @@ export function actionSummary(graph: RelayGraph): string {
   const a = graph.nodes.find((n) => n.type === "notify" || n.type === "run");
   if (!a) return "未配置动作";
   if (a.type === "notify") return "通知成员";
-  if (String(a.config.subject_type) === "squad_leader") return "请求小队队长执行";
   return "请求智能体执行";
 }

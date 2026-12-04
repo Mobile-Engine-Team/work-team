@@ -19,9 +19,6 @@ function summary(relay: RelayNode): string {
     return String(relay.config.message || "").trim() || "通知成员";
   }
   const prompt = String(relay.config.prompt || "").trim();
-  if (String(relay.config.subject_type) === "squad_leader") {
-    return prompt ? `队长 · ${prompt.slice(0, 28)}` : "请求队长执行";
-  }
   return prompt ? prompt.slice(0, 36) : "请求智能体执行";
 }
 

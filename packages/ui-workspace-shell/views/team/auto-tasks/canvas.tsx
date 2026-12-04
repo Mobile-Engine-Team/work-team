@@ -14,11 +14,15 @@ import {
   type Node,
   type OnSelectionChangeParams,
 } from "@xyflow/react";
-import { Action, Empty, Failure, Field, Input } from "../ui";
+import { Maximize2, Minimize2 } from "lucide-react";
+import { Action, Empty, Failure } from "../ui";
 import {
+  TRIGGER_CATEGORIES,
+  TRIGGER_OPTIONS,
   createAutomation,
   emptyGraph,
   getAutomation,
+  isScheduleEvent,
   updateAutomation,
   type RelayGraph,
   type RelayNode,
@@ -29,16 +33,32 @@ import { flowNodeTypes, type FlowNodeData } from "./flow-nodes";
 type AgentOption = { id: string; name: string };
 type MemberOption = { user_id: string; name: string };
 
-const PALETTE: { type: RelayNode["type"]; label: string; hint: string }[] = [
-  { type: "trigger", label: "触发源", hint: "群消息 / 任务事件 / 定时" },
-  { type: "run", label: "请求执行", hint: "派给队长或智能体" },
-  { type: "notify", label: "通知", hint: "提醒某个成员" },
-];
+type PalettePayload =
+  | { kind: "action"; type: "run" | "notify" }
+  | { kind: "trigger"; event: string };
 
-function defaultConfig(type: RelayNode["type"]): Record<string, unknown> {
-  if (type === "trigger") return { event: "room.message_created", keyword: "" };
+function defaultTriggerConfig(event: string): Record<string, unknown> {
+  const base: Record<string, unknown> = { event, room_id: "", issue_id: "" };
+  if (isScheduleEvent(event)) {
+    base.timezone = "Asia/Shanghai";
+    if (event === "schedule.at") base.at = "";
+    if (event === "schedule.every") base.every_seconds = 300;
+    if (event === "schedule.cron") base.cron = "0 9 * * 1-5";
+  } else if (event === "room.message_created" || event === "comment.created") {
+    base.keyword = "";
+  }
+  return base;
+}
+
+function defaultConfig(type: RelayNode["type"], event?: string): Record<string, unknown> {
+  if (type === "trigger") return defaultTriggerConfig(event || "room.message_created");
   if (type === "notify") return { member_id: "", message: "" };
-  return { subject_type: "squad_leader", agent_id: "", prompt: "" };
+  return {
+    subject_type: "agent",
+    agent_id: "",
+    prompt: "",
+    include_history: "true",
+  };
 }
 
 function toFlow(graph: RelayGraph): { nodes: Node[]; edges: Edge[] } {
@@ -75,8 +95,6 @@ function fromFlow(nodes: Node[], edges: Edge[]): RelayGraph {
 
 function CanvasInner({
   workspaceId,
-  squadId,
-  squadLabel,
   autoTaskId,
   canManage,
   agents,
@@ -85,8 +103,6 @@ function CanvasInner({
   onSaved,
 }: {
   workspaceId: string;
-  squadId: string;
-  squadLabel?: string;
   autoTaskId: string;
   canManage: boolean;
   agents: AgentOption[];
@@ -101,6 +117,7 @@ function CanvasInner({
   const [loading, setLoading] = useState(!isNew);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const seed = useMemo(() => toFlow(emptyGraph()), []);
   const [nodes, setNodes, onNodesChange] = useNodesState(seed.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(seed.edges);
@@ -130,6 +147,15 @@ function CanvasInner({
     };
   }, [workspaceId, autoTaskId, isNew, setNodes, setEdges]);
 
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullscreen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [fullscreen]);
+
   const selected = nodes.find((n) => n.id === selectedId);
   const selectedRelay = selected ? (selected.data as FlowNodeData).relay : null;
 
@@ -147,7 +173,9 @@ function CanvasInner({
   const onConnect = useCallback(
     (connection: Connection) => {
       if (!canManage) return;
-      setEdges((eds) => addEdge({ ...connection, id: `e-${connection.source}-${connection.target}-${Date.now()}` }, eds));
+      setEdges((eds) =>
+        addEdge({ ...connection, id: `e-${connection.source}-${connection.target}-${Date.now()}` }, eds),
+      );
     },
     [canManage, setEdges],
   );
@@ -156,8 +184,8 @@ function CanvasInner({
     setSelectedId(params.nodes[0]?.id ?? null);
   }, []);
 
-  const onDragStart = (event: DragEvent, type: RelayNode["type"]) => {
-    event.dataTransfer.setData("application/auto-task-node", type);
+  const onDragStart = (event: DragEvent, payload: PalettePayload) => {
+    event.dataTransfer.setData("application/auto-task-node", JSON.stringify(payload));
     event.dataTransfer.effectAllowed = "move";
   };
 
@@ -169,15 +197,25 @@ function CanvasInner({
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     if (!canManage) return;
-    const type = event.dataTransfer.getData("application/auto-task-node") as RelayNode["type"];
-    if (!type) return;
+    let payload: PalettePayload | null = null;
+    try {
+      payload = JSON.parse(event.dataTransfer.getData("application/auto-task-node")) as PalettePayload;
+    } catch {
+      return;
+    }
+    if (!payload) return;
     const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    const type: RelayNode["type"] = payload.kind === "trigger" ? "trigger" : payload.type;
     const id = `${type[0]}${Date.now().toString(36)}`;
-    const relay: RelayNode = { id, type, config: defaultConfig(type) };
-    setNodes((list) => [
-      ...list,
-      { id, type, position, data: { relay } satisfies FlowNodeData },
-    ]);
+    const relay: RelayNode = {
+      id,
+      type,
+      config:
+        payload.kind === "trigger"
+          ? defaultTriggerConfig(payload.event)
+          : defaultConfig(payload.type),
+    };
+    setNodes((list) => [...list, { id, type, position, data: { relay } satisfies FlowNodeData }]);
     setSelectedId(id);
   };
 
@@ -196,7 +234,6 @@ function CanvasInner({
     try {
       if (isNew) {
         const created = await createAutomation(workspaceId, {
-          squad_id: squadId,
           title: title.trim() || "未命名自动任务",
           graph_json: graph,
           enabled: true,
@@ -218,40 +255,99 @@ function CanvasInner({
     }
   };
 
-  if (loading) return <Empty>加载画布…</Empty>;
+  if (loading) return <div className="auto-flow-loading">加载画布…</div>;
 
   return (
-    <div className="auto-flow-editor">
-      <div className="auto-task-canvas-toolbar">
-        <button type="button" onClick={onBack}>
-          ← 返回列表
-        </button>
-        <Field label="名称">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} disabled={!canManage} />
-        </Field>
-        {canManage && (
-          <Action primary disabled={saving} onClick={() => void save()}>
-            {saving ? "保存中…" : "保存"}
-          </Action>
-        )}
-      </div>
+    <div className="auto-flow-editor" data-fullscreen={fullscreen || undefined}>
+      {!fullscreen && (
+        <header className="auto-flow-bar">
+          <button type="button" className="auto-flow-bar-back" onClick={onBack}>
+            ← 列表
+          </button>
+          <input
+            className="auto-flow-bar-title"
+            aria-label="自动任务名称"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            disabled={!canManage}
+            placeholder="未命名自动任务"
+          />
+          <div className="auto-flow-bar-actions">
+            <button
+              type="button"
+              className="auto-flow-bar-ghost"
+              aria-pressed={false}
+              onClick={() => setFullscreen(true)}
+              title="画布铺满主区域"
+            >
+              <Maximize2 size={15} />
+              <span>铺满</span>
+            </button>
+            {canManage && (
+              <Action primary disabled={saving} onClick={() => void save()}>
+                {saving ? "保存中…" : "保存"}
+              </Action>
+            )}
+          </div>
+        </header>
+      )}
+      {fullscreen && (
+        <div className="auto-flow-float" role="toolbar" aria-label="画布快捷操作">
+          <button
+            type="button"
+            className="auto-flow-bar-ghost"
+            onClick={() => setFullscreen(false)}
+            title="退出铺满 (Esc)"
+          >
+            <Minimize2 size={15} />
+            <span>退出</span>
+          </button>
+          {canManage && (
+            <Action primary disabled={saving} onClick={() => void save()}>
+              {saving ? "保存中…" : "保存"}
+            </Action>
+          )}
+        </div>
+      )}
       <Failure error={error} />
-      <p className="auto-task-canvas-hint">
-        {squadLabel ? `归属小队：${squadLabel}。` : ""}
-        从左侧拖入节点，在画布上连线编排；点选节点后在右侧改配置。
-      </p>
       <div className="auto-flow-workspace">
         <aside className="auto-flow-palette" aria-label="节点面板">
-          <h3>节点</h3>
-          <p>拖到画布添加</p>
-          {PALETTE.map((item) => (
+          <h3>触发源</h3>
+          <p>按分类拖到画布</p>
+          {TRIGGER_CATEGORIES.map((cat) => (
+            <div key={cat} className="auto-flow-palette-group">
+              <strong>{cat}</strong>
+              {TRIGGER_OPTIONS.filter((o) => o.category === cat).map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  className="auto-flow-palette-item"
+                  data-kind="trigger"
+                  draggable={canManage}
+                  onDragStart={(e) => onDragStart(e, { kind: "trigger", event: item.value })}
+                  disabled={!canManage}
+                  title={item.hint}
+                >
+                  <strong>{item.label}</strong>
+                  <span>{item.hint}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+          <h3>动作</h3>
+          {(
+            [
+              { type: "run" as const, label: "请求执行", hint: "派给队长或智能体" },
+              { type: "notify" as const, label: "通知", hint: "提醒某个成员" },
+            ] as const
+          ).map((item) => (
             <button
               key={item.type}
               type="button"
               className="auto-flow-palette-item"
               data-kind={item.type}
               draggable={canManage}
-              onDragStart={(e) => onDragStart(e, item.type)}
+              onDragStart={(e) => onDragStart(e, { kind: "action", type: item.type })}
               disabled={!canManage}
             >
               <strong>{item.label}</strong>
@@ -311,8 +407,6 @@ function CanvasInner({
 
 export function AutoTaskCanvas(props: {
   workspaceId: string;
-  squadId: string;
-  squadLabel?: string;
   autoTaskId: string;
   canManage: boolean;
   agents: AgentOption[];

@@ -1,5 +1,5 @@
 import type { RelayNode } from "./api";
-import { TRIGGER_OPTIONS, isScheduleEvent } from "./api";
+import { CONTEXT_VARS, TRIGGER_CATEGORIES, TRIGGER_OPTIONS, isScheduleEvent } from "./api";
 import { Field, Input, Textarea } from "../ui";
 
 type AgentOption = { id: string; name: string };
@@ -26,25 +26,36 @@ export function TriggerNodeEditor({
           value={event}
           onChange={(e) => {
             const next = e.target.value;
-            const base: Record<string, unknown> = { event: next, room_id: cfg.room_id || "", issue_id: cfg.issue_id || "" };
+            const base: Record<string, unknown> = {
+              event: next,
+              room_id: cfg.room_id || "",
+              issue_id: cfg.issue_id || "",
+            };
             if (isScheduleEvent(next)) {
               base.timezone = cfg.timezone || "Asia/Shanghai";
               if (next === "schedule.at") base.at = cfg.at || "";
               if (next === "schedule.every") base.every_seconds = cfg.every_seconds || 300;
               if (next === "schedule.cron") base.cron = cfg.cron || "0 9 * * 1-5";
-            } else {
+            } else if (next === "room.message_created" || next === "comment.created") {
               base.keyword = cfg.keyword || "";
             }
             onChange({ ...node, config: base });
           }}
         >
-          {TRIGGER_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
+          {TRIGGER_CATEGORIES.map((cat) => (
+            <optgroup key={cat} label={cat}>
+              {TRIGGER_OPTIONS.filter((o) => o.category === cat).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </Field>
+      <p className="auto-task-field-hint">
+        {TRIGGER_OPTIONS.find((o) => o.value === event)?.hint || ""}
+      </p>
       {schedule ? (
         <>
           <Field label="时区">
@@ -72,13 +83,15 @@ export function TriggerNodeEditor({
           )}
         </>
       ) : (
-        <Field label="关键词（可选）">
-          <Input
-            value={String(cfg.keyword || "")}
-            onChange={(e) => set("keyword", e.target.value)}
-            placeholder="例如：询价"
-          />
-        </Field>
+        (event === "room.message_created" || event === "comment.created") && (
+          <Field label="关键词（可选）">
+            <Input
+              value={String(cfg.keyword || "")}
+              onChange={(e) => set("keyword", e.target.value)}
+              placeholder="例如：询价"
+            />
+          </Field>
+        )
       )}
       <Field label="绑定群 ID（可选）">
         <Input value={String(cfg.room_id || "")} onChange={(e) => set("room_id", e.target.value)} placeholder="留空=工作区内匹配" />
@@ -110,6 +123,10 @@ export function ActionNodeEditor({
   const set = (key: string, value: string) =>
     onChange({ ...node, config: { ...cfg, [key]: value } });
   const kind = node.type === "notify" ? "notify" : "run";
+  const insertVar = (key: string) => {
+    const cur = String(cfg.prompt || "");
+    set("prompt", `${cur}{{${key}}}`);
+  };
   return (
     <div className="auto-task-node" data-kind={kind}>
       <header>动作</header>
@@ -126,9 +143,10 @@ export function ActionNodeEditor({
                 nextType === "notify"
                   ? { member_id: String(cfg.member_id || ""), message: String(cfg.message || "") }
                   : {
-                      subject_type: String(cfg.subject_type || "squad_leader"),
-                      agent_id: String(cfg.agent_id || ""),
+                      subject_type: "agent",
+                      agent_id: String(cfg.agent_id || agents[0]?.id || ""),
                       prompt: String(cfg.prompt || ""),
+                      include_history: String(cfg.include_history || "true"),
                     },
             });
           }}
@@ -157,43 +175,27 @@ export function ActionNodeEditor({
             <Textarea
               value={String(cfg.message || "")}
               onChange={(e) => set("message", e.target.value)}
-              placeholder="通知正文"
+              placeholder="可用 {{room_id}} {{issue_id}} 等变量"
               rows={3}
             />
           </Field>
         </>
       ) : (
         <>
-          <Field label="执行方">
+          <Field label="执行智能体">
             <select
-              aria-label="执行方"
-              value={
-                String(cfg.subject_type) === "squad_leader"
-                  ? "squad_leader"
-                  : `agent:${String(cfg.agent_id || "")}`
+              aria-label="执行智能体"
+              value={String(cfg.agent_id || "")}
+              onChange={(e) =>
+                onChange({
+                  ...node,
+                  config: { ...cfg, subject_type: "agent", agent_id: e.target.value },
+                })
               }
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v === "squad_leader") {
-                  onChange({
-                    ...node,
-                    config: { ...cfg, subject_type: "squad_leader", agent_id: "" },
-                  });
-                } else {
-                  onChange({
-                    ...node,
-                    config: {
-                      ...cfg,
-                      subject_type: "agent",
-                      agent_id: v.replace(/^agent:/, ""),
-                    },
-                  });
-                }
-              }}
             >
-              <option value="squad_leader">小队队长</option>
+              <option value="">选择智能体</option>
               {agents.map((a) => (
-                <option key={a.id} value={`agent:${a.id}`}>
+                <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
               ))}
@@ -203,10 +205,29 @@ export function ActionNodeEditor({
             <Textarea
               value={String(cfg.prompt || "")}
               onChange={(e) => set("prompt", e.target.value)}
-              placeholder="执行时注入的说明"
-              rows={5}
+              placeholder="执行时注入的说明，可用 {{room_id}} {{recent_messages}} 等"
+              rows={6}
             />
           </Field>
+          <div className="auto-task-context-vars" aria-label="插入上下文变量">
+            <span>插入变量</span>
+            {CONTEXT_VARS.map((v) => (
+              <button key={v.key} type="button" onClick={() => insertVar(v.key)} title={v.label}>
+                {`{{${v.key}}}`}
+              </button>
+            ))}
+          </div>
+          <label className="auto-task-check">
+            <input
+              type="checkbox"
+              checked={String(cfg.include_history || "true") !== "false"}
+              onChange={(e) => set("include_history", e.target.checked ? "true" : "false")}
+            />
+            附带群近期消息（多步请求执行会共享同一触发上下文）
+          </label>
+          <p className="auto-task-field-hint">
+            同一次自动任务里，后续「请求执行」会自动带上前述说明，以及 room_id / issue_id / 近期消息等上下文，便于大模型接着做。
+          </p>
         </>
       )}
     </div>
