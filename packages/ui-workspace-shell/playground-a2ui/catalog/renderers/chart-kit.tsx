@@ -19,15 +19,37 @@ export const isNum = (v: unknown): v is number =>
 const isKey = (v: unknown): v is string | number =>
   typeof v === "string" || isNum(v);
 
-/** Long-format cartesian rows. Drops anything partial or malformed (streaming-safe). */
+function numY(value: unknown): number {
+  if (isNum(value)) return value;
+  if (typeof value === "string") {
+    const n = Number(value.replace(/%/g, "").replace(/,/g, "").trim());
+    return Number.isFinite(n) ? n : NaN;
+  }
+  return NaN;
+}
+
+/**
+ * Long-format cartesian rows. Agents freely emit x/y, label/value, name/value,
+ * etc. — normalize common shapes so charts are not stuck on "No data yet".
+ * Still drops partial/malformed rows (streaming-safe).
+ */
 export function cleanRows(data: unknown): Row[] {
   if (!Array.isArray(data)) return [];
   const out: Row[] = [];
   for (const r of data) {
-    if (!isObj(r) || !isNum(r.y) || !isKey(r.x)) continue;
+    if (!isObj(r)) continue;
+    const xCandidate =
+      (isKey(r.x) ? r.x : null) ??
+      (isKey(r.label) ? r.label : null) ??
+      (isKey(r.name) ? r.name : null) ??
+      (isKey(r.category) ? r.category : null) ??
+      (isKey(r.项目) ? r.项目 : null) ??
+      (isKey(r.key) ? r.key : null);
+    const y = numY(r.y ?? r.value ?? r.count ?? r.完成率 ?? r.rate);
+    if (xCandidate == null || !Number.isFinite(y)) continue;
     out.push({
-      x: r.x,
-      y: r.y,
+      x: xCandidate,
+      y,
       series: typeof r.series === "string" && r.series ? r.series : undefined,
     });
   }

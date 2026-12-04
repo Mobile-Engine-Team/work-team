@@ -192,9 +192,19 @@ function wrapOwn(
       if (CHILD_KEYS.has(key)) continue;
       resolved[key] = resolveDataBinding(value, input.context);
     }
+    // Own chart/map nodes also need a real box — `.a2-node` defaults to
+    // display:contents, which collapses ResponsiveContainer width to 0.
+    const needsBox =
+      name === "Chart" || name.endsWith("Chart") || name === "MapView";
     return createElement(
       "div",
-      { className: "a2-node", "data-a2-type": name },
+      {
+        className: needsBox ? "a2-node a2-std-box" : "a2-node",
+        "data-a2-type": name,
+        ...(needsBox
+          ? { style: { display: "block", width: "100%", minWidth: 0 } }
+          : null),
+      },
       createElement(
         Render as ComponentType<{
           props: Record<string, unknown>;

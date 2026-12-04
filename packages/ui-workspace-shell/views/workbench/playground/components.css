@@ -21,7 +21,10 @@
   min-width: 0;
 }
 .a2-surface-host .a2-std.a2-std-box [data-a2ui-chart],
-.a2-surface-host .a2-std.a2-std-box .recharts-responsive-container {
+.a2-surface-host .a2-std.a2-std-box .recharts-responsive-container,
+.a2-surface-host .a2-node.a2-std-box [data-a2ui-chart],
+.a2-surface-host .a2-node.a2-std-box .recharts-responsive-container,
+.a2-surface-host .a2-node.a2-std-box .ts-chart-host {
   width: 100% !important;
   min-width: 0;
 }
