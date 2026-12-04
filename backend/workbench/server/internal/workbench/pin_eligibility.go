@@ -9,11 +9,43 @@ func (r *Result) CanPinBoard() bool {
 	}
 	for _, region := range r.Dynamic.Plan.Sections {
 		section := r.Dynamic.Sections[region.ID]
-		if isBoardSurface(section) {
+		if !isBoardSurface(section) {
+			continue
+		}
+		// Data-bound boards (DataTable/List/…) must carry dataset bindings.
+		// A surface with only headers and no datasets pins as an empty shell
+		// users cannot click into.
+		if boardNeedsData(section) && !boardHasBoundData(r.Dynamic, section) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func boardNeedsData(section Section) bool {
+	for _, node := range a2uiSurfaceNodes(section) {
+		switch node["component"] {
+		case "DataTable", "List", "RecordList", "ComparisonTable":
 			return true
 		}
 	}
 	return false
+}
+
+func boardHasBoundData(d *Dynamic, section Section) bool {
+	if d == nil {
+		return false
+	}
+	if len(section.DataRefs) > 0 {
+		for _, id := range section.DataRefs {
+			if _, ok := d.Datasets[id]; !ok {
+				return false
+			}
+		}
+		return true
+	}
+	return len(d.Datasets) > 0
 }
 
 func isBoardSurface(section Section) bool {

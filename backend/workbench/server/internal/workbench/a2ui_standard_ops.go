@@ -190,68 +190,196 @@ func (d *Dynamic) standardUpdateDataModel(surfaceID, path string, value any, rea
 	if path == "" {
 		path = "/"
 	}
-	if path == "/" || path == "" {
+	if path == "/" {
 		root, ok := value.(map[string]any)
 		if !ok {
 			return fmt.Errorf("data_model_root_must_be_object")
 		}
 		if collections, ok := root["collections"].(map[string]any); ok {
-			for id, rowsAny := range collections {
-				rows, err := asRowMaps(rowsAny)
-				if err != nil {
-					return fmt.Errorf("collections/%s: %w", id, err)
-				}
-				ds := d.Datasets[id]
-				ds.ID = id
-				ds.Rows = rows
-				ds.Total = len(rows)
-				ds.Complete = true
-				d.Datasets[id] = ds
-				for _, row := range rows {
-					if rid, _ := row["id"].(string); rid != "" {
-						if ev, ok := read[rid]; ok {
-							_ = ev
-						}
-					}
-				}
+			if err := d.putCollectionTree("", collections, read); err != nil {
+				return err
 			}
 		}
-		content := d.Contents[surfaceID]
-		content.SectionID = surfaceID
-		if content.DataRefs == nil {
-			content.DataRefs = []string{}
-		}
-		seen := map[string]bool{}
-		for _, id := range content.DataRefs {
-			seen[id] = true
-		}
-		for id := range d.Datasets {
-			if !seen[id] {
-				content.DataRefs = append(content.DataRefs, id)
-				seen[id] = true
-			}
-		}
-		d.Contents[surfaceID] = content
-		sec := d.Sections[surfaceID]
-		sec.DataRefs = content.DataRefs
-		d.Sections[surfaceID] = sec
+		d.bindSurfaceDatasets(surfaceID)
 		return nil
 	}
-	// Path patches beyond root are accepted as opaque for now; full JSON Pointer
-	// patching lands with the FE MessageProcessor path.
+	// Agents often patch a single collection: path=/collections/<id>, value=[rows].
+	// Nested paths (/collections/demo/tasks) are flattened to demo_tasks so flat
+	// datasets match bindings rewritten in normalizeA2UIBindings.
+	if id, ok := strings.CutPrefix(path, "/collections/"); ok {
+		id = flattenCollectionID(strings.Trim(id, "/"))
+		if id == "" || !idPattern.MatchString(id) {
+			return fmt.Errorf("invalid_collection_path: %s", path)
+		}
+		if err := d.putCollection(id, value, read); err != nil {
+			// Scalar KPI patch: /collections/demo/stats/total → one-row collection.
+			if _, isArr := value.([]any); !isArr {
+				if err2 := d.putCollection(id, []any{map[string]any{"id": "v", "value": value}}, read); err2 == nil {
+					d.bindSurfaceDatasets(surfaceID)
+					return nil
+				}
+			}
+			return fmt.Errorf("collections/%s: %w", id, err)
+		}
+		d.bindSurfaceDatasets(surfaceID)
+		return nil
+	}
+	return fmt.Errorf("unsupported_data_model_path: %s (use / or /collections/<id>)", path)
+}
+
+// flattenCollectionID turns demo/tasks into demo_tasks (UAX-safe dataset id).
+func flattenCollectionID(id string) string {
+	id = strings.Trim(id, "/")
+	if id == "" {
+		return ""
+	}
+	parts := strings.Split(id, "/")
+	for i, p := range parts {
+		parts[i] = strings.ReplaceAll(p, "-", "_")
+	}
+	return strings.Join(parts, "_")
+}
+
+// putCollectionTree walks a possibly nested collections object. Leaf arrays
+// become datasets; nested maps continue; scalars become a one-field row.
+func (d *Dynamic) putCollectionTree(prefix string, node map[string]any, read map[string]Evidence) error {
+	for key, child := range node {
+		id := key
+		if prefix != "" {
+			id = prefix + "_" + key
+		}
+		id = flattenCollectionID(id)
+		switch v := child.(type) {
+		case map[string]any:
+			// Nested group (demo: { tasks: [...], stats: {...} }).
+			if err := d.putCollectionTree(id, v, read); err != nil {
+				return err
+			}
+		default:
+			if err := d.putCollection(id, child, read); err != nil {
+				// Scalar KPI bindings: store as a single-row collection.
+				if _, isArr := child.([]any); !isArr {
+					if err2 := d.putCollection(id, []any{map[string]any{"id": "v", "value": child}}, read); err2 != nil {
+						return fmt.Errorf("collections/%s: %w", id, err)
+					}
+					continue
+				}
+				return fmt.Errorf("collections/%s: %w", id, err)
+			}
+		}
+	}
 	return nil
+}
+
+func (d *Dynamic) putCollection(id string, rowsAny any, read map[string]Evidence) error {
+	if !idPattern.MatchString(id) {
+		return fmt.Errorf("invalid_dataset_id")
+	}
+	rows, err := asRowMaps(rowsAny)
+	if err != nil {
+		return err
+	}
+	ds := d.Datasets[id]
+	ds.ID = id
+	ds.Rows = rows
+	ds.Total = len(rows)
+	ds.Complete = true
+	d.Datasets[id] = ds
+	for _, row := range rows {
+		if rid, _ := row["id"].(string); rid != "" {
+			_ = read[rid]
+		}
+	}
+	return nil
+}
+
+func (d *Dynamic) bindSurfaceDatasets(surfaceID string) {
+	content := d.Contents[surfaceID]
+	content.SectionID = surfaceID
+	if content.DataRefs == nil {
+		content.DataRefs = []string{}
+	}
+	seen := map[string]bool{}
+	for _, id := range content.DataRefs {
+		seen[id] = true
+	}
+	for id := range d.Datasets {
+		if !seen[id] {
+			content.DataRefs = append(content.DataRefs, id)
+			seen[id] = true
+		}
+	}
+	d.Contents[surfaceID] = content
+	sec := d.Sections[surfaceID]
+	sec.DataRefs = content.DataRefs
+	d.Sections[surfaceID] = sec
+}
+
+func normalizeA2UIBindings(v any) any {
+	switch node := v.(type) {
+	case map[string]any:
+		if path, ok := node["path"].(string); ok {
+			if _, hasAt := node["@path"]; !hasAt {
+				if _, template := node["componentId"]; !template {
+					node["@path"] = path
+					delete(node, "path")
+				}
+			}
+		}
+		if path, ok := node["@path"].(string); ok {
+			node["@path"] = normalizeCollectionPath(path)
+		}
+		for key, child := range node {
+			node[key] = normalizeA2UIBindings(child)
+		}
+		return node
+	case []any:
+		for i, child := range node {
+			node[i] = normalizeA2UIBindings(child)
+		}
+		return node
+	default:
+		return v
+	}
+}
+
+// /collections/demo/tasks → /collections/demo_tasks; /collections/demo/stats/total
+// → /collections/demo_stats_total/value (scalar leaves are stored as {id,value} rows).
+func normalizeCollectionPath(path string) string {
+	rest, ok := strings.CutPrefix(path, "/collections/")
+	if !ok || rest == "" {
+		return path
+	}
+	rest = strings.Trim(rest, "/")
+	if !strings.Contains(rest, "/") {
+		return "/collections/" + strings.ReplaceAll(rest, "-", "_")
+	}
+	parts := strings.Split(rest, "/")
+	for i, p := range parts {
+		parts[i] = strings.ReplaceAll(p, "-", "_")
+	}
+	// Heuristic: last segment looks like a scalar KPI field → records/<id>/v/value.
+	last := parts[len(parts)-1]
+	if last == "total" || last == "open" || last == "done" || last == "count" || last == "value" {
+		id := strings.Join(parts, "_")
+		return "/records/" + id + "/v/value"
+	}
+	return "/collections/" + strings.Join(parts, "_")
 }
 
 func (d *Dynamic) publishStandardSurface(surfaceID, catalogID string, components []map[string]any) error {
 	if len(components) > 120 {
 		return fmt.Errorf("too_many_components")
 	}
-	for _, node := range components {
+	for i, node := range components {
 		name, _ := node["component"].(string)
 		if _, ok := standardSchemas[name]; !ok {
 			if _, legacy := a2uiSchemas[name]; !legacy {
 				return fmt.Errorf("unknown_component: %s", name)
 			}
+		}
+		if normalized, ok := normalizeA2UIBindings(node).(map[string]any); ok {
+			components[i] = normalized
 		}
 	}
 	raw, err := json.Marshal(a2uiDefinition{CatalogID: catalogID, Components: components})
