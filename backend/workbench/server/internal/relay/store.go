@@ -85,8 +85,9 @@ func (s *Store) Create(ctx context.Context, a Automation) (Automation, error) {
 	if a.ID == "" {
 		a.ID = uuidToString(dbid.NewV7())
 	}
+	// Global automations pass empty squad_id; NULLIF keeps NULL but stays text unless cast to uuid.
 	return scanAuto(s.DB.QueryRow(ctx, `INSERT INTO relay_automation(id,workspace_id,squad_id,title,enabled,graph_json,created_by)
-		VALUES($1,$2,NULLIF($3,''),$4,$5,$6,$7)
+		VALUES($1,$2,NULLIF($3,'')::uuid,$4,$5,$6,$7)
 		RETURNING id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at`,
 		a.ID, a.WorkspaceID, a.SquadID, a.Title, a.Enabled, a.GraphJSON, a.CreatedBy))
 }
