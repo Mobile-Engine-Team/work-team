@@ -14,7 +14,7 @@ type Graph struct {
 
 type Node struct {
 	ID     string         `json:"id"`
-	Type   string         `json:"type"` // trigger | notify | run | wait
+	Type   string         `json:"type"` // trigger | notify | run | wait(legacy)
 	Config map[string]any `json:"config"`
 }
 
@@ -108,7 +108,7 @@ func ValidateGraph(g Graph) error {
 		return fmt.Errorf("至少需要一个触发源")
 	}
 	if actions < 1 {
-		return fmt.Errorf("至少需要一个动作节点（通知、执行或等待）")
+		return fmt.Errorf("至少需要一个动作节点（通知或执行）")
 	}
 	return nil
 }
@@ -184,6 +184,7 @@ func ActionNodesInOrder(g Graph) []Node {
 }
 
 // ActionNodesAfter returns action nodes strictly after nodeID in graph order.
+// Prefer Successors for workflow stepping; this remains for tests / linear helpers.
 func ActionNodesAfter(g Graph, nodeID string) []Node {
 	all := ActionNodesInOrder(g)
 	if nodeID == "" {
@@ -198,4 +199,42 @@ func ActionNodesAfter(g Graph, nodeID string) []Node {
 		}
 	}
 	return nil
+}
+
+// Successors are direct outgoing action nodes (fan-out = parallel next steps).
+func Successors(g Graph, fromID string) []Node {
+	byID := map[string]Node{}
+	for _, n := range g.Nodes {
+		byID[n.ID] = n
+	}
+	var out []Node
+	seen := map[string]bool{}
+	for _, e := range g.Edges {
+		if e.From != fromID {
+			continue
+		}
+		n, ok := byID[e.To]
+		if !ok || n.Type == "trigger" || seen[n.ID] {
+			continue
+		}
+		seen[n.ID] = true
+		out = append(out, n)
+	}
+	return out
+}
+
+// EntryActions are action nodes directly connected from any trigger.
+func EntryActions(g Graph) []Node {
+	var out []Node
+	seen := map[string]bool{}
+	for _, t := range TriggerNodes(g) {
+		for _, n := range Successors(g, t.ID) {
+			if seen[n.ID] {
+				continue
+			}
+			seen[n.ID] = true
+			out = append(out, n)
+		}
+	}
+	return out
 }

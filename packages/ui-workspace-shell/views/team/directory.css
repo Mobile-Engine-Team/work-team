@@ -816,6 +816,12 @@
   color: #1f2329;
 }
 .auto-flow-palette h3:first-child { margin-top: 0; }
+.auto-flow-palette-hint {
+  margin: 0 0 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #667085;
+}
 .auto-flow-palette > p {
   margin: 0 0 10px;
   font-size: 11px;

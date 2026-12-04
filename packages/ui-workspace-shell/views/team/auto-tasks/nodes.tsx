@@ -127,9 +127,9 @@ export function WaitNodeEditor({
     onChange({ ...node, config: { ...cfg, [key]: value } });
   return (
     <div className="auto-task-node" data-kind="wait">
-      <header>等待后续事件</header>
+      <header>等待（旧节点）</header>
       <p className="auto-task-field-hint">
-        跑到这里会暂停；命中配置的事件后再从下一节点继续（同一条自动任务）。
+        新流程请用连线 +「请求执行 → 下一步何时开始」。此节点仅兼容旧画布。
       </p>
       <Field label="等待事件">
         <select aria-label="等待事件" value={event} onChange={(e) => set("event", e.target.value)}>
@@ -224,6 +224,11 @@ export function ActionNodeEditor({
                       agent_id: String(cfg.agent_id || agents[0]?.id || ""),
                       prompt: String(cfg.prompt || ""),
                       include_history: String(cfg.include_history || "true"),
+                      continue_when: String(cfg.continue_when || "task_done"),
+                      wait_event: String(cfg.wait_event || ""),
+                      status: String(cfg.status || ""),
+                      title_prefix: String(cfg.title_prefix || ""),
+                      link_parent: String(cfg.link_parent || ""),
                     },
             });
           }}
@@ -302,8 +307,91 @@ export function ActionNodeEditor({
             />
             附带群近期消息（多步请求执行会共享同一触发上下文）
           </label>
+          <Field label="下一步何时开始">
+            <select
+              aria-label="下一步何时开始"
+              value={
+                String(cfg.continue_when || "") === "event" || String(cfg.wait_event || "")
+                  ? "event"
+                  : String(cfg.continue_when || "task_done")
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "event") {
+                  onChange({
+                    ...node,
+                    config: {
+                      ...cfg,
+                      continue_when: "event",
+                      wait_event: String(cfg.wait_event || "issue.status_changed"),
+                      status: String(cfg.status || "in_review"),
+                      title_prefix: String(cfg.title_prefix || ""),
+                      link_parent: String(cfg.link_parent || "false"),
+                    },
+                  });
+                  return;
+                }
+                onChange({
+                  ...node,
+                  config: {
+                    ...cfg,
+                    continue_when: v,
+                    wait_event: "",
+                    status: "",
+                    title_prefix: "",
+                    link_parent: "",
+                  },
+                });
+              }}
+            >
+              <option value="task_done">本步智能体执行完成后再走连线</option>
+              <option value="event">等到业务事件后再走连线</option>
+              <option value="immediate">不等待，立刻走连线</option>
+            </select>
+          </Field>
+          {(String(cfg.continue_when || "") === "event" || String(cfg.wait_event || "")) && (
+            <>
+              <Field label="等待事件">
+                <select
+                  aria-label="等待事件"
+                  value={String(cfg.wait_event || "issue.status_changed")}
+                  onChange={(e) => set("wait_event", e.target.value)}
+                >
+                  {WAIT_EVENT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {String(cfg.wait_event || "issue.status_changed") === "issue.status_changed" && (
+                <Field label="目标状态">
+                  <Input
+                    value={String(cfg.status || "")}
+                    onChange={(e) => set("status", e.target.value)}
+                    placeholder="如 in_review / done"
+                  />
+                </Field>
+              )}
+              <Field label="标题需包含（可选）">
+                <Input
+                  value={String(cfg.title_prefix || "")}
+                  onChange={(e) => set("title_prefix", e.target.value)}
+                  placeholder="如 [FIX]"
+                />
+              </Field>
+              <label className="auto-task-check">
+                <input
+                  type="checkbox"
+                  checked={String(cfg.link_parent || "") === "true"}
+                  onChange={(e) => set("link_parent", e.target.checked ? "true" : "false")}
+                />
+                关联父任务（子任务标题/描述须含本步开始时的任务 ID）
+              </label>
+            </>
+          )}
           <p className="auto-task-field-hint">
-            同一次自动任务里，后续「请求执行」会带上前述说明与变量替换结果；指令不会用你的账号发到群里，智能体最终回复才会出现在群聊。
+            工作流靠连线排队：A→B 表示 A 按上面规则完成后再跑 B；从 A 拉两条线到 B、C 表示并行。指令不会用你的账号发到群里。
           </p>
         </>
       )}

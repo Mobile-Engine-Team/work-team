@@ -65,31 +65,46 @@ func TestFlatCreateRoundTrip(t *testing.T) {
 	}
 }
 
-func TestValidateGraphWait(t *testing.T) {
+func TestSuccessorsFanOut(t *testing.T) {
 	g := Graph{
 		Nodes: []Node{
 			{ID: "t1", Type: "trigger", Config: map[string]any{"event": FactCommentCreated}},
-			{ID: "r1", Type: "run", Config: map[string]any{"agent_id": "a", "prompt": "建 FIX"}},
-			{ID: "w1", Type: "wait", Config: map[string]any{"event": FactIssueStatus, "status": "in_review", "title_prefix": "[FIX]", "link_parent": "true"}},
+			{ID: "r1", Type: "run", Config: map[string]any{"agent_id": "a", "prompt": "建 FIX", "continue_when": "event", "wait_event": FactIssueStatus, "status": "in_review"}},
 			{ID: "r2", Type: "run", Config: map[string]any{"agent_id": "a", "prompt": "初审"}},
+			{ID: "n1", Type: "notify", Config: map[string]any{"member_id": "u1", "message": "hi"}},
 		},
-		Edges: []Edge{{From: "t1", To: "r1"}, {From: "r1", To: "w1"}, {From: "w1", To: "r2"}},
+		Edges: []Edge{{From: "t1", To: "r1"}, {From: "r1", To: "r2"}, {From: "r1", To: "n1"}},
 	}
 	if err := ValidateGraph(g); err != nil {
 		t.Fatal(err)
 	}
-	after := ActionNodesAfter(g, "w1")
-	if len(after) != 1 || after[0].ID != "r2" {
-		t.Fatalf("after wait = %#v", after)
+	entry := EntryActions(g)
+	if len(entry) != 1 || entry[0].ID != "r1" {
+		t.Fatalf("entry=%#v", entry)
 	}
-	if err := ValidateGraph(Graph{
-		Nodes: []Node{
-			{ID: "t1", Type: "trigger", Config: map[string]any{"event": FactCommentCreated}},
-			{ID: "w1", Type: "wait", Config: map[string]any{}},
-		},
-		Edges: []Edge{{From: "t1", To: "w1"}},
-	}); err == nil {
-		t.Fatal("expected wait event required")
+	next := Successors(g, "r1")
+	if len(next) != 2 {
+		t.Fatalf("fan-out want 2 got %#v", next)
+	}
+}
+
+func TestContinueMatch(t *testing.T) {
+	taskDone := continueMatch(Node{Type: "run", Config: map[string]any{}}, "task-1")
+	if str(taskDone["event"]) != FactTaskCompleted || str(taskDone["task_id"]) != "task-1" {
+		t.Fatalf("task_done=%#v", taskDone)
+	}
+	if continueMatch(Node{Type: "run", Config: map[string]any{"continue_when": "immediate"}}, "task-1") != nil {
+		t.Fatal("immediate should skip wait")
+	}
+	ev := continueMatch(Node{Type: "run", Config: map[string]any{
+		"continue_when": "event",
+		"wait_event":    FactIssueStatus,
+		"status":        "in_review",
+		"title_prefix":  "[FIX]",
+		"link_parent":   "true",
+	}}, "task-1")
+	if str(ev["event"]) != FactIssueStatus || str(ev["status"]) != "in_review" {
+		t.Fatalf("event=%#v", ev)
 	}
 }
 

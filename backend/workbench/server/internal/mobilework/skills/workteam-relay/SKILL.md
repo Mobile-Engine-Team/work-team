@@ -6,7 +6,7 @@ allowed-tools: Bash(workteam relay *)
 
 # workteam-relay
 
-配置**工作区全局**自动任务：监听群消息/任务事实/**定时器**，命中后通知人、请求智能体执行，或**等待**后续事件再续跑（画布 `wait` 节点）。
+配置**工作区全局**自动任务：监听群消息/任务事实/**定时器**，命中后通知人或请求智能体执行。
 
 命令入口：`workteam relay …`（与 `workteam` 同二进制）。
 
@@ -14,6 +14,13 @@ allowed-tools: Bash(workteam relay *)
 
 用户说「建自动任务 / 询价就让助手回复 / 状态变更就通知我 / 每天九点跑一次 / 新人入群总结」等时用本技能。
 不要用本技能发送聊天消息；消息仍只读（`session messages`）。
+
+## 工作流语义（画布）
+
+- **连线 = 排队**：A→B 表示 A 完成后再跑 B（默认等本步智能体 `task.completed`）。
+- **多线 = 并行**：从同一节点拉出多条边，下游同时启动。
+- **下一步时机**在「请求执行」上配置：`task_done`（默认）/ `event`（等到状态变更等）/ `immediate`。
+- 不要再加独立「等待」节点；旧图画布里的 wait 仍兼容。
 
 ## 对话创建流程
 
@@ -77,5 +84,3 @@ workteam relay create --title 新人入群总结 \
 | Cron | `schedule.cron` + `--cron` + `--timezone` |
 
 提示词可用变量：`{{room_id}}` `{{issue_id}}` `{{parent_issue_id}}` `{{actor_id}}` `{{user_id}}` `{{content}}` `{{recent_messages}}` 等；多步「请求执行」会共享触发上下文与前述说明。
-
-画布可插入「等待」节点：暂停本轮，等状态变更/执行完成等事实命中后再从下一节点继续（`title_prefix` / `link_parent` 用于对上异步新建的子任务）。

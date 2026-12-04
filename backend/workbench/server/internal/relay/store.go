@@ -281,6 +281,12 @@ func (s *Store) TryConsumeWait(ctx context.Context, id string) (bool, error) {
 	return tag.RowsAffected() > 0, nil
 }
 
+func (s *Store) CountOpenWaits(ctx context.Context, runID string) (int, error) {
+	var n int
+	err := s.DB.QueryRow(ctx, `SELECT count(*)::int FROM relay_wait WHERE run_id=$1::uuid AND consumed_at IS NULL`, runID).Scan(&n)
+	return n, err
+}
+
 type ScheduleDue struct {
 	AutomationID string
 	NodeID       string

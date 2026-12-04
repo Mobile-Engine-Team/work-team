@@ -75,6 +75,15 @@ func MatchWait(cfg map[string]any, fact Fact, bag map[string]string, db DB, ctx 
 	if event == "" || event != fact.Type {
 		return false
 	}
+	if tid := strings.TrimSpace(str(cfg["task_id"])); tid != "" {
+		got := ""
+		if fact.Payload != nil {
+			got = str(fact.Payload["task_id"])
+		}
+		if got != tid {
+			return false
+		}
+	}
 	if room := str(cfg["room_id"]); room != "" && room != fact.RoomID {
 		return false
 	}

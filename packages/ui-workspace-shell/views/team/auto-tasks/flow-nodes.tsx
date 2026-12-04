@@ -29,7 +29,19 @@ function summary(relay: RelayNode): string {
     return bits.join(" · ");
   }
   const prompt = String(relay.config.prompt || "").trim();
-  return prompt ? prompt.slice(0, 36) : "请求智能体执行";
+  const when = String(relay.config.continue_when || "");
+  const waitEvent = String(relay.config.wait_event || "").trim();
+  let gate = "";
+  if (when === "immediate") gate = "立刻继续";
+  else if (when === "event" || waitEvent) {
+    const label =
+      WAIT_EVENT_OPTIONS.find((o) => o.value === waitEvent)?.label || waitEvent || "业务事件";
+    gate = `等到${label}`;
+  } else {
+    gate = "做完再继续";
+  }
+  const body = prompt ? prompt.slice(0, 28) : "请求智能体执行";
+  return `${body} · ${gate}`;
 }
 
 function FlowCard({

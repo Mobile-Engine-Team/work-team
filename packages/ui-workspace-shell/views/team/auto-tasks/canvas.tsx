@@ -34,7 +34,7 @@ type AgentOption = { id: string; name: string };
 type MemberOption = { user_id: string; name: string };
 
 type PalettePayload =
-  | { kind: "action"; type: "run" | "notify" | "wait" }
+  | { kind: "action"; type: "run" | "notify" }
   | { kind: "trigger"; event: string };
 
 function defaultTriggerConfig(event: string): Record<string, unknown> {
@@ -54,6 +54,7 @@ function defaultConfig(type: RelayNode["type"], event?: string): Record<string, 
   if (type === "trigger") return defaultTriggerConfig(event || "room.message_created");
   if (type === "notify") return { member_id: "", message: "" };
   if (type === "wait") {
+    // Legacy only — not offered in palette; edges + continue_when replace this.
     return {
       event: "issue.status_changed",
       status: "in_review",
@@ -67,6 +68,7 @@ function defaultConfig(type: RelayNode["type"], event?: string): Record<string, 
     agent_id: "",
     prompt: "",
     include_history: "true",
+    continue_when: "task_done",
   };
 }
 
@@ -344,11 +346,11 @@ function CanvasInner({
             </div>
           ))}
           <h3>动作</h3>
+          <p className="auto-flow-palette-hint">连线=做完再往下；从同一节点拉多条线=并行</p>
           {(
             [
-              { type: "run" as const, label: "请求执行", hint: "派给队长或智能体" },
-              { type: "notify" as const, label: "通知", hint: "提醒某个成员" },
-              { type: "wait" as const, label: "等待", hint: "暂停，等后续事件再继续" },
+              { type: "run" as const, label: "请求执行", hint: "派给智能体；默认做完再走下一边" },
+              { type: "notify" as const, label: "通知", hint: "提醒某个成员（立刻继续）" },
             ] as const
           ).map((item) => (
             <button

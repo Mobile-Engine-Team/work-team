@@ -242,6 +242,10 @@ func (e *Engine) finishAfterExecute(ctx context.Context, runID, reason string) {
 		_ = e.Store.PauseRun(ctx, runID)
 		return
 	}
+	if open, err := e.Store.CountOpenWaits(ctx, runID); err == nil && open > 0 {
+		_ = e.Store.PauseRun(ctx, runID)
+		return
+	}
 	status := "completed"
 	if reason != "" {
 		status = "failed"
@@ -257,15 +261,29 @@ func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) 
 	return e.executeFrom(ctx, a, g, fact, "", "", nil)
 }
 
+// executeFrom runs the workflow frontier: afterNodeID=="" starts from trigger
+// successors; otherwise continues from that node's outgoing edges (fan-out = parallel).
 func (e *Engine) executeFrom(ctx context.Context, a Automation, g Graph, fact Fact, runID, afterNodeID string, seed *ContextBag) string {
 	bag := seed
 	if bag == nil {
 		bag = buildContextBag(fact)
 		bag.enrichLabels(ctx, e.DB, a.WorkspaceID)
 	}
-	nodes := ActionNodesAfter(g, afterNodeID)
-	needHistory := fact.RoomID != "" && bag.History == ""
-	for _, n := range nodes {
+	var frontier []Node
+	if afterNodeID == "" {
+		frontier = EntryActions(g)
+	} else {
+		frontier = Successors(g, afterNodeID)
+	}
+	return e.executeFrontier(ctx, a, g, fact, runID, frontier, bag)
+}
+
+func (e *Engine) executeFrontier(ctx context.Context, a Automation, g Graph, fact Fact, runID string, frontier []Node, bag *ContextBag) string {
+	if len(frontier) == 0 {
+		return ""
+	}
+	needHistory := fact.RoomID != "" && (bag == nil || bag.History == "")
+	for _, n := range frontier {
 		if n.Type == "run" && str(n.Config["include_history"]) != "false" {
 			needHistory = true
 		}
@@ -273,17 +291,54 @@ func (e *Engine) executeFrom(ctx context.Context, a Automation, g Graph, fact Fa
 	if needHistory && fact.RoomID != "" {
 		bag.ensureHistory(ctx, e.DB, fact.RoomID, 40)
 	}
-	for _, n := range nodes {
+
+	waiting := false
+	var waitIDs []string
+	for _, n := range frontier {
 		switch n.Type {
 		case "notify":
 			if err := e.doNotify(ctx, a, n, fact, bag); err != nil {
 				return err.Error()
 			}
+			// Notify is sync — immediately walk its successors (still same bag).
+			if reason := e.executeFrontier(ctx, a, g, fact, runID, Successors(g, n.ID), bag); reason != "" {
+				if strings.HasPrefix(reason, "waiting:") {
+					waiting = true
+					waitIDs = append(waitIDs, strings.TrimPrefix(reason, "waiting:"))
+					continue
+				}
+				return reason
+			}
 		case "run":
-			if err := e.doRun(ctx, a, n, fact, bag); err != nil {
+			taskID, err := e.doRun(ctx, a, n, fact, bag)
+			if err != nil {
 				return err.Error()
 			}
-		case "wait":
+			next := Successors(g, n.ID)
+			match := continueMatch(n, taskID)
+			if len(next) == 0 {
+				match = nil // leaf — no edge to gate
+			}
+			if match == nil {
+				if reason := e.executeFrontier(ctx, a, g, fact, runID, next, bag); reason != "" {
+					if strings.HasPrefix(reason, "waiting:") {
+						waiting = true
+						waitIDs = append(waitIDs, strings.TrimPrefix(reason, "waiting:"))
+						continue
+					}
+					return reason
+				}
+				continue
+			}
+			if runID == "" {
+				return "run continue requires run id"
+			}
+			if err := e.Store.CreateWait(ctx, a.ID, a.WorkspaceID, runID, n.ID, match, bag); err != nil {
+				return err.Error()
+			}
+			waiting = true
+			waitIDs = append(waitIDs, n.ID)
+		case "wait": // legacy graphs only — prefer continue_when on run
 			if runID == "" {
 				return "wait node requires run id"
 			}
@@ -294,10 +349,46 @@ func (e *Engine) executeFrom(ctx context.Context, a Automation, g Graph, fact Fa
 			if err := e.Store.CreateWait(ctx, a.ID, a.WorkspaceID, runID, n.ID, match, bag); err != nil {
 				return err.Error()
 			}
-			return "waiting:" + n.ID
+			waiting = true
+			waitIDs = append(waitIDs, n.ID)
 		}
 	}
+	if waiting {
+		if len(waitIDs) == 1 {
+			return "waiting:" + waitIDs[0]
+		}
+		return "waiting:" + strings.Join(waitIDs, ",")
+	}
 	return ""
+}
+
+// continueMatch decides how a run node gates its outgoing edges.
+// Default: wait for this agent_task to complete. Optional wait_event waits on a
+// domain fact instead (e.g. child issue → in_review). immediate skips waiting.
+func continueMatch(n Node, taskID string) map[string]any {
+	mode := strings.TrimSpace(str(n.Config["continue_when"]))
+	waitEvent := strings.TrimSpace(str(n.Config["wait_event"]))
+	if mode == "immediate" {
+		return nil
+	}
+	if mode == "event" || waitEvent != "" {
+		event := waitEvent
+		if event == "" {
+			event = FactIssueStatus
+		}
+		m := map[string]any{"event": event}
+		for _, k := range []string{"status", "title_prefix", "link_parent", "same_issue", "keyword", "room_id"} {
+			if v := str(n.Config[k]); v != "" {
+				m[k] = v
+			}
+		}
+		return m
+	}
+	// default / task_done
+	if taskID == "" {
+		return nil // room runs have no task row — continue immediately
+	}
+	return map[string]any{"event": FactTaskCompleted, "task_id": taskID}
 }
 
 func (e *Engine) doNotify(ctx context.Context, a Automation, n Node, fact Fact, bag *ContextBag) error {
@@ -320,22 +411,22 @@ func (e *Engine) doNotify(ctx context.Context, a Automation, n Node, fact Fact, 
 	return err
 }
 
-func (e *Engine) doRun(ctx context.Context, a Automation, n Node, fact Fact, bag *ContextBag) error {
+func (e *Engine) doRun(ctx context.Context, a Automation, n Node, fact Fact, bag *ContextBag) (string, error) {
 	prompt := strings.TrimSpace(str(n.Config["prompt"]))
 	if prompt == "" {
-		return fmt.Errorf("skip:执行缺少提示词")
+		return "", fmt.Errorf("skip:执行缺少提示词")
 	}
 	agentID := str(n.Config["agent_id"])
 	if str(n.Config["subject_type"]) == "squad_leader" {
 		if a.SquadID == "" {
-			return fmt.Errorf("skip:全局自动任务请指定智能体，不能用小队队长")
+			return "", fmt.Errorf("skip:全局自动任务请指定智能体，不能用小队队长")
 		}
 		err := e.DB.QueryRow(ctx, `SELECT leader_id::text FROM squad WHERE id=$1 AND workspace_id=$2 AND archived_at IS NULL`, a.SquadID, a.WorkspaceID).Scan(&agentID)
 		if err != nil || agentID == "" {
-			return fmt.Errorf("skip:无法解析小队队长")
+			return "", fmt.Errorf("skip:无法解析小队队长")
 		}
 	} else if agentID == "" {
-		return fmt.Errorf("skip:执行缺少智能体")
+		return "", fmt.Errorf("skip:执行缺少智能体")
 	}
 	includeHistory := str(n.Config["include_history"]) != "false"
 	if bag == nil {
@@ -348,15 +439,15 @@ func (e *Engine) doRun(ctx context.Context, a Automation, n Node, fact Fact, bag
 	// Remember the expanded instruction for later run nodes — not the raw {{vars}} template.
 	bag.PrevRuns = append(bag.PrevRuns, renderTemplate(prompt, bag.Vars))
 	if fact.Type == FactRoomMessage && fact.RoomID != "" {
-		return e.enqueueRoomRun(ctx, a, fact, agentID, content)
+		return "", e.enqueueRoomRun(ctx, a, fact, agentID, content)
 	}
 	if fact.IssueID != "" {
 		return e.enqueueIssueRun(ctx, a, fact, agentID, content)
 	}
 	if fact.RoomID != "" {
-		return e.enqueueRoomRun(ctx, a, fact, agentID, content)
+		return "", e.enqueueRoomRun(ctx, a, fact, agentID, content)
 	}
-	return fmt.Errorf("skip:缺少可写回的群或任务")
+	return "", fmt.Errorf("skip:缺少可写回的群或任务")
 }
 
 func (e *Engine) enqueueRoomRun(ctx context.Context, a Automation, fact Fact, agentID, content string) error {
@@ -379,14 +470,11 @@ func (e *Engine) enqueueRoomRun(ctx context.Context, a Automation, fact Fact, ag
 	return err
 }
 
-func (e *Engine) enqueueIssueRun(ctx context.Context, a Automation, fact Fact, agentID, content string) error {
-	// Post an agent-bound comment request via issue_run path: create a member
-	// comment that mentions the agent is heavy; instead enqueue a task with
-	// wakeup-like context when TaskService is unavailable from this package.
+func (e *Engine) enqueueIssueRun(ctx context.Context, a Automation, fact Fact, agentID, content string) (string, error) {
 	var runtime string
 	err := e.DB.QueryRow(ctx, `SELECT runtime_id::text FROM agent WHERE id=$1::uuid AND workspace_id=$2::uuid AND archived_at IS NULL AND runtime_id IS NOT NULL`, agentID, a.WorkspaceID).Scan(&runtime)
 	if err != nil || runtime == "" {
-		return fmt.Errorf("skip:智能体未绑定运行时")
+		return "", fmt.Errorf("skip:智能体未绑定运行时")
 	}
 	origin := a.CreatedBy
 	ctxJSON, _ := json.Marshal(map[string]any{
@@ -395,10 +483,12 @@ func (e *Engine) enqueueIssueRun(ctx context.Context, a Automation, fact Fact, a
 		"issue_id":            fact.IssueID,
 		"instruction":         content,
 	})
-	_, err = e.DB.Exec(ctx, `INSERT INTO agent_task_queue(agent_id,runtime_id,issue_id,initiator_user_id,originator_user_id,accountable_user_id,originator_source,context,status)
-		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$4::uuid,$4::uuid,'rule_owner',$5::jsonb,'queued')`,
-		agentID, runtime, fact.IssueID, origin, ctxJSON)
-	return err
+	var taskID string
+	err = e.DB.QueryRow(ctx, `INSERT INTO agent_task_queue(agent_id,runtime_id,issue_id,initiator_user_id,originator_user_id,accountable_user_id,originator_source,context,status)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$4::uuid,$4::uuid,'rule_owner',$5::jsonb,'queued')
+		RETURNING id::text`,
+		agentID, runtime, fact.IssueID, origin, ctxJSON).Scan(&taskID)
+	return taskID, err
 }
 
 func nullif(s string) any {
