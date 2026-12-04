@@ -24,21 +24,16 @@
   line-height: 1.65;
   min-width: 0;
 }
-/* Standard A2UI boards: playground CopilotKit surface chrome. */
-.wb-a2ui.wb-a2ui-standard {
-  --a2-panel: oklch(1 0 0);
-  background: oklch(0.992 0.0015 285);
-  border: 1px solid oklch(0.21 0.012 285 / 9%);
-  box-shadow:
-    0 1px 2px oklch(0.21 0.012 285 / 6%),
-    0 1px 3px oklch(0.21 0.012 285 / 4%);
+/* Standard A2UI boards: let CopilotKit/playground surface own the chrome. */
+.wb-result.wb-a2ui.wb-a2ui-standard {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 8px 2px 4px;
+  border-radius: 0;
 }
-[data-theme="dark"] .wb-a2ui.wb-a2ui-standard,
-.dark .wb-a2ui.wb-a2ui-standard {
-  --a2-panel: oklch(0.172 0.005 285);
-  background: oklch(0.145 0.004 285);
-  border-color: oklch(1 0 0 / 7.5%);
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 4%), 0 1px 2px oklch(0 0 0 / 30%);
+.wb-a2ui.wb-a2ui-standard .wb-regions {
+  gap: 16px;
 }
 .wb-a2ui.wb-a2ui-standard .wb-region-card,
 .wb-a2ui.wb-a2ui-standard .wb-region-plain,
@@ -47,6 +42,15 @@
   border: 0;
   box-shadow: none;
   padding: 0;
+  border-radius: 0;
+}
+.wb-a2ui.wb-a2ui-standard .wb-region > h3 {
+  display: none;
+}
+.wb-a2ui.wb-a2ui-standard .a2-surface-host {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 [data-theme="dark"] .wb-a2ui {
   --a2-canvas: var(--mw-page);

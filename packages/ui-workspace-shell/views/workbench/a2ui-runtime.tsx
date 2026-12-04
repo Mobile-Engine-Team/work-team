@@ -23,7 +23,8 @@ export function createAnswerSurface(
     onAction,
     { version: "v1.0", errorHandler: (error) => errors.push(error) },
   );
-  const surfaceId = `a${answer.attemptId}_${section.id}`;
+  // Host MessageProcessor is UAX #31; section ids from CopilotKit often use hyphens.
+  const surfaceId = `a${answer.attemptId}_${section.id}`.replace(/-/g, "_");
   let seq = -1;
   let disposed = false;
   const attempt = answer.attemptId;

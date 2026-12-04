@@ -4,6 +4,7 @@ import document from "./answer-catalog.json";
 import standardDocument from "./standard-catalog.json";
 import type { DynamicAnswer, DynamicSection } from "./dynamic-contract";
 import { distributionSchema } from "./a2ui-distribution";
+import { repairComponent } from "../../playground-a2ui/a2ui/repair";
 export const A2UI_SDK = "workbench-a2ui@1";
 export const A2UI_RUNTIME = "a2ui@1.0/react@0.15.0";
 export const ANSWER_CATALOG_ID = document.catalogId;
@@ -43,9 +44,23 @@ export function a2uiData(answer: DynamicAnswer, section: DynamicSection) {
     section.dataRefs?.length
       ? section.dataRefs
       : Object.keys(answer.datasets || {});
+  const catalogId =
+    section.surface &&
+    typeof section.surface === "object" &&
+    "catalogId" in (section.surface as object)
+      ? String((section.surface as { catalogId?: unknown }).catalogId ?? "")
+      : "";
+  const progressive =
+    section.runtime === "a2ui@1.0/standard" || isStandardCatalog(catalogId);
   for (const id of refs) {
     const ds = answer.datasets[id];
-    if (!ds) throw Error("unknown_dataset");
+    // Standard boards may bind a collection before rows land; paint empty.
+    if (!ds) {
+      if (!progressive) throw Error("unknown_dataset");
+      records[id] = {};
+      collections[id] = [];
+      continue;
+    }
     records[id] = Object.fromEntries(
       ds.rows.map((row) => [String(row.id), row]),
     );
@@ -71,9 +86,86 @@ export function a2uiData(answer: DynamicAnswer, section: DynamicSection) {
 // Properties whose values must be canonical server-normalized bindings.
 const TRUSTED = ["text", "rows", "value", "evidenceIds", "factIds", "data"];
 // `data` is only read through JSON pointers, so any snapshot shape is accepted.
+
+type SurfaceComp = { id: string; component: string } & Record<string, unknown>;
+
+/**
+ * `@a2ui/web_core` MessageProcessor enforces UAX #31 ids (no hyphens).
+ * CopilotKit agents commonly emit `stat-total` / `demo-board-1`; rewrite for
+ * the host processor without changing the on-wire answer payload.
+ */
+function hostSafeIds(components: SurfaceComp[]): SurfaceComp[] {
+  const map = new Map<string, string>();
+  for (const c of components) {
+    const next = c.id.replace(/-/g, "_");
+    if (next !== c.id) map.set(c.id, next);
+  }
+  if (!map.size) return components;
+  const rewrite = (value: unknown): unknown => {
+    if (typeof value === "string") return map.get(value) ?? value;
+    if (Array.isArray(value)) return value.map(rewrite);
+    if (value && typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      if (
+        typeof obj.componentId === "string" &&
+        typeof obj.path === "string" &&
+        map.has(obj.componentId)
+      )
+        return { ...obj, componentId: map.get(obj.componentId) };
+      return Object.fromEntries(
+        Object.entries(obj).map(([k, v]) => [k, rewrite(v)]),
+      );
+    }
+    return value;
+  };
+  return components.map(
+    (c) =>
+      rewrite({ ...c, id: map.get(c.id) ?? c.id }) as SurfaceComp,
+  );
+}
+
+/**
+ * Standard / playground path: CopilotKit's repair (upgradeBindings + Zod coerce),
+ * not the workbench's hand-rolled binding rules. Keeps architecture
+ * (DynamicAnswer → MessageProcessor) unchanged.
+ */
+function validateStandardA2ui(
+  definition: SurfaceDefinition,
+): SurfaceDefinition {
+  const repaired: SurfaceComp[] = [];
+  for (const raw of definition.components) {
+    const node = raw as SurfaceComp;
+    if (!standardA2uiCatalog.components.has(node.component))
+      throw Error("unknown_component");
+    const { component } = repairComponent(
+      node as { id: string; component: string } & Record<string, unknown>,
+    );
+    repaired.push(component as SurfaceComp);
+  }
+  const components = hostSafeIds(repaired);
+  const nodes = new Map(components.map((n) => [n.id, n]));
+  if (nodes.size !== components.length) throw Error("duplicate_component");
+  const seen = new Set<string>();
+  const walk = (id: string, depth: number) => {
+    const n = nodes.get(id);
+    if (!n || seen.has(id) || depth > 12) throw Error("invalid_graph");
+    seen.add(id);
+    if (n.children !== undefined)
+      z.array(componentId)
+        .max(80)
+        .parse(n.children)
+        .forEach((c) => walk(c, depth + 1));
+  };
+  walk("root", 0);
+  if (seen.size !== nodes.size) throw Error("unreachable_components");
+  return { catalogId: definition.catalogId, components };
+}
+
 export function validateA2ui(raw: unknown, data: unknown) {
   const definition = a2uiSurfaceSchema.parse(raw);
-  const standard = isStandardCatalog(definition.catalogId);
+  if (isStandardCatalog(definition.catalogId))
+    return validateStandardA2ui(definition);
+
   const nodes = new Map(definition.components.map((n) => [n.id, n]));
   if (nodes.size !== definition.components.length)
     throw Error("duplicate_component");
@@ -91,24 +183,11 @@ export function validateA2ui(raw: unknown, data: unknown) {
   const bindingPath = (v: object) => {
     if (Object.hasOwn(v, "@path"))
       return z.object({ "@path": z.string() }).strict().parse(v)["@path"];
-    if (standard && Object.hasOwn(v, "path"))
-      return z.object({ path: z.string() }).strict().parse(v).path;
   };
   const visitValue = (v: unknown, key: string): void => {
     if (v && typeof v === "object" && !Array.isArray(v)) {
       const path = bindingPath(v);
       if (path) {
-        if (standard) {
-          if (key === "rows" && !/^\/collections\/[^/]+$/.test(path))
-            throw Error("out_of_scope_binding");
-          // Allow unresolved paths while ops are still streaming in.
-          try {
-            pointer(path);
-          } catch {
-            /* progressive */
-          }
-          return;
-        }
         const patterns: Record<string, RegExp> = {
           rows: /^\/collections\/[^/]+$/,
           value: /^\/(records\/[^/]+\/[^/]+\/[^/]+|facts\/[^/]+\/value)$/,
@@ -132,8 +211,7 @@ export function validateA2ui(raw: unknown, data: unknown) {
           throw Error("distribution_requires_data");
         return;
       }
-      if (!standard && TRUSTED.includes(key))
-        throw Error("trusted_binding_required");
+      if (TRUSTED.includes(key)) throw Error("trusted_binding_required");
       for (const [k, x] of Object.entries(v)) {
         if (
           [
@@ -142,18 +220,17 @@ export function validateA2ui(raw: unknown, data: unknown) {
             "prototype",
             "@call",
             "call",
-            ...(standard ? [] : ["path"]),
+            "path",
           ].includes(k)
         )
           throw Error("forbidden_property");
         visitValue(x, k);
       }
-    } else if (Array.isArray(v) && (standard || !TRUSTED.includes(key)))
+    } else if (Array.isArray(v) && !TRUSTED.includes(key))
       v.forEach((x) => visitValue(x, key));
-    else if (!standard && TRUSTED.includes(key))
-      throw Error("trusted_binding_required");
+    else if (TRUSTED.includes(key)) throw Error("trusted_binding_required");
   };
-  const catalog = catalogFor(definition.catalogId);
+  const catalog = a2uiCatalog;
   for (const node of definition.components) {
     const api = catalog.components.get(node.component);
     if (!api) throw Error("unknown_component");

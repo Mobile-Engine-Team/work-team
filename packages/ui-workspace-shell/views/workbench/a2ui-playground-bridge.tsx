@@ -1,4 +1,10 @@
-import { createElement, type ComponentType, type ReactNode } from "react";
+import {
+  createElement,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { Catalog } from "@a2ui/web_core/catalog";
 import { createComponentImplementation } from "@a2ui/react";
 import { standardUI } from "@copilotkit/react-core/v2/generative-ui";
@@ -15,7 +21,13 @@ import { BlueprintFrame } from "../../playground-a2ui/catalog/renderers/blueprin
 import { DesignSystemProvider } from "../../playground-a2ui/design-systems/context";
 import type { RendererProps as A2RendererProps } from "./a2ui-ui";
 
-const ownRenderers: Record<string, (p: { props: Record<string, unknown> }) => ReactNode> = {
+const ownRenderers: Record<
+  string,
+  (p: {
+    props: Record<string, unknown>;
+    context: A2RendererProps["context"];
+  }) => ReactNode
+> = {
   ...layoutRenderers,
   ...contentRenderers,
   ...dataRenderers,
@@ -75,8 +87,98 @@ function resolveTree(
   return value;
 }
 
-function wrapOwn(name: string, Render: (p: { props: Record<string, unknown> }) => ReactNode) {
+function isPathBinding(value: unknown): value is { "@path"?: string; path?: string } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    (typeof obj["@path"] === "string" && Object.keys(obj).length === 1) ||
+    (typeof obj.path === "string" &&
+      !("componentId" in obj) &&
+      Object.keys(obj).every((k) => k === "path" || k === "@path"))
+  );
+}
+
+/** A2UI 1.0 DynamicValue uses `@path`; agents often emit legacy `path`. */
+function resolveDataBinding(
+  value: unknown,
+  context: A2RendererProps["context"],
+): unknown {
+  if (!isPathBinding(value)) return value;
+  const path =
+    typeof value["@path"] === "string" ? value["@path"] : String(value.path);
+  const stillBound = (v: unknown) => isPathBinding(v) || v === value || v === undefined;
+  try {
+    const resolved = context.dataContext.resolveDynamicValue({ "@path": path });
+    if (!stillBound(resolved)) return resolved;
+  } catch {
+    /* fall through */
+  }
+  try {
+    const fromModel = context.dataContext.dataModel?.get?.(path);
+    if (!stillBound(fromModel)) return fromModel;
+  } catch {
+    /* fall through */
+  }
+  // Last resort: walk the model root (same shape a2uiData writes).
+  try {
+    let cur: unknown =
+      context.dataContext.dataModel?.data ??
+      context.dataContext.dataModel?.get?.("/");
+    if (!path.startsWith("/")) return value;
+    for (const part of path.slice(1).split("/")) {
+      if (cur == null || typeof cur !== "object") return value;
+      cur = (cur as Record<string, unknown>)[part];
+    }
+    return cur === undefined ? value : cur;
+  } catch {
+    return value;
+  }
+}
+
+function bindingPaths(value: unknown, out: string[] = []): string[] {
+  if (isPathBinding(value)) {
+    out.push(
+      typeof value["@path"] === "string" ? value["@path"]! : String(value.path),
+    );
+    return out;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) bindingPaths(item, out);
+  } else if (value && typeof value === "object") {
+    for (const v of Object.values(value as Record<string, unknown>))
+      bindingPaths(v, out);
+  }
+  return out;
+}
+
+function wrapOwn(
+  name: string,
+  Render: (p: {
+    props: Record<string, unknown>;
+    context: A2RendererProps["context"];
+  }) => ReactNode,
+) {
   return function OwnNode(input: A2RendererProps) {
+    const paths = bindingPaths(input.props);
+    const [, bump] = useState(0);
+    useEffect(() => {
+      const model = input.context.dataContext.dataModel as
+        | {
+            subscribe?: (
+              path: string,
+              cb: (v: unknown) => void,
+            ) => { unsubscribe: () => void };
+          }
+        | undefined;
+      if (!model?.subscribe || !paths.length) return;
+      const subs = paths.map((path) =>
+        model.subscribe!(path, () => bump((n) => n + 1)),
+      );
+      return () => {
+        for (const s of subs) s.unsubscribe();
+      };
+    }, [input.context, paths.join("|")]);
+
     const resolved = resolveTree(input.props, input.buildChild) as Record<
       string,
       unknown
@@ -86,12 +188,20 @@ function wrapOwn(name: string, Render: (p: { props: Record<string, unknown> }) =
         input.buildChild(id),
       );
     }
+    for (const [key, value] of Object.entries(resolved)) {
+      if (CHILD_KEYS.has(key)) continue;
+      resolved[key] = resolveDataBinding(value, input.context);
+    }
     return createElement(
       "div",
       { className: "a2-node", "data-a2-type": name },
-      createElement(Render as ComponentType<{ props: Record<string, unknown> }>, {
-        props: resolved,
-      }),
+      createElement(
+        Render as ComponentType<{
+          props: Record<string, unknown>;
+          context: A2RendererProps["context"];
+        }>,
+        { props: resolved, context: input.context },
+      ),
     );
   };
 }
@@ -150,7 +260,11 @@ export const reactPlaygroundCatalog = new Catalog(
 export function PlaygroundSurfaceHost({ children }: { children: ReactNode }) {
   return (
     <DesignSystemProvider draws>
-      <div className="a2-surface-host a2ui-surface" data-ds="copilotkit">
+      <div
+        className="a2-surface-host a2ui-surface"
+        data-ds="copilotkit"
+        data-a2ui-theme="playground"
+      >
         {children}
       </div>
     </DesignSystemProvider>

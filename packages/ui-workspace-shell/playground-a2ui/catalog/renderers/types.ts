@@ -6,7 +6,15 @@ export type Props = Record<string, unknown> & {
   setValue?: (value: unknown) => void;
 };
 
-export type RendererProps<_K extends string = string> = { props: Props };
+export type RendererProps<_K extends string = string> = {
+  props: Props;
+  /** Optional A2UI render context (row open / actions). */
+  context?: {
+    dispatchAction: (action: {
+      event: { name: string; context?: Record<string, unknown> };
+    }) => void;
+  };
+};
 
 export type Renderer<_K extends string = string> = (
   p: RendererProps<_K>,

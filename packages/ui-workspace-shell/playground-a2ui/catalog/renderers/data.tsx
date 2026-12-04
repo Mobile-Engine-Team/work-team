@@ -433,12 +433,14 @@ function DataTableView({
   rows,
   searchable,
   pageSize,
+  onOpenRow,
 }: {
   title?: string;
   columns: Col[];
   rows: Row[];
   searchable?: boolean;
   pageSize: number;
+  onOpenRow?: (row: Row) => void;
 }) {
   const cols = useMemo<ColumnDef<typeof tableFeats, Row>[]>(
     () =>
@@ -583,7 +585,27 @@ function DataTableView({
             {table.getRowModel().rows.map((row) => (
               <TableRow
                 key={row.id}
-                className="border-(--a2-line) hover:bg-black/[0.025] dark:hover:bg-white/[0.025]"
+                role={onOpenRow ? "button" : undefined}
+                tabIndex={onOpenRow ? 0 : undefined}
+                onClick={
+                  onOpenRow
+                    ? () => onOpenRow(row.original)
+                    : undefined
+                }
+                onKeyDown={
+                  onOpenRow
+                    ? (event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onOpenRow(row.original);
+                        }
+                      }
+                    : undefined
+                }
+                className={cn(
+                  "border-(--a2-line) hover:bg-black/[0.025] dark:hover:bg-white/[0.025]",
+                  onOpenRow && "cursor-pointer",
+                )}
               >
                 {row.getAllCells().map((cell) => {
                   const col = columns.find((c) => c.key === cell.column.id);
@@ -906,27 +928,40 @@ export const dataRenderers: RendererMap<DataKeys> = {
     );
   },
 
-  DataTable: ({ props }) => {
-    const columns = useMemo(
-      () =>
-        asArray<Col>(props.columns)
-          .filter((c) => isObj(c) && typeof c.key === "string")
-          .map((c) => ({ ...c, label: str(c.label) || c.key })),
-      [props.columns],
-    );
+  DataTable: ({ props, context }) => {
+    const columns = useMemo(() => {
+      const rawCols = asArray<unknown>(props.columns).map((c) =>
+        typeof c === "string"
+          ? ({ key: c, label: c } as Col)
+          : (c as Col),
+      );
+      return rawCols
+        .filter((c) => isObj(c) && typeof c.key === "string")
+        .map((c) => ({ ...c, label: str(c.label) || c.key }));
+    }, [props.columns]);
     const raw = props.rows;
     const rows = useMemo(() => {
       const list = asArray<Row>(raw).filter(ok);
       return list.length ? list : EMPTY_ROWS;
     }, [raw]);
     const pageSize = Math.max(1, Math.round(props.pageSize ?? 8));
+    const openRow = context
+      ? (row: Row) => {
+          const id = str(row.id);
+          if (!id) return;
+          void context.dispatchAction({
+            event: { name: "openEntity", context: { id } },
+          });
+        }
+      : undefined;
     return (
       <DataTableView
-        title={props.title}
+        title={typeof props.title === "string" ? props.title : undefined}
         columns={columns}
         rows={rows}
-        searchable={props.searchable}
+        searchable={Boolean(props.searchable)}
         pageSize={pageSize}
+        onOpenRow={openRow}
       />
     );
   },
