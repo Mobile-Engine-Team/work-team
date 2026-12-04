@@ -70,6 +70,7 @@ function serialize(node: LexicalNode): string {
 export interface MentionEditorHandle {
   focus: () => void;
   mention: (id: string, name: string, type: string) => void;
+  insertText: (value: string) => void;
   clear: () => void;
 }
 function EditorBridge({
@@ -88,6 +89,15 @@ function EditorBridge({
     () => ({
       focus: () => editor.focus(),
       clear: () => editor.update(() => $getRoot().clear()),
+      insertText: (value) => {
+        editor.update(() => {
+          let selection = $getSelection();
+          if (!$isRangeSelection(selection)) selection = $getRoot().selectEnd();
+          if (!$isRangeSelection(selection)) return;
+          selection.insertText(value);
+        });
+        editor.focus();
+      },
       mention: (id, name, type) => {
         editor.update(() => {
           let selection = $getSelection();

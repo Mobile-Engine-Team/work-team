@@ -123,14 +123,24 @@ func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room 
 		} else {
 			// Isolate each turn's execution dir so parallel room replies do not
 			// contend on one shared session folder.
-			sessionKey := uuidToString(room) + ":" + msg
+			roomID := uuidToString(room)
+			sessionKey := roomID + ":" + msg
 			session := h.withWorkCLICreds(run, m, sessionKey)
+			session = mobilework.WithRoom(session, roomID)
 			var projectID string
 			_ = h.DB.QueryRow(run, `SELECT coalesce(project_id::text,'') FROM collaboration_room WHERE id=$1 AND workspace_id=$2`, room, m.WorkspaceID).Scan(&projectID)
 			if projectID != "" {
 				session = mobilework.WithProject(session, projectID)
 			}
-			answer, err = h.workText(session, ws, "你是群聊中的 Work。根据当前消息回答；需要历史时用 workteam CLI 自查。人对人普通消息不会自动召唤你。", thinRoomSeed(uuidToString(room), prompt), prompt)
+			// Inject recent visible turns like Sidechat / task proposals. Group
+			// @Work does not create room_agent_turn, so CLI self-fetch alone is
+			// less reliable than for custom room agents.
+			recent, recentErr := h.scopedWorkInput(run, m, "room", room)
+			if recentErr != nil {
+				err = recentErr
+			} else {
+				answer, err = h.workText(session, ws, "你是群聊中的 Work。根据可见群聊记录与当前消息回答；需要更多上下文时用 workteam CLI 自查。人对人普通消息不会自动召唤你。", roomWorkSeed(roomID, prompt, recent), prompt)
+			}
 		}
 	} else {
 		err = errors.New("发起成员已无权限")

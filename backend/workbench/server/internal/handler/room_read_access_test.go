@@ -25,7 +25,7 @@ func TestRoomTaskReadScope(t *testing.T) {
 	allowed, msg, file := room("Allowed source")
 	other, _, otherFile := room("Other private room")
 	managed := f.Task(t, work, testutil.Cols{"status": "running", "runtime_id": runtime, "context": `{"type":"workbench_turn"}`})
-	f.InsertNoID(t, "work_daemon_input", testutil.Cols{"task_id": managed, "body": fmt.Sprintf(`{"Session":%q}`, allowed+":"+uuid.NewString())}, "task_id=$1", managed)
+	f.InsertNoID(t, "work_daemon_input", testutil.Cols{"task_id": managed, "body": fmt.Sprintf(`{"Session":%q,"Room":%q}`, allowed+":"+uuid.NewString(), allowed)}, "task_id=$1", managed)
 	request := func(method, id, task, agent string) *http.Request {
 		r := withURLParam(newRequest(method, "/", nil), "id", id)
 		r.Header.Set("X-Workspace-ID", ws)
@@ -41,6 +41,11 @@ func TestRoomTaskReadScope(t *testing.T) {
 	if len(list) != 1 || list[0]["id"] != allowed {
 		t.Fatalf("task room scope leaked: %+v", list)
 	}
+	testutil.Call(t, testHandler.RoomDetail, request("GET", allowed, managed, work)).Want(200)
+	testutil.Call(t, testHandler.RoomDetail, request("GET", other, managed, work)).Want(404)
+	// Room field alone is enough for Work CLI scope (Session may be a dir key).
+	f.Exec(t, "DELETE FROM work_daemon_input WHERE task_id=$1", managed)
+	f.InsertNoID(t, "work_daemon_input", testutil.Cols{"task_id": managed, "body": fmt.Sprintf(`{"Room":%q}`, allowed)}, "task_id=$1", managed)
 	testutil.Call(t, testHandler.RoomDetail, request("GET", allowed, managed, work)).Want(200)
 	testutil.Call(t, testHandler.RoomDetail, request("GET", other, managed, work)).Want(404)
 	testutil.Call(t, testHandler.RoomFile, request("GET", file, managed, work)).Want(200)

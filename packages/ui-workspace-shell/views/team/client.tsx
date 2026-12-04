@@ -23,6 +23,7 @@ import { teamFetch } from "./request-transport";
 import { invoke } from "@team-workbench/multica-host/client-api";
 import { currentLocale, t } from "@/i18n";
 import { experienceCopy } from "./experience-copy";
+import { writeLastWorkspaceSlug } from "./last-workspace";
 
 export const text = (key: string) => {
   const locale = currentLocale();
@@ -188,11 +189,12 @@ export function TeamScope({
   useEffect(() => subscribeTeamResume(() => setConnection((value) => value + 1)), []);
   useLayoutEffect(() => {
     setCurrentWorkspace(workspace.slug, workspace.id);
+    writeLastWorkspaceSlug(user.id, workspace.slug);
     setReady(true);
     return () => {
       setCurrentWorkspace(null, null);
     };
-  }, [workspace.id, workspace.slug]);
+  }, [workspace.id, workspace.slug, user.id]);
   useEffect(() => {
     const events = new EventSource("/api/workbench/events?workspace=" + encodeURIComponent(workspace.slug));
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -14,6 +14,8 @@ type Creds struct {
 	// SessionKey pins the on-disk execution directory across turns of one
 	// product conversation / room / issue / chat session.
 	SessionKey string
+	// Room is the collaboration room id for group @Work CLI self-fetch scope.
+	Room string
 	// Project selects a machine-local working directory for this account.
 	Project string
 	// WorkDir is an already-resolved absolute cwd override.
@@ -34,6 +36,9 @@ func WithCreds(ctx context.Context, creds Creds) context.Context {
 	if existing, ok := credsValue(ctx); ok {
 		if strings.TrimSpace(creds.SessionKey) == "" {
 			creds.SessionKey = existing.SessionKey
+		}
+		if strings.TrimSpace(creds.Room) == "" {
+			creds.Room = existing.Room
 		}
 		if strings.TrimSpace(creds.Project) == "" {
 			creds.Project = existing.Project
@@ -70,6 +75,25 @@ func SessionKeyFrom(ctx context.Context) string {
 		return ""
 	}
 	return strings.TrimSpace(creds.SessionKey)
+}
+
+// WithRoom binds the collaboration room this Work turn may CLI-read.
+func WithRoom(ctx context.Context, roomID string) context.Context {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return ctx
+	}
+	creds, _ := credsValue(ctx)
+	creds.Room = roomID
+	return context.WithValue(ctx, credsKey{}, creds)
+}
+
+func RoomFrom(ctx context.Context) string {
+	creds, ok := credsValue(ctx)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(creds.Room)
 }
 
 // WithProject selects the local working directory for a product project.

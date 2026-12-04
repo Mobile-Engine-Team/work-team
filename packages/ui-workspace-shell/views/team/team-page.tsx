@@ -26,6 +26,7 @@ import { JoinLink } from "./space";
 import { RoomPage } from "./rooms";
 import { ProjectsPage } from "./projects";
 import { Invitations, useAcceptWorkspaceInvitation } from "./invitations";
+import { readLastWorkspaceSlug } from "./last-workspace";
 import "./team.css";
 export default function TeamPage({ showInvitationNotifications = false }: { showInvitationNotifications?: boolean }) {
   return (
@@ -103,11 +104,20 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const accept = useAcceptWorkspaceInvitation(session.user.data?.id);
   const workspace = spaces.data?.find((w) => w.slug === slug);
   useEffect(() => {
-    if (!slug && spaces.data?.length) {
-      const initial = spaces.data.find(w => w.kind === "personal") || spaces.data[0];
-      navigate(`/team/${initial.slug}`+inviteQuery, {replace:true});
+    if (slug || !spaces.data?.length || !session.user.data?.id) return;
+    // Invite / join links keep the generic /team entry; otherwise reopen the last space.
+    if (inviteQuery) {
+      const fallback = spaces.data.find(w => w.kind === "personal") || spaces.data[0];
+      navigate(`/team/${fallback.slug}`+inviteQuery, {replace:true});
+      return;
     }
-  }, [slug, spaces.data, navigate]);
+    const remembered = readLastWorkspaceSlug(session.user.data.id);
+    const initial =
+      (remembered && spaces.data.find(w => w.slug === remembered)) ||
+      spaces.data.find(w => w.kind === "personal") ||
+      spaces.data[0];
+    navigate(`/team/${initial.slug}`, {replace:true});
+  }, [slug, spaces.data, navigate, inviteQuery, session.user.data?.id]);
   const matchingSpaces=(spaces.data||[]).filter(w=>(w.name+" "+(w.description||"")).toLowerCase().includes(filter.trim().toLowerCase()));
   if (!session.signedIn)
     return (

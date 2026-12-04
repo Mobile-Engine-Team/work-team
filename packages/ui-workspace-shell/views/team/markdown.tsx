@@ -56,6 +56,14 @@ function normalizeTaskCards(content: string) {
   );
 }
 
+/** Highlight @全体成员 / @所有人 / @all as mention chips. */
+function highlightEveryone(content: string) {
+  return content.replace(
+    /(^|[\s\u3000])(@(?:全体成员|所有人|all))(?=$|[\s\u3000，。！？、,;:：；!?])/gu,
+    "$1[$2](mention:everyone)",
+  );
+}
+
 export function TeamMarkdown({
   content,
   images = true,
@@ -118,7 +126,7 @@ export function TeamMarkdown({
           /^(https?:|mention:|mailto:|#\/|\/team\/)/.test(url) ? url : ""
         }
       >
-        {displayProjectRequirements(normalizeTaskCards(content))}
+        {displayProjectRequirements(highlightEveryone(normalizeTaskCards(content)))}
       </ReactMarkdown>
     </div>
   );

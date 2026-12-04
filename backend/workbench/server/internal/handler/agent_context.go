@@ -32,6 +32,20 @@ func thinRoomSeed(sessionID, message string) string {
 		strings.TrimSpace(message), sessionID, sessionID, workteamCLIHint)
 }
 
+// roomWorkSeed keeps recent visible room turns for @Work (same materials Sidechat
+// already injects) and still points at session_id for further CLI self-fetch.
+// Built-in Work answers via collaboration_work rather than room_agent_turn, so
+// online CLI room scope is narrower than custom agents; server-side history
+// avoids depending solely on that path for referential replies.
+func roomWorkSeed(sessionID, message, recent string) string {
+	recent = strings.TrimSpace(recent)
+	if recent == "" {
+		return thinRoomSeed(sessionID, message)
+	}
+	return fmt.Sprintf("近期可见群聊记录：\n%s\n\n当前群聊消息：\n%s\n\nsession_id=%s\n如需核对更多消息或关联对象，再用 workteam session messages %s 自查。\n%s",
+		recent, strings.TrimSpace(message), sessionID, sessionID, workteamCLIHint)
+}
+
 // thinIssueSeed injects the triggering event + task id for task collaboration / auto-run.
 func thinIssueSeed(taskID, message string) string {
 	msg := strings.TrimSpace(message)

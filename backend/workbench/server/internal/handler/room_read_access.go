@@ -60,5 +60,9 @@ const roomTaskReadScope = ` AND ($4::uuid IS NULL OR EXISTS (
        OR EXISTS(SELECT 1 FROM squad s WHERE s.id=r.squad_id AND s.archived_at IS NULL AND
          (s.leader_id=a.id OR EXISTS(SELECT 1 FROM squad_member sm WHERE sm.squad_id=s.id AND sm.member_type='agent' AND sm.member_id=a.id)))))
    OR (a.system_key='mobilework' AND EXISTS(SELECT 1 FROM work_daemon_input packet WHERE packet.task_id=task.id
-     AND (packet.body->>'Session'='room:'||r.id::text OR split_part(packet.body->>'Session',':',1)=r.id::text)))
+     AND (
+       packet.body->>'Room'=r.id::text
+       OR packet.body->>'Session'='room:'||r.id::text
+       OR split_part(packet.body->>'Session',':',1)=r.id::text
+     )))
  )))`

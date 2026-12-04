@@ -16,6 +16,8 @@ import {ConversationHeader} from "./conversation-header";
 import {prepareMentionAgents} from "./mention-runtime";
 import {executionErrorMessage} from "./execution-error";
 import {useRoomRead} from "./room-read";
+import {MessageReceipts} from "./room-receipts";
+import {ComposerEmojiButton, isEmojiStickerMessage} from "./emoji-picker";
 import {locate, messageExcerpt} from "./relations";
 import {readAttachment} from "../workbench/composer-files";
 import { SidePanel } from "./work-tools";
@@ -206,6 +208,8 @@ const Detail = Room.extend({
       reply_to: z.object({id:z.string(),sender_id:z.string(),content:z.string(),name:z.string().nullish()}).nullable().optional(),
       files:z.array(z.object({id:z.string(),filename:z.string()})),
       tasks: z.array(z.string()),
+      read_count: z.number().optional(),
+      recipient_count: z.number().optional(),
     }),
   ),
 });
@@ -685,7 +689,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const isMixed=!isDirect && (joinedAgents.length > 0 || workParticipants.length > 0);
   const directPeer=visibleMembers.find(member=>member.user_id!==user.id);
   const memberSummary=room.data.members.length+joinedAgents.length+workParticipants.length;
-  const placeholder=isDirect ? `发送消息给 ${memberPrimary(directPeer) || "对方"}…` : "发送消息，@成员协作，@智能体或任务";
+  const placeholder=isDirect ? `发送消息给 ${memberPrimary(directPeer) || "对方"}…` : "发送消息，@成员或@全体成员协作，@智能体或任务";
   const ownWorkHosted=workHosts.some(host=>host.user_id===user.id);
   const ownWork=!!workAgent && !ownWorkHosted ? workAgent : undefined;
   const memberAgentName=(agent:typeof availableAgents[number])=>{
@@ -720,7 +724,18 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   };
   const copyLink=async()=>{try{await navigator.clipboard.writeText(location.href);setCopied("已复制")}catch{setCopied("请从地址栏复制")}};
   const people=members.data || [];
+  const everyoneOption={
+    id:"__everyone__",
+    name:"全体成员",
+    insert:"全体成员",
+    joined:true,
+    detail:"提醒会话中的全部成员",
+    kind:"everyone" as const,
+    agent:undefined as undefined,
+    issue:undefined as undefined|{id:string;title:string},
+  };
   const mentionOptions = [
+    ...((mention==="all"||mention==="people") && room.data.kind==="group" ? [everyoneOption] : []),
     ...(mention==="all"||mention==="people" ? [...people].sort((a,b)=>Number(room.data.members.includes(b.user_id))-Number(room.data.members.includes(a.user_id))).map(m=>{
       const display=presence[m.user_id]?.real_name?.trim() || memberPrimary(m) || m.email;
       const secondary=memberSecondary(m) || (display!==m.name ? m.name : "");
@@ -749,7 +764,12 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       agent:undefined,
       issue:{id:issue.id,title:issue.title},
     })) : []),
-  ].filter(option=>(option.name+" "+option.detail+" "+option.insert).toLocaleLowerCase().includes(mentionTerm.toLocaleLowerCase()));
+  ].filter(option=>{
+    const term=mentionTerm.toLocaleLowerCase();
+    if(!term) return true;
+    if(option.kind==="everyone") return "全体成员".includes(mentionTerm) || "所有人".includes(mentionTerm) || "all".includes(term) || "everyone".includes(term);
+    return (option.name+" "+option.detail+" "+option.insert).toLocaleLowerCase().includes(term);
+  });
   const chooseMention=(option:typeof mentionOptions[number])=>{
     const el=input.current, start=mentionRange.current?.start ?? el?.selectionStart ?? content.length;
     const end=mentionRange.current?.end ?? el?.selectionEnd ?? start;
@@ -766,7 +786,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     const value=prefix+content.slice(end);
     setContent(value);
     if(option.agent) selectTarget(option.agent);
-    if(option.kind!=="agent" && !option.joined) saveInvites([...retainedInvites(value).filter(i=>i.kind!==option.kind || i.id!==option.id),{id:option.id,name:option.name,insert:option.insert,kind:option.kind}]);
+    if((option.kind==="member"||option.kind==="squad") && !option.joined) saveInvites([...retainedInvites(value).filter(i=>i.kind!==option.kind || i.id!==option.id),{id:option.id,name:option.name,insert:option.insert,kind:option.kind}]);
     setMention("");
     requestAnimationFrame(()=>{el?.focus();el?.setSelectionRange(prefix.length,prefix.length)});
   };
@@ -830,7 +850,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
             {m.reply_to && <button type="button" className="room-reply-quote" onClick={()=>locate("msg-"+m.reply_to!.id)}>
               <span><strong>{m.reply_to.name || participantName(m.reply_to.sender_id)}</strong>{m.reply_to.content || "附件"}</span>
             </button>}
-            {m.content && <TeamMarkdown content={m.content} images={false}/>}
+            {m.content && <div className={isEmojiStickerMessage(m.content)?"room-emoji-sticker":undefined}><TeamMarkdown content={m.content} images={false}/></div>}
             {m.files.map(f=>isImageName(f.filename)
               ? <RoomImage key={f.id} id={f.id} name={f.filename} workspace={workspace.id}/>
               : <button key={f.id} className="room-file" aria-label={f.filename} onClick={()=>download.mutate({msg:f.id,name:f.filename})}><i><FileText size={20}/></i><span><strong>{f.filename}</strong><small>附件 · 点击下载</small></span><ArrowUpRight size={13}/></button>)}
@@ -843,6 +863,8 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               <button type="button" className="room-message-action" title="将此消息整理为任务" aria-label="将此消息整理为任务"
                 onClick={() => setTask({msg:m.id,description:room.data.kind==="group" ? m.content.slice(0,18000) : ""})}><ListTodo size={14}/></button>
             </div>
+            {m.sender_id===user.id && <MessageReceipts roomId={id} messageId={m.id} direct={isDirect}
+              readCount={m.read_count} recipientCount={m.recipient_count}/>}
             {m.tasks.map((issue) => (
               <button type="button" className="room-task-link" key={issue} onClick={() => openIssue(issue)}><ListTodo size={14}/><span>查看任务</span><ChevronRight size={12}/></button>
             ))}
@@ -990,6 +1012,19 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           if(files.length+added.length>4 || added.some(f=>f.size>3*1024*1024)){setFileError("每条消息最多四个附件，单个文件上限 3 MB");return}
           setFiles([...files,...added]);setFileError("");
         }}/></label>
+      <ComposerEmojiButton disabled={send.isPending} onPick={(emoji)=>{
+        const el=input.current;
+        const start=el?.selectionStart ?? content.length;
+        const end=el?.selectionEnd ?? start;
+        const next=content.slice(0,start)+emoji+content.slice(end);
+        setContent(next);
+        requestAnimationFrame(()=>{
+          const node=input.current;
+          const at=start+emoji.length;
+          node?.focus();
+          node?.setSelectionRange(at,at);
+        });
+      }}/>
       <button type="button" disabled={send.isPending} data-room-mention-trigger aria-label="提及成员" title="提及成员" onClick={()=>openMention("people")}><AtSign size={16}/><span>成员</span></button>
       <button type="button" disabled={send.isPending} data-room-mention-trigger aria-label="智能体" title={isMixed ? "提及智能体" : "加入智能体协作"} onClick={()=>openMention("agents")}><Bot size={16}/><span>智能体</span></button>
       <button type="button" disabled={send.isPending} data-room-mention-trigger aria-label="提及任务" title="提及任务" onClick={()=>openMention("tasks")}><ListTodo size={16}/><span>任务</span></button>
@@ -1007,17 +1042,17 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         <nav aria-label="协作者类型">{([['all','全部'],['people','成员'],['agents','智能体'],['tasks','任务']] as const).map(([kind,label])=><button key={kind} type="button" aria-pressed={mention===kind} onClick={()=>{setMention(kind);setMentionIndex(0);}}>{label}</button>)}</nav>
         <div id="room-mention-options" className="room-mention-options" role="listbox" aria-label="协作者">
           {mentionOptions.map((option,i)=>{
-            const status=option.joined ? "已在会话" : option.kind==="member" ? "发送后邀请加入" : option.kind==="squad" ? "小队 · 邀请全队加入" : option.kind==="task" ? "插入任务卡片" : option.agent?.builtin ? "我的 Work 助手 · 邀请加入" : "智能体 · 邀请加入";
+            const status=option.kind==="everyone" ? option.detail : option.joined ? "已在会话" : option.kind==="member" ? "发送后邀请加入" : option.kind==="squad" ? "小队 · 邀请全队加入" : option.kind==="task" ? "插入任务卡片" : option.agent?.builtin ? "我的 Work 助手 · 邀请加入" : "智能体 · 邀请加入";
             const hint=option.kind==="member" && option.detail ? option.detail.replace(/ · 在线$/,"") : "";
             return <button key={option.kind+":"+option.id} type="button" role="option" aria-selected={mentionIndex===i} onMouseEnter={()=>setMentionIndex(i)} onMouseDown={e=>e.preventDefault()} onClick={()=>chooseMention(option)}>
-            {option.kind==="agent" ? <Bot size={16}/> : option.kind==="squad" ? <Network size={16}/> : option.kind==="task" ? <ListTodo size={16}/> : <i className="room-avatar" data-tone={avatarTone(option.name)}>{option.name.slice(0,1)}</i>}
-            <span>{option.name}<small>{hint ? `${hint} · ${status}` : status}</small></span>
+            {option.kind==="everyone" ? <Users size={16}/> : option.kind==="agent" ? <Bot size={16}/> : option.kind==="squad" ? <Network size={16}/> : option.kind==="task" ? <ListTodo size={16}/> : <i className="room-avatar" data-tone={avatarTone(option.name)}>{option.name.slice(0,1)}</i>}
+            <span>{option.kind==="everyone" ? "@全体成员" : option.name}<small>{option.kind==="everyone" ? status : hint ? `${hint} · ${status}` : status}</small></span>
           </button>;})}
           {!mentionOptions.length && <p>{mention==="tasks" ? "没有可提及的任务" : "没有可提及的协作者"}</p>}
         </div><Failure error={agents.error || members.error || squads.error || mentionTasks.error}/>
         <footer>发送后邀请加入 · 其他成员的 Work 助手需由本人邀请</footer>
       </div>}
-      </ConversationComposer>{!!invites.length && <div className="room-invite-summary" role="status">发送后邀请 {invites.map(i=>i.name).join("、")} 加入当前会话。新成员可以查看历史消息和附件。</div>}<div className="room-caption"><span>{isDirect ? "仅参与者可见" : "@成员协作，@智能体或任务"}</span><span className="room-caption-meta"><ComposerCharHint value={content} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div></div>
+      </ConversationComposer>{!!invites.length && <div className="room-invite-summary" role="status">发送后邀请 {invites.map(i=>i.name).join("、")} 加入当前会话。新成员可以查看历史消息和附件。</div>}<div className="room-caption"><span>{isDirect ? "仅参与者可见" : "@成员 / @全体成员协作，@智能体或任务"}</span><span className="room-caption-meta"><ComposerCharHint value={content} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div></div>
       <Failure error={send.error || download.error || retryWork.error || confirmProposal.error} /></div>
       {panel==="search" && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}/>}
       {panel==="work" && <SidePanel key={id} ws={workspace.id} kind="room" id={id} close={()=>setPanel("")}/>}

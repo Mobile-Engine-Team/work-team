@@ -13,7 +13,10 @@ import (
 
 type Request struct {
 	Kind, Workspace, Session, Project, Owner, Instructions, Input, Prompt, Model string
-	Key                                                                          []byte
+	// Room is the collaboration room id when this turn answers a group @Work.
+	// Daemon CLI self-fetch uses it to scope session reads (see roomTaskReadScope).
+	Room string
+	Key  []byte
 }
 
 func (r Request) aead() (cipher.AEAD, error) {

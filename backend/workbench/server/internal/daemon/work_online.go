@@ -18,7 +18,7 @@ func (d *Daemon) runManagedWork(ctx context.Context, t Task, provider string) (T
 	}
 	ctx = mobilework.WithCreds(ctx, mobilework.Creds{
 		ServerURL: d.cfg.ServerBaseURL, Token: t.AuthToken, WorkspaceID: t.WorkspaceID,
-		UserID: r.Owner, SessionKey: r.Session, Project: r.Project,
+		UserID: r.Owner, SessionKey: r.Session, Room: r.Room, Project: r.Project,
 	})
 	if dir := mobilework.LookupProjectWorkDir(r.Owner, r.Project); dir != "" {
 		ctx = mobilework.WithWorkDir(ctx, dir)

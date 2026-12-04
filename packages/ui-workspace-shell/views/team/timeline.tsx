@@ -14,6 +14,7 @@ import type {
 } from "@multica/core/types";
 import { teamApi, text, useTeam, useTeamQuery, useTeamAction } from "./client";
 import { MentionEditor, type MentionEditorHandle } from "./mention-editor";
+import { ComposerEmojiButton, isEmojiStickerMessage } from "./emoji-picker";
 import { excerpt, locate } from "./relations";
 import { EventSummary } from "./event-summary";
 import { Action, Avatar, Empty, Failure, Modal } from "./ui";
@@ -275,6 +276,8 @@ export function TimelineComposer({
                   <pre>{entry.content}</pre>
                 </details>
               </div>
+            ) : isEmojiStickerMessage(entry.deleted_at ? "" : entry.content || "") ? (
+              <div className="room-emoji-sticker" aria-label="表情包">{entry.content}</div>
             ) : (
               <CollapsibleMessage
                 content={
@@ -452,6 +455,11 @@ export function TimelineComposer({
               </div>
             )}
           </div>
+          <ComposerEmojiButton
+            compact={detail}
+            disabled={send.isPending}
+            onPick={(emoji) => editor.current?.insertText(emoji)}
+          />
           {detail && <small className="v3-comment-shortcut">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+"} Enter 发送</small>}
           <Action
             primary

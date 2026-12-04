@@ -153,7 +153,7 @@ func (h *Handler) awaitWork(ctx context.Context, ws, kind, instructions, input, 
 	}
 	req := workdispatch.Request{
 		Workspace: ws, Kind: kind, Session: mobilework.SessionKeyFrom(ctx),
-		Project: mobilework.ProjectFrom(ctx), Owner: user,
+		Room: mobilework.RoomFrom(ctx), Project: mobilework.ProjectFrom(ctx), Owner: user,
 		Instructions: instructions, Input: input, Prompt: prompt,
 		Model: h.workspaceWorkModel(ctx, ws), Key: make([]byte, 32),
 	}

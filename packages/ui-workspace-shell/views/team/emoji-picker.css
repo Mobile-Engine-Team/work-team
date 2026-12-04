@@ -1,0 +1,66 @@
+.room-emoji{position:relative;display:inline-flex;flex:none;align-items:center}
+.room-actions .room-emoji>button,
+.mw-conversation-tools .room-emoji>button{
+  display:inline-flex;align-items:center;gap:5px;height:30px;padding:0;border:0;background:transparent;
+  font-size:13px;color:var(--mw-gray-2);cursor:pointer;
+}
+.room-emoji.is-compact>button{width:30px;height:30px;justify-content:center;padding:0;gap:0;color:var(--mw-gray-3)}
+.room-emoji>button[aria-expanded=true],.room-emoji>button:hover{color:var(--mw-brand)}
+.room-emoji-panel{
+  position:fixed;z-index:90;width:min(320px,calc(100vw - 16px));height:min(300px,46vh);
+  display:flex;flex-direction:column;overflow:hidden;
+  border:1px solid var(--mw-divider);border-radius:12px;background:var(--mw-home-pane);
+  box-shadow:0 10px 28px #18355a22;
+}
+.room-emoji-tabs{display:flex;flex:none;gap:0;padding:6px 8px 0;border-bottom:1px solid var(--mw-divider)}
+.room-emoji-tabs>button{
+  flex:1;height:30px;border:0;border-radius:8px 8px 0 0;background:transparent;
+  color:var(--mw-gray-3);font-size:13px;
+}
+.room-emoji-tabs>button[aria-pressed=true]{
+  color:var(--mw-brand);box-shadow:inset 0 -2px 0 var(--mw-brand);font-weight:500;
+}
+.room-emoji-search{flex:none;padding:8px 10px 0}
+.room-emoji-search>input{
+  width:100%;height:32px;padding:0 10px;border:1px solid var(--mw-divider);border-radius:8px;
+  background:var(--mw-home-pane);color:var(--mw-gray-1);font-size:13px;outline:0;
+}
+.room-emoji-search>input:focus{border-color:var(--mw-brand)}
+.room-emoji-packs{
+  display:flex;flex:none;gap:2px;padding:6px 8px;overflow-x:auto;scrollbar-width:none;
+  border-bottom:1px solid var(--mw-divider);
+}
+.room-emoji-packs::-webkit-scrollbar{display:none}
+.room-emoji-packs>button{
+  display:grid;place-items:center;flex:none;width:34px;height:34px;border:0;border-radius:8px;
+  background:transparent;font-size:18px;line-height:1;cursor:pointer;
+}
+.room-emoji-packs>button:hover{background:var(--mw-hover)}
+.room-emoji-packs>button[aria-pressed=true]{background:var(--mw-row-active-bg)}
+.room-emoji-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0}
+.room-emoji-grid>button{
+  display:grid;place-items:center;aspect-ratio:1;border:0;border-radius:8px;
+  background:transparent;font-size:22px;line-height:1;cursor:pointer;
+}
+.room-emoji-grid>button:hover,.room-emoji-grid>button:focus-visible{background:var(--mw-row-active-bg)}
+.room-emoji-grid-main{flex:1;min-height:0;overflow:auto;padding:4px 6px 8px;scrollbar-width:thin}
+.room-emoji-grid-main>p{grid-column:1/-1;margin:24px 0;text-align:center;font-size:12px;color:var(--mw-gray-3)}
+.room-emoji-frimousse{display:flex;flex:1;min-height:0;flex-direction:column;padding:8px}
+.room-emoji-frimousse [frimousse-search]{
+  height:32px;margin-bottom:6px;padding:0 10px;border:1px solid var(--mw-divider);
+  border-radius:8px;background:var(--mw-home-pane);color:var(--mw-gray-1);font-size:13px;outline:0;
+}
+.room-emoji-frimousse [frimousse-viewport]{flex:1;min-height:0;overflow:auto}
+.room-emoji-frimousse [frimousse-category-header]{padding:8px 4px 4px;font-size:11px;color:var(--mw-gray-3);background:var(--mw-home-pane)}
+.room-emoji-frimousse [frimousse-emoji]{
+  display:grid;place-items:center;width:100%;aspect-ratio:1;border:0;border-radius:8px;
+  background:transparent;font-size:22px;cursor:pointer;
+}
+.room-emoji-frimousse [frimousse-emoji]:hover,
+.room-emoji-frimousse [frimousse-emoji][data-active]{background:var(--mw-row-active-bg)}
+.room-emoji-frimousse [frimousse-loading],
+.room-emoji-frimousse [frimousse-empty]{padding:24px 12px;text-align:center;font-size:12px;color:var(--mw-gray-3)}
+.room-emoji-sticker{font-size:42px;line-height:1.15;letter-spacing:.04em}
+.room-emoji-sticker .team-prose{font-size:inherit;line-height:inherit}
+.room-mine .room-emoji-sticker .team-prose{padding:8px 10px;background:transparent}
+.team-comment-entry .room-emoji-sticker{display:inline-block;margin-top:2px;font-size:36px;line-height:1.2}

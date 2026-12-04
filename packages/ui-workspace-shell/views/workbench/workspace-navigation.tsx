@@ -20,7 +20,7 @@ type Item = z.infer<typeof itemSchema>;
 function statusIcon(status: string) {
   const done=status==="done", blocked=status==="blocked", progress=status==="in_progress" || status==="in_review";
   const color=done?"#3b6fd8":blocked?"#e5484d":progress?"#d9a441":"#71717a";
-  return <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style={{color}}>
+  return <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style={{color,flexShrink:0}}>
     <circle cx="7" cy="7" r="6" stroke="currentColor" strokeWidth="1.5" fill={done?"currentColor":"none"}/>
     {progress&&<path d="M7 7V3.5a3.5 3.5 0 0 1 0 7Z" fill="currentColor"/>}
     {done&&<path d="m3.4 7.8 2 2 5-5" fill="none" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>}

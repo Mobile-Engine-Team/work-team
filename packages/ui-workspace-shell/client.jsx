@@ -31,6 +31,7 @@ import dynamicStyles from './views/workbench/dynamic.css?inline'
 import surfaceStyles from './views/workbench/a2ui.css?inline'
 import conversationComposerStyles from './views/team/conversation-composer.css?inline'
 import conversationPreviewStyles from './views/workbench/conversation-view-preview.css?inline'
+import emojiPickerStyles from './views/team/emoji-picker.css?inline'
 
 // Page plugins share the router, query cache and business context of this root.
 export { queryOptions, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -79,7 +80,7 @@ export function apply(ctx) {
   root.lang = 'zh-CN'
   document.title = '团队工作台'
   const style = document.createElement('style')
-  style.textContent = [baseStyles, surfaceStyles, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, spaceStyles, resizeStyles, homeStyles,agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles].join('\n')
+  style.textContent = [baseStyles, surfaceStyles, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, spaceStyles, resizeStyles, homeStyles,agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles].join('\n')
   document.head.append(style)
   ctx.effect(() => () => {
     style.remove()

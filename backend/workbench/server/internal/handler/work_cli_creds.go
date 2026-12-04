@@ -48,6 +48,7 @@ func (h *Handler) withWorkCLICreds(ctx context.Context, m db.Member, sessionKey 
 		WorkspaceID: uuidToString(m.WorkspaceID),
 		UserID:      uuidToString(m.UserID),
 		SessionKey:  mobilework.SessionKeyFrom(ctx),
+		Room:        mobilework.RoomFrom(ctx),
 		Project:     mobilework.ProjectFrom(ctx),
 	})
 }
