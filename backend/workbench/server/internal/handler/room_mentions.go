@@ -101,7 +101,8 @@ func (h *Handler) RoomMentions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var callerName string
-	if err = h.DB.QueryRow(ctx, `SELECT coalesce(nullif(u.name,''),u.email) FROM "user" u WHERE u.id=$1`, m.UserID).Scan(&callerName); err != nil {
+	if err = h.DB.QueryRow(ctx, `SELECT coalesce(nullif(nullif(me.real_name,''),u.name),u.email)
+		FROM member me JOIN "user" u ON u.id=me.user_id WHERE me.id=$1`, m.ID).Scan(&callerName); err != nil {
 		roomError(w, err)
 		return
 	}
@@ -163,12 +164,12 @@ func (h *Handler) RoomMentions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listRoomWorkHosts(ctx context.Context, room pgtype.UUID) ([]roomWorkHost, error) {
-	rows, err := h.DB.Query(ctx, `SELECT u.id::text, coalesce(nullif(u.name,''),u.email)
+	rows, err := h.DB.Query(ctx, `SELECT u.id::text, coalesce(nullif(nullif(me.real_name,''),u.name),u.email)
 		FROM collaboration_room_work_host h
 		JOIN member me ON me.id=h.member_id
 		JOIN "user" u ON u.id=me.user_id
 		WHERE h.room_id=$1
-		ORDER BY u.name,u.id`, room)
+		ORDER BY coalesce(nullif(me.real_name,''),u.name),u.id`, room)
 	if err != nil {
 		return nil, err
 	}
@@ -186,14 +187,15 @@ func (h *Handler) workMentionMatches(ctx context.Context, tx pgx.Tx, room pgtype
 	var matches bool
 	err := tx.QueryRow(ctx, `SELECT room_names_agent($1,$2)
 		OR EXISTS(
-			SELECT 1 FROM "user" u
-			WHERE u.id=$3 AND room_names_agent($1, coalesce(nullif(u.name,''),u.email) || '的 Work 助手')
+			SELECT 1 FROM member me JOIN "user" u ON u.id=me.user_id
+			WHERE u.id=$3 AND me.workspace_id=(SELECT workspace_id FROM collaboration_room WHERE id=$4)
+			  AND room_names_agent($1, coalesce(nullif(nullif(me.real_name,''),u.name),u.email) || '的 Work 助手')
 		)
 		OR EXISTS(
 			SELECT 1 FROM collaboration_room_work_host h
 			JOIN member me ON me.id=h.member_id
 			JOIN "user" u ON u.id=me.user_id
-			WHERE h.room_id=$4 AND room_names_agent($1, coalesce(nullif(u.name,''),u.email) || '的 Work 助手')
+			WHERE h.room_id=$4 AND room_names_agent($1, coalesce(nullif(nullif(me.real_name,''),u.name),u.email) || '的 Work 助手')
 		)`, body, canonical, caller, room).Scan(&matches)
 	return matches, err
 }

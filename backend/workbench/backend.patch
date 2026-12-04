@@ -81,6 +81,8 @@ index bb8bdc5..1be7b48 100644
 +			r.Put("/api/workbench/rooms/{id}/agents/{agentId}", h.RoomAgentNickname)
 +			r.Get("/api/workbench/member-profile", h.MemberProfile)
 +			r.Put("/api/workbench/member-profile", h.MemberProfile)
++			r.Put("/api/workbench/member-real-name", h.MemberRealNameAdmin)
++			r.Get("/api/workbench/members", h.MemberDirectory)
 +			r.Put("/api/workbench/rooms/{id}", h.RoomUpdate)
 +			r.Put("/api/workbench/rooms/{id}/tasks/{issueId}", h.RoomIssueLink)
 +			r.Delete("/api/workbench/rooms/{id}/tasks/{issueId}", h.RoomIssueLink)

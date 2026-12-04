@@ -91,6 +91,8 @@ export interface MemberWithUser {
   name: string;
   email: string;
   avatar_url: string | null;
+  /** Optional workspace-scoped display name; prefer over `name` in UI. */
+  real_name?: string;
 }
 
 export interface Invitation {

@@ -1318,6 +1318,105 @@ func (h *Handler) MemberProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"name": name, "real_name": body.RealName})
 }
 
+// MemberRealNameAdmin lets workspace owners/admins set another member's
+// optional real_name (or clear it) for collaboration display.
+func (h *Handler) MemberRealNameAdmin(w http.ResponseWriter, r *http.Request) {
+	m, ok := h.benchAccess(w, r)
+	if !ok {
+		return
+	}
+	if !roleAllowed(m.Role, "owner", "admin") {
+		writeError(w, 403, "仅所有者或管理员可设置成员真实姓名")
+		return
+	}
+	var body struct {
+		UserID   string `json:"user_id"`
+		RealName string `json:"real_name"`
+	}
+	if !decodePlan(w, r, &body) {
+		return
+	}
+	target, ok := parseUUIDOrBadRequest(w, body.UserID, "user_id")
+	if !ok {
+		return
+	}
+	body.RealName = strings.TrimSpace(body.RealName)
+	if len([]rune(body.RealName)) > 40 {
+		writeError(w, 422, "真实姓名最多 40 字")
+		return
+	}
+	var name string
+	err := h.DB.QueryRow(r.Context(), `UPDATE member me SET real_name=$3 FROM "user" u
+		WHERE me.workspace_id=$1 AND me.user_id=$2 AND u.id=me.user_id
+		RETURNING coalesce(nullif(u.name,''),u.email)`, m.WorkspaceID, target, body.RealName).Scan(&name)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"user_id": uuidToString(target), "name": name, "real_name": body.RealName})
+}
+
+// MemberDirectory returns workspace members with optional real_name so UI can
+// prefer it over login username across chat, tasks, and member lists.
+func (h *Handler) MemberDirectory(w http.ResponseWriter, r *http.Request) {
+	m, ok := h.benchAccess(w, r)
+	if !ok {
+		return
+	}
+	rows, err := h.DB.Query(r.Context(), `SELECT m.id, m.workspace_id, m.user_id, m.role, m.created_at,
+		coalesce(u.name,''), coalesce(u.email,''), u.avatar_url, coalesce(m.real_name,'')
+		FROM member m JOIN "user" u ON u.id=m.user_id
+		WHERE m.workspace_id=$1
+		ORDER BY m.created_at ASC`, m.WorkspaceID)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	defer rows.Close()
+	type entry struct {
+		ID          string  `json:"id"`
+		WorkspaceID string  `json:"workspace_id"`
+		UserID      string  `json:"user_id"`
+		Role        string  `json:"role"`
+		CreatedAt   string  `json:"created_at"`
+		Name        string  `json:"name"`
+		Email       string  `json:"email"`
+		AvatarURL   *string `json:"avatar_url"`
+		RealName    string  `json:"real_name"`
+	}
+	out := []entry{}
+	for rows.Next() {
+		var id, ws, uid pgtype.UUID
+		var role, name, email, realName string
+		var created pgtype.Timestamptz
+		var avatar pgtype.Text
+		if err = rows.Scan(&id, &ws, &uid, &role, &created, &name, &email, &avatar, &realName); err != nil {
+			roomError(w, err)
+			return
+		}
+		item := entry{
+			ID:          uuidToString(id),
+			WorkspaceID: uuidToString(ws),
+			UserID:      uuidToString(uid),
+			Role:        role,
+			CreatedAt:   timestampToString(created),
+			Name:        name,
+			Email:       email,
+			RealName:    realName,
+		}
+		if avatar.Valid && avatar.String != "" {
+			url := avatar.String
+			item.AvatarURL = &url
+		}
+		out = append(out, item)
+	}
+	if err = rows.Err(); err != nil {
+		roomError(w, err)
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
 func (h *Handler) ReadRoom(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.benchAccess(w, r)
 	if !ok {
