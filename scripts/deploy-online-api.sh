@@ -107,7 +107,15 @@ else
   cp -R "$src/server/migrations/." "$mig_stage/migrations/"
   find "$mig_stage/migrations" \( -name '._*' -o -name '.DS_Store' \) -delete
 fi
-COPYFILE_DISABLE=1 tar -C "$mig_stage" -czf "$mig_tgz" migrations
+# macOS bsdtar 会写入 LIBARCHIVE.xattr.*；Linux GNU tar 解压时刷屏警告
+tar_pack=(tar -C "$mig_stage")
+if tar --help 2>&1 | grep -q -- '--no-xattrs'; then
+  tar_pack+=(--no-xattrs)
+fi
+if tar --help 2>&1 | grep -q -- '--disable-copyfile'; then
+  tar_pack+=(--disable-copyfile)
+fi
+COPYFILE_DISABLE=1 "${tar_pack[@]}" -czf "$mig_tgz" migrations
 if tar -tzf "$mig_tgz" | grep -E '(^|/)\._' >/dev/null; then
   die "migrations 包仍含 ._* 文件"
 fi
@@ -145,7 +153,8 @@ find /tmp/wt-mig \( -name '._*' -o -name '.DS_Store' \) -delete
 test -d /tmp/wt-mig/migrations
 
 # 用一次性容器改文件系统，再 commit 回正确 ENTRYPOINT
-fix=\$(docker create --entrypoint /bin/sh "\$API_IMAGE" -c 'find /var/lib/workbench/migrations -mindepth 1 -delete')
+# 镜像默认 USER=workbench，但 migrations 属 root；必须 --user root 才能清空
+fix=\$(docker create --user root --entrypoint /bin/sh "\$API_IMAGE" -c 'find /var/lib/workbench/migrations -mindepth 1 -delete')
 docker start -a "\$fix" >/dev/null
 docker cp /tmp/work-team-api-linux "\$fix":/usr/local/bin/api
 docker cp /tmp/work-team-migrate-linux "\$fix":/usr/local/bin/migrate
