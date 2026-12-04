@@ -174,6 +174,17 @@ func (e *Engine) resumeWaits(ctx context.Context, fact Fact) {
 		}
 		mergeFactIntoBag(bag, fact)
 		bag.enrichLabels(ctx, e.DB, a.WorkspaceID)
+		if fact.Type == FactTaskFailed {
+			errMsg := ""
+			if fact.Payload != nil {
+				errMsg = str(fact.Payload["error"])
+			}
+			if errMsg == "" {
+				errMsg = "上游执行失败"
+			}
+			_ = e.Store.FinishRun(ctx, w.RunID, "failed", errMsg)
+			continue
+		}
 		reason := e.executeFrom(ctx, a, g, fact, w.RunID, w.NodeID, bag)
 		e.finishAfterExecute(ctx, w.RunID, reason)
 	}

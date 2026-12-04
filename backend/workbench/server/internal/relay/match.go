@@ -72,10 +72,18 @@ func MatchWait(cfg map[string]any, fact Fact, bag map[string]string, db DB, ctx 
 		return false
 	}
 	event := str(cfg["event"])
-	if event == "" || event != fact.Type {
+	if event == "" {
 		return false
 	}
+	// task_done waits accept completed or failed so a dead agent turn cannot
+	// leave the automation paused forever.
 	if tid := strings.TrimSpace(str(cfg["task_id"])); tid != "" {
+		if fact.Type != FactTaskCompleted && fact.Type != FactTaskFailed {
+			return false
+		}
+		if event != FactTaskCompleted && event != FactTaskFailed && event != "task.finished" {
+			return false
+		}
 		got := ""
 		if fact.Payload != nil {
 			got = str(fact.Payload["task_id"])
@@ -83,6 +91,8 @@ func MatchWait(cfg map[string]any, fact Fact, bag map[string]string, db DB, ctx 
 		if got != tid {
 			return false
 		}
+	} else if event != fact.Type {
+		return false
 	}
 	if room := str(cfg["room_id"]); room != "" && room != fact.RoomID {
 		return false

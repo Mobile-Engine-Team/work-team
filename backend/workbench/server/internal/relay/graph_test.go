@@ -134,4 +134,11 @@ func TestMatchWaitFilters(t *testing.T) {
 	}, bag, nil, context.Background()) {
 		t.Fatal("expected title_prefix match without db")
 	}
+	taskWait := map[string]any{"event": FactTaskCompleted, "task_id": "t1"}
+	if !MatchWait(taskWait, Fact{
+		Type:    FactTaskFailed,
+		Payload: map[string]any{"task_id": "t1", "error": "boom"},
+	}, bag, nil, context.Background()) {
+		t.Fatal("expected task.failed to unblock task_done wait")
+	}
 }
