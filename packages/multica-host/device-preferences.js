@@ -24,6 +24,8 @@ const defaults = {
   language: "简体中文",
   close: "退出",
   chatSize: 15,
+  answerPreviewHeight: 600,
+  composerMaxChars: 16000,
   models: [],
   guard: true,
   fileProtection: true,
@@ -33,6 +35,8 @@ const defaults = {
   daemonAutoStop: false,
   messageSound: true,
 };
+const answerPreviewHeights = new Set([0, 400, 600, 900]);
+const composerMaxCharLimits = new Set([8000, 16000, 32000, 64000]);
 export function devicePreferences(directory) {
   const name = join(directory, "device-preferences.json");
   let pending = Promise.resolve();
@@ -70,6 +74,12 @@ export function devicePreferences(directory) {
       )
         throw new WorkbenchError(422, "字号应为 12–24");
       value.chatSize = input.chatSize;
+      if (!answerPreviewHeights.has(input.answerPreviewHeight))
+        throw new WorkbenchError(422, "折叠高度无效");
+      value.answerPreviewHeight = input.answerPreviewHeight;
+      if (!composerMaxCharLimits.has(input.composerMaxChars))
+        throw new WorkbenchError(422, "输入字数上限无效");
+      value.composerMaxChars = input.composerMaxChars;
       if (
         !Array.isArray(input.models) ||
         input.models.length > 100 ||

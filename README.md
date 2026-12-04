@@ -40,4 +40,4 @@ brew install node@24 go postgresql@18 pgvector
 ./scripts/deploy desktop
 ```
 
-只改前端时可用 `./scripts/deploy pnpm build` 生成插件，再重启对应本机 Host。`./scripts/deploy package` 只生成本机 `.app`，不打开它；该 `.app` 使用当前 checkout 和本机依赖，不是可单独拷走的安装包。本机账号、数据库、模型凭据、日志和下载缓存均不入 Git。更多见[运行与复验](docs/v3/运行与复验.md)和[桌面运行说明](docs/desktop-runtime.md)。
+只改前端时可用 `./scripts/deploy pnpm build` 生成插件，再重启对应本机 Host；开发时可开着桌面窗口运行 `./scripts/deploy watch`，改 `packages/ui-*` 或 `desktop/renderer` 后会自动构建、重启 Host 并让窗口重新连接。`./scripts/deploy package` 只生成本机 `.app`，不打开它；该 `.app` 使用当前 checkout 和本机依赖，不是可单独拷走的安装包。本机账号、数据库、模型凭据、日志和下载缓存均不入 Git。更多见[运行与复验](docs/v3/运行与复验.md)和[桌面运行说明](docs/desktop-runtime.md)。

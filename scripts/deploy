@@ -4,6 +4,7 @@ umask 077
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 
 export WORKBENCH_RUNTIME="${WORKBENCH_RUNTIME:-$root/.local/standalone}"
+export WORKBENCH_REMOTE_API="${WORKBENCH_REMOTE_API:-https://api.multica.xymtop.com}"
 export WORKBENCH_DSH_BIN="$WORKBENCH_RUNTIME/tools/node_modules/.bin/dsh"
 if command -v brew >/dev/null 2>&1; then
   node="$(brew --prefix node@24 2>/dev/null || true)/bin"
@@ -44,6 +45,11 @@ case "${1:-}" in
     case "$profile" in a|b) ;; *) printf '%s\n' '客户端只能选 a 或 b。' >&2; exit 1 ;; esac
     exec /usr/bin/open -n -a "$bundle" --args "--workbench-profile=$profile"
     ;;
+  watch)
+    profile="${2:-a}"
+    case "$profile" in a|b) ;; *) printf '%s\n' '客户端只能选 a 或 b。' >&2; exit 1 ;; esac
+    exec node "$root/scripts/watch-ui.mjs" --profile "$profile"
+    ;;
   open)
     profile="${2:-a}"
     case "$profile" in a|b) ;; *) printf '%s\n' '客户端只能选 a 或 b。' >&2; exit 1 ;; esac
@@ -63,7 +69,7 @@ case "${1:-}" in
     exec "$root/scripts/local" "$@"
     ;;
   *)
-    printf '%s\n' '用法：scripts/deploy setup | desktop [a|b] | package | model | executor /path/to/mobile-coder | open [a|b] | start [a|b] | status | stop | pnpm <args>' >&2
+    printf '%s\n' '用法：scripts/deploy setup | desktop [a|b] | watch [a|b] | package | model | executor /path/to/mobile-coder | open [a|b] | start [a|b] | status | stop | pnpm <args>' >&2
     exit 2
     ;;
 esac

@@ -143,10 +143,16 @@ def prepare_checkout():
     sp.run([ROOT/'scripts/prepare-multica.sh'],env=env,check=True)
     print('部署就绪。运行 scripts/deploy desktop 打开桌面端，或 scripts/deploy open 打开浏览器。')
 
+# Desktop/product Host always collaborates against this fixed remote API.
+# Isolated test lab may still opt into the local API by leaving WORKBENCH_REMOTE_API unset.
+FIXED_REMOTE_API = 'https://api.multica.xymtop.com'
+
 def remote_api():
-    """Optional remote Multica API. When set, local Host skips starting db/api."""
-    value = os.environ.get('WORKBENCH_REMOTE_API', '').strip().rstrip('/')
-    if not value:
+    """Collaboration API root. Production defaults to FIXED_REMOTE_API."""
+    if os.environ.get('WORKBENCH_TEST_LAB') == '1' and 'WORKBENCH_REMOTE_API' not in os.environ:
+        return ''
+    value = os.environ.get('WORKBENCH_REMOTE_API', FIXED_REMOTE_API).strip().rstrip('/')
+    if value in ('', 'local'):
         return ''
     parsed = urllib.parse.urlsplit(value)
     if parsed.path not in ('', '/') or not (parsed.scheme == 'https' or (parsed.scheme == 'http' and parsed.hostname == '127.0.0.1' and parsed.port)) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -369,15 +375,26 @@ def setup_profile(name, variant):
         bundles.append(package)
     profile.write_text(json.dumps(manifest, indent=2) + '\n')
 
+def host_api(pid):
+    # Read only the owned launcher's environment. Never emit it: other variables may contain bootstrap data.
+    command = sp.check_output(['ps', 'eww', '-p', str(pid), '-o', 'command='], text=True)
+    for item in command.split('\x00' if '\x00' in command else ' '):
+        if item.startswith('WORKBENCH_API='):
+            return item.split('=', 1)[1].rstrip('/')
+    return ''
+
 def start_dsh(name, variant, fixture=False):
     pid = process(name)
     if pid:
-        if fixture:
-            # Read only the owned launcher's environment. Never emit it: other variables may contain bootstrap data.
-            command = sp.check_output(['ps','eww','-p',str(pid),'-o','command='],text=True)
-            if 'WORKBENCH_ENROLL_FIXTURE=1' not in command.split():
-                raise SystemExit(f'{name}: 已运行普通执行端配置，请先停止此 Host 再启动回放')
-        return
+        live = host_api(pid)
+        if live and live != api_origin():
+            stop(name)
+        else:
+            if fixture:
+                command = sp.check_output(['ps','eww','-p',str(pid),'-o','command='],text=True)
+                if 'WORKBENCH_ENROLL_FIXTURE=1' not in command.split():
+                    raise SystemExit(f'{name}: 已运行普通执行端配置，请先停止此 Host 再启动回放')
+            return
     check_port(name)
     setup_profile(name, variant)
     env = dsh_env(name, variant, fixture)

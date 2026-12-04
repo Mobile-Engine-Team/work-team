@@ -17,6 +17,8 @@ const Device = z.object({
   close: z.string(),
   version: z.number(),
   chatSize: z.number(),
+  answerPreviewHeight: z.number().default(600),
+  composerMaxChars: z.number().default(16000),
   models: z.array(z.string()),
   guard: z.boolean(),
   fileProtection: z.boolean(),
@@ -195,6 +197,42 @@ export function DevicePanel({ tab }: { tab: string }) {
               disabled={save.isPending}
               onChange={(e) => save.mutate({ messageSound: e.target.checked })}
             />
+          </SettingsRow>
+          <SettingsRow
+            title="长回复折叠高度"
+            description="智能体与 Work 长消息超出高度后自动折叠；0 表示不折叠。偏好保存在当前设备。"
+          >
+            <select
+              aria-label="长回复折叠高度"
+              value={settings.answerPreviewHeight}
+              disabled={save.isPending}
+              onChange={(e) =>
+                save.mutate({ answerPreviewHeight: Number(e.target.value) })
+              }
+            >
+              <option value={400}>400px</option>
+              <option value={600}>600px（默认）</option>
+              <option value={900}>900px</option>
+              <option value={0}>不折叠</option>
+            </select>
+          </SettingsRow>
+          <SettingsRow
+            title="输入字数上限"
+            description="会话输入框显示字数提示；超出时明确告知并阻止发送，不会静默截断。"
+          >
+            <select
+              aria-label="输入字数上限"
+              value={settings.composerMaxChars}
+              disabled={save.isPending}
+              onChange={(e) =>
+                save.mutate({ composerMaxChars: Number(e.target.value) })
+              }
+            >
+              <option value={8000}>8000 字</option>
+              <option value={16000}>16000 字（默认）</option>
+              <option value={32000}>32000 字</option>
+              <option value={64000}>64000 字</option>
+            </select>
           </SettingsRow>
         </>
       )}

@@ -69,3 +69,32 @@ test("新消息提示音默认开启，可关闭并持久保存", async (t) => {
   assert.equal(saved.messageSound, false);
   assert.equal((await devicePreferences(dir).read()).messageSound, false);
 });
+
+test("长回复折叠高度与输入字数上限有默认值，非法选项被拒绝", async (t) => {
+  const { dir, store } = await profile(t);
+  const initial = await store.read();
+  assert.equal(initial.answerPreviewHeight, 600);
+  assert.equal(initial.composerMaxChars, 16000);
+  await writeFile(
+    join(dir, "device-preferences.json"),
+    JSON.stringify({ version: 4, theme: "light" }),
+  );
+  const migrated = await store.read();
+  assert.equal(migrated.answerPreviewHeight, 600);
+  assert.equal(migrated.composerMaxChars, 16000);
+  const saved = await store.save({
+    ...migrated,
+    answerPreviewHeight: 900,
+    composerMaxChars: 32000,
+  });
+  assert.equal(saved.answerPreviewHeight, 900);
+  assert.equal(saved.composerMaxChars, 32000);
+  await assert.rejects(
+    store.save({ ...saved, answerPreviewHeight: 120 }),
+    { status: 422 },
+  );
+  await assert.rejects(store.save({ ...saved, composerMaxChars: 100 }), {
+    status: 422,
+  });
+  assert.deepEqual(await devicePreferences(dir).read(), saved);
+});

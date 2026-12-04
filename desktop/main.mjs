@@ -56,13 +56,13 @@ function reveal() {
 }
 
 async function readRemoteApi() {
-  // Production always uses the fixed collaboration API. Test/replay may override via server.json.
+  // Always use the fixed collaboration API outside isolated test/replay.
   if (!(testLab || replay)) return FIXED_REMOTE_API
   try {
     const value = JSON.parse(await readFile(serverFile, 'utf8')).apiUrl
-    return typeof value === 'string' ? value.trim().replace(/\/$/, '') : ''
+    return typeof value === 'string' ? value.trim().replace(/\/$/, '') : FIXED_REMOTE_API
   } catch {
-    return ''
+    return FIXED_REMOTE_API
   }
 }
 
@@ -275,12 +275,19 @@ async function open() {
     win.webContents.send('workbench:native-menu', command)
   })
   await startDialogBroker()
-  await session.defaultSession.cookies.remove(origin + '/api/workbench','team_workbench_' + profile)
+  // Isolated replay/test starts must not reuse a prior login cookie.
+  if (testLab || replay) {
+    await session.defaultSession.cookies.remove(origin + '/api/workbench', 'team_workbench_' + profile)
+  }
   await connect()
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance',reveal)
+  app.on('second-instance', (_event, argv) => {
+    reveal()
+    // Dev watch rebuilds Host plugins, then re-opens this app with --workbench-reload.
+    if (argv.includes('--workbench-reload')) void connect()
+  })
   app.on('activate',reveal)
   app.on('before-quit',() => { quitting = true; broker?.close();void ownedHost?.stop() })
   app.on('will-quit',() => { if (socketDir) void rm(socketDir,{recursive:true,force:true}) })
