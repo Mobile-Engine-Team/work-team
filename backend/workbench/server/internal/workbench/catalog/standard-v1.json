@@ -1,0 +1,6092 @@
+{
+  "catalogId": "https://copilotkit.ai/a2ui/catalogs/playground/v1",
+  "protocolVersion": "1.0",
+  "components": {
+    "Box": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Column": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Row": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Grid": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "GridItem": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Card": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Flow": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "FlowItem": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Carousel": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "CarouselItem": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "CarouselMediaItem": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Spacer": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Divider": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Tabs": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Title": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Text": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Caption": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Label": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Bold": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Italic": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Underline": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Strikethrough": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Badge": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Blockquote": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Code": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Markdown": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Math": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ShimmerText": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Link": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Tooltip": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Button": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Pressable": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Form": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "TextField": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "TextArea": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Select": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "CheckBox": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Radio": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "RadioGroup": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Slider": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "SegmentedControl": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ChoicePicker": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "DateTimeInput": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "PulseIndicator": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "FlashcardFlip": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Popover": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "PopoverTrigger": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "PopoverContent": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Modal": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Table": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "TableSection": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "TableRow": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "TableCell": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "List": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ListItem": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Chart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Map": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Image": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Icon": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Favicon": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Svg": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Video": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "AudioPlayer": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "HtmlView": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "LinkCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Citation": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "FollowUp": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "EntityCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ImageGrid": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Section": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Accordion": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Heading": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "CodeBlock": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Quote": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ImageGallery": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "VideoEmbed": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Kbd": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Stat": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "StatGroup": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Avatar": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "AvatarGroup": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "DataTable": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "KeyValueList": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Timeline": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Progress": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "RadialProgress": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Rating": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "TagList": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Agenda": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ComparisonTable": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "LineChart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "AreaChart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "BarChart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "PieChart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ScatterChart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Heatmap": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Sparkline": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "RadarChart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "CandlestickChart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Treemap": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "SankeyChart": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Gauge": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "MapView": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "RouteMap": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "LocationCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "PlaceList": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Combobox": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Switch": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "DatePicker": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ButtonGroup": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ChipSelect": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Alert": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Callout": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "Skeleton": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "EmptyState": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "WeatherCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ProfileCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ReceiptCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "EventCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "StockTicker": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "RecipeCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "FlightCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "ProductCard": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    },
+    "WeatherReport": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "$ref": "#/$defs/ChildList"
+        },
+        "child": {
+          "type": "string"
+        },
+        "text": {},
+        "title": {},
+        "label": {},
+        "value": {},
+        "rows": {},
+        "data": {},
+        "items": {},
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {},
+        "tone": {},
+        "caption": {},
+        "delta": {},
+        "variant": {},
+        "level": {},
+        "eyebrow": {},
+        "subtitle": {},
+        "body": {},
+        "description": {},
+        "gap": {},
+        "direction": {},
+        "align": {},
+        "justify": {},
+        "icon": {},
+        "trend": {},
+        "path": {},
+        "points": {},
+        "markers": {},
+        "series": {},
+        "x": {},
+        "y": {},
+        "action": {},
+        "onAction": {}
+      },
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "ChildList": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 80
+    },
+    "Any": {}
+  }
+}

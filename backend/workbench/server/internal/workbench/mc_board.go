@@ -57,7 +57,7 @@ func (m MCBoardRunner) Run(ctx context.Context, id, model, system, input string,
 	if len(material) > 360000 {
 		return fmt.Errorf("board inputs exceed limit")
 	}
-	prompt := "根据可见查询结果生成完整 A2UI 看板。每行一个 JSON 事件，先 plan，再 section，最后 final。不输出代码围栏或解释。query_business 已在本机执行完毕。任务列表看板优先使用 RecordList；rows 使用 {\"@path\":\"/collections/d1\"} 这样的真实 datasetId 绑定，section.dataRefs 包含该 id；不要用 Prose 代替数据列表。普通任务列表用少量紧凑区域即可，用户未要求统计时不额外扩展统计分析或大量区域；不要重复展开已绑定的每条业务记录。始终输出 final 完成协议。"
+	prompt := "根据可见查询结果生成标准 A2UI 1.0 看板。每行一个 JSON operation，必须带 \"version\":\"1.0\"。顺序：createSurface → updateComponents（root 与父节点先于子节点）→ updateDataModel。catalogId 固定为 https://copilotkit.ai/a2ui/catalogs/playground/v1。禁止输出 plan/section/final，禁止 answer/v1 组件（RecordList/Prose/AnswerSummary 等）。任务列表用 DataTable 或 List，rows 绑定 {\"@path\":\"/collections/d1\"}（d1 换成真实 datasetId）；KPI 用 Stat；说明用 Heading/Text/Markdown。query_business 已在本机执行完毕；不要编造记录。用户未要求统计时不要堆图表。不输出代码围栏或解释。"
 	for attempt := 1; attempt <= 2; attempt++ {
 		if _, err = emit(PiEvent{Type: "attempt", AttemptID: attempt}); err != nil {
 			return err

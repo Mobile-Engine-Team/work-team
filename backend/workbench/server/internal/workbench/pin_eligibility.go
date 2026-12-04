@@ -19,7 +19,8 @@ func (r *Result) CanPinBoard() bool {
 func isBoardSurface(section Section) bool {
 	for _, node := range a2uiSurfaceNodes(section) {
 		switch node["component"] {
-		case "Prose", "Stack", "Section", "Split", "Grid", "Disclosure":
+		case "Prose", "Stack", "Section", "Split", "Grid", "Disclosure",
+			"Text", "Title", "Heading", "Caption", "Markdown", "Column", "Row", "Box", "Card", "Divider", "Spacer":
 		default:
 			return true
 		}
@@ -27,18 +28,29 @@ func isBoardSurface(section Section) bool {
 	return false
 }
 
+func knownA2UIComponent(name string) bool {
+	if _, ok := a2uiSchemas[name]; ok {
+		return true
+	}
+	_, ok := standardSchemas[name]
+	return ok
+}
+
 // a2uiSurfaceNodes reads canonical sections in renderer order. Invalid or
 // disconnected graphs do not contribute to pin eligibility or exports.
 func a2uiSurfaceNodes(section Section) []map[string]any {
 	var surface a2uiDefinition
-	if section.SDK != A2UISDK || len(section.Surface) > 32000 || strict(section.Surface, &surface) != nil || surface.CatalogID != answerCatalog || len(surface.Components) == 0 || len(surface.Components) > 120 {
+	if section.SDK != A2UISDK || len(section.Surface) > 64000 || strict(section.Surface, &surface) != nil || len(surface.Components) == 0 || len(surface.Components) > 120 {
+		return nil
+	}
+	if surface.CatalogID != answerCatalog && surface.CatalogID != standardCatalog {
 		return nil
 	}
 	nodes := make(map[string]map[string]any, len(surface.Components))
 	for _, node := range surface.Components {
 		id, _ := node["id"].(string)
 		name, _ := node["component"].(string)
-		if !idPattern.MatchString(id) || nodes[id] != nil || a2uiSchemas[name] == nil {
+		if !idPattern.MatchString(id) || nodes[id] != nil || !knownA2UIComponent(name) {
 			return nil
 		}
 		nodes[id] = node

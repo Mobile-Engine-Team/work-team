@@ -22,7 +22,7 @@ import (
 
 const mobileWorkProvider = "workbench"
 
-//go:embed skills/*/SKILL.md
+//go:embed skills
 var builtinSkills embed.FS
 
 var (
@@ -226,7 +226,7 @@ const conversationInstructions = `你是 MobileWork 的默认助手 Work。用 J
 
 const workCapabilityHint = `
 可用能力：完整 Mobile Coder 工具面（读写文件、bash、检索、技能等）与 workteam CLI（任务/项目/成员/会话；聊天消息只读）。
-需要产品指引时使用 guidance 技能；需要进度面板语义时使用 a2ui 技能；业务对象访问使用 workteam-cli 技能。`
+需要产品指引时使用 guidance 技能；需要进度/看板时使用 a2ui 路由到 view，并用 a2ui-standard 技能按 A2UI 1.0 协议写 surface；业务对象访问使用 workteam-cli 技能。`
 
 // Ordinary chat is answered by Work. Board generation/editing uses kind=view
 // (A2UI). Workspace record lookup and coding/research/CLI work use kind=work.

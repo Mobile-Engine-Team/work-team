@@ -57,8 +57,13 @@ edit('internal/handler/agent.go',
      '''\tif runtime.Visibility == "private" && !service.RuntimeAllowsUser(runtime, existing.OwnerID) {\n\t\t\tif existing.SystemKey.Valid && existing.SystemKey.String == "mobilework" && uuidToString(runtime.OwnerID) == requestUserID(r) {\n\t\t\t\tshared, shareErr := updateQueries.UpdateAgentRuntimeVisibility(r.Context(), db.UpdateAgentRuntimeVisibilityParams{ID: runtime.ID, Visibility: "public", SharedWith: []pgtype.UUID{}})\n\t\t\t\tif shareErr != nil { writeError(w, http.StatusInternalServerError, "failed to share runtime for Work"); return }\n\t\t\t\truntime = shared\n\t\t\t} else {\n\t\t\t\twriteError(w, http.StatusForbidden, "the agent owner does not have access to this runtime")\n\t\t\t\treturn\n\t\t\t}\n\t\t}''')
 
 p='internal/workbench/dynamic_generate.go'
-edit(p, 'pi *Pi, c Corpus', 'pi DynamicRunner, c Corpus')
-edit(p, 'Runtime: "pi@0.84.2"', 'Runtime: pi.RuntimeName()')
+# Local override may already ship DynamicRunner + RuntimeName(); only patch
+# the upstream-shaped file when those strings are still present.
+src = (root / p).read_text()
+if 'pi *Pi, c Corpus' in src:
+    edit(p, 'pi *Pi, c Corpus', 'pi DynamicRunner, c Corpus')
+if 'Runtime: "pi@0.84.2"' in src:
+    edit(p, 'Runtime: "pi@0.84.2"', 'Runtime: pi.RuntimeName()')
 
 # GenerateDynamic retains previous-attempt errors as diagnostics even after the
 # repaired board passes validation. Do not throw a verified result away.

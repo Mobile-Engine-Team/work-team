@@ -33,61 +33,63 @@ func CorpusBoard(c Corpus, prompt string, base *Result) (Result, error) {
 		return Result{}, err
 	}
 	dynamic := NewDynamic()
-	dynamic.Datasets["issues"] = MakeDataset("issues", q, page)
+	ds := MakeDataset("issues", q, page)
+	dynamic.Datasets["issues"] = ds
 	read := make(map[string]Evidence, len(page.Records))
 	for _, e := range page.Records {
 		read[e.ID] = e
 	}
-	apply := func(event any) error {
-		raw, err := json.Marshal(event)
-		if err != nil {
-			return err
-		}
-		return dynamic.Apply(string(raw), read)
+	apply := func(line string) error {
+		return dynamic.applyGeneratedA2UI(line, read)
 	}
 	title := "Work 工作记录"
-	if err := apply(map[string]any{"type": "plan", "plan": Plan{Title: title, Intent: prompt, Layout: "stack", Sections: []Region{{ID: "main", Role: "primary"}}}}); err != nil {
+	if err := apply(`{"version":"1.0","createSurface":{"surfaceId":"board-1","catalogId":"https://copilotkit.ai/a2ui/catalogs/playground/v1"}}`); err != nil {
 		return Result{}, err
 	}
-	section := map[string]any{
-		"id": "main", "dataRefs": []string{"issues"},
-		"surface": json.RawMessage(`{"catalogId":"https://mobilework.local/catalog/answer/v1","components":[{"id":"root","component":"RecordList","rows":{"@path":"/collections/issues"},"fields":["title","status"],"title":"任务记录"}]}`),
+	components := []map[string]any{
+		{"id": "root", "component": "Column", "children": []string{"title", "table"}},
+		{"id": "title", "component": "Heading", "text": "任务记录"},
+		{"id": "table", "component": "DataTable", "rows": map[string]string{"@path": "/collections/issues"}, "fields": []string{"title", "status"}},
 	}
-	// The isolated fixture exercises real aggregate bindings and chart renderers,
-	// rather than passing invented counters to the client. Production still uses
-	// the model-selected A2UI catalog and the same server validation.
-	if dynamic.Datasets["issues"].Complete && (strings.Contains(prompt, "进度") || strings.Contains(prompt, "进展") || strings.Contains(prompt, "状态分布")) {
-		section = mockProgressSection()
+	if ds.Complete && (strings.Contains(prompt, "进度") || strings.Contains(prompt, "进展") || strings.Contains(prompt, "状态分布")) {
+		components = mockStandardProgressComponents()
 	}
-	if err := apply(map[string]any{"type": "section", "section": section}); err != nil {
+	rawComponents, _ := json.Marshal(map[string]any{
+		"version": "1.0",
+		"updateComponents": map[string]any{
+			"surfaceId":  "board-1",
+			"components": components,
+		},
+	})
+	if err := apply(string(rawComponents)); err != nil {
 		return Result{}, err
 	}
-	limitations := []string{"此回答由显式 Mock 模型适配器生成。"}
-	if err := apply(map[string]any{"type": "final", "sections": []string{"main"}, "limitations": limitations}); err != nil {
+	rows := make([]map[string]any, 0, len(ds.Rows))
+	rows = append(rows, ds.Rows...)
+	rawData, _ := json.Marshal(map[string]any{
+		"version": "1.0",
+		"updateDataModel": map[string]any{
+			"surfaceId": "board-1",
+			"path":      "/",
+			"value":     map[string]any{"collections": map[string]any{"issues": rows}},
+		},
+	})
+	if err := apply(string(rawData)); err != nil {
 		return Result{}, err
 	}
-	view := View{SchemaVersion: 2, Title: title, Intent: prompt, Queries: []Query{q}, Blocks: []Block{}, Limitations: limitations}
+	dynamic.Plan.Title = title
+	dynamic.Plan.Intent = prompt
+	dynamic.markStandardCompleteIfReady()
+	dynamic.Limitations = []string{"此回答由显式 Mock 模型适配器生成。"}
+	view := View{SchemaVersion: 2, Title: title, Intent: prompt, Queries: []Query{q}, Blocks: []Block{}, Limitations: dynamic.Limitations}
 	return Result{Model: "explicit-mock", RequestedModel: "explicit-mock", Provider: "Mock", Runtime: "Mock", View: view, Dynamic: dynamic, Evidence: page.Records, Fingerprint: c.ViewFingerprint(view), GeneratedAt: time.Now().UTC().Format(time.RFC3339)}, nil
 }
 
-func mockProgressSection() map[string]any {
-	facts := []map[string]any{{"id": "total", "datasetId": "issues", "op": "count"}, {"id": "states", "datasetId": "issues", "op": "distribution", "field": "status"}}
-	components := []map[string]any{
-		{"id": "root", "component": "Stack", "children": []string{"metrics", "chart", "records"}},
-		{"id": "metrics", "component": "Grid", "columns": 4, "children": []string{"totalCard", "doneCard", "activeCard", "blockedCard"}},
-		{"id": "chart", "component": "Distribution", "title": "任务状态分布", "data": map[string]string{"@path": "/facts/states/value"}, "variant": "bars"},
-		{"id": "records", "component": "RecordList", "title": "任务明细", "rows": map[string]string{"@path": "/collections/issues"}, "fields": []string{"title", "status"}},
+func mockStandardProgressComponents() []map[string]any {
+	return []map[string]any{
+		{"id": "root", "component": "Column", "children": []string{"title", "note", "table"}},
+		{"id": "title", "component": "Heading", "text": "任务进展"},
+		{"id": "note", "component": "Callout", "text": "以下为当前检索到的任务记录；Mock 适配器按标准 A2UI 1.0 协议输出。"},
+		{"id": "table", "component": "DataTable", "title": "任务明细", "rows": map[string]string{"@path": "/collections/issues"}, "fields": []string{"title", "status"}},
 	}
-	for _, metric := range []struct{ id, label, status, tone string }{
-		{"total", "任务总数", "", "info"},
-		{"done", "已完成", "done", "positive"},
-		{"active", "进行中", "in_progress", "info"},
-		{"blocked", "已阻塞", "blocked", "warning"},
-	} {
-		if metric.status != "" {
-			facts = append(facts, map[string]any{"id": metric.id, "datasetId": "issues", "op": "count", "filter": []map[string]string{{"field": "status", "op": "eq", "value": metric.status}}})
-		}
-		components = append(components, map[string]any{"id": metric.id + "Card", "component": "Stat", "label": metric.label, "tone": metric.tone, "value": map[string]string{"@path": "/facts/" + metric.id + "/value"}})
-	}
-	return map[string]any{"id": "main", "dataRefs": []string{"issues"}, "facts": facts, "surface": map[string]any{"catalogId": "https://mobilework.local/catalog/answer/v1", "components": components}}
 }
