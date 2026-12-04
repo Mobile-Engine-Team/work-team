@@ -45,7 +45,7 @@ index bb8bdc5..1be7b48 100644
  		r.Post("/api/invitations/{id}/accept", h.AcceptInvitation)
  		r.Post("/api/invitations/{id}/decline", h.DeclineInvitation)
  		r.Post("/api/share-links/join", h.JoinByShareLink)
-@@ -2230,15 +2231,70 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
+@@ -2230,15 +2231,72 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
  				})
  			})
  
@@ -118,7 +118,7 @@ index bb8bdc5..1be7b48 100644
  			r.Post("/api/workbench/pins/{id}/refresh", h.WorkbenchRefresh)
  
  			r.Post("/api/model-probes", h.ModelProbe)
-@@ -2262,6 +2308,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
+@@ -2262,6 +2310,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
  					r.Post("/planning-requests", h.ProjectPlanning)
  					r.Post("/planning-requests/{requestId}/cancel", h.CancelProjectPlanning)
  					r.Post("/blueprint/draft/apply-suggestion", h.ApplyProjectSuggestion)
