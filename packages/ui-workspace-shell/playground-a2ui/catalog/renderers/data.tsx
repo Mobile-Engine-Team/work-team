@@ -929,25 +929,54 @@ export const dataRenderers: RendererMap<DataKeys> = {
   },
 
   DataTable: ({ props, context }) => {
+    const raw = props.rows;
+    const rows = useMemo(() => {
+      const list = asArray<Row>(raw).filter(ok);
+      return list.length ? list : EMPTY_ROWS;
+    }, [raw]);
     const columns = useMemo(() => {
       const rawCols = asArray<unknown>(props.columns).map((c) =>
         typeof c === "string"
           ? ({ key: c, label: c } as Col)
           : (c as Col),
       );
-      return rawCols
+      const explicit = rawCols
         .filter((c) => isObj(c) && typeof c.key === "string")
         .map((c) => ({ ...c, label: str(c.label) || c.key }));
-    }, [props.columns]);
-    const raw = props.rows;
-    const rows = useMemo(() => {
-      const list = asArray<Row>(raw).filter(ok);
-      return list.length ? list : EMPTY_ROWS;
-    }, [raw]);
+      if (explicit.length) return explicit;
+      // Agents often omit columns; infer from the first data row so the
+      // table is not an empty pager shell (headers/cells both blank).
+      const sample = rows.find((row) => Object.keys(row).length > 0);
+      if (!sample) return [];
+      const preferred = ["编号", "标题", "项目", "所属项目", "状态", "优先级", "负责人"];
+      const keys = Object.keys(sample).filter((k) => k !== "id");
+      keys.sort((a, b) => {
+        const ia = preferred.indexOf(a);
+        const ib = preferred.indexOf(b);
+        if (ia >= 0 || ib >= 0)
+          return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+        return a.localeCompare(b, "zh");
+      });
+      return keys.map((key) => ({ key, label: key }) as Col);
+    }, [props.columns, rows]);
     const pageSize = Math.max(1, Math.round(props.pageSize ?? 8));
     const openRow = context
       ? (row: Row) => {
-          const id = str(row.id);
+          // Prefer explicit issue refs so host can navigate; fall back to row id
+          // (often TEAM-9 / UUID) or an identifier embedded in the title cell.
+          const fromTitle = str(
+            row.任务 ?? row.title ?? row.标题 ?? row.name ?? "",
+          ).match(/\b([A-Z][A-Z0-9]*-\d+)\b/i)?.[1];
+          const id =
+            str(row.issueId) ||
+            str(row.issue_id) ||
+            str(row.taskId) ||
+            str(row.task_id) ||
+            str(row.identifier) ||
+            str(row.编号) ||
+            str(row.id) ||
+            fromTitle ||
+            "";
           if (!id) return;
           void context.dispatchAction({
             event: { name: "openEntity", context: { id } },

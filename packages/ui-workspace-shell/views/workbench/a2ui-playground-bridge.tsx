@@ -216,9 +216,18 @@ function wrapStandard(name: string, Base: ComponentType<Record<string, unknown>>
         input.buildChild(id),
       );
     }
+    // Chart/map need a real layout box — display:contents parents make
+    // Recharts ResponsiveContainer measure width as 0.
+    const needsBox = name === "Chart" || name.endsWith("Chart") || name === "MapView";
     return createElement(
-      "span",
-      { className: "a2-std", "data-a2-type": name },
+      needsBox ? "div" : "span",
+      {
+        className: needsBox ? "a2-std a2-std-box" : "a2-std",
+        "data-a2-type": name,
+        ...(needsBox
+          ? { style: { display: "block", width: "100%", minWidth: 0 } }
+          : null),
+      },
       createElement(Base, props),
     );
   };

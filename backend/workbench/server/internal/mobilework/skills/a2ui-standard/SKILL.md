@@ -24,7 +24,7 @@ description: 标准 A2UI 1.0 协议技能：看板/进度/列表等可交互 sur
 `updateDataModel` 必须真正写入行数据，否则表格只有表头、显示 No rows yet：
 - **推荐**：`path:"/"` + `value:{"collections":{"d1":[...行...]}}`
 - **也可**：`path:"/collections/d1"` + `value":[...行...]`（同一 collection id 须与 DataTable 的 `@path` 一致）
-- 行对象建议含稳定 `id` 字段；禁止只写 Markdown 描述而不输出上述 JSON
+- 行对象须含可打开的稳定 `id`：任务用真实 UUID 或 identifier（如 `TEAM-9`），也可另加 `issueId`；宿主点击行会打开任务。禁止只写 Markdown 描述而不输出上述 JSON
 
 也允许把一组 ops 包在字面量标签里（不要用 markdown 代码围栏）：
 

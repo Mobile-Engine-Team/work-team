@@ -19,6 +19,7 @@ import {
   type TreeNode,
 } from "./dynamic-contract";
 import { runLayout } from "./dynamic-runner";
+import { looksLikeIssueRef, resolveIssueId } from "./entity-ref";
 import "./dynamic.css";
 function fieldLabel(field: string) {
   const value = text(`wb.field.${field}`);
@@ -774,19 +775,34 @@ export function DynamicView({
                   if (action.name !== "showEvidence" && action.name !== "openEntity") return;
                   const id = String(action.context?.id ?? "");
                   if (!id) return;
-                  let evidence = result.evidence.find((e) => e.id === id);
+                  let evidence =
+                    result.evidence.find((e) => e.id === id) ||
+                    result.evidence.find((e) => e.issueId === id);
+                  let sourceRow: Record<string, unknown> | undefined;
                   // Demo / unbound table rows still need a click target — synthesize
                   // a detail card from the dataset row so "点不进去" stops happening.
                   if (!evidence) {
                     for (const ds of Object.values(answer.datasets || {})) {
-                      const row = ds.rows?.find((item) => String(item.id) === id);
+                      const row = ds.rows?.find((item) => {
+                        const record = item as Record<string, unknown>;
+                        return (
+                          String(item.id) === id ||
+                          String(record.issueId ?? "") === id ||
+                          String(record.issue_id ?? "") === id ||
+                          String(record.identifier ?? "") === id ||
+                          String(record.编号 ?? "") === id
+                        );
+                      });
                       if (!row) continue;
+                      sourceRow = row as Record<string, unknown>;
+                      const issueId = resolveIssueId(sourceRow, id);
                       const snapshot = {
                         ...row,
                         assigneeName: String(
                           row.assigneeName ??
                             row.assignee ??
                             row.owner ??
+                            sourceRow.负责人 ??
                             "",
                         ),
                         description: String(
@@ -800,11 +816,20 @@ export function DynamicView({
                         id,
                         kind: "issue",
                         objectId: id,
-                        projectId: String(row.projectId ?? ""),
-                        issueId: String(row.issueId ?? ""),
-                        title: String(row.title ?? id),
+                        projectId: String(
+                          row.projectId ?? sourceRow.project_id ?? "",
+                        ),
+                        issueId,
+                        title: String(
+                          row.title ??
+                            sourceRow.任务 ??
+                            sourceRow.标题 ??
+                            id,
+                        ),
                         text: JSON.stringify(snapshot),
-                        status: String(row.status ?? ""),
+                        status: String(
+                          row.status ?? sourceRow.状态 ?? "",
+                        ),
                         version: "",
                         updatedAt: result.generatedAt,
                         relatedIds: [],
@@ -813,6 +838,14 @@ export function DynamicView({
                     }
                   }
                   if (!evidence) return;
+                  // Agents often put TEAM-9 / UUID only on `id` — still open the task.
+                  if (!evidence.issueId) {
+                    const resolved =
+                      (sourceRow && resolveIssueId(sourceRow, id)) ||
+                      (looksLikeIssueRef(evidence.id) ? evidence.id : "") ||
+                      (looksLikeIssueRef(id) ? id : "");
+                    if (resolved) evidence = { ...evidence, issueId: resolved };
+                  }
                   if (action.name === "openEntity" && evidence.issueId) onEntity(evidence);
                   else onEvidence(evidence);
                 }}

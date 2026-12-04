@@ -13,6 +13,19 @@
   display: contents;
 }
 
+/* Chart/map hosts need a real box so ResponsiveContainer can measure width. */
+.a2-surface-host .a2-std.a2-std-box,
+.a2-surface-host .a2-node.a2-std-box {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.a2-surface-host .a2-std.a2-std-box [data-a2ui-chart],
+.a2-surface-host .a2-std.a2-std-box .recharts-responsive-container {
+  width: 100% !important;
+  min-width: 0;
+}
+
 .a2-surface-host .pg-col {
   display: flex;
   flex-direction: column;
