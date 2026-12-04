@@ -169,14 +169,24 @@ func (e *Engine) dispatchOne(ctx context.Context, a Automation, g Graph, fact Fa
 }
 
 func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) string {
+	bag := buildContextBag(fact)
+	needHistory := fact.RoomID != ""
+	for _, n := range ActionNodesInOrder(g) {
+		if n.Type == "run" && str(n.Config["include_history"]) != "false" {
+			needHistory = true
+		}
+	}
+	if needHistory && fact.RoomID != "" {
+		bag.ensureHistory(ctx, e.DB, fact.RoomID, 40)
+	}
 	for _, n := range ActionNodesInOrder(g) {
 		switch n.Type {
 		case "notify":
-			if err := e.doNotify(ctx, a, n, fact); err != nil {
+			if err := e.doNotify(ctx, a, n, fact, bag); err != nil {
 				return err.Error()
 			}
 		case "run":
-			if err := e.doRun(ctx, a, n, fact); err != nil {
+			if err := e.doRun(ctx, a, n, fact, bag); err != nil {
 				return err.Error()
 			}
 		}
@@ -184,11 +194,14 @@ func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) 
 	return ""
 }
 
-func (e *Engine) doNotify(ctx context.Context, a Automation, n Node, fact Fact) error {
+func (e *Engine) doNotify(ctx context.Context, a Automation, n Node, fact Fact, bag *ContextBag) error {
 	memberID := str(n.Config["member_id"])
 	body := str(n.Config["message"])
 	if body == "" {
 		body = "自动任务「" + a.Title + "」已触发"
+	}
+	if bag != nil {
+		body = renderTemplate(body, bag.Vars)
 	}
 	if memberID == "" {
 		return fmt.Errorf("skip:通知缺少成员")
@@ -201,24 +214,32 @@ func (e *Engine) doNotify(ctx context.Context, a Automation, n Node, fact Fact) 
 	return err
 }
 
-func (e *Engine) doRun(ctx context.Context, a Automation, n Node, fact Fact) error {
+func (e *Engine) doRun(ctx context.Context, a Automation, n Node, fact Fact, bag *ContextBag) error {
 	prompt := strings.TrimSpace(str(n.Config["prompt"]))
 	if prompt == "" {
 		return fmt.Errorf("skip:执行缺少提示词")
 	}
 	agentID := str(n.Config["agent_id"])
-	if str(n.Config["subject_type"]) == "squad_leader" || agentID == "" {
+	if str(n.Config["subject_type"]) == "squad_leader" {
+		if a.SquadID == "" {
+			return fmt.Errorf("skip:全局自动任务请指定智能体，不能用小队队长")
+		}
 		err := e.DB.QueryRow(ctx, `SELECT leader_id::text FROM squad WHERE id=$1 AND workspace_id=$2 AND archived_at IS NULL`, a.SquadID, a.WorkspaceID).Scan(&agentID)
 		if err != nil || agentID == "" {
 			return fmt.Errorf("skip:无法解析小队队长")
 		}
+	} else if agentID == "" {
+		return fmt.Errorf("skip:执行缺少智能体")
 	}
-	content := prompt
-	if fact.Payload != nil {
-		if c := str(fact.Payload["content"]); c != "" {
-			content = prompt + "\n\n---\n触发内容：\n" + c
-		}
+	includeHistory := str(n.Config["include_history"]) != "false"
+	if bag == nil {
+		bag = buildContextBag(fact)
 	}
+	if includeHistory && fact.RoomID != "" {
+		bag.ensureHistory(ctx, e.DB, fact.RoomID, 40)
+	}
+	content := bag.renderPrompt(prompt, includeHistory)
+	bag.PrevRuns = append(bag.PrevRuns, prompt)
 	if fact.Type == FactRoomMessage && fact.RoomID != "" {
 		return e.enqueueRoomRun(ctx, a, fact, agentID, content)
 	}
