@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "desktop": "./scripts/run-desktop",
+    "deploy:remote": "./scripts/deploy-online-api.sh",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "check:types": "tsc --noEmit --strict --module esnext --moduleResolution bundler --target ES2022 tests/contracts.types.ts && node scripts/check-renderer-types.mjs",

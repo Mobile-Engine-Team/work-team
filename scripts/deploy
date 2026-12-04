@@ -39,6 +39,10 @@ case "${1:-}" in
   package)
     exec "$root/scripts/build-desktop" --standalone
     ;;
+  online-api)
+    # 一键交叉编译并热更新云端 api（见 scripts/deploy-online-api.sh）
+    exec "$root/scripts/deploy-online-api.sh"
+    ;;
   desktop)
     bundle=$("$root/scripts/build-desktop")
     profile="${2:-a}"
@@ -74,8 +78,8 @@ case "${1:-}" in
     exec "$root/scripts/local" "$@"
     ;;
   *)
-    printf '%s\n' '用法：scripts/deploy setup | run [a|b] | desktop [a|b] | watch [a|b] | package | model | executor /path/to/mobile-coder | open [a|b] | start [a|b] | status | stop | pnpm <args>' >&2
-    printf '%s\n' '提示：要看最新代码请用 run（会编译 UI + 同步后端）；desktop 只打开已有 .app。' >&2
+    printf '%s\n' '用法：scripts/deploy setup | run [a|b] | desktop [a|b] | watch [a|b] | package | online-api | model | executor /path/to/mobile-coder | open [a|b] | start [a|b] | status | stop | pnpm <args>' >&2
+    printf '%s\n' '提示：要看最新代码请用 run（会编译 UI + 同步后端）；desktop 只打开已有 .app；online-api 热更新云端 API。' >&2
     exit 2
     ;;
 esac
