@@ -45,6 +45,9 @@ func (h *Handler) SquadRoom(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, "INSERT INTO collaboration_room(workspace_id,owner_id,kind,title,squad_id) VALUES($1,$2,'group',$3,$4) RETURNING id", m.WorkspaceID, m.UserID, name, id).Scan(&room)
 		if err == nil {
+			_, err = tx.Exec(ctx, `SELECT set_config('relay.skip_member_joined', '1', true)`)
+		}
+		if err == nil {
 			_, err = tx.Exec(ctx, `INSERT INTO collaboration_participant SELECT $1,mem.id FROM member mem WHERE mem.workspace_id=$2 AND (mem.id=$3 OR EXISTS (SELECT 1 FROM squad_member s WHERE s.squad_id=$4 AND s.member_type='member' AND s.member_id=mem.user_id))`, room, m.WorkspaceID, m.ID, id)
 		}
 	}
