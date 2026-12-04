@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { IDSchema, request } from "../workbench/api";
 import { teamApi, useTeam, useTeamAction, useTeamQuery } from "./client";
+import { memberPrimary, memberSearchText, memberSecondary } from "./member-display";
 import { teamFetch } from "./request-transport";
 import { Action, Failure, Modal, Picker } from "./ui";
 
@@ -52,6 +53,11 @@ export function SpacePage() {
   const [saved, setSaved] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const [menu, setMenu] = useState("");
+  const [nameEdit, setNameEdit] = useState<{
+    userId: string;
+    username: string;
+    realName: string;
+  } | null>(null);
   const [localError, setLocalError] = useState("");
   const dirty =
     avatar !== (workspace.avatar_url || "") ||
@@ -79,6 +85,19 @@ export function SpacePage() {
     await fn();
     setMenu("");
     setConfirm(null);
+    setNameEdit(null);
+  });
+  const saveRealName = useTeamAction(async () => {
+    if (!nameEdit) return;
+    await request(
+      ws,
+      "/member-real-name",
+      z.object({ user_id: z.string(), name: z.string(), real_name: z.string() }),
+      { user_id: nameEdit.userId, real_name: nameEdit.realName.trim() },
+      "PUT",
+    );
+    setNameEdit(null);
+    setMenu("");
   });
   const save = useTeamAction(async () => {
     await teamApi.updateWorkspace(ws, {
@@ -179,7 +198,7 @@ export function SpacePage() {
   const pending = (invites.data || []).filter((i) => i.status === "pending");
   const query = search.trim().toLowerCase();
   const filteredMembers = (members.data || []).filter((m) =>
-    (m.name + " " + m.email).toLowerCase().includes(query),
+    memberSearchText(m).includes(query),
   );
   const filteredInvites = pending.filter((i) =>
     i.invitee_email.toLowerCase().includes(query),
@@ -425,14 +444,14 @@ export function SpacePage() {
                       {filteredMembers.map((m) => (
                         <div key={m.id} className="tm-member-row">
                           <span className="tm-person-avatar">
-                            {(m.name || m.email).slice(0, 1).toUpperCase()}
+                            {(memberPrimary(m) || m.email).slice(0, 1).toUpperCase()}
                           </span>
                           <div className="tm-member-name">
                             <strong>
-                              {m.name}
+                              {memberPrimary(m) || m.email}
                               {m.user_id === user.id && <small>你</small>}
                             </strong>
-                            <span>{m.email}</span>
+                            <span>{memberSecondary(m) ? `${memberSecondary(m)} · ${m.email}` : m.email}</span>
                           </div>
                           {m.created_at && (
                             <span className="tm-member-date">
@@ -450,12 +469,10 @@ export function SpacePage() {
                             {roleName(m.role)}
                           </span>
                           <div className="tm-member-action">
-                            {manage &&
-                              m.role !== "owner" &&
-                              m.user_id !== user.id && (
+                            {manage && (
                                 <>
                                   <button
-                                    aria-label={"管理成员 " + m.name}
+                                    aria-label={"管理成员 " + (memberPrimary(m) || m.email)}
                                     aria-expanded={menu === m.id}
                                     onClick={() =>
                                       setMenu(menu === m.id ? "" : m.id)
@@ -470,33 +487,49 @@ export function SpacePage() {
                                       aria-label="成员操作"
                                     >
                                       <button
-                                        disabled={change.isPending}
-                                        onClick={() =>
-                                          change.mutate(() =>
-                                            teamApi.updateMember(ws, m.id, {
-                                              role:
-                                                m.role === "admin"
-                                                  ? "member"
-                                                  : "admin",
-                                            }),
-                                          )
-                                        }
+                                        onClick={() => {
+                                          setNameEdit({
+                                            userId: m.user_id,
+                                            username: m.name || m.email,
+                                            realName: m.real_name || "",
+                                          });
+                                          setMenu("");
+                                        }}
                                       >
-                                        {m.role === "admin"
-                                          ? "设为成员"
-                                          : "设为管理员"}
+                                        设置真实姓名
                                       </button>
-                                      <button
-                                        onClick={() =>
-                                          setConfirm({
-                                            label: "移出团队",
-                                            run: () =>
-                                              teamApi.deleteMember(ws, m.id),
-                                          })
-                                        }
-                                      >
-                                        移出团队
-                                      </button>
+                                      {m.role !== "owner" && m.user_id !== user.id && (
+                                        <>
+                                          <button
+                                            disabled={change.isPending}
+                                            onClick={() =>
+                                              change.mutate(() =>
+                                                teamApi.updateMember(ws, m.id, {
+                                                  role:
+                                                    m.role === "admin"
+                                                      ? "member"
+                                                      : "admin",
+                                                }),
+                                              )
+                                            }
+                                          >
+                                            {m.role === "admin"
+                                              ? "设为成员"
+                                              : "设为管理员"}
+                                          </button>
+                                          <button
+                                            onClick={() =>
+                                              setConfirm({
+                                                label: "移出团队",
+                                                run: () =>
+                                                  teamApi.deleteMember(ws, m.id),
+                                              })
+                                            }
+                                          >
+                                            移出团队
+                                          </button>
+                                        </>
+                                      )}
                                     </div>
                                   )}
                                 </>
@@ -809,6 +842,46 @@ export function SpacePage() {
                   onClick={() => change.mutate(confirm.run)}
                 >
                   {confirm.label === "放弃未保存的修改" ? "放弃修改" : "确认"}
+                </Action>
+              </footer>
+            </Modal>
+          )}
+          {nameEdit && (
+            <Modal
+              title="设置真实姓名"
+              className="tm-confirm-dialog"
+              onClose={() => !saveRealName.isPending && setNameEdit(null)}
+            >
+              <p className="tm-dialog-body">
+                为 {nameEdit.username} 补充真实姓名，群聊与任务中会优先展示；留空则回退显示用户名。
+              </p>
+              <label className="team-field">
+                真实姓名
+                <input
+                  aria-label="真实姓名"
+                  maxLength={40}
+                  value={nameEdit.realName}
+                  placeholder="例如：张三"
+                  disabled={saveRealName.isPending}
+                  onChange={(e) =>
+                    setNameEdit({ ...nameEdit, realName: e.target.value })
+                  }
+                />
+              </label>
+              <Failure error={saveRealName.error} />
+              <footer>
+                <Action
+                  disabled={saveRealName.isPending}
+                  onClick={() => setNameEdit(null)}
+                >
+                  取消
+                </Action>
+                <Action
+                  primary
+                  disabled={saveRealName.isPending}
+                  onClick={() => saveRealName.mutate()}
+                >
+                  保存
                 </Action>
               </footer>
             </Modal>
