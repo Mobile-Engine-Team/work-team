@@ -91,23 +91,30 @@ func (h *Handler) ensureMemberWorkAgent(ctx context.Context, ws, userID string) 
 // ensureOnlineWork provisions this member's own Work agent and binds it to that
 // member's online Mobile Coder only. It never shares another person's machine
 // as the workspace Work.
+//
+// Always re-select the best current MC: a member can have several online
+// runtimes (extra desktops / leftover daemons). Keeping the first binding
+// pins Work to a machine that may only heartbeat while failing every turn.
 func (h *Handler) ensureOnlineWork(ctx context.Context, ws, userID string) bool {
 	if _, ok := h.ensureMemberWorkAgent(ctx, ws, userID); !ok {
 		return false
-	}
-	if h.memberOnlineReady(ctx, ws, userID) {
-		return true
 	}
 	user := parseUUID(userID)
 	if !user.Valid {
 		return false
 	}
 	var runtimeID pgtype.UUID
+	// Prefer a shared/public MC (the one Work previously published) over a
+	// private second desktop that only heartbeats. Near-simultaneous
+	// heartbeats are bucketed so updated_at can break ties.
 	err := h.DB.QueryRow(ctx, `
 		SELECT r.id FROM agent_runtime r
 		WHERE r.workspace_id=$1::uuid AND r.provider='mc' AND r.runtime_mode='local'
 		  AND r.daemon_id IS NOT NULL AND r.status='online' AND r.owner_id=$2
-		ORDER BY r.last_seen_at DESC NULLS LAST
+		ORDER BY CASE r.visibility WHEN 'public' THEN 0 ELSE 1 END,
+		         (EXTRACT(EPOCH FROM r.last_seen_at)::bigint / 30) DESC NULLS LAST,
+		         r.updated_at DESC NULLS LAST,
+		         r.created_at DESC
 		LIMIT 1`, ws, user).Scan(&runtimeID)
 	if err != nil || !runtimeID.Valid {
 		return false
@@ -212,7 +219,12 @@ func (h *Handler) awaitWork(ctx context.Context, ws, kind, instructions, input, 
 			case "completed":
 				return req.Open(uuidToString(task.ID), output)
 			case "failed", "cancelled":
-				return "", errors.New("执行端未完成 Work 任务")
+				var detail string
+				_ = h.DB.QueryRow(ctx, `SELECT coalesce(nullif(btrim(error),''),'') FROM agent_task_queue WHERE id=$1`, task.ID).Scan(&detail)
+				if detail == "" {
+					detail = "执行端未完成 Work 任务"
+				}
+				return "", errors.New(detail)
 			}
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/multica-ai/multica/server/internal/mobilework"
 	"github.com/multica-ai/multica/server/internal/workbench"
 	"github.com/multica-ai/multica/server/internal/workdispatch"
@@ -90,7 +91,7 @@ func (d *Daemon) runManagedWork(ctx context.Context, t Task, provider string) (T
 		return TaskResult{}, errors.New("unsupported managed Work operation")
 	}
 	if err != nil {
-		return TaskResult{}, errors.New("local Work execution failed")
+		return TaskResult{}, fmt.Errorf("local Work execution failed: %w", err)
 	}
 	sealed, err := r.Seal(t.ID, answer)
 	return TaskResult{Status: "completed", Comment: sealed}, err

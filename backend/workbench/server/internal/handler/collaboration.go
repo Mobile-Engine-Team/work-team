@@ -591,7 +591,13 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 	}
 	var chosen db.Agent
 	if selected.Valid {
-		chosen, err = h.authorizedRoomAgent(r.Context(), tx, m, id, selected, &body.Content)
+		// Sticky follow-ups send agent_id without rewriting @ into the body.
+		// Only enforce the name match when the message already contains an @.
+		var mention *string
+		if strings.Contains(body.Content, "@") {
+			mention = &body.Content
+		}
+		chosen, err = h.authorizedRoomAgent(r.Context(), tx, m, id, selected, mention)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				writeError(w, 404, "会话中的智能体不可用")
