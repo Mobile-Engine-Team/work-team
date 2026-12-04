@@ -5,6 +5,8 @@ export function hasAnswerBody(result: Result | null): boolean {
   if (!result) return false;
   if (result.markdown?.trim()) return true;
   if (!result.dynamic) return result.view.blocks.length > 0;
+  const sections = result.dynamic.sections || {};
+  if (Object.keys(sections).some((id) => !!sections[id])) return true;
   return !!result.dynamic.plan?.sections.some((s) => result.dynamic?.sections[s.id]);
 }
 

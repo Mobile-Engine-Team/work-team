@@ -772,8 +772,49 @@ export function DynamicView({
                 answer={answer} section={answer.sections[region.id]}
                 onAction={(action) => {
                   if (action.name !== "showEvidence" && action.name !== "openEntity") return;
-                  const evidence = result.evidence.find((e) => e.id === action.context.id);
-                  if (evidence) (action.name === "openEntity" ? onEntity : onEvidence)(evidence);
+                  const id = String(action.context?.id ?? "");
+                  if (!id) return;
+                  let evidence = result.evidence.find((e) => e.id === id);
+                  // Demo / unbound table rows still need a click target — synthesize
+                  // a detail card from the dataset row so "点不进去" stops happening.
+                  if (!evidence) {
+                    for (const ds of Object.values(answer.datasets || {})) {
+                      const row = ds.rows?.find((item) => String(item.id) === id);
+                      if (!row) continue;
+                      const snapshot = {
+                        ...row,
+                        assigneeName: String(
+                          row.assigneeName ??
+                            row.assignee ??
+                            row.owner ??
+                            "",
+                        ),
+                        description: String(
+                          row.description ??
+                            Object.entries(row)
+                              .map(([k, v]) => `${k}: ${String(v ?? "")}`)
+                              .join("\n"),
+                        ),
+                      };
+                      evidence = {
+                        id,
+                        kind: "issue",
+                        objectId: id,
+                        projectId: String(row.projectId ?? ""),
+                        issueId: String(row.issueId ?? ""),
+                        title: String(row.title ?? id),
+                        text: JSON.stringify(snapshot),
+                        status: String(row.status ?? ""),
+                        version: "",
+                        updatedAt: result.generatedAt,
+                        relatedIds: [],
+                      };
+                      break;
+                    }
+                  }
+                  if (!evidence) return;
+                  if (action.name === "openEntity" && evidence.issueId) onEntity(evidence);
+                  else onEvidence(evidence);
                 }}
               /> : <Region
                 key={answer.sections[region.id]?.hash || region.id}

@@ -150,19 +150,29 @@ function View({
   onStateChange?: LayoutStateChange;
   boardActions?: ReactNode;
 }) {
-  if (result.markdown) return <TeamMarkdown content={result.markdown} images={false}/>;
-  if (result.dynamic)
+  // Prefer A2UI/dynamic boards over leftover prose. ResultFromAgentOutput often
+  // keeps a short markdown caption alongside createSurface ops; showing only
+  // markdown hid the actual board in 视图预览.
+  if (result.dynamic?.plan)
     return (
-      <DynamicView
-        result={result}
-        generating={generating}
-        onEvidence={onEvidence}
-        onEntity={onEntity}
-        onStateChange={onStateChange}
-        onFollowUp={onFollowUp}
-        boardActions={boardActions}
-      />
+      <>
+        <DynamicView
+          result={result}
+          generating={generating}
+          onEvidence={onEvidence}
+          onEntity={onEntity}
+          onStateChange={onStateChange}
+          onFollowUp={onFollowUp}
+          boardActions={boardActions}
+        />
+        {!!result.markdown?.trim() && (
+          <div className="wb-answer-caption">
+            <TeamMarkdown content={result.markdown} images={false} />
+          </div>
+        )}
+      </>
     );
+  if (result.markdown) return <TeamMarkdown content={result.markdown} images={false}/>;
   const refs = (ids: string[]) =>
     ids.map((id) => {
       const e = result.evidence.find((x) => x.id === id);
@@ -1122,11 +1132,7 @@ export function WorkbenchShell({
           </div>
         )}
       </main>
-      {evidence &&
-        data &&
-        [...data.messages, ...data.pins].some((item) =>
-          item.result?.evidence.some((ref) => ref.id === evidence.id),
-        ) && (
+      {evidence && (
           <Modal title={text("wb.evidence")} onClose={() => setEvidence(null)}>
             <EvidenceDetails key={evidence.id} evidence={evidence} onOpen={() => openEvidence(evidence)} />
           </Modal>
