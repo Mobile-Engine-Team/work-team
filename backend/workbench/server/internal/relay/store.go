@@ -3,6 +3,7 @@ package relay
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -196,6 +197,92 @@ func (s *Store) CreateRun(ctx context.Context, automationID, workspace string, f
 func (s *Store) FinishRun(ctx context.Context, id, status, reason string) error {
 	_, err := s.DB.Exec(ctx, `UPDATE relay_automation_run SET status=$2,skip_reason=$3,finished_at=now() WHERE id=$1`, id, status, reason)
 	return err
+}
+
+type ScheduleDue struct {
+	AutomationID string
+	NodeID       string
+}
+
+func (s *Store) ClaimDueSchedules(ctx context.Context, limit int) ([]ScheduleDue, error) {
+	rows, err := s.DB.Query(ctx, `WITH due AS (
+		SELECT automation_id, node_id FROM relay_schedule_state
+		WHERE next_fire_at IS NOT NULL AND next_fire_at <= now()
+		ORDER BY next_fire_at FOR UPDATE SKIP LOCKED LIMIT $1
+	)
+	UPDATE relay_schedule_state st
+	SET next_fire_at = NULL
+	FROM due WHERE st.automation_id = due.automation_id AND st.node_id = due.node_id
+	RETURNING st.automation_id::text, st.node_id`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ScheduleDue
+	for rows.Next() {
+		var d ScheduleDue
+		if err := rows.Scan(&d.AutomationID, &d.NodeID); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SetScheduleNext(ctx context.Context, automationID, nodeID string, next *time.Time, firedAt time.Time) error {
+	var fired any
+	if !firedAt.IsZero() {
+		fired = firedAt
+	}
+	_, err := s.DB.Exec(ctx, `INSERT INTO relay_schedule_state(automation_id,node_id,next_fire_at,last_fired_at)
+		VALUES($1,$2,$3,$4)
+		ON CONFLICT (automation_id, node_id) DO UPDATE
+		SET next_fire_at=EXCLUDED.next_fire_at,
+		    last_fired_at=COALESCE(EXCLUDED.last_fired_at, relay_schedule_state.last_fired_at)`,
+		automationID, nodeID, next, fired)
+	return err
+}
+
+// SyncSchedules rebuilds schedule rows from the automation graph.
+func (s *Store) SyncSchedules(ctx context.Context, a Automation) error {
+	g, err := ParseGraph(a.GraphJSON)
+	if err != nil {
+		return err
+	}
+	_, _ = s.DB.Exec(ctx, `DELETE FROM relay_schedule_state WHERE automation_id=$1`, a.ID)
+	if !a.Enabled {
+		return nil
+	}
+	now := time.Now().UTC()
+	for _, n := range TriggerNodes(g) {
+		if !IsScheduleEvent(str(n.Config["event"])) {
+			continue
+		}
+		next, err := NextFire(n.Config, now.Add(-time.Second))
+		if err != nil {
+			return err
+		}
+		// One-shot already past: fire ASAP once.
+		if str(n.Config["event"]) == FactScheduleAt && next.IsZero() {
+			at, _ := time.Parse(time.RFC3339, strings.TrimSpace(str(n.Config["at"])))
+			if !at.IsZero() && !at.After(now) {
+				next = now
+			}
+		}
+		if next.IsZero() {
+			continue
+		}
+		if err := s.SetScheduleNext(ctx, a.ID, n.ID, &next, time.Time{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) GetByID(ctx context.Context, id string) (Automation, error) {
+	row := s.DB.QueryRow(ctx, `SELECT id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at
+		FROM relay_automation WHERE id=$1`, id)
+	return scanAuto(row)
 }
 
 func (s *Store) ListRuns(ctx context.Context, automationID string, limit int) ([]Run, error) {

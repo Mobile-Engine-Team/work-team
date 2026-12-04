@@ -1,5 +1,5 @@
 import type { RelayNode } from "./api";
-import { TRIGGER_OPTIONS } from "./api";
+import { TRIGGER_OPTIONS, isScheduleEvent } from "./api";
 import { Field, Input, Textarea } from "../ui";
 
 type AgentOption = { id: string; name: string };
@@ -13,7 +13,9 @@ export function TriggerNodeEditor({
   onChange: (next: RelayNode) => void;
 }) {
   const cfg = node.config;
-  const set = (key: string, value: string) =>
+  const event = String(cfg.event || "room.message_created");
+  const schedule = isScheduleEvent(event);
+  const set = (key: string, value: string | number) =>
     onChange({ ...node, config: { ...cfg, [key]: value } });
   return (
     <div className="auto-task-node" data-kind="trigger">
@@ -21,8 +23,20 @@ export function TriggerNodeEditor({
       <Field label="事件">
         <select
           aria-label="触发事件"
-          value={String(cfg.event || "room.message_created")}
-          onChange={(e) => set("event", e.target.value)}
+          value={event}
+          onChange={(e) => {
+            const next = e.target.value;
+            const base: Record<string, unknown> = { event: next, room_id: cfg.room_id || "", issue_id: cfg.issue_id || "" };
+            if (isScheduleEvent(next)) {
+              base.timezone = cfg.timezone || "Asia/Shanghai";
+              if (next === "schedule.at") base.at = cfg.at || "";
+              if (next === "schedule.every") base.every_seconds = cfg.every_seconds || 300;
+              if (next === "schedule.cron") base.cron = cfg.cron || "0 9 * * 1-5";
+            } else {
+              base.keyword = cfg.keyword || "";
+            }
+            onChange({ ...node, config: base });
+          }}
         >
           {TRIGGER_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -31,20 +45,48 @@ export function TriggerNodeEditor({
           ))}
         </select>
       </Field>
-      <Field label="关键词（可选）">
-        <Input
-          value={String(cfg.keyword || "")}
-          onChange={(e) => set("keyword", e.target.value)}
-          placeholder="例如：询价"
-        />
-      </Field>
+      {schedule ? (
+        <>
+          <Field label="时区">
+            <Input value={String(cfg.timezone || "UTC")} onChange={(e) => set("timezone", e.target.value)} placeholder="Asia/Shanghai" />
+          </Field>
+          {event === "schedule.at" && (
+            <Field label="触发时刻（RFC3339）">
+              <Input value={String(cfg.at || "")} onChange={(e) => set("at", e.target.value)} placeholder="2026-12-05T09:00:00+08:00" />
+            </Field>
+          )}
+          {event === "schedule.every" && (
+            <Field label="周期（秒，≥60）">
+              <Input
+                type="number"
+                min={60}
+                value={String(cfg.every_seconds || 300)}
+                onChange={(e) => set("every_seconds", Number(e.target.value) || 60)}
+              />
+            </Field>
+          )}
+          {event === "schedule.cron" && (
+            <Field label="Cron（五段）">
+              <Input value={String(cfg.cron || "")} onChange={(e) => set("cron", e.target.value)} placeholder="0 9 * * 1-5" />
+            </Field>
+          )}
+        </>
+      ) : (
+        <Field label="关键词（可选）">
+          <Input
+            value={String(cfg.keyword || "")}
+            onChange={(e) => set("keyword", e.target.value)}
+            placeholder="例如：询价"
+          />
+        </Field>
+      )}
       <Field label="绑定群 ID（可选）">
         <Input value={String(cfg.room_id || "")} onChange={(e) => set("room_id", e.target.value)} placeholder="留空=工作区内匹配" />
       </Field>
       <Field label="绑定任务 ID（可选）">
         <Input value={String(cfg.issue_id || "")} onChange={(e) => set("issue_id", e.target.value)} placeholder="留空=不限任务" />
       </Field>
-      {String(cfg.event) === "issue.status_changed" && (
+      {event === "issue.status_changed" && (
         <Field label="目标状态">
           <Input value={String(cfg.status || "")} onChange={(e) => set("status", e.target.value)} placeholder="如 done" />
         </Field>

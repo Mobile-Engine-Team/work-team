@@ -107,6 +107,10 @@ func init() {
 	relayCreateCmd.Flags().String("subject-type", "", "run subject: agent | squad_leader")
 	relayCreateCmd.Flags().String("prompt", "", "Prompt for run action (required when action=run)")
 	relayCreateCmd.Flags().String("message", "", "Notification message template")
+	relayCreateCmd.Flags().String("at", "", "One-shot time RFC3339 (schedule.at)")
+	relayCreateCmd.Flags().Int("every-seconds", 0, "Interval seconds (schedule.every, min 60)")
+	relayCreateCmd.Flags().String("cron", "", "Five-field cron (schedule.cron)")
+	relayCreateCmd.Flags().String("timezone", "UTC", "Timezone for schedule triggers")
 	relayCreateCmd.Flags().String("output", "json", "Output format: table or json")
 
 	relayUpdateCmd.Flags().String("title", "", "New title")
@@ -180,19 +184,24 @@ func runRelayCreate(cmd *cobra.Command, _ []string) error {
 	if action == "run" && strings.TrimSpace(prompt) == "" {
 		return fmt.Errorf("--prompt is required when --action=run")
 	}
+	every, _ := cmd.Flags().GetInt("every-seconds")
 	body := map[string]any{
-		"squad_id":     strings.TrimSpace(squad),
-		"title":        strings.TrimSpace(title),
-		"trigger":      relayFlag(cmd, "trigger"),
-		"keyword":      relayFlag(cmd, "keyword"),
-		"room_id":      relayFlag(cmd, "room"),
-		"issue_id":     relayFlag(cmd, "issue"),
-		"action":       action,
-		"member_id":    relayFlag(cmd, "member"),
-		"agent_id":     relayFlag(cmd, "agent"),
-		"subject_type": relayFlag(cmd, "subject-type"),
-		"prompt":       prompt,
-		"message":      relayFlag(cmd, "message"),
+		"squad_id":      strings.TrimSpace(squad),
+		"title":         strings.TrimSpace(title),
+		"trigger":       relayFlag(cmd, "trigger"),
+		"keyword":       relayFlag(cmd, "keyword"),
+		"room_id":       relayFlag(cmd, "room"),
+		"issue_id":      relayFlag(cmd, "issue"),
+		"action":        action,
+		"member_id":     relayFlag(cmd, "member"),
+		"agent_id":      relayFlag(cmd, "agent"),
+		"subject_type":  relayFlag(cmd, "subject-type"),
+		"prompt":        prompt,
+		"message":       relayFlag(cmd, "message"),
+		"at":            relayFlag(cmd, "at"),
+		"every_seconds": every,
+		"cron":          relayFlag(cmd, "cron"),
+		"timezone":      relayFlag(cmd, "timezone"),
 	}
 	ctx, cancel := cli.APIContext(context.Background())
 	defer cancel()

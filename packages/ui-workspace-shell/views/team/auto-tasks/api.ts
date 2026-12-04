@@ -101,7 +101,14 @@ export const TRIGGER_OPTIONS = [
   { value: "issue.assignee_changed", label: "负责人变更" },
   { value: "task.completed", label: "执行成功" },
   { value: "task.failed", label: "执行失败" },
+  { value: "schedule.at", label: "定时 · 指定时刻" },
+  { value: "schedule.every", label: "定时 · 周期" },
+  { value: "schedule.cron", label: "定时 · Cron" },
 ] as const;
+
+export function isScheduleEvent(event: string) {
+  return event === "schedule.at" || event === "schedule.every" || event === "schedule.cron";
+}
 
 export function emptyGraph(kind: "run" | "notify" = "run"): RelayGraph {
   return {
@@ -124,6 +131,9 @@ export function triggerSummary(graph: RelayGraph): string {
   if (!t) return "未配置触发";
   const event = String(t.config.event || "");
   const label = TRIGGER_OPTIONS.find((o) => o.value === event)?.label || event || "触发";
+  if (event === "schedule.at") return `${label} · ${String(t.config.at || "")}`;
+  if (event === "schedule.every") return `${label} · 每 ${String(t.config.every_seconds || "")}s`;
+  if (event === "schedule.cron") return `${label} · ${String(t.config.cron || "")}`;
   const kw = String(t.config.keyword || "").trim();
   return kw ? `${label} · 含「${kw}」` : label;
 }

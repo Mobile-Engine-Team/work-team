@@ -35,12 +35,13 @@ type Fact struct {
 }
 
 const (
-	FactRoomMessage       = "room.message_created"
-	FactCommentCreated    = "comment.created"
-	FactIssueStatus       = "issue.status_changed"
-	FactIssueAssignee     = "issue.assignee_changed"
-	FactTaskCompleted     = "task.completed"
-	FactTaskFailed        = "task.failed"
+	FactRoomMessage    = "room.message_created"
+	FactCommentCreated = "comment.created"
+	FactIssueStatus    = "issue.status_changed"
+	FactIssueAssignee  = "issue.assignee_changed"
+	FactTaskCompleted  = "task.completed"
+	FactTaskFailed     = "task.failed"
+	// Schedule facts are emitted by the relay worker (see schedule.go).
 )
 
 func ParseGraph(raw json.RawMessage) (Graph, error) {
@@ -63,8 +64,14 @@ func ValidateGraph(g Graph) error {
 		switch n.Type {
 		case "trigger":
 			triggers++
-			if strings.TrimSpace(str(n.Config["event"])) == "" {
+			event := strings.TrimSpace(str(n.Config["event"]))
+			if event == "" {
 				return fmt.Errorf("触发节点缺少 event")
+			}
+			if IsScheduleEvent(event) {
+				if err := validateScheduleConfig(n.Config); err != nil {
+					return err
+				}
 			}
 		case "notify":
 			actions++

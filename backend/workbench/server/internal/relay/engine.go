@@ -54,9 +54,65 @@ func (e *Engine) RunLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			e.ProcessSchedules(ctx)
 			e.ProcessDue(ctx)
 		}
 	}
+}
+
+// ProcessSchedules claims due schedule rows and fires scoped facts.
+func (e *Engine) ProcessSchedules(ctx context.Context) int {
+	due, err := e.Store.ClaimDueSchedules(ctx, 20)
+	if err != nil || len(due) == 0 {
+		return 0
+	}
+	n := 0
+	now := time.Now().UTC()
+	for _, d := range due {
+		a, err := e.Store.GetByID(ctx, d.AutomationID)
+		if err != nil || !a.Enabled {
+			continue
+		}
+		g, err := ParseGraph(a.GraphJSON)
+		if err != nil {
+			continue
+		}
+		var node Node
+		for _, t := range TriggerNodes(g) {
+			if t.ID == d.NodeID {
+				node = t
+				break
+			}
+		}
+		if node.ID == "" || !IsScheduleEvent(str(node.Config["event"])) {
+			continue
+		}
+		fact := Fact{
+			Type:        str(node.Config["event"]),
+			WorkspaceID: a.WorkspaceID,
+			RoomID:      str(node.Config["room_id"]),
+			IssueID:     str(node.Config["issue_id"]),
+			ActorType:   "system",
+			Payload: map[string]any{
+				"automation_id": a.ID,
+				"node_id":       node.ID,
+				"fired_at":      now.Format(time.RFC3339),
+			},
+		}
+		e.dispatchOne(ctx, a, g, fact)
+		var nextPtr *time.Time
+		if str(node.Config["event"]) == FactScheduleAt {
+			// one-shot consumed
+		} else {
+			next, err := NextFire(node.Config, now)
+			if err == nil && !next.IsZero() {
+				nextPtr = &next
+			}
+		}
+		_ = e.Store.SetScheduleNext(ctx, a.ID, node.ID, nextPtr, now)
+		n++
+	}
+	return n
 }
 
 func (e *Engine) dispatch(ctx context.Context, fact Fact) {
@@ -65,40 +121,51 @@ func (e *Engine) dispatch(ctx context.Context, fact Fact) {
 		slog.Warn("relay list enabled", "error", err)
 		return
 	}
+	var onlyID string
+	if fact.Payload != nil {
+		onlyID = str(fact.Payload["automation_id"])
+	}
 	for _, a := range autos {
+		if onlyID != "" && a.ID != onlyID {
+			continue
+		}
 		g, err := ParseGraph(a.GraphJSON)
 		if err != nil {
 			continue
 		}
-		matched := false
-		for _, t := range TriggerNodes(g) {
-			if MatchTrigger(t, fact) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			continue
-		}
-		if SelfLoop(g, fact) {
-			_, _ = e.Store.CreateRun(ctx, a.ID, a.WorkspaceID, fact, "skipped", "防自激：执行方自身触发")
-			continue
-		}
-		run, err := e.Store.CreateRun(ctx, a.ID, a.WorkspaceID, fact, "running", "")
-		if err != nil {
-			continue
-		}
-		reason := e.execute(ctx, a, g, fact)
-		status := "completed"
-		if reason != "" {
-			status = "failed"
-			if strings.HasPrefix(reason, "skip:") {
-				status = "skipped"
-				reason = strings.TrimPrefix(reason, "skip:")
-			}
-		}
-		_ = e.Store.FinishRun(ctx, run.ID, status, reason)
+		e.dispatchOne(ctx, a, g, fact)
 	}
+}
+
+func (e *Engine) dispatchOne(ctx context.Context, a Automation, g Graph, fact Fact) {
+	matched := false
+	for _, t := range TriggerNodes(g) {
+		if MatchTrigger(t, fact) {
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		return
+	}
+	if SelfLoop(g, fact) {
+		_, _ = e.Store.CreateRun(ctx, a.ID, a.WorkspaceID, fact, "skipped", "防自激：执行方自身触发")
+		return
+	}
+	run, err := e.Store.CreateRun(ctx, a.ID, a.WorkspaceID, fact, "running", "")
+	if err != nil {
+		return
+	}
+	reason := e.execute(ctx, a, g, fact)
+	status := "completed"
+	if reason != "" {
+		status = "failed"
+		if strings.HasPrefix(reason, "skip:") {
+			status = "skipped"
+			reason = strings.TrimPrefix(reason, "skip:")
+		}
+	}
+	_ = e.Store.FinishRun(ctx, run.ID, status, reason)
 }
 
 func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) string {

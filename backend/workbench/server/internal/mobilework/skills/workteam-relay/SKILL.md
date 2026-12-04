@@ -6,13 +6,13 @@ allowed-tools: Bash(workteam relay *)
 
 # workteam-relay
 
-在**智能体小队**上配置自动任务：监听群消息/任务事实，命中后通知人或请求智能体执行。
+在**智能体小队**上配置自动任务：监听群消息/任务事实/**定时器**，命中后通知人或请求智能体执行。
 
 命令入口：`workteam relay …`（与 `workteam` 同二进制）。
 
 ## 何时使用
 
-用户说「给某小队建自动任务 / 询价就让助手回复 / 状态变更就通知我」等时用本技能。
+用户说「给某小队建自动任务 / 询价就让助手回复 / 状态变更就通知我 / 每天九点跑一次」等时用本技能。
 不要用本技能发送聊天消息；消息仍只读（`session messages`）。
 
 ## 对话创建流程
@@ -27,8 +27,9 @@ allowed-tools: Bash(workteam relay *)
 workteam relay list [--squad <id>]
 workteam relay get <id>
 workteam relay create --squad <id> --title ... \
-  --trigger room.message_created|comment.created|issue.status_changed|issue.assignee_changed|task.completed|task.failed \
+  --trigger room.message_created|comment.created|issue.status_changed|issue.assignee_changed|task.completed|task.failed|schedule.at|schedule.every|schedule.cron \
   [--keyword ...] [--room ...] [--issue ...] \
+  [--at RFC3339] [--every-seconds N] [--cron "0 9 * * 1-5"] [--timezone Asia/Shanghai] \
   --action run|notify \
   [--agent <id>|--subject-type squad_leader] [--prompt ...] \
   [--member <user_id>] [--message ...]
@@ -39,10 +40,19 @@ workteam relay runs <id>
 workteam relay delete <id>
 ```
 
+定时示例：
+
+```text
+workteam relay create --squad <id> --title 早报 \
+  --trigger schedule.cron --cron "0 9 * * 1-5" --timezone Asia/Shanghai \
+  --action run --subject-type squad_leader --prompt "汇总昨日进展"
+```
+
 ## 硬边界
 
 - 不能对人配置 `--action run`（服务端会拒绝）。
 - `--action run` 必须有 `--prompt`。
+- `schedule.every` 至少 60 秒；`schedule.cron` 为标准五段表达式。
 - 鉴权 = 当前调用身份；只能改自己有权管理的小队自动任务。
 - 危险操作（删除 / 对生产群挂执行）先向用户确认。
 
@@ -55,3 +65,6 @@ workteam relay delete <id>
 | 状态变更 | `issue.status_changed` |
 | 负责人变更 | `issue.assignee_changed` |
 | 执行成功/失败 | `task.completed` / `task.failed` |
+| 指定时刻 | `schedule.at` + `--at` |
+| 周期 | `schedule.every` + `--every-seconds` |
+| Cron | `schedule.cron` + `--cron` + `--timezone` |

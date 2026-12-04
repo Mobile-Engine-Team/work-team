@@ -122,16 +122,20 @@ func (h *Handler) createRelay(w http.ResponseWriter, r *http.Request, m db.Membe
 		Enabled *bool           `json:"enabled"`
 		Graph   json.RawMessage `json:"graph_json"`
 		// Convenience flat create used by CLI / skill
-		Trigger     string `json:"trigger"`
-		Keyword     string `json:"keyword"`
-		RoomID      string `json:"room_id"`
-		IssueID     string `json:"issue_id"`
-		Action      string `json:"action"` // notify | run
-		MemberID    string `json:"member_id"`
-		AgentID     string `json:"agent_id"`
-		SubjectType string `json:"subject_type"`
-		Prompt      string `json:"prompt"`
-		Message     string `json:"message"`
+		Trigger       string `json:"trigger"`
+		Keyword       string `json:"keyword"`
+		RoomID        string `json:"room_id"`
+		IssueID       string `json:"issue_id"`
+		Action        string `json:"action"` // notify | run
+		MemberID      string `json:"member_id"`
+		AgentID       string `json:"agent_id"`
+		SubjectType   string `json:"subject_type"`
+		Prompt        string `json:"prompt"`
+		Message       string `json:"message"`
+		At            string `json:"at"`
+		EverySeconds  int    `json:"every_seconds"`
+		Cron          string `json:"cron"`
+		Timezone      string `json:"timezone"`
 	}
 	if !decodePlan(w, r, &req) {
 		return
@@ -147,7 +151,12 @@ func (h *Handler) createRelay(w http.ResponseWriter, r *http.Request, m db.Membe
 	}
 	graph := req.Graph
 	if len(graph) == 0 {
-		built, err := buildGraphFromFlat(req.Trigger, req.Keyword, req.RoomID, req.IssueID, req.Action, req.MemberID, req.AgentID, req.SubjectType, req.Prompt, req.Message)
+		built, err := buildGraphFromFlat(flatRelay{
+			Trigger: req.Trigger, Keyword: req.Keyword, RoomID: req.RoomID, IssueID: req.IssueID,
+			Action: req.Action, MemberID: req.MemberID, AgentID: req.AgentID, SubjectType: req.SubjectType,
+			Prompt: req.Prompt, Message: req.Message, At: req.At, EverySeconds: req.EverySeconds,
+			Cron: req.Cron, Timezone: req.Timezone,
+		})
 		if err != nil {
 			writeError(w, 422, err.Error())
 			return
@@ -176,6 +185,10 @@ func (h *Handler) createRelay(w http.ResponseWriter, r *http.Request, m db.Membe
 	})
 	if err != nil {
 		roomError(w, err)
+		return
+	}
+	if err := h.relayStore().SyncSchedules(r.Context(), a); err != nil {
+		writeError(w, 422, "定时触发配置无效: "+err.Error())
 		return
 	}
 	writeJSON(w, 201, a)
@@ -232,6 +245,10 @@ func (h *Handler) updateRelay(w http.ResponseWriter, r *http.Request, m db.Membe
 		roomError(w, err)
 		return
 	}
+	if err := h.relayStore().SyncSchedules(r.Context(), updated); err != nil {
+		writeError(w, 422, "定时触发配置无效: "+err.Error())
+		return
+	}
 	writeJSON(w, 200, updated)
 }
 
@@ -268,36 +285,57 @@ func (h *Handler) canWriteRelay(ctx context.Context, m db.Member, squadID, creat
 	return uuidToString(creator) == uid
 }
 
-func buildGraphFromFlat(trigger, keyword, roomID, issueID, action, memberID, agentID, subjectType, prompt, message string) (json.RawMessage, error) {
-	trigger = strings.TrimSpace(trigger)
+type flatRelay struct {
+	Trigger, Keyword, RoomID, IssueID, Action, MemberID, AgentID, SubjectType, Prompt, Message string
+	At, Cron, Timezone                                                                          string
+	EverySeconds                                                                                int
+}
+
+func buildGraphFromFlat(f flatRelay) (json.RawMessage, error) {
+	trigger := strings.TrimSpace(f.Trigger)
 	if trigger == "" {
 		trigger = relay.FactRoomMessage
 	}
-	action = strings.TrimSpace(action)
+	action := strings.TrimSpace(f.Action)
 	if action == "" {
 		action = "run"
 	}
 	trigCfg := map[string]any{"event": trigger}
-	if keyword != "" {
-		trigCfg["keyword"] = keyword
+	if f.Keyword != "" {
+		trigCfg["keyword"] = f.Keyword
 	}
-	if roomID != "" {
-		trigCfg["room_id"] = roomID
+	if f.RoomID != "" {
+		trigCfg["room_id"] = f.RoomID
 	}
-	if issueID != "" {
-		trigCfg["issue_id"] = issueID
+	if f.IssueID != "" {
+		trigCfg["issue_id"] = f.IssueID
+	}
+	if relay.IsScheduleEvent(trigger) {
+		tz := strings.TrimSpace(f.Timezone)
+		if tz == "" {
+			tz = "UTC"
+		}
+		trigCfg["timezone"] = tz
+		switch trigger {
+		case relay.FactScheduleAt:
+			trigCfg["at"] = strings.TrimSpace(f.At)
+		case relay.FactScheduleEvery:
+			trigCfg["every_seconds"] = f.EverySeconds
+		case relay.FactScheduleCron:
+			trigCfg["cron"] = strings.TrimSpace(f.Cron)
+		}
 	}
 	nodes := []relay.Node{{ID: "t1", Type: "trigger", Config: trigCfg}}
 	switch action {
 	case "notify":
 		nodes = append(nodes, relay.Node{ID: "a1", Type: "notify", Config: map[string]any{
-			"member_id": memberID,
-			"message":   message,
+			"member_id": f.MemberID,
+			"message":   f.Message,
 		}})
 	case "run":
-		cfg := map[string]any{"prompt": prompt, "agent_id": agentID}
-		if subjectType != "" {
-			cfg["subject_type"] = subjectType
+		cfg := map[string]any{"prompt": f.Prompt, "agent_id": f.AgentID}
+		if f.SubjectType != "" {
+			cfg["subject_type"] = f.SubjectType
 		}
 		nodes = append(nodes, relay.Node{ID: "a1", Type: "run", Config: cfg})
 	default:

@@ -13,6 +13,15 @@ func MatchTrigger(n Node, fact Fact) bool {
 	if event == "" || event != fact.Type {
 		return false
 	}
+	// Schedule fires are scoped to one automation+node.
+	if fact.Payload != nil {
+		if aid := str(fact.Payload["automation_id"]); aid != "" {
+			// Caller filters by automation; node_id must still match when set.
+			if nid := str(fact.Payload["node_id"]); nid != "" && nid != n.ID {
+				return false
+			}
+		}
+	}
 	if room := str(n.Config["room_id"]); room != "" && room != fact.RoomID {
 		return false
 	}
