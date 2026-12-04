@@ -416,7 +416,11 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
                     THEN (SELECT coalesce(nullif(nullif(me.real_name,''),u.name),u.email)||'的 Work 助手'
                         FROM "user" u LEFT JOIN member me ON me.user_id=u.id AND me.workspace_id=r.workspace_id
                         WHERE u.id=msg.sender_id)
-                END
+                END,
+                (SELECT coalesce(nullif(nullif(me.real_name,''),u.name),u.email)
+                    FROM "user" u LEFT JOIN member me ON me.user_id=u.id AND me.workspace_id=r.workspace_id
+                    WHERE u.id=parent.sender_id),
+                ''
             )
         ) FROM collaboration_message parent WHERE parent.id=msg.reply_to AND parent.room_id=r.id),
         'files',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename) ORDER BY f.position),'[]') FROM collaboration_file f WHERE f.message_id=msg.id),

@@ -128,7 +128,7 @@ const Detail = Room.extend({
       created_at: z.string(),
       filename: z.string(),
       invited: z.array(z.string()).optional(),
-      reply_to: z.object({id:z.string(),sender_id:z.string(),content:z.string(),name:z.string().optional()}).nullable().optional(),
+      reply_to: z.object({id:z.string(),sender_id:z.string(),content:z.string(),name:z.string().nullish()}).nullable().optional(),
       files:z.array(z.object({id:z.string(),filename:z.string()})),
       tasks: z.array(z.string()),
     }),

@@ -418,7 +418,7 @@ function ProjectForm({
     <p>删除「{project?.title}」及其蓝图？关联任务和会话将保留。</p>
     <Failure error={error}/><div className="project-actions"><Action onClick={()=>setConfirmDelete(false)}>取消</Action><Action disabled={busy} onClick={onDelete}>删除</Action></div>
   </Modal>;
-  const owners=(people.members.data||[]).map(m=>({value:m.user_id,label:m.name||m.email}));
+  const owners=(people.members.data||[]).map(m=>({value:m.user_id,label:people.name(m.user_id)}));
   if(project?.lead_id&&!owners.some(m=>m.value===project.lead_id))
     owners.push({value:project.lead_id,label:people.name(project.lead_id)});
   const saving = busy || saveWorkdir.isPending;

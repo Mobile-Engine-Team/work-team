@@ -111,16 +111,24 @@ export function TimelineComposer({
       type: "agent",
       disabled: !people.allowed(a),
       detail: text("mentionAgent"),
+      secondary: "",
+      aliases: [] as string[],
     })),
     ...(people.members.data || [])
       .filter((m) => m.user_id !== user.id)
-      .map((m) => ({
-        id: m.user_id,
-        name: m.name || m.email,
-        type: "member",
-        disabled: false,
-        detail: text("mentionMember"),
-      })),
+      .map((m) => {
+        const primary = people.name(m.user_id);
+        const username = m.name?.trim() || "";
+        return {
+          id: m.user_id,
+          name: primary,
+          type: "member",
+          disabled: false,
+          detail: text("mentionMember"),
+          secondary: username && username !== primary ? username : "",
+          aliases: [m.name, m.email, m.real_name].filter(Boolean) as string[],
+        };
+      }),
     ...(people.squads.data || [])
       .filter((s) => !s.archived_at)
       .map((s) => ({
@@ -129,8 +137,15 @@ export function TimelineComposer({
         type: "squad",
         disabled: !people.allowedSquad(s),
         detail: text("mentionSquad"),
+        secondary: "",
+        aliases: [] as string[],
       })),
-  ].filter((candidate) => !candidate.disabled && candidate.name.toLocaleLowerCase().includes(mentionQuery.toLocaleLowerCase()));
+  ].filter((candidate) =>
+    !candidate.disabled &&
+    [candidate.name, ...(candidate.aliases || [])].some((value) =>
+      value.toLocaleLowerCase().includes(mentionQuery.toLocaleLowerCase()),
+    ),
+  );
   useEffect(() => {
     if (!menu) return;
     setActiveMention(
@@ -426,7 +441,7 @@ export function TimelineComposer({
                     <Avatar name={candidate.name} />
                     <span>
                       {candidate.name}
-                      <small>{candidate.detail}</small>
+                      <small>{candidate.secondary ? `${candidate.secondary} · ${candidate.detail}` : candidate.detail}</small>
                       {candidate.disabled && (
                         <small>{text("noPermission")}</small>
                       )}

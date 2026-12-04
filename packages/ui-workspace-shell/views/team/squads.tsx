@@ -113,7 +113,7 @@ function eligibleAgents(people: People) {
 function memberOptions(people: People) {
   return [
     ...eligibleAgents(people).map((a) => ({ member_type: "agent" as const, member_id: a.id, name: a.name, avatar: a.avatar_url })),
-    ...(people.members.data || []).map((m) => ({ member_type: "member" as const, member_id: m.user_id, name: m.name || m.email, avatar: m.avatar_url })),
+    ...(people.members.data || []).map((m) => ({ member_type: "member" as const, member_id: m.user_id, name: people.name(m.user_id), avatar: m.avatar_url })),
   ];
 }
 

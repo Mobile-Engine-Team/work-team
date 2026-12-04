@@ -955,7 +955,7 @@ export function TaskDetail({ id }: { id: string }) {
               {people.members.data?.filter(m => !archived || String(m.role) !== "guest").map(m => <label key={m.user_id}><input type="checkbox"
                 disabled={!subscribers.data || changeSubscriber.isPending}
                 checked={!!subscribers.data?.some(s=>s.user_type==="member" && s.user_id===m.user_id)}
-                onChange={e=>changeSubscriber.mutate({id:m.user_id,add:e.target.checked})}/>{m.name || m.email}</label>)}
+                onChange={e=>changeSubscriber.mutate({id:m.user_id,add:e.target.checked})}/>{people.name(m.user_id)}</label>)}
               <Failure error={changeSubscriber.error || people.members.error}/>
               <button onClick={()=>setShowSubscribers(false)}>关闭</button>
             </fieldset>}
