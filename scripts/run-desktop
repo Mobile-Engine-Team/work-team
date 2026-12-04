@@ -1,0 +1,62 @@
+#!/bin/sh
+# 一键：编译前端插件 → 同步本机后端二进制 → 确保 .app → 重启 Host → 打开最新桌面端
+set -eu
+umask 077
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+
+profile="${1:-a}"
+case "$profile" in
+  a|b) ;;
+  -h|--help)
+    printf '%s\n' "用法：$0 [a|b]" "默认打开客户端 a。会编译 packages/ui-*、按需重编本机 api，并带 --workbench-reload 打开桌面端。"
+    exit 0
+    ;;
+  *)
+    printf '%s\n' "客户端只能选 a 或 b，收到的是：$profile" >&2
+    exit 2
+    ;;
+esac
+
+export WORKBENCH_RUNTIME="${WORKBENCH_RUNTIME:-$root/.local/standalone}"
+export WORKBENCH_REMOTE_API="${WORKBENCH_REMOTE_API:-https://api.multica.xymtop.com}"
+export WORKBENCH_DSH_BIN="$WORKBENCH_RUNTIME/tools/node_modules/.bin/dsh"
+if command -v brew >/dev/null 2>&1; then
+  node="$(brew --prefix node@24 2>/dev/null || true)/bin"
+  if [ -x "$node/node" ]; then
+    export PATH="$node:$PATH"
+  fi
+  pg_prefix="$(brew --prefix postgresql@18 2>/dev/null || true)"
+  if [ -n "$pg_prefix" ] && [ -x "$pg_prefix/bin/pg_config" ]; then
+    export WORKBENCH_PG_BIN="${WORKBENCH_PG_BIN:-$pg_prefix/bin}"
+  fi
+fi
+export WORKBENCH_NODE_DIR="$(dirname "$(command -v node || printf '/missing/node')")"
+export WORKBENCH_PG_BIN="${WORKBENCH_PG_BIN:-$(command -v pg_config >/dev/null && pg_config --bindir || printf '/missing/postgresql')}"
+
+if [ ! -x "$WORKBENCH_DSH_BIN" ] || [ ! -x "$WORKBENCH_RUNTIME/bin/api" ]; then
+  printf '%s\n' "本机运行资料未就绪。请先执行：./scripts/deploy setup" >&2
+  exit 1
+fi
+
+pnpm_bin="$WORKBENCH_RUNTIME/tools/node_modules/.bin/pnpm"
+if [ ! -x "$pnpm_bin" ]; then
+  printf '%s\n' "缺少 pnpm。请先执行：./scripts/deploy setup" >&2
+  exit 1
+fi
+
+log() { printf '[run-desktop] %s\n' "$*"; }
+
+log "1/4 编译前端插件…"
+"$pnpm_bin" --dir "$root" build
+
+log "2/4 同步本机后端（有变更才重编）…"
+"$root/scripts/prepare-multica.sh"
+
+log "3/4 确保桌面 .app…"
+bundle="$("$root/scripts/build-desktop")"
+
+log "4/4 重启 Host ($profile) 并打开桌面端…"
+"$root/scripts/local" restart "$profile"
+/usr/bin/open -n -a "$bundle" --args "--workbench-profile=$profile" "--workbench-reload"
+
+log "完成: $bundle (profile=$profile)"

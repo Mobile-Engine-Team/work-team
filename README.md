@@ -15,7 +15,7 @@ Windows 源码版统一验收入口为 `node tests/online-acceptance.mjs`，使�
 ```sh
 brew install node@24 go postgresql@18 pgvector
 ./scripts/deploy setup
-./scripts/deploy desktop
+./scripts/run-desktop          # 或 ./scripts/deploy run — 编译最新前端/后端并打开桌面端
 ```
 
 `desktop` 生成并打开原生 `.app`，同时启动本机数据库、API 和 Host。也可以运行 `./scripts/deploy open` 在浏览器打开同一产品。首次进入时注册新账号即可体验协作。内置 Work 使用 Multica 的原生 `mc` 执行器。要启用它，先用 `./scripts/deploy executor /绝对路径/mobile-coder` 登记受信任的 Mobile Coder CLI，再用 `./scripts/deploy model` 配置模型。Codex、Pi 等可继续按[本机部署说明](docs/local-deployment.md)启用。
@@ -37,7 +37,7 @@ brew install node@24 go postgresql@18 pgvector
 ./scripts/deploy setup                # 从当前源码编译，不使用预构建前端
 ./scripts/deploy pnpm check:types
 ./scripts/deploy pnpm test
-./scripts/deploy desktop
+./scripts/run-desktop
 ```
 
-只改前端时可用 `./scripts/deploy pnpm build` 生成插件，再重启对应本机 Host；开发时可开着桌面窗口运行 `./scripts/deploy watch`，改 `packages/ui-*` 或 `desktop/renderer` 后会自动构建、重启 Host 并让窗口重新连接。`./scripts/deploy package` 只生成本机 `.app`，不打开它；该 `.app` 使用当前 checkout 和本机依赖，不是可单独拷走的安装包。本机账号、数据库、模型凭据、日志和下载缓存均不入 Git。更多见[运行与复验](docs/v3/运行与复验.md)和[桌面运行说明](docs/desktop-runtime.md)。
+日常想立刻看到最新桌面端：`./scripts/run-desktop`（或 `./scripts/deploy run` / `pnpm desktop`）会编译 `packages/ui-*`、按需重编本机 api，重启 Host 并以 `--workbench-reload` 打开 `.app`。`./scripts/deploy desktop` 只打开已有包，不重编。开发时可开着窗口跑 `./scripts/deploy watch`，改 UI 后自动构建并重载。`./scripts/deploy package` 只生成本机 `.app`，不打开它。本机账号、数据库、模型凭据、日志和下载缓存均不入 Git。更多见[运行与复验](docs/v3/运行与复验.md)和[桌面运行说明](docs/desktop-runtime.md)。

@@ -5,6 +5,7 @@ const GraphNodeSchema = z.object({
   id: z.string(),
   type: z.enum(["trigger", "notify", "run"]),
   config: z.record(z.string(), z.unknown()).default({}),
+  position: z.object({ x: z.number(), y: z.number() }).optional(),
 });
 
 const GraphSchema = z.object({
@@ -54,8 +55,9 @@ function normalizeGraph(raw: unknown): RelayGraph {
   return { nodes: [], edges: [] };
 }
 
-export async function listAutomations(ws: string, squad: string) {
-  const data = await request(ws, `/relay/automations?squad=${encodeURIComponent(squad)}`, ListSchema);
+export async function listAutomations(ws: string, squad?: string) {
+  const q = squad ? `?squad=${encodeURIComponent(squad)}` : "";
+  const data = await request(ws, `/relay/automations${q}`, ListSchema);
   return data.automations.map((a) => ({ ...a, graph_json: normalizeGraph(a.graph_json) }));
 }
 
@@ -117,10 +119,21 @@ export function emptyGraph(kind: "run" | "notify" = "run"): RelayGraph {
         id: "t1",
         type: "trigger",
         config: { event: "room.message_created", keyword: "" },
+        position: { x: 80, y: 120 },
       },
       kind === "run"
-        ? { id: "a1", type: "run", config: { subject_type: "squad_leader", prompt: "", agent_id: "" } }
-        : { id: "a1", type: "notify", config: { member_id: "", message: "" } },
+        ? {
+            id: "a1",
+            type: "run",
+            config: { subject_type: "squad_leader", prompt: "", agent_id: "" },
+            position: { x: 420, y: 120 },
+          }
+        : {
+            id: "a1",
+            type: "notify",
+            config: { member_id: "", message: "" },
+            position: { x: 420, y: 120 },
+          },
     ],
     edges: [{ from: "t1", to: "a1" }],
   };

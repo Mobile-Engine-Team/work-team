@@ -4,6 +4,7 @@ import TeamPage from './views/team/team-page'
 import { Tasks } from './views/team/tasks-page'
 import { TeamInbox } from './views/team/inbox'
 import { SquadsPage } from './views/team/squads'
+import { AutoTasksPage } from './views/team/auto-tasks/page'
 import { TeamSettings } from './views/team/team-settings'
 import { AgentChat } from './views/team/agent-chat'
 import { SpacePage } from './views/team/space'
@@ -15,6 +16,7 @@ import filesStyles from './views/team/files.css?inline'
 import roomStyles from './views/team/room.css?inline'
 import runtimeStyles from './views/team/runtime-directory.css?inline'
 import directoryStyles from './views/team/directory.css?inline'
+import xyflowStyles from '@xyflow/react/dist/style.css?inline'
 import spaceStyles from './views/team/space-overview.css?inline'
 import managementStyles from "./views/team/team-management.css?inline"
 import noticeStyles from "./views/team/notification-center.css?inline"
@@ -46,6 +48,7 @@ export { api, getApi, ApiError, dispatchReasonCode, errorCode } from '@multica/c
 
 const builtinPages = new Map([
   ['tasks', Tasks], ['inbox', TeamInbox], ['squads', SquadsPage],
+  ['auto-tasks', AutoTasksPage],
   ['agent-chat', AgentChat], ['settings', SpacePage],
   ['runtime', () => <TeamSettings section="runtime" />],
   ['agents', () => <TeamSettings section="agents" />],
@@ -85,7 +88,7 @@ export function apply(ctx) {
   root.lang = 'zh-CN'
   document.title = '团队工作台'
   const style = document.createElement('style')
-  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, spaceStyles, resizeStyles, homeStyles,agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles].join('\n')
+  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles,agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles].join('\n')
   document.head.append(style)
   ctx.effect(() => () => {
     style.remove()

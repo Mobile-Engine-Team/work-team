@@ -19,9 +19,7 @@ import {
   Copy,
   Bot,
   Search,
-  Workflow,
 } from "lucide-react";
-import { AutoTasksPanel } from "./auto-tasks/list";
 import type { Squad, SquadMember } from "@multica/core/types";
 import { teamApi, text, useTeam, useTeamQuery, useTeamAction } from "./client";
 import { useTeamPeople } from "./tasks";
@@ -48,7 +46,6 @@ export function SquadsPage() {
   const [create, setCreate] = useState(false);
   const open = (id?: string) =>
     setParams({ view: "squads", ...(id ? { squad: id } : {}) });
-  // section / autoTask are owned by SquadDetail via the same search params.
   const squads = (people.squads.data || []).filter((s) => !s.archived_at);
   return (
     <>
@@ -258,18 +255,11 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const status = useTeamQuery(["squadStatus", id], () =>
     teamApi.getSquadMemberStatus(id),
   );
-  const [params, routeTo] = useSearchParams();
-  const section = params.get("section");
-  const autoTask = params.get("autoTask");
+  const [, routeTo] = useSearchParams();
   const openRoom = useTeamAction(async () => {
     const room = await request(workspace.id, "/squad-room/" + id, IDSchema, {});
     routeTo({ view: "rooms", room: room.id });
   });
-  const openAutoTasks = (task?: string | null) => {
-    const next: Record<string, string> = { view: "squads", squad: id, section: "auto-tasks" };
-    if (task) next.autoTask = task;
-    routeTo(next);
-  };
   const [edit, setEdit] = useState<false | true | "avatar" | "name" | "description">(false);
   const [hideProperties, setHideProperties] = useState(false);
   const clipboard = useTeamAction((value: string) => navigator.clipboard.writeText(value));
@@ -315,7 +305,6 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
         {s && <div className="team-actions">
           {!s.archived_at && <Action size="sm" aria-label="用小队开聊" disabled={openRoom.isPending} onClick={() => openRoom.mutate()}><MessageCircle size={15}/>对话</Action>}
-          {!s.archived_at && <Action size="sm" aria-label="自动任务" aria-pressed={section === "auto-tasks"} onClick={() => section === "auto-tasks" ? routeTo({ view: "squads", squad: id }) : openAutoTasks(null)}><Workflow size={15}/>自动任务</Action>}
           {canManage && <button type="button" className="team-squad-icon" aria-label="编辑小队" title="设置" disabled={!members.data} onClick={() => setEdit(true)}><SlidersHorizontal size={16}/></button>}
           {!s.archived_at && <Action size="sm" primary onClick={assignWork}><Plus size={16}/>分配工作</Action>}
           <DropdownMenu>
@@ -333,22 +322,7 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
         retry={() => { void squad.refetch(); void members.refetch(); void status.refetch(); void people.agents.refetch(); void people.members.refetch(); }}/>
       <Failure error={openRoom.error || clipboard.error}/>
       {clipboard.isSuccess && <span className="sr-only" role="status">已复制</span>}
-      {!s ? squad.isPending && <Empty>{text("loading")}</Empty> : section === "auto-tasks" ? (
-        <div className="team-squad-main auto-task-page">
-          <AutoTasksPanel
-            workspaceId={workspace.id}
-            squadId={id}
-            canManage={canManage}
-            agents={eligibleAgents(people).map((a) => ({ id: a.id, name: a.name }))}
-            members={(people.members.data || []).map((m) => ({
-              user_id: m.user_id,
-              name: people.name(m.user_id) || m.user_id,
-            }))}
-            autoTask={autoTask}
-            onAutoTask={(task) => openAutoTasks(task)}
-          />
-        </div>
-      ) : <>
+      {!s ? squad.isPending && <Empty>{text("loading")}</Empty> : <>
         <div className="team-squad-detail-grid" data-properties={!hideProperties}>
           <div className="team-squad-main">
             <div className="team-squad-heading">

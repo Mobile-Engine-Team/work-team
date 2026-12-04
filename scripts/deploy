@@ -45,6 +45,11 @@ case "${1:-}" in
     case "$profile" in a|b) ;; *) printf '%s\n' '客户端只能选 a 或 b。' >&2; exit 1 ;; esac
     exec /usr/bin/open -n -a "$bundle" --args "--workbench-profile=$profile"
     ;;
+  run)
+    # 编译最新前端/后端后打开桌面端（见 scripts/run-desktop）
+    shift
+    exec "$root/scripts/run-desktop" "$@"
+    ;;
   watch)
     profile="${2:-a}"
     case "$profile" in a|b) ;; *) printf '%s\n' '客户端只能选 a 或 b。' >&2; exit 1 ;; esac
@@ -69,7 +74,8 @@ case "${1:-}" in
     exec "$root/scripts/local" "$@"
     ;;
   *)
-    printf '%s\n' '用法：scripts/deploy setup | desktop [a|b] | watch [a|b] | package | model | executor /path/to/mobile-coder | open [a|b] | start [a|b] | status | stop | pnpm <args>' >&2
+    printf '%s\n' '用法：scripts/deploy setup | run [a|b] | desktop [a|b] | watch [a|b] | package | model | executor /path/to/mobile-coder | open [a|b] | start [a|b] | status | stop | pnpm <args>' >&2
+    printf '%s\n' '提示：要看最新代码请用 run（会编译 UI + 同步后端）；desktop 只打开已有 .app。' >&2
     exit 2
     ;;
 esac

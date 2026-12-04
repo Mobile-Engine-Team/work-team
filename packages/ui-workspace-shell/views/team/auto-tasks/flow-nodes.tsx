@@ -1,0 +1,86 @@
+import { memo, type ReactNode } from "react";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Bell, Play, Zap } from "lucide-react";
+import { TRIGGER_OPTIONS, type RelayNode } from "./api";
+
+export type FlowNodeData = {
+  relay: RelayNode;
+  selected?: boolean;
+};
+
+function summary(relay: RelayNode): string {
+  if (relay.type === "trigger") {
+    const event = String(relay.config.event || "");
+    const label = TRIGGER_OPTIONS.find((o) => o.value === event)?.label || event || "触发";
+    const kw = String(relay.config.keyword || "").trim();
+    return kw ? `${label} · 「${kw}」` : label;
+  }
+  if (relay.type === "notify") {
+    return String(relay.config.message || "").trim() || "通知成员";
+  }
+  const prompt = String(relay.config.prompt || "").trim();
+  if (String(relay.config.subject_type) === "squad_leader") {
+    return prompt ? `队长 · ${prompt.slice(0, 28)}` : "请求队长执行";
+  }
+  return prompt ? prompt.slice(0, 36) : "请求智能体执行";
+}
+
+function FlowCard({
+  kind,
+  title,
+  body,
+  icon,
+}: {
+  kind: string;
+  title: string;
+  body: string;
+  icon: ReactNode;
+}) {
+  return (
+    <div className="auto-flow-card" data-kind={kind}>
+      <header>
+        <span className="auto-flow-card-icon">{icon}</span>
+        <strong>{title}</strong>
+      </header>
+      <p>{body}</p>
+    </div>
+  );
+}
+
+export const TriggerFlowNode = memo(function TriggerFlowNode({ data }: NodeProps) {
+  const relay = (data as FlowNodeData).relay;
+  return (
+    <>
+      <FlowCard kind="trigger" title="触发源" body={summary(relay)} icon={<Zap size={14} />} />
+      <Handle type="source" position={Position.Right} id="out" />
+    </>
+  );
+});
+
+export const NotifyFlowNode = memo(function NotifyFlowNode({ data }: NodeProps) {
+  const relay = (data as FlowNodeData).relay;
+  return (
+    <>
+      <Handle type="target" position={Position.Left} id="in" />
+      <FlowCard kind="notify" title="通知" body={summary(relay)} icon={<Bell size={14} />} />
+      <Handle type="source" position={Position.Right} id="out" />
+    </>
+  );
+});
+
+export const RunFlowNode = memo(function RunFlowNode({ data }: NodeProps) {
+  const relay = (data as FlowNodeData).relay;
+  return (
+    <>
+      <Handle type="target" position={Position.Left} id="in" />
+      <FlowCard kind="run" title="请求执行" body={summary(relay)} icon={<Play size={14} />} />
+      <Handle type="source" position={Position.Right} id="out" />
+    </>
+  );
+});
+
+export const flowNodeTypes = {
+  trigger: TriggerFlowNode,
+  notify: NotifyFlowNode,
+  run: RunFlowNode,
+};

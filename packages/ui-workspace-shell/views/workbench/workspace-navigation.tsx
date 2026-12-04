@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   Archive, Bot, ChevronDown, ChevronRight,
-  Folder, LayoutGrid, List, MessageSquare, MoreHorizontal, Network, PanelsTopLeft, Pencil, Pin, Users,
+  Folder, LayoutGrid, List, MessageSquare, MoreHorizontal, Network, PanelsTopLeft, Pencil, Pin, Users, Workflow,
 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTeam } from "../team/client";
@@ -128,7 +128,7 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
   const actionError=pinAction.error||renameAction.error||archiveAction.error;
   return <>
     <nav aria-label="空间导航" className="mw-space-links">
-      {[{id:"settings",label:"协作空间",Icon:Users},{id:"agents",label:"智能体",Icon:Bot},{id:"squads",label:"智能体小队",Icon:Network}]
+      {[{id:"settings",label:"协作空间",Icon:Users},{id:"agents",label:"智能体",Icon:Bot},{id:"squads",label:"智能体小队",Icon:Network},{id:"auto-tasks",label:"自动任务",Icon:Workflow}]
         .filter(item=>show(item.id)).map(({id,label,Icon})=><button key={id} aria-current={view===id?"page":undefined}
         onClick={()=>openPage({view:id})}><Icon size={16}/><span>{label}</span></button>)}
     </nav>
