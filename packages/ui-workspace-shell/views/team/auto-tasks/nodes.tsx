@@ -226,7 +226,7 @@ export function ActionNodeEditor({
             附带群近期消息（多步请求执行会共享同一触发上下文）
           </label>
           <p className="auto-task-field-hint">
-            同一次自动任务里，后续「请求执行」会自动带上前述说明，以及 room_id / issue_id / 近期消息等上下文，便于大模型接着做。
+            同一次自动任务里，后续「请求执行」会带上前述说明与变量替换结果；指令不会用你的账号发到群里，智能体最终回复才会出现在群聊。
           </p>
         </>
       )}

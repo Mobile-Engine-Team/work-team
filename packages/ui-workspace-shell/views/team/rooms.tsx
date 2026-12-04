@@ -242,6 +242,7 @@ const Detail = Room.extend({
       id: z.string(),
       sender_id: z.string(),
       content: z.string(),
+      hidden: z.boolean().optional(),
       created_at: z.string(),
       filename: z.string(),
       invited: z.array(z.string()).optional(),
@@ -879,10 +880,13 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       {!room.data.messages.length&&!outgoing&&<Empty>暂无消息</Empty>}
       {room.data.messages.map((m) => {
         const proposal=roomTaskProposal(m.content,m.work?.answer);
+        const silentRelay = !!m.hidden;
+        const agentBusy = silentRelay && m.agent && !m.agent.answer && m.agent.status !== "failed" && m.agent.status !== "completed";
         return (
           <Fragment key={m.id}>
           {!!m.invited?.length && <p className="room-system-message">{participantName(m.sender_id)} 邀请 {m.invited.join("、")} 加入会话</p>}
-          <article
+          {agentBusy && <p className="room-system-message">自动任务执行中…</p>}
+          {!silentRelay && <article
             className={"room-message"+(m.sender_id===user.id?" room-mine":"")}
             tabIndex={-1} key={m.id}
             id={"msg-" + m.id}
@@ -913,7 +917,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
             {m.tasks.map((issue) => (
               <button type="button" className="room-task-link" key={issue} onClick={() => openIssue(issue)}><ListTodo size={14}/><span>查看任务</span><ChevronRight size={12}/></button>
             ))}
-          </div></article>
+          </div></article>}
             {m.agent && (
               <article className="room-message room-agent-reply" aria-label={m.agent.name+" 回复"}>
                 <header><i className="room-avatar"><img src={workAvatar} alt=""/></i><strong>{m.agent.name}</strong><span className="room-kind">智能体</span></header>

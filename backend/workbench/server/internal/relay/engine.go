@@ -170,6 +170,7 @@ func (e *Engine) dispatchOne(ctx context.Context, a Automation, g Graph, fact Fa
 
 func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) string {
 	bag := buildContextBag(fact)
+	bag.enrichLabels(ctx, e.DB, a.WorkspaceID)
 	needHistory := fact.RoomID != ""
 	for _, n := range ActionNodesInOrder(g) {
 		if n.Type == "run" && str(n.Config["include_history"]) != "false" {
@@ -239,7 +240,8 @@ func (e *Engine) doRun(ctx context.Context, a Automation, n Node, fact Fact, bag
 		bag.ensureHistory(ctx, e.DB, fact.RoomID, 40)
 	}
 	content := bag.renderPrompt(prompt, includeHistory)
-	bag.PrevRuns = append(bag.PrevRuns, prompt)
+	// Remember the expanded instruction for later run nodes — not the raw {{vars}} template.
+	bag.PrevRuns = append(bag.PrevRuns, renderTemplate(prompt, bag.Vars))
 	if fact.Type == FactRoomMessage && fact.RoomID != "" {
 		return e.enqueueRoomRun(ctx, a, fact, agentID, content)
 	}

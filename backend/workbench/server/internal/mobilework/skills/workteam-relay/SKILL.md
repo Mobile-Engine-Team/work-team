@@ -48,8 +48,10 @@ workteam relay delete <id>
 workteam relay create --title 新人入群总结 \
   --trigger room.member_joined \
   --action run --agent <agent_id> \
-  --prompt "有人新加入群 {{room_id}}（用户 {{user_id}}）。根据近期消息写简短欢迎总结并在本群回复：{{recent_messages}}"
+  --prompt "有新人 {{user_id}} 加入「{{room_title}}」。根据近期消息写一段欢迎，并顺带总结群里在做什么。"
 ```
+
+「请求执行」的指令不会用成员账号发到群里；智能体最终回复才会作为群聊发言出现。
 
 ## 硬边界
 

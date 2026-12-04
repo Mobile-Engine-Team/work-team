@@ -15,7 +15,7 @@ func TestRenderTemplate(t *testing.T) {
 	}
 }
 
-func TestRenderPromptIncludesPrevRuns(t *testing.T) {
+func TestRenderPromptIsNatural(t *testing.T) {
 	bag := buildContextBag(Fact{
 		Type:   FactRoomMemberJoined,
 		RoomID: "room-1",
@@ -25,11 +25,16 @@ func TestRenderPromptIncludesPrevRuns(t *testing.T) {
 	})
 	bag.History = "- hello"
 	bag.Vars["recent_messages"] = bag.History
-	bag.PrevRuns = []string{"先总结"}
-	out := bag.renderPrompt("请把总结发到群 {{room_id}}", true)
-	for _, part := range []string{"room_id=room-1", "先总结", "hello", "请把总结发到群 room-1"} {
+	bag.PrevRuns = []string{"先总结最近消息"}
+	out := bag.renderPrompt("请欢迎 {{user_id}} 入群", true)
+	for _, part := range []string{"请欢迎 u1 入群", "先总结最近消息", "hello"} {
 		if !strings.Contains(out, part) {
 			t.Fatalf("missing %q in %s", part, out)
+		}
+	}
+	for _, bad := range []string{"【触发上下文】", "fact_type=", "room_id=room-1", "actor_id="} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("unexpected dump %q in %s", bad, out)
 		}
 	}
 }

@@ -120,16 +120,15 @@ export const TRIGGER_OPTIONS: {
 export const TRIGGER_CATEGORIES: TriggerCategory[] = ["群聊", "任务", "执行", "定时"];
 
 export const CONTEXT_VARS = [
-  { key: "room_id", label: "群 ID" },
-  { key: "issue_id", label: "任务 ID" },
-  { key: "actor_id", label: "触发者 ID" },
-  { key: "user_id", label: "入群用户 ID" },
+  { key: "room_title", label: "群名称" },
+  { key: "user_id", label: "入群用户" },
+  { key: "actor_id", label: "触发者" },
   { key: "content", label: "触发正文" },
   { key: "title", label: "任务标题" },
   { key: "status", label: "状态" },
   { key: "recent_messages", label: "群近期消息" },
-  { key: "room_title", label: "群名称" },
-  { key: "fact_type", label: "触发类型" },
+  { key: "issue_id", label: "任务 ID" },
+  { key: "room_id", label: "群 ID" },
 ] as const;
 
 export function isScheduleEvent(event: string) {

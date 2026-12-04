@@ -12,6 +12,11 @@ const workteamCLIHint = `业务数据请用 workteam CLI 自查（会话消息�
 - workteam workspace member list
 不要声称已发送或修改聊天消息。`
 
+const autoTaskRoomHint = `这是工作区「自动任务」触发的后台指令，不会作为某位成员的聊天发言展示。
+你的最终回复会直接出现在群聊里，作为智能体发言，所有成员都能看到。
+请直接写出要发到群里的正文；不要说「CLI 不支持发消息」、不要让用户手动粘贴、不要复述指令原文或 UUID。
+如需核对群聊记录，可用 workteam session messages（只读）。`
+
 // thickPersonalSeed keeps the current conversation corpus for 1:1 / personal Work.
 func thickPersonalSeed(sessionTitle, corpus string) string {
 	var b strings.Builder
@@ -28,8 +33,12 @@ func thickPersonalSeed(sessionTitle, corpus string) string {
 
 // thinRoomSeed injects the triggering message + session id; agents should self-fetch history.
 func thinRoomSeed(sessionID, message string) string {
+	msg := strings.TrimSpace(message)
+	if strings.HasPrefix(msg, "【自动任务】") {
+		return fmt.Sprintf("%s\n\n指令：\n%s\n\nsession_id=%s\n", autoTaskRoomHint, msg, sessionID)
+	}
 	return fmt.Sprintf("当前群聊消息：\n%s\n\nsession_id=%s\n请先用 workteam session messages %s 自查必要上下文，再回答。\n%s",
-		strings.TrimSpace(message), sessionID, sessionID, workteamCLIHint)
+		msg, sessionID, sessionID, workteamCLIHint)
 }
 
 // roomWorkSeed keeps recent visible room turns for @Work (same materials Sidechat

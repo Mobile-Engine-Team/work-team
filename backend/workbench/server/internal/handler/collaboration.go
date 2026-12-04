@@ -396,7 +396,10 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
               SELECT s.issue_id FROM issue_message_source s JOIN collaboration_message cm ON cm.id=s.message_id WHERE cm.room_id=r.id
               UNION SELECT s.issue_id FROM room_task_receipt s JOIN collaboration_message cm ON cm.id=s.message_id WHERE cm.room_id=r.id
               UNION SELECT issue_id FROM room_issue_link WHERE room_id=r.id)),
-        'messages',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',msg.id,'sender_id',msg.sender_id,'content',msg.content,'filename',msg.filename,'created_at',msg.created_at,'invited',msg.invited_names,
+        'messages',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',msg.id,'sender_id',msg.sender_id,
+        'hidden',left(coalesce(msg.content,''),6)='【自动任务】',
+        'content',CASE WHEN left(coalesce(msg.content,''),6)='【自动任务】' THEN '' ELSE msg.content END,
+        'filename',msg.filename,'created_at',msg.created_at,'invited',msg.invited_names,
         'reply_to',(SELECT jsonb_build_object(
             'id',parent.id,
             'sender_id',parent.sender_id,
