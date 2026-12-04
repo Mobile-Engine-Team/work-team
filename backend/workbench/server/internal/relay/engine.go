@@ -226,14 +226,8 @@ func mergeFactIntoBag(bag *ContextBag, fact Fact) {
 }
 
 func (e *Engine) dispatchOne(ctx context.Context, a Automation, g Graph, fact Fact) {
-	matched := false
-	for _, t := range TriggerNodes(g) {
-		if MatchTrigger(t, fact) {
-			matched = true
-			break
-		}
-	}
-	if !matched {
+	entries := MatchedEntryActions(g, fact)
+	if len(entries) == 0 {
 		return
 	}
 	if SelfLoop(g, fact) {
@@ -272,8 +266,9 @@ func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) 
 	return e.executeFrom(ctx, a, g, fact, "", "", nil)
 }
 
-// executeFrom runs the workflow frontier: afterNodeID=="" starts from trigger
-// successors; otherwise continues from that node's outgoing edges (fan-out = parallel).
+// executeFrom runs the workflow frontier: afterNodeID=="" starts from matched
+// trigger successors; otherwise continues from that node's outgoing edges
+// (fan-out = parallel; edge when.status filters branches).
 func (e *Engine) executeFrom(ctx context.Context, a Automation, g Graph, fact Fact, runID, afterNodeID string, seed *ContextBag) string {
 	bag := seed
 	if bag == nil {
@@ -282,9 +277,10 @@ func (e *Engine) executeFrom(ctx context.Context, a Automation, g Graph, fact Fa
 	}
 	var frontier []Node
 	if afterNodeID == "" {
-		frontier = EntryActions(g)
+		frontier = MatchedEntryActions(g, fact)
 	} else {
-		frontier = Successors(g, afterNodeID)
+		f := fact
+		frontier = Successors(g, afterNodeID, &f)
 	}
 	return e.executeFrontier(ctx, a, g, fact, runID, frontier, bag)
 }
@@ -312,7 +308,8 @@ func (e *Engine) executeFrontier(ctx context.Context, a Automation, g Graph, fac
 				return err.Error()
 			}
 			// Notify is sync — immediately walk its successors (still same bag).
-			if reason := e.executeFrontier(ctx, a, g, fact, runID, Successors(g, n.ID), bag); reason != "" {
+			f := fact
+			if reason := e.executeFrontier(ctx, a, g, fact, runID, Successors(g, n.ID, &f), bag); reason != "" {
 				if strings.HasPrefix(reason, "waiting:") {
 					waiting = true
 					waitIDs = append(waitIDs, strings.TrimPrefix(reason, "waiting:"))
@@ -325,9 +322,19 @@ func (e *Engine) executeFrontier(ctx context.Context, a Automation, g Graph, fac
 			if err != nil {
 				return err.Error()
 			}
-			next := Successors(g, n.ID)
+			f := fact
+			next := Successors(g, n.ID, &f)
 			match := continueMatch(n, taskID)
-			if len(next) == 0 {
+			// Conditional-only outgoing edges: still pause when continue_when asks
+			// for an event, even if current fact doesn't satisfy edge when yet.
+			hasOut := false
+			for _, e := range g.Edges {
+				if e.From == n.ID {
+					hasOut = true
+					break
+				}
+			}
+			if !hasOut {
 				match = nil // leaf — no edge to gate
 			}
 			if match == nil {

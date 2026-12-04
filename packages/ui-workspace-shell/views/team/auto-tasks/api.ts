@@ -10,7 +10,15 @@ const GraphNodeSchema = z.object({
 
 const GraphSchema = z.object({
   nodes: z.array(GraphNodeSchema).default([]),
-  edges: z.array(z.object({ from: z.string(), to: z.string() })).default([]),
+  edges: z
+    .array(
+      z.object({
+        from: z.string(),
+        to: z.string(),
+        when: z.record(z.string(), z.unknown()).optional(),
+      }),
+    )
+    .default([]),
 });
 
 export const AutomationSchema = z.object({

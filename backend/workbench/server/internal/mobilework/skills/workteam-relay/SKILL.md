@@ -18,15 +18,21 @@ allowed-tools: Bash(workteam relay *)
 ## 工作流语义（画布）
 
 - **连线 = 排队**：A→B 表示 A 完成后再跑 B（默认等本步智能体 `task.completed`）。
-- **多线 = 并行**：从同一节点拉出多条边，下游同时启动。
-- **下一步时机**在「请求执行」上配置：`task_done`（默认）/ `event`（等到状态变更等）/ `immediate`。
-- 不要再加独立「等待」节点；旧图画布里的 wait 仍兼容。
+- **多线 = 并行**：从同一节点拉出多条边，下游同时启动；边可带 `when.status` 按状态分流。
+- **多触发 = 状态机（通用人机协同）**：同一画布可挂多个触发源，**只从命中的触发走出的边进入**。
+  - 例：`comment.created`(仅成员) → 建任务并标 `in_progress`
+  - `issue.status_changed` + `in_progress` → 修复
+  - `issue.status_changed` + `in_review` → 初审并通知人
+  - `issue.status_changed` + `done` → 收尾通知
+  - 人/审驳回把状态改回 `in_progress` → 修复触发再跑（退回即改状态）
+- **下一步时机**在「请求执行」上：`task_done` / `event` / `immediate`。
+- 状态/负责人变更**不会**被「防自激」挡住；智能体自己的评论仍会防自激。
 
 ## 对话创建流程
 
 1. 问清：听什么（触发+筛选）、谁做（智能体 id）、做什么；若是「请求执行」必须拿到提示词与 agent。
-2. 调用创建命令（见下）。
-3. 回复里给出自动化 id，并提示可在侧栏「自动任务」打开画布拖拽改编排。
+2. 人机闭环优先用**多状态触发**，不要只靠一条长链硬等。
+3. 调用创建命令或提示用户在侧栏画布拖拽；给出自动化 id。
 
 ## 命令
 
@@ -48,17 +54,6 @@ workteam relay delete <id>
 ```
 
 `--squad` 仅在 `--subject-type squad_leader` 时需要；全局任务请用 `--agent`。
-
-新人入群 + 总结示例：
-
-```text
-workteam relay create --title 新人入群总结 \
-  --trigger room.member_joined \
-  --action run --agent <agent_id> \
-  --prompt "有新人 {{user_id}} 加入「{{room_title}}」。根据近期消息写一段欢迎，并顺带总结群里在做什么。"
-```
-
-「请求执行」的指令不会用成员账号发到群里；智能体最终回复才会作为群聊发言出现。
 
 ## 硬边界
 
@@ -83,4 +78,4 @@ workteam relay create --title 新人入群总结 \
 | 周期 | `schedule.every` + `--every-seconds` |
 | Cron | `schedule.cron` + `--cron` + `--timezone` |
 
-提示词可用变量：`{{room_id}}` `{{issue_id}}` `{{parent_issue_id}}` `{{actor_id}}` `{{user_id}}` `{{content}}` `{{recent_messages}}` 等；多步「请求执行」会共享触发上下文与前述说明。
+提示词可用变量：`{{room_id}}` `{{issue_id}}` `{{parent_issue_id}}` `{{actor_id}}` `{{user_id}}` `{{content}}` `{{status}}` `{{recent_messages}}` 等。

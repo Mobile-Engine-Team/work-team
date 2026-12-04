@@ -82,9 +82,73 @@ func TestSuccessorsFanOut(t *testing.T) {
 	if len(entry) != 1 || entry[0].ID != "r1" {
 		t.Fatalf("entry=%#v", entry)
 	}
-	next := Successors(g, "r1")
+	next := Successors(g, "r1", nil)
 	if len(next) != 2 {
 		t.Fatalf("fan-out want 2 got %#v", next)
+	}
+}
+
+func TestMatchedEntryActionsByStatus(t *testing.T) {
+	g := Graph{
+		Nodes: []Node{
+			{ID: "tc", Type: "trigger", Config: map[string]any{"event": FactCommentCreated, "actor_type": "member"}},
+			{ID: "ti", Type: "trigger", Config: map[string]any{"event": FactIssueStatus, "status": "in_progress"}},
+			{ID: "tr", Type: "trigger", Config: map[string]any{"event": FactIssueStatus, "status": "in_review"}},
+			{ID: "create", Type: "run", Config: map[string]any{"agent_id": "a", "prompt": "建"}},
+			{ID: "fix", Type: "run", Config: map[string]any{"agent_id": "a", "prompt": "修"}},
+			{ID: "review", Type: "run", Config: map[string]any{"agent_id": "b", "prompt": "审"}},
+		},
+		Edges: []Edge{
+			{From: "tc", To: "create"},
+			{From: "ti", To: "fix"},
+			{From: "tr", To: "review"},
+		},
+	}
+	got := MatchedEntryActions(g, Fact{Type: FactIssueStatus, Payload: map[string]any{"status": "in_progress"}})
+	if len(got) != 1 || got[0].ID != "fix" {
+		t.Fatalf("in_progress entry=%#v", got)
+	}
+	got = MatchedEntryActions(g, Fact{Type: FactCommentCreated, ActorType: "agent"})
+	if len(got) != 0 {
+		t.Fatalf("agent comment should miss member-only trigger, got %#v", got)
+	}
+	got = MatchedEntryActions(g, Fact{Type: FactCommentCreated, ActorType: "member"})
+	if len(got) != 1 || got[0].ID != "create" {
+		t.Fatalf("member comment entry=%#v", got)
+	}
+}
+
+func TestEdgeWhenStatus(t *testing.T) {
+	g := Graph{
+		Nodes: []Node{
+			{ID: "a", Type: "run", Config: map[string]any{"agent_id": "x", "prompt": "x"}},
+			{ID: "fix", Type: "run", Config: map[string]any{"agent_id": "x", "prompt": "fix"}},
+			{ID: "done", Type: "notify", Config: map[string]any{"member_id": "u", "message": "ok"}},
+		},
+		Edges: []Edge{
+			{From: "a", To: "fix", When: map[string]any{"status": "in_progress"}},
+			{From: "a", To: "done", When: map[string]any{"status": "done"}},
+		},
+	}
+	f := Fact{Type: FactIssueStatus, Payload: map[string]any{"status": "in_progress"}}
+	got := Successors(g, "a", &f)
+	if len(got) != 1 || got[0].ID != "fix" {
+		t.Fatalf("when in_progress=%#v", got)
+	}
+}
+
+func TestSelfLoopAllowsStatusHandoff(t *testing.T) {
+	g := Graph{
+		Nodes: []Node{
+			{ID: "t", Type: "trigger", Config: map[string]any{"event": FactIssueStatus, "status": "in_review"}},
+			{ID: "r", Type: "run", Config: map[string]any{"agent_id": "agent-1", "prompt": "审"}},
+		},
+	}
+	if SelfLoop(g, Fact{Type: FactIssueStatus, ActorType: "agent", ActorID: "agent-1", Payload: map[string]any{"status": "in_review"}}) {
+		t.Fatal("status handoff must not self-loop")
+	}
+	if !SelfLoop(g, Fact{Type: FactCommentCreated, ActorType: "agent", ActorID: "agent-1"}) {
+		t.Fatal("agent comment should self-loop")
 	}
 }
 

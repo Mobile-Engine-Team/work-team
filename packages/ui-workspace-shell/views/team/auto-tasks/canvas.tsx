@@ -346,7 +346,9 @@ function CanvasInner({
             </div>
           ))}
           <h3>动作</h3>
-          <p className="auto-flow-palette-hint">连线=做完再往下；从同一节点拉多条线=并行</p>
+          <p className="auto-flow-palette-hint">
+            连线=做完再往下；多线=并行。人机协同可多挂几个触发（评论 / 进行中 / 审判中 / 完成），各自只走自己的下游。
+          </p>
           {(
             [
               { type: "run" as const, label: "请求执行", hint: "派给智能体；默认做完再走下一边" },

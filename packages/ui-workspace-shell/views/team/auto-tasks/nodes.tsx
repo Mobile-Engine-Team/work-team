@@ -61,6 +61,9 @@ export function TriggerNodeEditor({
       </Field>
       <p className="auto-task-field-hint">
         {TRIGGER_OPTIONS.find((o) => o.value === event)?.hint || ""}
+        {event === "issue.status_changed"
+          ? " 可与「评论」等触发并存：每个触发只走进自己连出的节点；驳回改回进行中会再次走进修复。"
+          : ""}
       </p>
       {schedule ? (
         <>
@@ -107,7 +110,20 @@ export function TriggerNodeEditor({
       </Field>
       {event === "issue.status_changed" && (
         <Field label="目标状态">
-          <Input value={String(cfg.status || "")} onChange={(e) => set("status", e.target.value)} placeholder="如 done" />
+          <Input value={String(cfg.status || "")} onChange={(e) => set("status", e.target.value)} placeholder="如 in_progress / in_review / done" />
+        </Field>
+      )}
+      {(event === "comment.created" || event === "room.message_created") && (
+        <Field label="谁触发">
+          <select
+            aria-label="谁触发"
+            value={String(cfg.actor_type || "")}
+            onChange={(e) => set("actor_type", e.target.value)}
+          >
+            <option value="">不限</option>
+            <option value="member">仅成员（人）</option>
+            <option value="agent">仅智能体</option>
+          </select>
         </Field>
       )}
     </div>

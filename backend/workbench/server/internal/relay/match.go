@@ -32,6 +32,10 @@ func MatchTrigger(n Node, fact Fact) bool {
 	if sender := str(n.Config["sender_id"]); sender != "" && sender != fact.ActorID {
 		return false
 	}
+	// actor_type: "member" | "agent" — human-only comment gates use member.
+	if want := str(n.Config["actor_type"]); want != "" && want != fact.ActorType {
+		return false
+	}
 	if kw := strings.TrimSpace(str(n.Config["keyword"])); kw != "" {
 		body := ""
 		if fact.Payload != nil {
@@ -183,9 +187,15 @@ func issueText(ctx context.Context, db DB, fact Fact) (title, desc string) {
 	return title, d
 }
 
-// SelfLoop blocks when the actor is the configured run agent (anti self-trigger).
+// SelfLoop blocks speech-like facts from the run agent (anti self-trigger).
+// Status / assignee / task lifecycle facts are handoff signals and must pass —
+// otherwise status-machine automations can never advance after an agent acts.
 func SelfLoop(g Graph, fact Fact) bool {
 	if fact.ActorType != "agent" || fact.ActorID == "" {
+		return false
+	}
+	switch fact.Type {
+	case FactIssueStatus, FactIssueAssignee, FactIssueCreated, FactTaskCompleted, FactTaskFailed:
 		return false
 	}
 	for _, n := range ActionNodesInOrder(g) {

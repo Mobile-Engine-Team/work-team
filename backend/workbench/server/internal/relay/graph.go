@@ -19,8 +19,9 @@ type Node struct {
 }
 
 type Edge struct {
-	From string `json:"from"`
-	To   string `json:"to"`
+	From string         `json:"from"`
+	To   string         `json:"to"`
+	When map[string]any `json:"when,omitempty"` // optional: {"status":"in_progress"}
 }
 
 // Fact is a business event fed into the matcher (side-channel only).
@@ -202,7 +203,8 @@ func ActionNodesAfter(g Graph, nodeID string) []Node {
 }
 
 // Successors are direct outgoing action nodes (fan-out = parallel next steps).
-func Successors(g Graph, fromID string) []Node {
+// When fact is non-nil, edges with when.status only fire if the fact matches.
+func Successors(g Graph, fromID string, fact *Fact) []Node {
 	byID := map[string]Node{}
 	for _, n := range g.Nodes {
 		byID[n.ID] = n
@@ -211,6 +213,9 @@ func Successors(g Graph, fromID string) []Node {
 	seen := map[string]bool{}
 	for _, e := range g.Edges {
 		if e.From != fromID {
+			continue
+		}
+		if !edgeAllows(e, fact) {
 			continue
 		}
 		n, ok := byID[e.To]
@@ -223,12 +228,45 @@ func Successors(g Graph, fromID string) []Node {
 	return out
 }
 
-// EntryActions are action nodes directly connected from any trigger.
+func edgeAllows(e Edge, fact *Fact) bool {
+	if len(e.When) == 0 {
+		return true
+	}
+	if fact == nil {
+		return false
+	}
+	if want := str(e.When["status"]); want != "" {
+		got := ""
+		if fact.Payload != nil {
+			got = str(fact.Payload["status"])
+		}
+		if got != want {
+			return false
+		}
+	}
+	return true
+}
+
+// EntryActions are action nodes directly connected from any trigger (unfiltered).
 func EntryActions(g Graph) []Node {
+	return MatchedEntryActions(g, Fact{})
+}
+
+// MatchedEntryActions returns successors of triggers that match fact only.
+// This is the generic multi-trigger model: comment / in_progress / in_review / done
+// each enter their own branch instead of firing every entry at once.
+func MatchedEntryActions(g Graph, fact Fact) []Node {
 	var out []Node
 	seen := map[string]bool{}
+	f := fact
 	for _, t := range TriggerNodes(g) {
-		for _, n := range Successors(g, t.ID) {
+		if fact.Type != "" && !MatchTrigger(t, fact) {
+			continue
+		}
+		if fact.Type == "" {
+			// no fact → all entries (legacy/test helper)
+		}
+		for _, n := range Successors(g, t.ID, &f) {
 			if seen[n.ID] {
 				continue
 			}
