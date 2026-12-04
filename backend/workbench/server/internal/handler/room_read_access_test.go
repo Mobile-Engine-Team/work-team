@@ -14,7 +14,8 @@ func TestRoomTaskReadScope(t *testing.T) {
 	f := testutil.New(testPool, ws, testUserID)
 	member := f.Member(t, ws, testUserID, "owner")
 	runtime := f.Runtime(t, "Room reader")
-	work := f.Agent(t, "Work reader", runtime, testutil.Cols{"system_key": "mobilework"})
+	// Real online Work agents are kind=system (GetAgentInWorkspace only returns kind=user).
+	work := f.Agent(t, "Work reader", runtime, testutil.Cols{"system_key": "mobilework", "kind": "system"})
 	ordinary := f.Agent(t, "Ordinary reader", runtime)
 	room := func(title string) (string, string, string) {
 		id := f.Insert(t, "collaboration_room", testutil.Cols{"workspace_id": ws, "owner_id": testUserID, "kind": "group", "title": title})

@@ -147,7 +147,11 @@ func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room 
 	}
 	state, reason := "completed", ""
 	if err != nil {
-		state, reason, answer = "failed", "未能完成本次请求，请检查运行环境或成员权限后重试。", ""
+		reason = strings.TrimSpace(err.Error())
+		if reason == "" {
+			reason = "未能完成本次请求，请检查运行环境或成员权限后重试。"
+		}
+		state, answer = "failed", ""
 	}
 	save, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer stop()
