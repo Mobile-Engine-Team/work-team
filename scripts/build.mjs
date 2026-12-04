@@ -23,6 +23,10 @@ function sources(pagePlugin) {
         || (importer && /(?:^|\/)(?:client|ui)$/.test(id) && id.startsWith('.') &&
           [resolve(shellDir, 'views/team/client'), resolve(shellDir, 'views/team/ui')].includes(resolve(dirname(importer), id)))
       )) return { id: shell, external: true }
+      if (id === '@pg' || id.startsWith('@pg/')) {
+        const rest = id === '@pg' ? '' : id.slice(4)
+        return this.resolve(resolve(shellDir, 'playground-a2ui', rest), importer, { skipSelf: true })
+      }
       if (id.startsWith('@/')) return this.resolve(resolve(app, 'src', id.slice(2)), importer, { skipSelf: true })
       return null
     },

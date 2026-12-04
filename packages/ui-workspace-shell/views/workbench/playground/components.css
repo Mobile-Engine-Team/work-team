@@ -1,0 +1,360 @@
+/* Playground-matched component chrome for standard A2UI surfaces (no Tailwind required). */
+
+.a2-surface-host {
+  color: var(--foreground);
+  font-family: var(--font-geist-sans, var(--font-sans, ui-sans-serif, system-ui, sans-serif));
+  font-size: 13.5px;
+  line-height: 1.55;
+  min-width: 0;
+}
+
+.a2-surface-host .a2-node,
+.a2-surface-host .a2-std {
+  display: contents;
+}
+
+.a2-surface-host .pg-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.a2-surface-host .pg-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.a2-surface-host .pg-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--pg-cols, 2), minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+@media (max-width: 720px) {
+  .a2-surface-host .pg-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.a2-surface-host .a2-card {
+  background:
+    linear-gradient(180deg, var(--a2-card-sheen), transparent 40%),
+    var(--a2-surface);
+  border: 1px solid var(--a2-line);
+  border-radius: var(--a2-radius);
+  box-shadow: var(--a2-card-shadow);
+}
+
+.a2-surface-host .a2-enter {
+  animation: pg-a2-enter 280ms var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes pg-a2-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(1px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.a2-surface-host .pg-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.a2-surface-host .pg-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 10px;
+  min-width: 0;
+}
+.a2-surface-host .pg-heading h2 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--foreground);
+  text-wrap: balance;
+}
+.a2-surface-host .pg-heading[data-level="1"] h2 {
+  font-size: 24px;
+  line-height: 1.15;
+}
+.a2-surface-host .pg-heading[data-level="2"] h2 {
+  font-size: 19px;
+  line-height: 1.3;
+}
+.a2-surface-host .pg-heading[data-level="3"] h2 {
+  font-size: 15.5px;
+  line-height: 1.35;
+}
+.a2-surface-host .a2-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.a2-surface-host .pg-heading p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.a2-surface-host .pg-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: color-mix(in oklch, var(--foreground) 90%, transparent);
+}
+.a2-surface-host .pg-caption {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.a2-surface-host .pg-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.a2-surface-host .pg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 1px solid var(--a2-line);
+  background: oklch(var(--ink) / 4%);
+  color: var(--foreground);
+}
+.a2-surface-host .pg-badge[data-tone="positive"] {
+  color: var(--a2-positive);
+  border-color: color-mix(in oklch, var(--a2-positive) 30%, transparent);
+  background: color-mix(in oklch, var(--a2-positive) 12%, transparent);
+}
+.a2-surface-host .pg-badge[data-tone="warning"] {
+  color: var(--a2-warning);
+  border-color: color-mix(in oklch, var(--a2-warning) 30%, transparent);
+  background: color-mix(in oklch, var(--a2-warning) 12%, transparent);
+}
+.a2-surface-host .pg-badge[data-tone="negative"] {
+  color: var(--a2-negative);
+  border-color: color-mix(in oklch, var(--a2-negative) 30%, transparent);
+  background: color-mix(in oklch, var(--a2-negative) 12%, transparent);
+}
+.a2-surface-host .pg-badge[data-tone="info"],
+.a2-surface-host .pg-badge[data-tone="accent"] {
+  color: var(--a2-accent);
+  border-color: color-mix(in oklch, var(--a2-accent) 30%, transparent);
+  background: color-mix(in oklch, var(--a2-accent) 12%, transparent);
+}
+
+.a2-surface-host .pg-stat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  padding: 14px 16px;
+  container-type: inline-size;
+}
+.a2-surface-host .pg-stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.a2-surface-host .pg-stat-value {
+  font-size: clamp(14px, 8cqi, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.a2-surface-host .pg-stat-value[data-tone="positive"] {
+  color: var(--a2-positive);
+}
+.a2-surface-host .pg-stat-value[data-tone="warning"] {
+  color: var(--a2-warning);
+}
+.a2-surface-host .pg-stat-value[data-tone="negative"] {
+  color: var(--a2-negative);
+}
+.a2-surface-host .pg-stat-value[data-tone="info"],
+.a2-surface-host .pg-stat-value[data-tone="accent"] {
+  color: var(--a2-accent);
+}
+.a2-surface-host .pg-stat-caption {
+  font-size: 11px;
+  line-height: 1.35;
+  color: color-mix(in oklch, var(--muted-foreground) 80%, transparent);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.a2-surface-host .pg-callout {
+  padding: 12px 14px;
+  border-radius: var(--a2-radius);
+  border: 1px solid var(--a2-line);
+  background: var(--a2-surface-2);
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.a2-surface-host .pg-callout[data-tone="warning"] {
+  border-color: color-mix(in oklch, var(--a2-warning) 35%, transparent);
+  background: color-mix(in oklch, var(--a2-warning) 10%, var(--a2-surface));
+}
+.a2-surface-host .pg-callout[data-tone="negative"] {
+  border-color: color-mix(in oklch, var(--a2-negative) 35%, transparent);
+  background: color-mix(in oklch, var(--a2-negative) 10%, var(--a2-surface));
+}
+.a2-surface-host .pg-callout[data-tone="positive"] {
+  border-color: color-mix(in oklch, var(--a2-positive) 35%, transparent);
+  background: color-mix(in oklch, var(--a2-positive) 10%, var(--a2-surface));
+}
+
+.a2-surface-host .pg-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+}
+.a2-surface-host .pg-section > header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.a2-surface-host .pg-table-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.a2-surface-host .pg-table-wrap > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--a2-line);
+}
+.a2-surface-host .pg-table-wrap > header h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.a2-surface-host .pg-table-scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.a2-surface-host .pg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.a2-surface-host .pg-table th,
+.a2-surface-host .pg-table td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--a2-line);
+  vertical-align: top;
+}
+.a2-surface-host .pg-table th {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--muted-foreground);
+  background: color-mix(in oklch, var(--a2-surface-2) 80%, transparent);
+  white-space: nowrap;
+}
+.a2-surface-host .pg-table tbody tr:hover td {
+  background: oklch(var(--ink) / 2.5%);
+}
+.a2-surface-host .pg-table td {
+  color: var(--foreground);
+}
+.a2-surface-host .pg-kv {
+  display: grid;
+  gap: 0;
+  width: 100%;
+  overflow: hidden;
+}
+.a2-surface-host .pg-kv-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) 1fr;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--a2-line);
+}
+.a2-surface-host .pg-kv-row:last-child {
+  border-bottom: 0;
+}
+.a2-surface-host .pg-kv-row dt {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.a2-surface-host .pg-kv-row dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.a2-surface-host .pg-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--a2-line-strong);
+  background: var(--a2-surface);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.a2-surface-host .pg-button:hover {
+  background: var(--a2-surface-2);
+}
+.a2-surface-host .pg-divider {
+  border: 0;
+  border-top: 1px solid var(--a2-line);
+  margin: 4px 0;
+}
+.a2-surface-host .pg-spacer {
+  height: 12px;
+}
+
+.a2-surface-host .a2-md {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: color-mix(in oklch, var(--foreground) 92%, transparent);
+}
