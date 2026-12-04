@@ -12,11 +12,11 @@ import (
 	"github.com/multica-ai/multica/server/internal/cli"
 )
 
-// Squad-scoped auto-relay automations (create / list / update via dialogue skill).
+// Workspace-global auto-relay automations (create / list / update via dialogue skill).
 var relayCmd = &cobra.Command{
 	Use:   "relay",
-	Short: "Manage squad auto-relay automations",
-	Long: `Create and manage automatic tasks under an agent squad.
+	Short: "Manage workspace auto-relay automations",
+	Long: `Create and manage workspace-global automatic tasks.
 
 Triggers listen for room/issue facts; actions notify a member or request an
 agent run (prompt required). Chat messages stay read-only — this command never
@@ -38,7 +38,7 @@ var relayGetCmd = &cobra.Command{
 
 var relayCreateCmd = &cobra.Command{
 	Use:   "create",
-	Short: "Create an automation on a squad",
+	Short: "Create a workspace automation",
 	RunE:  runRelayCreate,
 }
 
@@ -95,7 +95,7 @@ func init() {
 
 	relayGetCmd.Flags().String("output", "json", "Output format: table or json")
 
-	relayCreateCmd.Flags().String("squad", "", "Squad id (required)")
+	relayCreateCmd.Flags().String("squad", "", "Optional squad id (only if subject-type=squad_leader)")
 	relayCreateCmd.Flags().String("title", "", "Title (required)")
 	relayCreateCmd.Flags().String("trigger", "room.message_created", "Trigger fact type")
 	relayCreateCmd.Flags().String("keyword", "", "Keyword filter (room/comment content)")
@@ -176,13 +176,21 @@ func runRelayCreate(cmd *cobra.Command, _ []string) error {
 	}
 	squad, _ := cmd.Flags().GetString("squad")
 	title, _ := cmd.Flags().GetString("title")
-	if strings.TrimSpace(squad) == "" || strings.TrimSpace(title) == "" {
-		return fmt.Errorf("--squad and --title are required")
+	if strings.TrimSpace(title) == "" {
+		return fmt.Errorf("--title is required")
 	}
 	action, _ := cmd.Flags().GetString("action")
 	prompt, _ := cmd.Flags().GetString("prompt")
+	subject, _ := cmd.Flags().GetString("subject-type")
+	agent, _ := cmd.Flags().GetString("agent")
 	if action == "run" && strings.TrimSpace(prompt) == "" {
 		return fmt.Errorf("--prompt is required when --action=run")
+	}
+	if action == "run" && strings.TrimSpace(subject) != "squad_leader" && strings.TrimSpace(agent) == "" {
+		return fmt.Errorf("--agent is required when --action=run (unless --subject-type=squad_leader with --squad)")
+	}
+	if strings.TrimSpace(subject) == "squad_leader" && strings.TrimSpace(squad) == "" {
+		return fmt.Errorf("--squad is required when --subject-type=squad_leader")
 	}
 	every, _ := cmd.Flags().GetInt("every-seconds")
 	body := map[string]any{

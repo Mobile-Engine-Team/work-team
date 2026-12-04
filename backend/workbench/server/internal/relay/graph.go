@@ -35,12 +35,14 @@ type Fact struct {
 }
 
 const (
-	FactRoomMessage    = "room.message_created"
-	FactCommentCreated = "comment.created"
-	FactIssueStatus    = "issue.status_changed"
-	FactIssueAssignee  = "issue.assignee_changed"
-	FactTaskCompleted  = "task.completed"
-	FactTaskFailed     = "task.failed"
+	FactRoomMessage      = "room.message_created"
+	FactRoomMemberJoined = "room.member_joined"
+	FactCommentCreated   = "comment.created"
+	FactIssueCreated     = "issue.created"
+	FactIssueStatus      = "issue.status_changed"
+	FactIssueAssignee    = "issue.assignee_changed"
+	FactTaskCompleted    = "task.completed"
+	FactTaskFailed       = "task.failed"
 	// Schedule facts are emitted by the relay worker (see schedule.go).
 )
 

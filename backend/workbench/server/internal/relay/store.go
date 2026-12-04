@@ -22,7 +22,7 @@ type DB interface {
 type Automation struct {
 	ID          string          `json:"id"`
 	WorkspaceID string          `json:"workspace_id"`
-	SquadID     string          `json:"squad_id"`
+	SquadID     string          `json:"squad_id,omitempty"` // optional; only needed for squad_leader runs
 	Title       string          `json:"title"`
 	Enabled     bool            `json:"enabled"`
 	GraphJSON   json.RawMessage `json:"graph_json"`
@@ -85,12 +85,10 @@ func (s *Store) Create(ctx context.Context, a Automation) (Automation, error) {
 	if a.ID == "" {
 		a.ID = uuidToString(dbid.NewV7())
 	}
-	err := s.DB.QueryRow(ctx, `INSERT INTO relay_automation(id,workspace_id,squad_id,title,enabled,graph_json,created_by)
-		VALUES($1,$2,$3,$4,$5,$6,$7)
+	return scanAuto(s.DB.QueryRow(ctx, `INSERT INTO relay_automation(id,workspace_id,squad_id,title,enabled,graph_json,created_by)
+		VALUES($1,$2,NULLIF($3,''),$4,$5,$6,$7)
 		RETURNING id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at`,
-		a.ID, a.WorkspaceID, a.SquadID, a.Title, a.Enabled, a.GraphJSON, a.CreatedBy).Scan(
-		&a.ID, &a.WorkspaceID, &a.SquadID, &a.Title, &a.Enabled, &a.GraphJSON, &a.CreatedBy, &a.Revision, &a.CreatedAt, &a.UpdatedAt)
-	return a, err
+		a.ID, a.WorkspaceID, a.SquadID, a.Title, a.Enabled, a.GraphJSON, a.CreatedBy))
 }
 
 func (s *Store) Update(ctx context.Context, workspace, id string, title string, enabled *bool, graph json.RawMessage, revision int) (Automation, error) {
@@ -312,8 +310,15 @@ type scannable interface {
 
 func scanAuto(row scannable) (Automation, error) {
 	var a Automation
-	err := row.Scan(&a.ID, &a.WorkspaceID, &a.SquadID, &a.Title, &a.Enabled, &a.GraphJSON, &a.CreatedBy, &a.Revision, &a.CreatedAt, &a.UpdatedAt)
-	return a, err
+	var squad pgtype.Text
+	err := row.Scan(&a.ID, &a.WorkspaceID, &squad, &a.Title, &a.Enabled, &a.GraphJSON, &a.CreatedBy, &a.Revision, &a.CreatedAt, &a.UpdatedAt)
+	if err != nil {
+		return a, err
+	}
+	if squad.Valid {
+		a.SquadID = squad.String
+	}
+	return a, nil
 }
 
 func nullJSON(raw json.RawMessage) any {

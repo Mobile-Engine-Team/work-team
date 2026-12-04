@@ -141,12 +141,13 @@ func (h *Handler) createRelay(w http.ResponseWriter, r *http.Request, m db.Membe
 		return
 	}
 	req.Title = strings.TrimSpace(req.Title)
-	if req.SquadID == "" || req.Title == "" {
-		writeError(w, 422, "需要 squad_id 与 title")
+	req.SquadID = strings.TrimSpace(req.SquadID)
+	if req.Title == "" {
+		writeError(w, 422, "需要 title")
 		return
 	}
 	if !h.canWriteRelay(r.Context(), m, req.SquadID, "") {
-		writeError(w, 403, "无权在该小队创建自动任务")
+		writeError(w, 403, "无权创建自动任务")
 		return
 	}
 	graph := req.Graph
@@ -169,6 +170,10 @@ func (h *Handler) createRelay(w http.ResponseWriter, r *http.Request, m db.Membe
 			err = relay.ValidateGraph(g)
 		}
 		writeError(w, 422, err.Error())
+		return
+	}
+	if req.SquadID == "" && graphUsesSquadLeader(g) {
+		writeError(w, 422, "使用小队队长执行时需要 squad_id，全局任务请指定智能体")
 		return
 	}
 	enabled := true
@@ -235,6 +240,10 @@ func (h *Handler) updateRelay(w http.ResponseWriter, r *http.Request, m db.Membe
 			writeError(w, 422, err.Error())
 			return
 		}
+		if a.SquadID == "" && graphUsesSquadLeader(g) {
+			writeError(w, 422, "使用小队队长执行时需要 squad_id，全局任务请指定智能体")
+			return
+		}
 	}
 	updated, err := h.relayStore().Update(r.Context(), uuidToString(m.WorkspaceID), id, strings.TrimSpace(req.Title), req.Enabled, req.Graph, req.Revision)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -277,6 +286,10 @@ func (h *Handler) canWriteRelay(ctx context.Context, m db.Member, squadID, creat
 	if createdBy != "" && createdBy == uid {
 		return true
 	}
+	// Workspace-global automation: any member may create; edits limited to creator/admin above.
+	if strings.TrimSpace(squadID) == "" {
+		return createdBy == "" || createdBy == uid
+	}
 	var creator pgtype.UUID
 	err := h.DB.QueryRow(ctx, `SELECT creator_id FROM squad WHERE id=$1 AND workspace_id=$2 AND archived_at IS NULL`, squadID, m.WorkspaceID).Scan(&creator)
 	if err != nil {
@@ -289,6 +302,22 @@ type flatRelay struct {
 	Trigger, Keyword, RoomID, IssueID, Action, MemberID, AgentID, SubjectType, Prompt, Message string
 	At, Cron, Timezone                                                                          string
 	EverySeconds                                                                                int
+}
+
+func graphUsesSquadLeader(g relay.Graph) bool {
+	for _, n := range g.Nodes {
+		if n.Type == "run" && strings.TrimSpace(strAny(n.Config["subject_type"])) == "squad_leader" {
+			return true
+		}
+	}
+	return false
+}
+
+func strAny(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
 }
 
 func buildGraphFromFlat(f flatRelay) (json.RawMessage, error) {
