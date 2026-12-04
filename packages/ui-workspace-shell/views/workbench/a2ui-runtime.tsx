@@ -2,8 +2,12 @@ import { useEffect, useState, useRef, Component, type ReactNode } from "react";
 import { A2uiSurface, type ReactCatalogComponent } from "@a2ui/react";
 import { MessageProcessor } from "@a2ui/web_core/processing";
 import type { ActionListener } from "@a2ui/web_core/state";
-import { a2uiData, validateA2ui, A2UI_SDK } from "./a2ui-contract";
+import { a2uiData, validateA2ui, A2UI_SDK, isStandardCatalog } from "./a2ui-contract";
 import { reactAnswerCatalog } from "./a2ui-renderers";
+import {
+  reactStandardCatalog,
+  PlaygroundSurfaceHost,
+} from "./a2ui-standard-renderers";
 import { AnswerUiScopeContext } from "./a2ui-ui";
 import type { DynamicAnswer, DynamicSection } from "./dynamic-contract";
 import { text } from "../team/client";
@@ -15,7 +19,7 @@ export function createAnswerSurface(
 ) {
   const errors: unknown[] = [];
   const processor = new MessageProcessor<ReactCatalogComponent>(
-    [reactAnswerCatalog],
+    [reactAnswerCatalog, reactStandardCatalog],
     onAction,
     { version: "v1.0", errorHandler: (error) => errors.push(error) },
   );
@@ -30,10 +34,13 @@ export function createAnswerSurface(
       throw Error("surface_version_changed");
     const data = a2uiData(next, nextSection);
     const definition = validateA2ui(nextSection.surface, data);
+    const catalogId = isStandardCatalog(definition.catalogId)
+      ? reactStandardCatalog.id
+      : reactAnswerCatalog.id;
     if (seq === -1)
       processor.processMessages({
         version: "1.0",
-        createSurface: { surfaceId, catalogId: reactAnswerCatalog.id },
+        createSurface: { surfaceId, catalogId },
       });
     processor.processMessages({
       version: "1.0",
@@ -112,13 +119,22 @@ function SurfaceContent({
     }
   }, [runtime, answer, section]);
   if (failed) return fallback;
+  const catalogId =
+    section.surface &&
+    typeof section.surface === "object" &&
+    "catalogId" in (section.surface as object)
+      ? String((section.surface as { catalogId?: unknown }).catalogId ?? "")
+      : "";
+  const standard =
+    section.runtime === "a2ui@1.0/standard" || isStandardCatalog(catalogId);
+  const body = runtime && (
+    <AnswerUiScopeContext.Provider value={section.id}>
+      <A2uiSurface surface={runtime.surface} />
+    </AnswerUiScopeContext.Provider>
+  );
   return (
     <div data-render={A2UI_SDK} data-region={section.id}>
-      {runtime && (
-        <AnswerUiScopeContext.Provider value={section.id}>
-          <A2uiSurface surface={runtime.surface} />
-        </AnswerUiScopeContext.Provider>
-      )}
+      {standard ? <PlaygroundSurfaceHost>{body}</PlaygroundSurfaceHost> : body}
     </div>
   );
 }

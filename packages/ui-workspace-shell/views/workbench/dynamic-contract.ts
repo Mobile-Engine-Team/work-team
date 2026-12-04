@@ -118,7 +118,16 @@ export const DynamicSchema = z.object({
       surface: z.unknown().optional(),
     }).superRefine((section,ctx) => {
       if (section.sdk === A2UI_SDK) {
-        if (section.code || section.js || Object.keys(section.state).length || section.runtime !== A2UI_RUNTIME || !a2uiSurfaceSchema.safeParse(section.surface).success)
+        const runtimeOk =
+          section.runtime === A2UI_RUNTIME ||
+          section.runtime === "a2ui@1.0/standard";
+        if (
+          section.code ||
+          section.js ||
+          Object.keys(section.state).length ||
+          !runtimeOk ||
+          !a2uiSurfaceSchema.safeParse(section.surface).success
+        )
           ctx.addIssue({code:"custom",message:"invalid_a2ui_section"});
       } else if (section.surface !== undefined && section.sdk !== "workbench-catalog@1") {
         ctx.addIssue({code:"custom",message:"unexpected_surface"});

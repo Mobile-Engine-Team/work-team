@@ -1,30 +1,49 @@
 import { z } from "zod";
 import { Catalog } from "@a2ui/web_core/catalog";
 import document from "./answer-catalog.json";
+import standardDocument from "./standard-catalog.json";
 import type { DynamicAnswer, DynamicSection } from "./dynamic-contract";
 import { distributionSchema } from "./a2ui-distribution";
 export const A2UI_SDK = "workbench-a2ui@1";
 export const A2UI_RUNTIME = "a2ui@1.0/react@0.15.0";
+export const ANSWER_CATALOG_ID = document.catalogId;
+export const STANDARD_CATALOG_ID = standardDocument.catalogId;
 export const a2uiCatalog = Catalog.fromJson(document);
+export const standardA2uiCatalog = Catalog.fromJson(standardDocument);
 const componentId = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
+const surfaceComponents = z
+  .array(
+    z
+      .object({ id: componentId, component: z.string() })
+      .catchall(z.unknown()),
+  )
+  .min(1)
+  .max(120);
 export const a2uiSurfaceSchema = z
   .object({
-    catalogId: z.literal(document.catalogId),
-    components: z
-      .array(
-        z
-          .object({ id: componentId, component: z.string() })
-          .catchall(z.unknown()),
-      )
-      .min(1)
-      .max(120),
+    catalogId: z.union([
+      z.literal(ANSWER_CATALOG_ID),
+      z.literal(STANDARD_CATALOG_ID),
+    ]),
+    components: surfaceComponents,
   })
   .strict();
 export type SurfaceDefinition = z.infer<typeof a2uiSurfaceSchema>;
+export function isStandardCatalog(catalogId: string) {
+  return catalogId === STANDARD_CATALOG_ID;
+}
+export function catalogFor(catalogId: string) {
+  if (isStandardCatalog(catalogId)) return standardA2uiCatalog;
+  return a2uiCatalog;
+}
 export function a2uiData(answer: DynamicAnswer, section: DynamicSection) {
   const records: Record<string, Record<string, Record<string, unknown>>> = {};
   const collections: Record<string, Record<string, unknown>[]> = {};
-  for (const id of section.dataRefs || []) {
+  const refs =
+    section.dataRefs?.length
+      ? section.dataRefs
+      : Object.keys(answer.datasets || {});
+  for (const id of refs) {
     const ds = answer.datasets[id];
     if (!ds) throw Error("unknown_dataset");
     records[id] = Object.fromEntries(
@@ -54,6 +73,7 @@ const TRUSTED = ["text", "rows", "value", "evidenceIds", "factIds", "data"];
 // `data` is only read through JSON pointers, so any snapshot shape is accepted.
 export function validateA2ui(raw: unknown, data: unknown) {
   const definition = a2uiSurfaceSchema.parse(raw);
+  const standard = isStandardCatalog(definition.catalogId);
   const nodes = new Map(definition.components.map((n) => [n.id, n]));
   if (nodes.size !== definition.components.length)
     throw Error("duplicate_component");
@@ -68,12 +88,27 @@ export function validateA2ui(raw: unknown, data: unknown) {
     }
     return value;
   };
+  const bindingPath = (v: object) => {
+    if (Object.hasOwn(v, "@path"))
+      return z.object({ "@path": z.string() }).strict().parse(v)["@path"];
+    if (standard && Object.hasOwn(v, "path"))
+      return z.object({ path: z.string() }).strict().parse(v).path;
+  };
   const visitValue = (v: unknown, key: string): void => {
     if (v && typeof v === "object" && !Array.isArray(v)) {
-      if (Object.hasOwn(v, "@path")) {
-        const path = z.object({ "@path": z.string() }).strict().parse(v)[
-          "@path"
-        ];
+      const path = bindingPath(v);
+      if (path) {
+        if (standard) {
+          if (key === "rows" && !/^\/collections\/[^/]+$/.test(path))
+            throw Error("out_of_scope_binding");
+          // Allow unresolved paths while ops are still streaming in.
+          try {
+            pointer(path);
+          } catch {
+            /* progressive */
+          }
+          return;
+        }
         const patterns: Record<string, RegExp> = {
           rows: /^\/collections\/[^/]+$/,
           value: /^\/(records\/[^/]+\/[^/]+\/[^/]+|facts\/[^/]+\/value)$/,
@@ -97,7 +132,8 @@ export function validateA2ui(raw: unknown, data: unknown) {
           throw Error("distribution_requires_data");
         return;
       }
-      if (TRUSTED.includes(key)) throw Error("trusted_binding_required");
+      if (!standard && TRUSTED.includes(key))
+        throw Error("trusted_binding_required");
       for (const [k, x] of Object.entries(v)) {
         if (
           [
@@ -106,22 +142,23 @@ export function validateA2ui(raw: unknown, data: unknown) {
             "prototype",
             "@call",
             "call",
-            "path",
+            ...(standard ? [] : ["path"]),
           ].includes(k)
         )
           throw Error("forbidden_property");
         visitValue(x, k);
       }
-    } else if (Array.isArray(v) && !TRUSTED.includes(key))
+    } else if (Array.isArray(v) && (standard || !TRUSTED.includes(key)))
       v.forEach((x) => visitValue(x, key));
-    else if (TRUSTED.includes(key)) throw Error("trusted_binding_required");
+    else if (!standard && TRUSTED.includes(key))
+      throw Error("trusted_binding_required");
   };
+  const catalog = catalogFor(definition.catalogId);
   for (const node of definition.components) {
-    const api = a2uiCatalog.components.get(node.component);
+    const api = catalog.components.get(node.component);
     if (!api) throw Error("unknown_component");
     const { id: _id, component: _component, ...props } = node;
     api.schema.parse(props);
-    // The app boundary accepts only canonical, server-normalized bindings.
     visitValue(props, "");
   }
   const seen = new Set<string>();
@@ -142,7 +179,25 @@ export function validateA2ui(raw: unknown, data: unknown) {
 
 // A2UI is also the transport for plain chat. Only content widgets make a board;
 // prose and layout wrappers do not, even when the model queried workspace data.
-const textAndLayout = new Set(["Prose", "Stack", "Section", "Split", "Grid", "Disclosure"]);
+const textAndLayout = new Set([
+  "Prose",
+  "Stack",
+  "Section",
+  "Split",
+  "Grid",
+  "Disclosure",
+  "Text",
+  "Title",
+  "Heading",
+  "Caption",
+  "Markdown",
+  "Column",
+  "Row",
+  "Box",
+  "Card",
+  "Divider",
+  "Spacer",
+]);
 
 function sectionPresentation(answer: DynamicAnswer, id: string): "prose" | "board" | undefined {
   const section = answer.sections[id];
@@ -150,7 +205,8 @@ function sectionPresentation(answer: DynamicAnswer, id: string): "prose" | "boar
   try {
     const { components } = validateA2ui(section.surface, a2uiData(answer, section));
     if (components.some((node) => !textAndLayout.has(node.component))) return "board";
-    if (components.some((node) => node.component === "Prose")) return "prose";
+    if (components.some((node) => node.component === "Prose" || node.component === "Markdown" || node.component === "Text"))
+      return "prose";
   } catch {
     // The renderer shows a fallback for this surface, not a board.
   }

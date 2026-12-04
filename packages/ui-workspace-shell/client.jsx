@@ -29,6 +29,11 @@ import projectStyles from './views/team/projects.css?inline'
 import workbenchStyles from './views/workbench/workbench.css?inline'
 import dynamicStyles from './views/workbench/dynamic.css?inline'
 import surfaceStyles from './views/workbench/a2ui.css?inline'
+import playgroundGlobals from './playground-a2ui/styles/surface-tokens.css?inline'
+import playgroundDesignSystems from './playground-a2ui/design-systems/design-systems.css?inline'
+import playgroundMotion from './playground-a2ui/styles/motion.css?inline'
+import playgroundRenderers from './playground-a2ui/catalog/renderers/renderers.css?inline'
+import playgroundComponents from './views/workbench/playground/components.css?inline'
 import conversationComposerStyles from './views/team/conversation-composer.css?inline'
 import conversationPreviewStyles from './views/workbench/conversation-view-preview.css?inline'
 import emojiPickerStyles from './views/team/emoji-picker.css?inline'
@@ -80,7 +85,7 @@ export function apply(ctx) {
   root.lang = 'zh-CN'
   document.title = '团队工作台'
   const style = document.createElement('style')
-  style.textContent = [baseStyles, surfaceStyles, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, spaceStyles, resizeStyles, homeStyles,agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles].join('\n')
+  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, spaceStyles, resizeStyles, homeStyles,agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles].join('\n')
   document.head.append(style)
   ctx.effect(() => () => {
     style.remove()

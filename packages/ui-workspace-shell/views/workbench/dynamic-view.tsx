@@ -755,7 +755,7 @@ export function DynamicView({
         });
       }}
     >
-      <div className={`wb-result wb-dynamic ${prose ? "wb-chat-answer" : ""} ${Object.values(answer.sections).some((s) => s.sdk === A2UI_SDK) ? "wb-a2ui" : Object.values(answer.sections).some((s) => s.surface) ? "wb-catalog-answer" : ""}`} data-theme="neutral">
+      <div className={`wb-result wb-dynamic ${prose ? "wb-chat-answer" : ""} ${Object.values(answer.sections).some((s) => s.sdk === A2UI_SDK) ? (Object.values(answer.sections).some((s) => s.runtime === "a2ui@1.0/standard") ? "wb-a2ui wb-a2ui-standard" : "wb-a2ui") : Object.values(answer.sections).some((s) => s.surface) ? "wb-catalog-answer" : ""}`} data-theme="neutral">
         {!prose && <header>
           <div className="wb-answer-context"><Activity size={14}/><span>工作区洞察</span><time dateTime={result.generatedAt}>{new Date(result.generatedAt).toLocaleString("zh-CN", {month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})} 的记录快照</time></div>
           <h2>{answer.plan.title}</h2>
