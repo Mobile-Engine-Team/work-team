@@ -260,6 +260,13 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 422, "请选择其他工作区成员")
 		return
 	}
+	// Founding members of a brand-new room are not "joins" — suppress relay fan-out.
+	if !openedExisting {
+		if _, err = tx.Exec(ctx, `SELECT set_config('relay.skip_member_joined', '1', true)`); err != nil {
+			roomError(w, err)
+			return
+		}
+	}
 	for uid := range members {
 		tag, err := tx.Exec(ctx, `INSERT INTO collaboration_participant(room_id,member_id) SELECT $1,id FROM member WHERE workspace_id=$2 AND user_id=$3 ON CONFLICT DO NOTHING`, id, m.WorkspaceID, uid)
 		if err != nil {
@@ -1065,10 +1072,19 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 			if uid == m.UserID {
 				continue
 			}
-			tag, e := tx.Exec(ctx, "INSERT INTO collaboration_participant SELECT $1,id FROM member WHERE workspace_id=$2 AND user_id=$3 ON CONFLICT(room_id,member_id) DO UPDATE SET member_id=EXCLUDED.member_id", id, m.WorkspaceID, uid)
-			if e != nil || tag.RowsAffected() != 1 {
+			// DO NOTHING on conflict so re-saving the roster does not re-touch rows;
+			// only true INSERTs emit room.member_joined.
+			tag, e := tx.Exec(ctx, "INSERT INTO collaboration_participant SELECT $1,id FROM member WHERE workspace_id=$2 AND user_id=$3 ON CONFLICT DO NOTHING", id, m.WorkspaceID, uid)
+			if e != nil {
 				writeError(w, 422, "参与成员不可用")
 				return
+			}
+			if tag.RowsAffected() == 0 {
+				var present bool
+				if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM collaboration_participant p JOIN member me ON me.id=p.member_id WHERE p.room_id=$1 AND me.workspace_id=$2 AND me.user_id=$3)`, id, m.WorkspaceID, uid).Scan(&present); e != nil || !present {
+					writeError(w, 422, "参与成员不可用")
+					return
+				}
 			}
 		}
 	}
