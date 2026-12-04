@@ -45,7 +45,7 @@ index bb8bdc5..1be7b48 100644
  		r.Post("/api/invitations/{id}/accept", h.AcceptInvitation)
  		r.Post("/api/invitations/{id}/decline", h.DeclineInvitation)
  		r.Post("/api/share-links/join", h.JoinByShareLink)
-@@ -2230,15 +2231,73 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
+@@ -2230,15 +2231,78 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
  				})
  			})
  
@@ -67,6 +67,11 @@ index bb8bdc5..1be7b48 100644
 +			r.Get("/api/workbench/artifacts/{id}", h.WorkArtifact)
 +			r.Post("/api/workbench/side-work", h.SideWork)
 +			r.Get("/api/workbench/navigation", h.Navigation)
++			r.Put("/api/workbench/navigation/{kind}/{id}/pin", h.NavigationPin)
++			r.Put("/api/workbench/navigation/{kind}/{id}", h.NavigationRename)
++			r.Put("/api/workbench/navigation/{kind}/{id}/archive", h.NavigationArchive)
++			r.Get("/api/workbench/conversations/{id}", h.WorkConversationSettings)
++			r.Put("/api/workbench/conversations/{id}", h.WorkConversationSettings)
 +			r.Get("/api/workbench/room-notices", h.RoomNotices)
 +			r.Get("/api/workbench/runtime-load", h.RuntimeLoad)
 +			r.Get("/api/workbench/model-readiness", h.WorkModelReadiness)

@@ -543,15 +543,31 @@ html[data-mw-theme="dark"] .team-root .v3-project-detail {background:var(--mw-ho
 .team-root .mw-sidebar-regions section>header button { width:24px; height:24px; min-height:24px; padding:0; justify-content:center; }
 .mw-room-browser {opacity:0}
 .mw-sidebar-regions section:hover .mw-room-browser,.mw-room-browser:focus-visible {opacity:1}
+.team-root .wb-sidebar .mw-nav-item {position:relative;display:flex;align-items:center;width:100%;min-width:0;border-radius:9px}
+.mw-nav-item+.mw-nav-item,.mw-nav-item+.mw-nav-row,.mw-nav-row+.mw-nav-item {margin-top:1px}
 .team-root .wb-sidebar .mw-nav-row { width:100%; height:34px; min-height:34px; padding:0 8px; gap:8px; color:var(--mw-gray-2); font-size:14px; line-height:22px; font-weight:400; }
 .mw-nav-row+.mw-nav-row {margin-top:1px}
+.team-root .wb-sidebar .mw-nav-item>.mw-nav-row {flex:1;min-width:0;padding-right:28px}
 .team-root .wb-sidebar .mw-nav-row>svg,
 .team-root .wb-sidebar .mw-nav-row>svg:first-child { width:14px; height:14px; flex:none; }
 .mw-nav-row>span,.v3-nav-folder>button>span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .team-root .wb-sidebar button[aria-current=page] {background:var(--mw-row-active-bg);color:var(--mw-brand)}
+.team-root .wb-sidebar .mw-nav-item:has([aria-current=page]),
+.team-root .wb-sidebar .mw-nav-item:hover {background:var(--mw-row-active-bg)}
+.team-root .wb-sidebar .mw-nav-item:hover>button,
+.team-root .wb-sidebar .mw-nav-item:has([aria-current=page])>button,
+.team-root .wb-sidebar .mw-nav-item>.mw-nav-row[aria-current=page] {background:transparent}
+.team-root .wb-sidebar .mw-nav-item:has([aria-current=page])>.mw-nav-row,
+.team-root .wb-sidebar .mw-nav-item:has([aria-current=page]) .mw-nav-row-menu {color:var(--mw-brand)}
 .team-root .mw-nav-row:has(b)>span {font-weight:600}
 .mw-nav-row b {flex:none;min-width:17px;padding:0 4px;border-radius:9px;background:var(--mw-brand);color:#fff;text-align:center;font-size:10px;line-height:17px}
 .mw-nav-row em,.v3-nav-folder .mw-folder-unread {flex:none;font-size:10px;font-style:normal;color:var(--mw-brand);font-weight:600}
+.team-root .wb-sidebar .mw-nav-row-menu {position:absolute;right:2px;top:50%;transform:translateY(-50%);width:24px;height:24px;min-height:24px;padding:0;justify-content:center;opacity:0;color:var(--mw-gray-3);border-radius:6px}
+.team-root .wb-sidebar .mw-nav-item:hover .mw-nav-row-menu,
+.team-root .wb-sidebar .mw-nav-row-menu[data-popup-open],
+.team-root .wb-sidebar .mw-nav-item.is-pinned .mw-nav-row-menu {opacity:1}
+.team-root .wb-sidebar .mw-nav-item.is-pinned>.mw-nav-row>svg:first-child {color:var(--mw-brand)}
+.team-root .wb-sidebar .v3-nav-folder .mw-nav-item>.mw-nav-row {height:33px;min-height:33px;font-size:13px;padding-left:6px}
 .team-root .v3-nav-folder>button {height:33px;min-height:33px;padding:0 4px;gap:6px;font-size:13px;font-weight:400}
 .v3-nav-folder>button small {flex:none;font-size:11px;padding-right:5px}
 .v3-nav-folder+.v3-nav-folder {margin-top:3px}

@@ -36,7 +36,7 @@ func (h *Handler) MessageReceipts(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.DB.Query(r.Context(), `
 		SELECT n.recipient_id::text,
-			coalesce(nullif(nullif(me.real_name,''),u.name),u.email) AS name,
+			coalesce(nullif(me.real_name,''), nullif(u.name,''), u.email) AS name,
 			n.read
 		FROM inbox_item n
 		JOIN "user" u ON u.id=n.recipient_id

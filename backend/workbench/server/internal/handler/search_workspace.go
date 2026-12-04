@@ -24,7 +24,7 @@ func (h *Handler) SearchWorkspace(w http.ResponseWriter, r *http.Request) {
  UNION ALL SELECT p.id,p.title,'project',p.id FROM project p WHERE workspace_id=$1 AND strpos(lower(p.title),lower($3))>0
  UNION ALL SELECT r.id,r.title,'room',r.id`+visibleRoom+` AND strpos(lower(r.title),lower($3))>0
  UNION ALL SELECT msg.id,left(msg.content,100),'room-message',msg.room_id FROM collaboration_message msg WHERE msg.room_id IN(SELECT r.id`+visibleRoom+`) AND strpos(lower(msg.content),lower($3))>0
- UNION ALL SELECT c.id,c.title,'work',c.id FROM workbench_conversation c WHERE c.workspace_id=$1 AND owner_id=$2 AND strpos(lower(c.title),lower($3))>0
+ UNION ALL SELECT c.id,c.title,'work',c.id FROM workbench_conversation c WHERE c.workspace_id=$1 AND owner_id=$2 AND c.archived_at IS NULL AND strpos(lower(c.title),lower($3))>0
  UNION ALL SELECT msg.id,left(msg.prompt,100),'work',msg.conversation_id FROM workbench_message msg WHERE msg.workspace_id=$1 AND owner_id=$2 AND strpos(lower(msg.prompt),lower($3))>0
  ) visible ORDER BY title,id LIMIT 100) results`, m.WorkspaceID, m.UserID, q).Scan(&rows)
 	if err != nil {
