@@ -5,8 +5,15 @@ root = Path(sys.argv[1])
 def edit(file, old, new):
     p = root / file
     s = p.read_text()
-    assert s.count(old) == 1, (file, old)
+    assert s.count(old) == 1, (file, old, s.count(old))
     p.write_text(s.replace(old, new))
+def edit_if(file, old, new):
+    p = root / file
+    s = p.read_text()
+    if s.count(old) == 1:
+        p.write_text(s.replace(old, new))
+        return True
+    return False
 for path, struct in [('internal/handler/agent.go','AgentTaskResponse'), ('internal/daemon/types.go','Task')]:
     edit(path,'import (','import (\n "github.com/multica-ai/multica/server/internal/workdispatch"')
     edit(path,'type '+struct+' struct {','type '+struct+' struct {\n WorkRequest *workdispatch.Request `json:"work_request,omitempty"`')
@@ -22,7 +29,7 @@ p='internal/daemon/daemon.go'
 edit(p,'taskCtx = execenv.ApplyPreparedSkillNames(taskCtx, env.PreparedSkillNames)', '''if task.WorkRequest!=nil { return d.runManagedWork(ctx,task,provider) }
     taskCtx = execenv.ApplyPreparedSkillNames(taskCtx, env.PreparedSkillNames)''')
 p='internal/handler/workbench.go'
-edit(p,'turn, err = mobilework.Conversation','turn, err = h.workConversation')
+edit(p,'ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)','ctx, cancel := context.WithTimeout(context.Background(), mobilework.TurnTimeout())')
 edit(p,'runtimeStatus := h.workRuntimeStatus()', '''runtimeStatus := "offline"
     var assistantReady, modelReady bool
     if onlineWork() { assistantReady=h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID));modelReady=assistantReady;runtimeStatus="offline";if assistantReady{runtimeStatus="ready"} } else { runtimeStatus=h.workRuntimeStatus(); assistantReady, modelReady=workAssistantAccepting(), h.workModelAccepting() }''')
@@ -33,10 +40,6 @@ edit('cmd/server/main.go','go h.WorkbenchPi.Warmup(sweepCtx)','if os.Getenv("WOR
 
 edit('internal/handler/daemon.go','h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)','''if onlineWork() && strings.HasPrefix(req.Summary,"work-partial:") { tag,err:=h.DB.Exec(r.Context(),`UPDATE work_daemon_input SET partial=$2,seq=$3 WHERE task_id=$1 AND body->>'Kind'='view' AND seq<$3`, taskID,strings.TrimPrefix(req.Summary,"work-partial:"),req.Step);if err!=nil || tag.RowsAffected()!=1{writeError(w,409,"stale progress");return};writeJSON(w,200,map[string]string{"status":"ok"});return }
  h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)''')
-edit(p,'} else if err == nil {\n\t\t\t\tmodel, err = h.WorkbenchPi.Select','} else if err == nil && !onlineWork() {\n\t\t\t\tmodel, err = h.WorkbenchPi.Select')
-edit(p,'h.withWorkCLICreds(ctx, m, conversation)','func() context.Context { c := h.withWorkCLICreds(ctx, m, conversation); if projectID != "" { c = mobilework.WithProject(c, projectID) }; return c }()')
-edit(p,'workbench.GenerateDynamic(ctx, h.WorkbenchPi, corpus','h.generateView(func() context.Context { c := h.withWorkCLICreds(ctx,m,conversation); if projectID != "" { c = mobilework.WithProject(c, projectID) }; return c }(),uuidToString(m.WorkspaceID), corpus')
-edit(p,'answer, err = h.workTextForSession(ctx, m, conversation,','answer, err = h.workText(func() context.Context { c := h.withWorkCLICreds(ctx, m, conversation); if projectID != "" { c = mobilework.WithProject(c, projectID) }; return c }(), uuidToString(m.WorkspaceID),')
 edit(p,'model, ready := h.readyWorkModel(w)','model, ready := "MobileWork",true; if onlineWork(){ready=h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID));if !ready{writeError(w,503,"Work 执行端离线")}}else{model,ready=h.readyWorkModel(w)}')
 
 edit('internal/service/task.go','// Quick-create tasks have no issue / chat / autopilot link — workspace','''if !task.IssueID.Valid && !task.ChatSessionID.Valid && !task.AutopilotRunID.Valid && len(task.Context)>0 {var marker struct{Type string `json:"type"`};if json.Unmarshal(task.Context,&marker)==nil && marker.Type=="workbench_turn"{a,e:=s.Queries.GetAgent(ctx,task.AgentID);if e!=nil{return TaskScope{},e};if a.SystemKey.String=="mobilework" {return TaskScope{WorkspaceID:util.UUIDToString(a.WorkspaceID)},nil}}}
@@ -44,7 +47,7 @@ edit('internal/service/task.go','// Quick-create tasks have no issue / chat / au
 
 edit("pkg/agent/mc.go", '\t\tcase "error":\n\t\t\tresult.Error = "Mobile Coder reported a session error"', '\t\tcase "error":\n\t\t\t// MC 1.3.6 can emit an abort during shutdown after a productive\n\t\t\t// terminal stop. A real process cancellation is checked after Wait.\n\t\t\tif finished && stepProducedText && event.SessionID == result.SessionID && event.Error != nil && event.Error.Name == "MessageAbortedError" { continue }\n\t\t\tresult.Error = "Mobile Coder reported a session error"')
 
-edit('internal/handler/workbench.go','fallbackErr := mockWorkbench(corpus, prompt, base)','fallbackErr := h.viewFallback(ctx,m,corpus,prompt,base)')
+edit_if('internal/handler/workbench.go','fallbackErr := mockWorkbench(corpus, prompt, base)','fallbackErr := h.viewFallback(ctx,m,corpus,prompt,base)')
 edit('internal/handler/agent.go','targetProvider = runtime.Provider','''if onlineWork() && existing.SystemKey.String == "mobilework" && (runtime.Provider != "mc" || runtime.RuntimeMode != "local") {writeError(w,400,"Work 需要绑定本机 mc 执行端");return}
         targetProvider = runtime.Provider''')
 # Built-in Work has no personal owner. Binding the caller's own private
@@ -65,11 +68,36 @@ if 'pi *Pi, c Corpus' in src:
 if 'Runtime: "pi@0.84.2"' in src:
     edit(p, 'Runtime: "pi@0.84.2"', 'Runtime: pi.RuntimeName()')
 
-# GenerateDynamic retains previous-attempt errors as diagnostics even after the
-# repaired board passes validation. Do not throw a verified result away.
-edit('internal/handler/workbench.go', 'if err != nil || len(result.ValidationErrors) > 0 || (result.Dynamic', 'if err != nil || (result.Dynamic')
-
-
 edit('internal/daemon/project_planning.go', 'import (', 'import (\n "github.com/multica-ai/multica/server/internal/mobilework"')
 
 edit('internal/daemon/project_planning.go', 'if request.Purpose == "task_draft" || request.Purpose == "model_probe" {', 'if provider == "mc" && os.Getenv("WORKBENCH_WORK_MC_PATH") != "" && (request.Purpose == "task_draft" || request.Purpose == "model_probe") {\n                output, err = mobilework.Answer(runCtx, "Follow the supplied read-only request. Return only the requested response.", "", request.Prompt, model)\n            } else if request.Purpose == "task_draft" || request.Purpose == "model_probe" {')
+
+# --- Unify personal Work onto one agent loop (no chat/view/work router) ---
+wb = root / 'internal/handler/workbench.go'
+text = wb.read_text()
+if 'runPersonalWorkLoop(ctx, m, conversation, projectID, prompt, chatHistory' in text and 'turn := mobilework.Turn{Kind: "view"}' not in text:
+    print('unify-loop already applied')
+else:
+    start = text.find('\t\t\tturn := mobilework.Turn{Kind: "view"}')
+    if start < 0:
+        raise SystemExit('unify-loop: turn router marker not found')
+    end_marker = '\tif err == nil {\n\t\terr = check()'
+    end = text.find(end_marker, start)
+    if end < 0:
+        raise SystemExit('unify-loop: end marker not found')
+    # Close the nests that previously wrapped the turn router (preferences / mock-else).
+    replacement = '''\t\t\tif err == nil {
+\t\t\t\tresult, err = h.runPersonalWorkLoop(ctx, m, conversation, projectID, prompt, chatHistory+"\\n"+input, corpus, model, progress)
+\t\t\t\tif err != nil || (strings.TrimSpace(result.Markdown) == "" && (result.Dynamic == nil || !result.CanPinBoard())) {
+\t\t\t\t\tif fallback, fallbackErr := h.viewFallback(ctx, m, corpus, prompt, base); fallbackErr == nil {
+\t\t\t\t\t\tif err != nil || strings.TrimSpace(result.Markdown) == "" {
+\t\t\t\t\t\t\tresult, err = fallback, nil
+\t\t\t\t\t\t}
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t}
+\t}
+'''
+    wb.write_text(text[:start] + replacement + text[end:])
+    print('unified personal Work onto runPersonalWorkLoop')
