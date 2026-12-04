@@ -6,6 +6,7 @@ import type {InboxItem} from "@multica/core/types";
 import {z} from "zod";
 import {request} from "../workbench/api";
 import {teamApi,useTeam,useTeamAction,useTeamQuery} from "./client";
+import {memberPrimary} from "./member-display";
 import {useDevicePreferences} from "./device-preferences";
 import {playMessageSound,unlockNotificationSound} from "./notification-sound";
 import {Failure} from "./ui";
@@ -56,7 +57,7 @@ export function NotificationCenter(){
   const members=useTeamQuery(["members"],()=>teamApi.listMembers(workspace.id),commentsVisible);
   const agents=useTeamQuery(["agents"],()=>teamApi.listAgents({workspace_id:workspace.id}),commentsVisible&&rows.some(item=>item.type==="new_comment"&&item.actor_type==="agent"));
   const presentItem=(item:InboxItem)=>present(item,contexts?.[item.id],item.type!=="new_comment"?undefined:
-    item.actor_type==="agent"?agents.data?.find(agent=>agent.id===item.actor_id)?.name:members.data?.find(member=>member.user_id===item.actor_id)?.name);
+    item.actor_type==="agent"?agents.data?.find(agent=>agent.id===item.actor_id)?.name:memberPrimary(members.data?.find(member=>member.user_id===item.actor_id)));
   const mark=useTeamAction((id:string)=>teamApi.markInboxRead(id));
   const markAll=useTeamAction(()=>teamApi.markAllInboxRead());
   const close=()=>{setOpen(false);trigger.current?.focus()};

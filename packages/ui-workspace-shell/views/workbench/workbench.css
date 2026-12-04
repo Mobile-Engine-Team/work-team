@@ -201,6 +201,18 @@
   font-size: 11px;
   opacity: 0.45;
 }
+.wb-composer-caption {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--mw-gray-4);
+}
+.wb-composer-caption .mw-composer-char-over {
+  color: #c9372c;
+}
 .wb-user-turn {display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin:8px 0 26px}
 .wb-user-turn>header,.wb-assistant-turn>header {display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mw-gray-2)}
 .wb-user-turn strong,.wb-assistant-turn strong {font-weight:550}

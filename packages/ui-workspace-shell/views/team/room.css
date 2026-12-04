@@ -46,9 +46,14 @@
 .room-image img,.room-image-lightbox img{display:block;width:100%;height:auto;max-height:280px;object-fit:contain;background:#0f172a08}
 .room-image-lightbox{max-height:min(70vh,720px);overflow:auto}
 .room-image-lightbox img{max-height:min(70vh,720px)}
-.room-answer.is-collapsed{max-height:220px;overflow:hidden;position:relative}
-.room-answer.is-collapsed::after{content:"";position:absolute;left:0;right:0;bottom:28px;height:48px;background:linear-gradient(transparent,var(--mw-home-pane))}
-.room-answer-toggle{display:inline-flex;margin-top:8px;padding:2px 0;border:0;background:transparent;color:var(--mw-brand);font-size:12px}
+.mw-collapsible-answer{min-width:0}
+.mw-collapsible-answer-body{min-width:0}
+.mw-collapsible-answer.is-collapsed .mw-collapsible-answer-body{overflow:hidden;position:relative}
+.mw-collapsible-answer.is-collapsed .mw-collapsible-answer-body::after{content:"";position:absolute;left:0;right:0;bottom:0;height:48px;pointer-events:none;background:linear-gradient(transparent,var(--mw-home-pane))}
+.mw-collapsible-answer-toggle{display:inline-flex;margin-top:8px;padding:2px 0;border:0;background:transparent;color:var(--mw-brand);font-size:12px;line-height:18px;cursor:pointer}
+.mw-collapsible-answer-toggle:hover{text-decoration:underline}
+.mw-composer-char-over{color:#c9372c}
+.room-caption-meta,.agent-chat-caption-meta{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .team-prose .team-code-block{position:relative;margin:10px 0}
 .team-prose .team-code-copy{position:absolute;top:8px;right:8px;z-index:1;padding:2px 8px;border:1px solid var(--mw-divider);border-radius:6px;background:var(--mw-home-pane);font-size:11px;color:var(--mw-gray-2)}
 .team-prose .team-code-copy:hover{color:var(--mw-brand)}

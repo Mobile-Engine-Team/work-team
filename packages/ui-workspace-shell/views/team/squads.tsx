@@ -293,7 +293,7 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const memberInfo = (m: MemberTarget) => {
     const person = m.member_type === "agent" ? people.agents.data?.find((a) => a.id === m.member_id)
       : people.members.data?.find((u) => u.user_id === m.member_id);
-    return { name: person?.name || people.name(m.member_id), avatar: person?.avatar_url };
+    return { name: people.name(m.member_id) || person?.name || "", avatar: person?.avatar_url };
   };
   const date = (value: string) => value ? new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value)) : "—";
   return (

@@ -5,6 +5,7 @@ import {Download, FileText, FolderOpen, Search} from "lucide-react";
 import {z} from "zod";
 import {request} from "../workbench/api";
 import {teamApi, teamServer, useTeam, useTeamQuery, useTeamAction} from "./client";
+import {memberPrimary} from "./member-display";
 import {teamFetch} from "./request-transport";
 import {Action, Failure, Modal} from "./ui";
 
@@ -75,7 +76,7 @@ export function FilesPage() {
   );
   const agents = useTeamQuery(["agents"], () => teamApi.listAgents({workspace_id:workspace.id}));
   const uploader = (file:z.infer<typeof FileRow>) => file.kind==="work" ? "Work" :
-    members.data?.find(m=>m.user_id===file.uploader)?.name || agents.data?.find(agent=>agent.id===file.uploader)?.name || "成员";
+    memberPrimary(members.data?.find(m=>m.user_id===file.uploader)) || agents.data?.find(agent=>agent.id===file.uploader)?.name || "成员";
   const file = available?.find((f) => f.id === selected);
   const download = useTeamAction(async () => {
     if (!file) return;

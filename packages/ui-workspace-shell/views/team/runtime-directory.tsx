@@ -9,6 +9,7 @@ import { useSearchParams } from "react-router-dom";
 import { SquareTerminal, Bot, Check, ChevronDown, ChevronRight, Pencil, MoreHorizontal, RefreshCw, ScrollText, Square, Cpu, Laptop, PanelRight, Plus, Server, Wifi, WifiOff } from "../icons";
 import type { Agent, AgentRuntime } from "@multica/core/types";
 import { teamApi, text, useTeam, useTeamAction, useTeamQuery } from "./client";
+import { memberPrimary, memberSearchText } from "./member-display";
 import {
   enableTeamDaemon,
   readDaemonLog,
@@ -251,9 +252,9 @@ function RuntimeSettings({
       {sharing && !plan && <Modal title="共享给成员" onClose={() => { if(!share.isPending) setSharing(false); }}>
         <Input aria-label="搜索成员" placeholder="搜索成员" value={memberQuery} onChange={e => setMemberQuery(e.target.value)}/>
         <div className="rt-member-options">
-          {members.data?.filter(m => m.user_id !== user.id && `${m.name} ${m.email}`.toLowerCase().includes(memberQuery.trim().toLowerCase())).map(m =>
-            <label key={m.user_id}><input type="checkbox" checked={allowed.includes(m.user_id)} onChange={e => setAllowed(e.target.checked ? [...allowed,m.user_id] : allowed.filter(id => id !== m.user_id))}/><span>{m.name || m.email}</span></label>)}
-          {!members.isPending && !members.data?.some(m => m.user_id !== user.id && `${m.name} ${m.email}`.toLowerCase().includes(memberQuery.trim().toLowerCase())) && <p>没有匹配的成员。</p>}
+          {members.data?.filter(m => m.user_id !== user.id && memberSearchText(m).includes(memberQuery.trim().toLowerCase())).map(m =>
+            <label key={m.user_id}><input type="checkbox" checked={allowed.includes(m.user_id)} onChange={e => setAllowed(e.target.checked ? [...allowed,m.user_id] : allowed.filter(id => id !== m.user_id))}/><span>{memberPrimary(m) || m.email}</span></label>)}
+          {!members.isPending && !members.data?.some(m => m.user_id !== user.id && memberSearchText(m).includes(memberQuery.trim().toLowerCase())) && <p>没有匹配的成员。</p>}
         </div>
         <Failure error={members.error || share.error}/>
         <div className="team-actions"><Action disabled={share.isPending} onClick={() => setSharing(false)}>取消</Action><Action primary disabled={share.isPending || !allowed.length} onClick={() => share.mutate("members")}>完成</Action></div>

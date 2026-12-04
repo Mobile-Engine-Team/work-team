@@ -58,6 +58,7 @@ import { IssueSource, useIssueSource } from "./rooms";
 import { TaskProjectContext, TaskRequirements } from "./project-task-context";
 import { TaskArtifacts, UploadFiles, RunList } from "./task-files";
 import { archivedTaskSubscribers, setArchivedTaskPreference, archivedTaskTimeline, readArchivedTask, updateArchivedTask } from "./task-history";
+import { memberOptionLabel, memberPrimary } from "./member-display";
 export function useTeamPeople() {
   const { workspace, user } = useTeam();
   const agents = useTeamQuery(["agents"], () =>
@@ -76,8 +77,8 @@ export function useTeamPeople() {
   };
   const workHelperName = (ownerId?: string | null) => {
     const owner =
-      members.data?.find((m) => m.user_id === ownerId)?.name ||
-      members.data?.find((m) => m.user_id === user.id)?.name ||
+      memberPrimary(members.data?.find((m) => m.user_id === ownerId)) ||
+      memberPrimary(members.data?.find((m) => m.user_id === user.id)) ||
       user.name ||
       "成员";
     return `${owner}的 Work 助手`;
@@ -87,8 +88,9 @@ export function useTeamPeople() {
   const name = (id: string | null) => {
     const agent = agents.data?.find((a) => a.id === id);
     if (agent) return agentLabel(agent);
+    const member = members.data?.find((m) => m.user_id === id);
+    if (member) return memberPrimary(member) || member.email;
     return (
-      members.data?.find((m) => m.user_id === id)?.name ||
       squads.data?.find((s) => s.id === id)?.name ||
       text(id ? "unknownPerson" : "unassigned")
     );
@@ -97,7 +99,7 @@ export function useTeamPeople() {
     { value: "none", label: text("unassigned") },
     ...(members.data || []).map((m) => ({
       value: `member:${m.user_id}`,
-      label: `${m.name || m.email} · ${text("mentionMember")}`,
+      label: `${memberOptionLabel(m)} · ${text("mentionMember")}`,
     })),
     ...(agents.data || []).map((a) => ({
       value: `agent:${a.id}`,
@@ -116,7 +118,7 @@ export function useTeamPeople() {
   );
   const assigneeOptions = [
     { value: "none", label: "无负责人" },
-    ...(members.data || []).map((m) => ({ value: `member:${m.user_id}`, label: m.name || m.email })),
+    ...(members.data || []).map((m) => ({ value: `member:${m.user_id}`, label: memberOptionLabel(m) })),
     ...(agents.data || []).map((a) => ({ value: `agent:${a.id}`, label: agentLabel(a), disabled: !allowed(a) })),
     ...(squads.data || []).filter((s) => !s.archived_at).map((s) => ({
       value: `squad:${s.id}`, label: s.name, disabled: !allowedSquad(s),

@@ -32,6 +32,7 @@ import {
   Avatar,
 } from "./ui";
 import { useTeamPeople } from "./tasks";
+import { memberPrimary, memberSecondary } from "./member-display";
 import { RoomTaskComposer } from "./room-task";
 import { Archive, ChevronLeft, ChevronRight, Copy, Link2, MessageCircle, MoreHorizontal, PanelRight, Pencil, SlidersHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -113,7 +114,7 @@ export function TeamSettings({
   const weekCount = activity.data?.reduce((sum, bucket) =>
     bucket.agent_id === current?.id && Date.parse(bucket.bucket_at) >= week.getTime() ? sum + bucket.task_count : sum, 0);
   const ownerName = (id: string | null) =>
-    people.members.data?.find((m) => m.user_id === id)?.name ||
+    memberPrimary(people.members.data?.find((m) => m.user_id === id)) ||
     text("unknownOwner");
   const runtimeOf = (a: Agent) =>
     runtimes.data?.find((r) => r.id === a.runtime_id);
@@ -383,10 +384,10 @@ export function TeamSettings({
             ))}
           {people.members.data?.map((m) => (
             <div className="team-setting-row" key={m.id}>
-              <Avatar name={m.name} />
+              <Avatar name={memberPrimary(m) || m.email} />
               <div>
-                <strong>{m.name || m.email}</strong>
-                <small>{m.email}</small>
+                <strong>{memberPrimary(m) || m.email}</strong>
+                <small>{memberSecondary(m) ? `${memberSecondary(m)} · ${m.email}` : m.email}</small>
               </div>
               <span className="team-spacer" />
               <span>{text(`role.${m.role}`)}</span>
@@ -509,7 +510,7 @@ export function TeamSettings({
         loading={runtimes.isPending}
         error={runtimes.error}
         retry={() => { void runtimes.refetch(); }}
-        members={(people.members.data ?? []).filter(m => m.user_id !== user.id).map(m => ({ id: m.user_id, name: m.name || m.email }))}
+        members={(people.members.data ?? []).filter(m => m.user_id !== user.id).map(m => ({ id: m.user_id, name: memberPrimary(m) || m.email }))}
         ownerName={ownerName}
         daemonId={daemon.data?.daemonId}
         manage={workspace.kind === "personal" || role === "owner" || role === "admin"}
@@ -715,7 +716,7 @@ export function TeamSettings({
                 {access === "members" && <div className="team-agent-settings-card team-agent-access-members" aria-label="可调用成员">
                   {people.members.data?.filter(m => m.user_id !== user.id).map(m => <label key={m.user_id}>
                     <input type="checkbox" checked={grants.includes(m.user_id)} onChange={e => setGrants(e.target.checked ? [...grants,m.user_id] : grants.filter(id => id !== m.user_id))}/>
-                    <Avatar name={m.name}/><span>{m.name || m.email}<small>{m.email}</small></span>
+                    <Avatar name={memberPrimary(m) || m.email}/><span>{memberPrimary(m) || m.email}<small>{memberSecondary(m) ? `${memberSecondary(m)} · ${m.email}` : m.email}</small></span>
                   </label>)}
                 </div>}
               </>}

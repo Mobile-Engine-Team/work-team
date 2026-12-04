@@ -16,6 +16,7 @@ import {
   useTeamAction,
   useTeamQuery,
 } from "./client";
+import { memberPrimary, memberSearchText, memberSecondary } from "./member-display";
 import { Action, Empty, Failure, Modal, Textarea } from "./ui";
 
 export function SidePanel({
@@ -266,9 +267,10 @@ export function WorkspaceSearch() {
       return [];
     }),
     ...(members.data || []).flatMap((m): WorkspaceSearchItem[] => {
-      const label=m.name || m.email || "";
-      return label.toLocaleLowerCase().includes(term.toLocaleLowerCase()) || m.email?.toLocaleLowerCase().includes(term.toLocaleLowerCase())
-        ? [{key:"member:"+m.user_id,kind:"成员",label,detail:m.email || "团队成员",path:"?view=settings&members=1"}]
+      const label=memberPrimary(m) || m.email || "";
+      const detail=memberSecondary(m) ? `${memberSecondary(m)} · ${m.email || "团队成员"}` : (m.email || "团队成员");
+      return memberSearchText(m).includes(term.toLocaleLowerCase())
+        ? [{key:"member:"+m.user_id,kind:"成员",label,detail,path:"?view=settings&members=1"}]
         : [];
     }),
     ...(agents.data || []).flatMap((a): WorkspaceSearchItem[] =>

@@ -20,6 +20,7 @@ import { passwordSignIn, passwordSignOut } from "./password-auth";
 import { stopTeamDaemon } from "./desktop";
 import { createTeamQueryClient, resumeTeamQueries, subscribeTeamResume } from "./connection-recovery";
 import { teamFetch } from "./request-transport";
+import { invoke } from "@team-workbench/multica-host/client-api";
 import { currentLocale, t } from "@/i18n";
 import { experienceCopy } from "./experience-copy";
 
@@ -29,7 +30,26 @@ export const text = (key: string) => {
 };
 export const teamServer = location.origin;
 const tokenKey = "workbench.session.account";
-export const teamToken = () => sessionStorage.getItem(tokenKey);
+function readAccountMarker() {
+  try {
+    return localStorage.getItem(tokenKey) || sessionStorage.getItem(tokenKey);
+  } catch {
+    return sessionStorage.getItem(tokenKey);
+  }
+}
+function writeAccountMarker(value: string) {
+  try {
+    localStorage.setItem(tokenKey, value);
+    sessionStorage.removeItem(tokenKey);
+  } catch {
+    sessionStorage.setItem(tokenKey, value);
+  }
+}
+function clearAccountMarker() {
+  try { localStorage.removeItem(tokenKey); } catch { /* ignore */ }
+  try { sessionStorage.removeItem(tokenKey); } catch { /* ignore */ }
+}
+export const teamToken = () => readAccountMarker();
 class WorkbenchApiClient extends ApiClient {
   private async checkAgentCapabilities(data:{conversation_starters?:unknown}) {
     if (data.conversation_starters===undefined) return;
@@ -44,12 +64,23 @@ class WorkbenchApiClient extends ApiClient {
     await this.checkAgentCapabilities(data);
     return super.updateAgent(id,data);
   }
+  // Prefer workbench directory so optional real_name is available workspace-wide.
+  override async listMembers(workspaceId: string) {
+    const response = await teamFetch(`${teamServer}/api/workbench/members`, {
+      headers: {
+        "X-Workspace-ID": workspaceId,
+        "Content-Type": "application/json",
+      },
+    });
+    if (response.ok) return response.json();
+    return super.listMembers(workspaceId);
+  }
 }
 export const teamApi = new WorkbenchApiClient(teamServer, {
   fetchTransport: teamFetch,
-  getToken: () => sessionStorage.getItem(tokenKey),
+  getToken: () => readAccountMarker(),
   onUnauthorized: () => {
-    sessionStorage.removeItem(tokenKey);
+    clearAccountMarker();
     window.dispatchEvent(new Event("team:expired"));
   },
 });
@@ -77,11 +108,10 @@ export function TeamQueryProvider({ children }: { children: ReactNode }) {
 }
 export function useTeamSession() {
   const client = useQueryClient();
-  const [signedIn, setSignedIn] = useState(
-    () => !!sessionStorage.getItem(tokenKey),
-  );
+  const [signedIn, setSignedIn] = useState(() => !!readAccountMarker());
   useEffect(() => {
     const expired = () => {
+      clearAccountMarker();
       setSignedIn(false);
       client.clear();
     };
@@ -95,6 +125,20 @@ export function useTeamSession() {
       window.removeEventListener("team:workspaces-changed", changed);
     };
   }, [client]);
+  // Host keeps the JWT in an HttpOnly cookie; restore the UI marker after relaunch.
+  useEffect(() => {
+    if (signedIn) return;
+    let cancelled = false;
+    void invoke("session.current")
+      .then((payload: { user?: { id?: string } }) => {
+        if (cancelled || !payload?.user?.id) return;
+        writeAccountMarker(payload.user.id + "/" + crypto.randomUUID());
+        client.clear();
+        setSignedIn(true);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [signedIn, client]);
   const user = useQuery({
     queryKey: ["team", "me"],
     queryFn: () => teamApi.getMe(),
@@ -105,17 +149,27 @@ export function useTeamSession() {
     signedIn,
     login: async (mode:"login"|"register", username:string, password:string) => {
       const response=await passwordSignIn(mode,username,password);
-      if(response.ok && response.token){ sessionStorage.setItem(tokenKey,response.token); sessionStorage.setItem("mobilework.demoPasswordAuth","1"); client.clear();setSignedIn(true); }
+      if(response.ok && response.token){
+        writeAccountMarker(response.token);
+        try { localStorage.setItem("mobilework.demoPasswordAuth","1"); } catch { sessionStorage.setItem("mobilework.demoPasswordAuth","1"); }
+        client.clear();
+        setSignedIn(true);
+      }
       return {ok:response.ok,error:response.error};
     },
     logout: async () => {
       await stopTeamDaemon();
       await passwordSignOut();
-      sessionStorage.removeItem(tokenKey);
+      const demo = (() => {
+        try { return localStorage.getItem("mobilework.demoPasswordAuth") === "1" || sessionStorage.getItem("mobilework.demoPasswordAuth") === "1"; }
+        catch { return sessionStorage.getItem("mobilework.demoPasswordAuth") === "1"; }
+      })();
+      clearAccountMarker();
+      try { localStorage.removeItem("mobilework.demoPasswordAuth"); } catch { /* ignore */ }
+      try { sessionStorage.removeItem("mobilework.demoPasswordAuth"); } catch { /* ignore */ }
       setSignedIn(false);
       client.clear();
-      if (sessionStorage.getItem("mobilework.demoPasswordAuth") === "1")
-        window.dispatchEvent(new Event("demo:logout"));
+      if (demo) window.dispatchEvent(new Event("demo:logout"));
     },
   };
 }

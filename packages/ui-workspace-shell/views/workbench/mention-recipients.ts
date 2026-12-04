@@ -1,8 +1,8 @@
 // A display name can belong to two members. The picker inserts the account email.
-export function mentionRecipients<T extends {name:string;email:string;user_id:string}>(prompt:string,members:T[],self:string):T[]{
+export function mentionRecipients<T extends {name:string;email:string;user_id:string;real_name?:string}>(prompt:string,members:T[],self:string):T[]{
   const selected=new Map<string,T>();
   const labels=members.filter(m=>m.user_id!==self).flatMap(member=>
-    [...new Set([member.email,member.name])].filter(Boolean).map(label=>({member,label}))
+    [...new Set([member.email,member.name,member.real_name?.trim()])].filter(Boolean).map(label=>({member,label}))
   ).sort((a,b)=>b.label.length-a.label.length);
   const mentions=/(^|\s)@/gu;
   const terminator=/^[\s，。！？、,;:：；!？?]/u;

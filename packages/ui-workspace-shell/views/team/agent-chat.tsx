@@ -1,5 +1,6 @@
 import {useConversationMentions} from "./conversation-mentions";
 import {useTeamPeople} from "./tasks";
+import { memberOptionLabel, memberPrimary } from "./member-display";
 import {mentionTargets,type MentionTarget} from "../workbench/mention-targets";
 import {readAttachment} from "../workbench/composer-files";
 import { ConversationHeader } from "./conversation-header";
@@ -19,6 +20,12 @@ import { UploadFiles } from "./task-files";
 import { teamApi, teamServer, useTeam, useTeamQuery, useTeamAction } from "./client";
 import { teamFetch } from "./request-transport";
 import { TeamMarkdown } from "./markdown";
+import {
+  CollapsibleAnswer,
+  ComposerCharHint,
+  composerOverLimit,
+  useComposerMaxChars,
+} from "./collapsible-answer";
 import { AvatarArtwork } from "./workspace-avatar";
 import { SidePanel } from "./work-tools";
 import {executionErrorMessage} from "./execution-error";
@@ -61,9 +68,19 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
   const [rename,setRename] = useState<string|null>(null), [newProject,setNewProject] = useState("");
   const [invite,setInvite] = useState<string[]>([]), [taskTitle,setTaskTitle] = useState(""), [taskBody,setTaskBody] = useState("");
   const [notice,setNotice] = useState("");
+  const composerMax = useComposerMaxChars();
+  const overLimit = composerOverLimit(draft, composerMax);
   const collaborators=useTeamPeople();
   const directory:MentionTarget[]=[
-    ...(collaborators.members.data||[]).filter(m=>m.user_id!==user.id).map(m=>({kind:"member" as const,id:m.user_id,label:m.email||m.name,aliases:[m.name]})),
+    ...(collaborators.members.data||[]).filter(m=>m.user_id!==user.id).map(m=>{
+      const primary=memberPrimary(m)||m.email||m.name;
+      return {
+        kind:"member" as const,
+        id:m.user_id,
+        label:primary,
+        aliases:[...new Set([m.name,m.email].filter(Boolean).filter(v=>v!==primary))],
+      };
+    }),
     ...(collaborators.agents.data||[]).filter(a=>!a.archived_at&&a.system_key!=="mobilework"&&collaborators.allowed(a)).map(a=>({kind:"agent" as const,id:a.id,label:a.name})),
     ...(collaborators.squads.data||[]).filter(collaborators.allowedSquad).map(s=>({kind:"squad" as const,id:s.id,label:s.name})),
   ];
@@ -74,7 +91,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
   const agentId = current?.agent_id;
   const agent = useTeamQuery(["chat-agent",agentId], () => teamApi.getAgent(agentId!), !!agentId);
   const agentName = agent.data?.name || "智能体";
-  const selfName = user.name || "我";
+  const selfName = memberPrimary(collaborators.members.data?.find(m=>m.user_id===user.id)) || user.name || "我";
   const owner = useTeamQuery(["members"], () => teamApi.listMembers(workspace.id), (panel === "info" || panel === "settings") && !!agent.data?.owner_id && agent.data.owner_id !== user.id);
   const runtimes = useTeamQuery(["runtimes"], () => teamApi.listRuntimes({workspace_id:workspace.id}), (panel === "info" || panel === "settings") && !!agent.data?.runtime_id);
   const runtime = runtimes.data?.find(row => row.id === agent.data?.runtime_id);
@@ -100,7 +117,8 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
       .catch(() => {});
   },[workspace.id,user.id,id,lastReply,client]);
   const send = useTeamAction(async () => {
-    if (sending.current || !current || current.status !== "active" || uploading || failedUpload || (!draft.trim() && !files.length)) return;
+    if (sending.current || !current || current.status !== "active" || uploading || failedUpload || (!draft.trim() && !files.length) || overLimit) return;
+    if (composerOverLimit(draft, composerMax)) throw Error(`消息超过 ${composerMax} 字上限，请删减后再发送`);
     sending.current = true;
     try {
       const targets=/(^|\s)@[^\s@]/u.test(draft)?mentionTargets(draft,directory):[];
@@ -162,9 +180,9 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
   const runtimeName = !agent.data ? "运行环境" : agent.data.runtime_bound === false || !agent.data.runtime_id ? "未绑定运行环境" : agent.data.runtime_mode === "cloud" ? "云端工作区" : "本地运行环境";
   const status = agent.data?.status;
   const statusName = status ? {idle:"空闲",working:"执行中",blocked:"受阻",error:"异常",offline:"离线"}[status] : undefined;
-  const ownerName = agent.data?.owner_id === user.id ? "我" : owner.data?.find(member => member.user_id === agent.data?.owner_id)?.name;
+  const ownerName = agent.data?.owner_id === user.id ? "我" : memberPrimary(owner.data?.find(member => member.user_id === agent.data?.owner_id));
   const disabled = !current || current.status !== "active" || send.isPending;
-  const canSend = !disabled && !uploading && !failedUpload && !!(draft.trim() || files.length);
+  const canSend = !disabled && !uploading && !failedUpload && !overLimit && !!(draft.trim() || files.length);
   const agentAvatar = <i className="agent-chat-avatar"><AvatarArtwork value={agent.data?.avatar_url} fallback={<img src={workAvatar} alt=""/>}/></i>;
   const selfAvatar = <i className="agent-chat-avatar agent-chat-self">{selfName.slice(0,1)}</i>;
   return <section className="v3-agent-chat">
@@ -179,7 +197,9 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
         {current && messages.data?.length===0 && <div className="agent-chat-empty">{agentAvatar}<h2>与 {agentName} 开始对话</h2><p>发送消息开始讨论，也可以邀请成员一起协作。</p></div>}
         {rows.map(m => <article key={m.id} id={`agent-chat-message-${m.id}`} className={`v3-chat-message${m.role==="user" ? " agent-chat-mine" : ""}`}>
           <header>{m.role==="assistant" && agentAvatar}<strong>{m.role==="user" ? selfName : agentName}</strong>{m.role==="assistant" && <span className="room-kind">智能体</span>}<time dateTime={m.created_at}>{time(m.created_at)}</time></header>
-          <div className="agent-chat-text"><TeamMarkdown content={m.failure_reason ? executionErrorMessage(m.content) : m.content} images={false}/>
+          <div className="agent-chat-text">{m.role==="assistant" && !m.failure_reason
+              ? <CollapsibleAnswer content={m.content} images={false}/>
+              : <TeamMarkdown content={m.failure_reason ? executionErrorMessage(m.content) : m.content} images={false}/>}
             {m.attachments?.map(f => <Action key={f.id} onClick={()=>setParams({view:"files",file:f.id})}><Paperclip size={13}/>{f.filename}</Action>)}
             {m.failure_reason && <p role="alert">{m.failure_reason}</p>}
           </div>
@@ -209,7 +229,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
             <Failure error={send.error}/>
           </ConversationComposer>
 
-        <div className="agent-chat-caption"><span>正在与 {agentName} 对话</span><span>Enter 发送 · Shift Enter 换行</span></div>
+        <div className="agent-chat-caption"><span>正在与 {agentName} 对话</span><span className="agent-chat-caption-meta"><ComposerCharHint value={draft} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div>
       </div>
     </div>
     {panel==="work" && current && <SidePanel key={delegate} ws={workspace.id} kind="agent-chat" id={id} firstPrompt={delegate} close={()=>openPanel("")}/>}
@@ -239,7 +259,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
       <Failure error={configure.error || projects.error || linkedTasks.error}/>
     </ConversationManagement>}
     <span className="agent-chat-feedback" role="status">{notice}</span>
-    {dialog==="invite" && <Modal title="邀请成员" onClose={()=>setDialog("")}><p>将和所选成员及 {agentName} 新建群聊。不会分享当前私聊的消息、标题或附件。</p><div className="agent-chat-invite-list">{people.data?.filter(m=>m.user_id!==user.id).map(m=><label className="team-setting-row" key={m.id}><input type="checkbox" checked={invite.includes(m.user_id)} onChange={event=>setInvite(event.target.checked?[...invite,m.user_id]:invite.filter(uid=>uid!==m.user_id))}/>{m.name} · {m.email}</label>)}{people.data && !people.data.some(m=>m.user_id!==user.id) && <p>没有可邀请的团队成员。</p>}</div><Failure error={share.error || people.error}/><div className="team-actions"><Action disabled={share.isPending} onClick={()=>setDialog("")}>取消</Action><Action primary disabled={!invite.length || share.isPending} onClick={()=>share.mutate()}>创建群聊</Action></div></Modal>}
+    {dialog==="invite" && <Modal title="邀请成员" onClose={()=>setDialog("")}><p>将和所选成员及 {agentName} 新建群聊。不会分享当前私聊的消息、标题或附件。</p><div className="agent-chat-invite-list">{people.data?.filter(m=>m.user_id!==user.id).map(m=><label className="team-setting-row" key={m.id}><input type="checkbox" checked={invite.includes(m.user_id)} onChange={event=>setInvite(event.target.checked?[...invite,m.user_id]:invite.filter(uid=>uid!==m.user_id))}/>{memberOptionLabel(m)} · {m.email}</label>)}{people.data && !people.data.some(m=>m.user_id!==user.id) && <p>没有可邀请的团队成员。</p>}</div><Failure error={share.error || people.error}/><div className="team-actions"><Action disabled={share.isPending} onClick={()=>setDialog("")}>取消</Action><Action primary disabled={!invite.length || share.isPending} onClick={()=>share.mutate()}>创建群聊</Action></div></Modal>}
     {dialog==="task" && <Modal title="转为任务" onClose={()=>setDialog("")}>
       <Field label="任务标题"><Input value={taskTitle} maxLength={200} onChange={event=>{setTaskTitle(event.target.value);taskRequest.current=crypto.randomUUID();}}/></Field>
       <Field label="任务描述"><Textarea value={taskBody} onChange={event=>{setTaskBody(event.target.value);taskRequest.current=crypto.randomUUID();}}/></Field><p>团队成员可以看到你填写的标题和描述，但看不到来源私聊或原始附件。</p><Failure error={convert.error}/><div className="team-actions"><Action disabled={convert.isPending} onClick={()=>setDialog("")}>取消</Action><Action primary disabled={!taskTitle.trim() || convert.isPending} onClick={()=>convert.mutate()}>创建任务</Action></div>

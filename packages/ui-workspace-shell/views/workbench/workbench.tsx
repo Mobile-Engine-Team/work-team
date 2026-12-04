@@ -2,6 +2,12 @@ import {useConversationMentions} from "../team/conversation-mentions";
 import { ConversationViewCard, ConversationViewPreview } from "./conversation-view-preview";
 import { TeamMarkdown } from "../team/markdown";
 import { ConversationComposer, ConversationTools, HomeComposerBody, ConversationSendGlyph } from "../team/conversation-composer";
+import {
+  CollapsibleAnswer,
+  ComposerCharHint,
+  composerOverLimit,
+  useComposerMaxChars,
+} from "../team/collapsible-answer";
 import {useMessageAnchor} from "../team/locate-message";
 import brandMark from "../../../../desktop/renderer/assets/welcome-brand-mark.svg?inline";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
@@ -10,6 +16,7 @@ import {mentionTargets, type MentionTarget} from "./mention-targets";
 import {prepareMentionAgents} from "../team/mention-runtime";
 import {readAttachment} from "./composer-files";
 import {useTeamPeople} from "../team/tasks";
+import { memberPrimary, memberSecondary } from "../team/member-display";
 import {CreationTabs, WorkbenchTaskComposer} from "./task-composer";
 import {teamFetch} from "../team/request-transport";
 import {teamServer} from "../team/client";
@@ -280,8 +287,18 @@ export function WorkbenchShell({
     return ()=>{document.removeEventListener("pointerdown",dismiss);document.removeEventListener("keydown",keyboard)};
   },[accountMenu]);
   const people=useTeamPeople();
+  const selfLabel=memberPrimary(people.members.data?.find(m=>m.user_id===user.id)) || user.name || "我";
   const partnerDirectory: MentionTarget[] = [
-    ...(people.members.data || []).filter(m=>m.user_id!==user.id).map(m=>({kind:"member" as const,id:m.user_id,label:m.email||m.name,aliases:[m.name]})),
+    ...(people.members.data || []).filter(m=>m.user_id!==user.id).map(m=>{
+      const primary=memberPrimary(m)||m.email||m.name;
+      const username=memberSecondary(m)||m.name;
+      return {
+        kind:"member" as const,
+        id:m.user_id,
+        label:primary,
+        aliases:[...new Set([username,m.email,m.name].filter(Boolean).filter(v=>v!==primary))],
+      };
+    }),
     ...(people.agents.data || []).filter(a=>!a.archived_at && a.system_key!=="mobilework" && people.allowed(a)).map(a=>({kind:"agent" as const,id:a.id,label:a.name})),
     ...(people.squads.data || []).filter(people.allowedSquad).map(s=>({kind:"squad" as const,id:s.id,label:s.name})),
   ];
@@ -303,6 +320,8 @@ export function WorkbenchShell({
   const [draft, setDraft] = useState(
     () => sessionStorage.getItem(draftKey) || "",
   );
+  const composerMax = useComposerMaxChars();
+  const overLimit = composerOverLimit(draft, composerMax);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const composerMentions=useConversationMentions(composerInput,draft,value=>{setDraft(value);sessionStorage.setItem(draftKey,value);},[{kind:"agent",id:"work",label:"Work"},...partnerDirectory]);
   const [composerExpanded, setComposerExpanded] = useState(false);
@@ -542,6 +561,7 @@ export function WorkbenchShell({
       if (!retry && !regenerate && (projectUnavailable || sourceUnavailable)) throw Error("请重新选择可用的工作空间或项目");
       const original = retry ?? regenerate;
       const retryPrompt=original?.prompt;
+      if (!original && composerOverLimit(draft, composerMax)) throw Error(`消息超过 ${composerMax} 字上限，请删减后再发送`);
       const files=original ? await Promise.all((original.files || []).map(async f=>{
         const response=await teamFetch(teamServer+"/api/workbench/input-files/"+f.id,{headers:{"X-Workspace-ID":workspace.id}});
         if(!response.ok)throw Error("原消息附件不可访问");
@@ -549,6 +569,7 @@ export function WorkbenchShell({
       })) : await Promise.all(uploads.map(({file})=>readAttachment(file,file.name)));
       const inputKey=original?.id || uploads.map(f=>f.key).join(",");
       const prompt = (retryPrompt ?? draft).trim() || files.map(f=>f.filename).join("、");
+      if (!original && composerOverLimit(prompt, composerMax)) throw Error(`消息超过 ${composerMax} 字上限，请删减后再发送`);
       if (!prompt || !data) return;
       const pendingKey = `mobilework.workbench.pending:${scope}:${conversation || "new"}`;
       const cached = z
@@ -764,7 +785,7 @@ export function WorkbenchShell({
       canSendToPeople = mentionTargets(draft, partnerDirectory).length > 0;
     } catch { /* A mention Work cannot route must not bypass model readiness. */ }
   }
-  const canSend=!!(draft.trim() || uploads.length) && !!data && (editingBoard || (sourcePin && !conversation) ? data.modelReady : assistantReady || canSendToPeople) && !send.isPending && !active && !projectUnavailable && !sourceUnavailable;
+  const canSend=!!(draft.trim() || uploads.length) && !!data && (editingBoard || (sourcePin && !conversation) ? data.modelReady : assistantReady || canSendToPeople) && !send.isPending && !active && !projectUnavailable && !sourceUnavailable && !overLimit;
   const conversationSettings=useTeamQuery(["work-conversation-settings",user.id,conversation],()=>request(workspace.id,`/conversations/${conversation}`,z.object({title:z.string(),room_id:z.string().uuid().optional(),tasks:z.array(z.object({id:z.string(),title:z.string()}))})),!!conversation);
   useEffect(()=>{
     const room=conversationSettings.data?.room_id;
@@ -788,7 +809,7 @@ export function WorkbenchShell({
         <button aria-label="搜索会话与任务" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={14}/></button>
         <button aria-label={collapsed?"展开侧栏":"收起侧栏"} onClick={()=>{if(window.innerWidth>760)wideCollapsed.current=!collapsed;setCollapsed(!collapsed)}}>{collapsed?<PanelLeftOpen size={14}/>:<PanelLeftClose size={14}/>}</button>
       </div>
-      {switchAccount&&<Modal title="切换当前用户" onClose={()=>setSwitchAccount(false)}><p>当前登录为 {user.name}。切换后，请用另一个账号重新登录。</p><div className="team-actions"><Action onClick={()=>setSwitchAccount(false)}>取消</Action><Action primary onClick={onLogout}>退出并切换</Action></div></Modal>}
+      {switchAccount&&<Modal title="切换当前用户" onClose={()=>setSwitchAccount(false)}><p>当前登录为 {selfLabel}{memberSecondary(people.members.data?.find(m=>m.user_id===user.id))?`（${user.name}）`:""}。切换后，请用另一个账号重新登录。</p><div className="team-actions"><Action onClick={()=>setSwitchAccount(false)}>取消</Action><Action primary onClick={onLogout}>退出并切换</Action></div></Modal>}
       <PersonalSettings onLogout={onLogout} open={!!prefs} initialTab={prefs} close={()=>setPrefs("")}/><WorkSuggestion key={workspace.id+user.id}/><WorkspaceSearch/>
       <aside className="wb-sidebar" id="mw-workspace-sidebar">
         <SidebarResize side="left" controls="mw-workspace-sidebar" setWidth={rail.setWidth} save={rail.save}/>
@@ -797,8 +818,8 @@ export function WorkbenchShell({
           新建
         </button>
         <WorkspaceNavigation key={workspace.id+user.id} view={view} issueId={issueId} showTasks={entries.has("tasks")} show={entry=>entries.has(entry)} pins={data?.pins||[]}/>
-        <footer ref={accountPopup}><button ref={accountEntry} onClick={()=>setAccountMenu(!accountMenu)} aria-label="账户菜单" aria-expanded={accountMenu}><i>{user.name.slice(0,1)}</i><span>{user.name}</span><ChevronRight size={14}/></button>
-          {accountMenu&&<div className="mw-account-menu"><div className="mw-account-user"><i aria-hidden="true">{user.name.slice(0,1)}</i><strong>{user.name}</strong></div><hr/>
+        <footer ref={accountPopup}><button ref={accountEntry} onClick={()=>setAccountMenu(!accountMenu)} aria-label="账户菜单" aria-expanded={accountMenu}><i>{selfLabel.slice(0,1)}</i><span>{selfLabel}</span><ChevronRight size={14}/></button>
+          {accountMenu&&<div className="mw-account-menu"><div className="mw-account-user"><i aria-hidden="true">{selfLabel.slice(0,1)}</i><strong>{selfLabel}</strong></div><hr/>
             <button onClick={()=>{setSwitchAccount(true);setAccountMenu(false)}}>切换当前用户<UserRoundCog size={15}/></button>
             <button onClick={()=>{setPrefs("账户管理");setAccountMenu(false)}}>设置<Settings size={15}/></button>
             <button onClick={()=>{setPrefs("帮助与反馈");setAccountMenu(false)}}>帮助与反馈<ChevronRight size={15}/></button>
@@ -832,7 +853,7 @@ export function WorkbenchShell({
               title={data?.conversations.find(value => value.id === conversation)?.title || "Work"}
               panel={openConversationPanel === "search" || openConversationPanel === "work" ? openConversationPanel : ""}
               actions={<>
-                <ConversationPeople name={user.name || "我"} agent="Work" open={openConversationPanel==="members"} onClick={()=>setConversationPanel(openConversationPanel==="members" ? null : {id:conversation,panel:"members"})}/>
+                <ConversationPeople name={selfLabel} agent="Work" open={openConversationPanel==="members"} onClick={()=>setConversationPanel(openConversationPanel==="members" ? null : {id:conversation,panel:"members"})}/>
                 <button type="button" aria-label="会话设置" title="会话设置" aria-expanded={openConversationPanel==="settings"} onClick={()=>setConversationPanel(openConversationPanel==="settings" ? null : {id:conversation,panel:"settings"})}><Settings size={17}/></button>
                 {conversationBoards.length > 0 && <button type="button" aria-label="视图预览" title="视图预览" aria-expanded={!!selectedBoard}
                   onClick={() => selectedBoard ? setBoardPreview(null) : openBoard(conversationBoards.at(-1)!.id)}><PanelsTopLeft size={17}/></button>}
@@ -918,7 +939,7 @@ export function WorkbenchShell({
                 <div className="wb-messages">
                   {data?.messages.map((m) => (
                     <section key={m.id} id={"work-message-"+m.id} tabIndex={-1}>
-                      <div className="wb-user-turn"><header><strong>{user.name}</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-question"><TeamMarkdown content={m.prompt} images={false}/>{m.files?.map(f=><button key={f.id} onClick={()=>to({view:"files",file:f.id})}><Paperclip size={14}/>{f.filename}</button>)}</div></div>
+                      <div className="wb-user-turn"><header><strong>{selfLabel}</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-question"><TeamMarkdown content={m.prompt} images={false}/>{m.files?.map(f=><button key={f.id} onClick={()=>to({view:"files",file:f.id})}><Paperclip size={14}/>{f.filename}</button>)}</div></div>
                       <div className="wb-assistant-turn"><header><img src={workAvatar} alt=""/><strong>Work</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-assistant-body">
                       {m.status === "running" && (
                         <div className="wb-progress" role="status" aria-live="polite">
@@ -941,7 +962,7 @@ export function WorkbenchShell({
                         onRetry={() => send.mutate({retry:m})}
                       >
                       {m.result && (
-                        <>
+                        <CollapsibleAnswer className="wb-collapsible-answer">
                           {canPreviewAnswer(m) && !selectedBoard && <button type="button" className="wb-view-open" onClick={() => openBoard(m.id)}><PanelRightOpen size={14}/>在侧栏查看</button>}
                           {canPreviewAnswer(m) && selectedBoard ? <ConversationViewCard message={m}
                             versions={boardVersions.filter(version => boardKey(version) === boardKey(m))} onOpen={() => openBoard(m.id)}/> : <View
@@ -971,7 +992,7 @@ export function WorkbenchShell({
                             </>}
                           />}
                           {m.status === "completed" && m.result.action && <WorkAction kind={m.result.action} message={m.id} prompt={m.prompt}/>}
-                        </>
+                        </CollapsibleAnswer>
                       )}
                       </AnswerOutcome>
                       </div></div>
@@ -1054,6 +1075,7 @@ export function WorkbenchShell({
                 {!isPrivateWork && <WorkScopePicker key={composerScopeKey} value={composerScope} onChange={selectScope}
                   projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending}
                   error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} />}
+                <div className="wb-composer-caption"><ComposerCharHint value={draft} max={composerMax}/></div>
                 {!isPrivateWork && (runtimeNotice || data?.mock) && <small className="wb-model-status" role="status">{runtimeNotice || "Work · Mock 模型适配器"}</small>}
               </ConversationComposer>
             )}
@@ -1089,7 +1111,7 @@ export function WorkbenchShell({
                 <ConversationProject value={composerScope.projectId} projects={scopeProjects.data?.projects||[]} disabled={scopeProjects.isPending||createSettingsProject.isPending}
                   onChange={projectId=>selectScope({...composerScope,projectId})} newProject={settingsProject} onNewProject={setSettingsProject} onCreate={()=>createSettingsProject.mutate()}/>
               </>}
-              <ConversationMemberList name={user.name || "我"} agent="Work">{openConversationPanel==="settings"&&<button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);composerMentions.show("member");}}>邀请成员<Plus size={14}/></button>}</ConversationMemberList>
+              <ConversationMemberList name={selfLabel} agent="Work">{openConversationPanel==="settings"&&<button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);composerMentions.show("member");}}>邀请成员<Plus size={14}/></button>}</ConversationMemberList>
               {openConversationPanel==="settings" && <>
                 <section><h3><ListTodo size={16}/>从此会话创建的任务</h3>{conversationSettings.data?.tasks.map(task=><button type="button" className="room-setting-task" key={task.id} onClick={()=>navigate(`/team/${workspace.slug}/issue/${task.id}`)}>{task.title}</button>)}
                   <button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);prepareTask();}}>将讨论整理为任务<Plus size={14}/></button></section>
