@@ -3,7 +3,7 @@ import { request } from "../../workbench/api";
 
 const GraphNodeSchema = z.object({
   id: z.string(),
-  type: z.enum(["trigger", "notify", "run"]),
+  type: z.enum(["trigger", "notify", "run", "wait"]),
   config: z.record(z.string(), z.unknown()).default({}),
   position: z.object({ x: z.number(), y: z.number() }).optional(),
 });
@@ -128,8 +128,13 @@ export const CONTEXT_VARS = [
   { key: "status", label: "状态" },
   { key: "recent_messages", label: "群近期消息" },
   { key: "issue_id", label: "任务 ID" },
+  { key: "parent_issue_id", label: "等待前的父任务 ID" },
   { key: "room_id", label: "群 ID" },
 ] as const;
+
+export const WAIT_EVENT_OPTIONS = TRIGGER_OPTIONS.filter(
+  (o) => o.category !== "定时",
+);
 
 export function isScheduleEvent(event: string) {
   return event === "schedule.at" || event === "schedule.every" || event === "schedule.cron";
@@ -180,8 +185,10 @@ export function triggerSummary(graph: RelayGraph): string {
 }
 
 export function actionSummary(graph: RelayGraph): string {
-  const a = graph.nodes.find((n) => n.type === "notify" || n.type === "run");
-  if (!a) return "未配置动作";
-  if (a.type === "notify") return "通知成员";
-  return "请求智能体执行";
+  const kinds = new Set(graph.nodes.map((n) => n.type));
+  const parts: string[] = [];
+  if (kinds.has("run")) parts.push("请求执行");
+  if (kinds.has("notify")) parts.push("通知");
+  if (kinds.has("wait")) parts.push("等待续跑");
+  return parts.length ? parts.join(" · ") : "未配置动作";
 }

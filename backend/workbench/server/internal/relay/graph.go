@@ -14,7 +14,7 @@ type Graph struct {
 
 type Node struct {
 	ID     string         `json:"id"`
-	Type   string         `json:"type"` // trigger | notify | run
+	Type   string         `json:"type"` // trigger | notify | run | wait
 	Config map[string]any `json:"config"`
 }
 
@@ -92,6 +92,14 @@ func ValidateGraph(g Graph) error {
 			if strings.TrimSpace(str(n.Config["agent_id"])) == "" && subj != "squad_leader" {
 				return fmt.Errorf("执行节点需要 agent_id 或 squad_leader")
 			}
+		case "wait":
+			actions++
+			if strings.TrimSpace(str(n.Config["event"])) == "" {
+				return fmt.Errorf("等待节点缺少 event")
+			}
+			if IsScheduleEvent(str(n.Config["event"])) {
+				return fmt.Errorf("等待节点不能使用定时事件")
+			}
 		default:
 			return fmt.Errorf("不支持的节点类型: %s", n.Type)
 		}
@@ -100,7 +108,7 @@ func ValidateGraph(g Graph) error {
 		return fmt.Errorf("至少需要一个触发源")
 	}
 	if actions < 1 {
-		return fmt.Errorf("至少需要一个动作节点（通知或执行）")
+		return fmt.Errorf("至少需要一个动作节点（通知、执行或等待）")
 	}
 	return nil
 }
@@ -173,4 +181,21 @@ func ActionNodesInOrder(g Graph) []Node {
 		}
 	}
 	return order
+}
+
+// ActionNodesAfter returns action nodes strictly after nodeID in graph order.
+func ActionNodesAfter(g Graph, nodeID string) []Node {
+	all := ActionNodesInOrder(g)
+	if nodeID == "" {
+		return all
+	}
+	for i, n := range all {
+		if n.ID == nodeID {
+			if i+1 >= len(all) {
+				return nil
+			}
+			return all[i+1:]
+		}
+	}
+	return nil
 }

@@ -27,14 +27,14 @@ import {
   type RelayGraph,
   type RelayNode,
 } from "./api";
-import { ActionNodeEditor, TriggerNodeEditor } from "./nodes";
+import { ActionNodeEditor, TriggerNodeEditor, WaitNodeEditor } from "./nodes";
 import { flowNodeTypes, type FlowNodeData } from "./flow-nodes";
 
 type AgentOption = { id: string; name: string };
 type MemberOption = { user_id: string; name: string };
 
 type PalettePayload =
-  | { kind: "action"; type: "run" | "notify" }
+  | { kind: "action"; type: "run" | "notify" | "wait" }
   | { kind: "trigger"; event: string };
 
 function defaultTriggerConfig(event: string): Record<string, unknown> {
@@ -53,6 +53,15 @@ function defaultTriggerConfig(event: string): Record<string, unknown> {
 function defaultConfig(type: RelayNode["type"], event?: string): Record<string, unknown> {
   if (type === "trigger") return defaultTriggerConfig(event || "room.message_created");
   if (type === "notify") return { member_id: "", message: "" };
+  if (type === "wait") {
+    return {
+      event: "issue.status_changed",
+      status: "in_review",
+      title_prefix: "[FIX]",
+      link_parent: "true",
+      same_issue: "false",
+    };
+  }
   return {
     subject_type: "agent",
     agent_id: "",
@@ -339,6 +348,7 @@ function CanvasInner({
             [
               { type: "run" as const, label: "请求执行", hint: "派给队长或智能体" },
               { type: "notify" as const, label: "通知", hint: "提醒某个成员" },
+              { type: "wait" as const, label: "等待", hint: "暂停，等后续事件再继续" },
             ] as const
           ).map((item) => (
             <button
@@ -384,6 +394,8 @@ function CanvasInner({
             <>
               {selectedRelay.type === "trigger" ? (
                 <TriggerNodeEditor node={selectedRelay} onChange={patchSelected} />
+              ) : selectedRelay.type === "wait" ? (
+                <WaitNodeEditor node={selectedRelay} onChange={patchSelected} />
               ) : (
                 <ActionNodeEditor
                   node={selectedRelay}

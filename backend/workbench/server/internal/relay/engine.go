@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-
 )
 
 // Engine matches outbox facts to automations and runs adapters.
@@ -116,6 +115,7 @@ func (e *Engine) ProcessSchedules(ctx context.Context) int {
 }
 
 func (e *Engine) dispatch(ctx context.Context, fact Fact) {
+	e.resumeWaits(ctx, fact)
 	autos, err := e.Store.ListEnabled(ctx, fact.WorkspaceID)
 	if err != nil {
 		slog.Warn("relay list enabled", "error", err)
@@ -134,6 +134,83 @@ func (e *Engine) dispatch(ctx context.Context, fact Fact) {
 			continue
 		}
 		e.dispatchOne(ctx, a, g, fact)
+	}
+}
+
+func (e *Engine) resumeWaits(ctx context.Context, fact Fact) {
+	waits, err := e.Store.ListOpenWaits(ctx, fact.WorkspaceID)
+	if err != nil || len(waits) == 0 {
+		return
+	}
+	for _, w := range waits {
+		if !MatchWait(w.Match, fact, w.Bag, e.DB, ctx) {
+			continue
+		}
+		ok, err := e.Store.TryConsumeWait(ctx, w.ID)
+		if err != nil || !ok {
+			continue
+		}
+		a, err := e.Store.GetByID(ctx, w.AutomationID)
+		if err != nil || !a.Enabled {
+			continue
+		}
+		g, err := ParseGraph(a.GraphJSON)
+		if err != nil {
+			continue
+		}
+		if err := e.Store.ResumeRun(ctx, w.RunID); err != nil {
+			continue
+		}
+		bag := &ContextBag{
+			Vars:     map[string]string{},
+			PrevRuns: append([]string(nil), w.PrevRuns...),
+			History:  w.History,
+		}
+		for k, v := range w.Bag {
+			bag.Vars[k] = v
+		}
+		if bag.Vars["parent_issue_id"] == "" && bag.Vars["issue_id"] != "" {
+			bag.Vars["parent_issue_id"] = bag.Vars["issue_id"]
+		}
+		mergeFactIntoBag(bag, fact)
+		bag.enrichLabels(ctx, e.DB, a.WorkspaceID)
+		reason := e.executeFrom(ctx, a, g, fact, w.RunID, w.NodeID, bag)
+		e.finishAfterExecute(ctx, w.RunID, reason)
+	}
+}
+
+func mergeFactIntoBag(bag *ContextBag, fact Fact) {
+	if bag == nil {
+		return
+	}
+	if bag.Vars == nil {
+		bag.Vars = map[string]string{}
+	}
+	bag.Vars["fact_type"] = fact.Type
+	if fact.RoomID != "" {
+		bag.Vars["room_id"] = fact.RoomID
+	}
+	if fact.IssueID != "" {
+		bag.Vars["issue_id"] = fact.IssueID
+	}
+	if fact.ActorType != "" {
+		bag.Vars["actor_type"] = fact.ActorType
+	}
+	if fact.ActorID != "" {
+		bag.Vars["actor_id"] = fact.ActorID
+	}
+	if fact.Payload == nil {
+		return
+	}
+	for _, key := range []string{
+		"content", "body", "message_id", "comment_id", "task_id", "status",
+		"previous_status", "title", "member_id", "user_id", "room_title",
+		"assignee_type", "assignee_id", "project_id", "priority", "error",
+		"user_name", "actor_name",
+	} {
+		if v := str(fact.Payload[key]); v != "" {
+			bag.Vars[key] = v
+		}
 	}
 }
 
@@ -156,7 +233,15 @@ func (e *Engine) dispatchOne(ctx context.Context, a Automation, g Graph, fact Fa
 	if err != nil {
 		return
 	}
-	reason := e.execute(ctx, a, g, fact)
+	reason := e.executeFrom(ctx, a, g, fact, run.ID, "", nil)
+	e.finishAfterExecute(ctx, run.ID, reason)
+}
+
+func (e *Engine) finishAfterExecute(ctx context.Context, runID, reason string) {
+	if strings.HasPrefix(reason, "waiting:") {
+		_ = e.Store.PauseRun(ctx, runID)
+		return
+	}
 	status := "completed"
 	if reason != "" {
 		status = "failed"
@@ -165,14 +250,22 @@ func (e *Engine) dispatchOne(ctx context.Context, a Automation, g Graph, fact Fa
 			reason = strings.TrimPrefix(reason, "skip:")
 		}
 	}
-	_ = e.Store.FinishRun(ctx, run.ID, status, reason)
+	_ = e.Store.FinishRun(ctx, runID, status, reason)
 }
 
 func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) string {
-	bag := buildContextBag(fact)
-	bag.enrichLabels(ctx, e.DB, a.WorkspaceID)
-	needHistory := fact.RoomID != ""
-	for _, n := range ActionNodesInOrder(g) {
+	return e.executeFrom(ctx, a, g, fact, "", "", nil)
+}
+
+func (e *Engine) executeFrom(ctx context.Context, a Automation, g Graph, fact Fact, runID, afterNodeID string, seed *ContextBag) string {
+	bag := seed
+	if bag == nil {
+		bag = buildContextBag(fact)
+		bag.enrichLabels(ctx, e.DB, a.WorkspaceID)
+	}
+	nodes := ActionNodesAfter(g, afterNodeID)
+	needHistory := fact.RoomID != "" && bag.History == ""
+	for _, n := range nodes {
 		if n.Type == "run" && str(n.Config["include_history"]) != "false" {
 			needHistory = true
 		}
@@ -180,7 +273,7 @@ func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) 
 	if needHistory && fact.RoomID != "" {
 		bag.ensureHistory(ctx, e.DB, fact.RoomID, 40)
 	}
-	for _, n := range ActionNodesInOrder(g) {
+	for _, n := range nodes {
 		switch n.Type {
 		case "notify":
 			if err := e.doNotify(ctx, a, n, fact, bag); err != nil {
@@ -190,6 +283,18 @@ func (e *Engine) execute(ctx context.Context, a Automation, g Graph, fact Fact) 
 			if err := e.doRun(ctx, a, n, fact, bag); err != nil {
 				return err.Error()
 			}
+		case "wait":
+			if runID == "" {
+				return "wait node requires run id"
+			}
+			match := n.Config
+			if match == nil {
+				match = map[string]any{}
+			}
+			if err := e.Store.CreateWait(ctx, a.ID, a.WorkspaceID, runID, n.ID, match, bag); err != nil {
+				return err.Error()
+			}
+			return "waiting:" + n.ID
 		}
 	}
 	return ""
@@ -318,16 +423,19 @@ func (e *Engine) ManualTrigger(ctx context.Context, a Automation, fact Fact) (Ru
 	if err != nil {
 		return Run{}, err
 	}
-	reason := e.execute(ctx, a, g, fact)
+	reason := e.executeFrom(ctx, a, g, fact, run.ID, "", nil)
+	e.finishAfterExecute(ctx, run.ID, reason)
 	status := "completed"
-	if reason != "" {
+	if strings.HasPrefix(reason, "waiting:") {
+		status = "waiting"
+		reason = ""
+	} else if reason != "" {
 		status = "failed"
 		if strings.HasPrefix(reason, "skip:") {
 			status = "skipped"
 			reason = strings.TrimPrefix(reason, "skip:")
 		}
 	}
-	_ = e.Store.FinishRun(ctx, run.ID, status, reason)
 	run.Status = status
 	run.SkipReason = reason
 	return run, nil

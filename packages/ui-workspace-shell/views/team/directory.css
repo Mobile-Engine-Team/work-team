@@ -848,11 +848,13 @@
 .auto-flow-palette-item[data-kind="trigger"] { border-color: color-mix(in srgb, var(--mw-brand) 28%, #e6e8ee); }
 .auto-flow-palette-item[data-kind="run"] { border-color: color-mix(in srgb, #0f8a6a 28%, #e6e8ee); }
 .auto-flow-palette-item[data-kind="notify"] { border-color: color-mix(in srgb, #b7791f 28%, #e6e8ee); }
+.auto-flow-palette-item[data-kind="wait"] { border-color: color-mix(in srgb, #5b6abf 28%, #e6e8ee); }
 .auto-task-node { display: grid; gap: 10px; }
 .auto-task-node > header { font-size: 13px; font-weight: 650; }
 .auto-task-node[data-kind="trigger"] > header { color: var(--mw-brand); }
 .auto-task-node[data-kind="run"] > header { color: #0f8a6a; }
 .auto-task-node[data-kind="notify"] > header { color: #b7791f; }
+.auto-task-node[data-kind="wait"] > header { color: #5b6abf; }
 .auto-task-node select,
 .auto-task-node input,
 .auto-task-node textarea { width: 100%; }
@@ -891,6 +893,8 @@
 .auto-flow-card[data-kind="run"] .auto-flow-card-icon { background: color-mix(in srgb, #0f8a6a 14%, transparent); color: #0f8a6a; }
 .auto-flow-card[data-kind="notify"] { border-color: color-mix(in srgb, #b7791f 40%, transparent); }
 .auto-flow-card[data-kind="notify"] .auto-flow-card-icon { background: color-mix(in srgb, #b7791f 14%, transparent); color: #b7791f; }
+.auto-flow-card[data-kind="wait"] { border-color: color-mix(in srgb, #5b6abf 40%, transparent); }
+.auto-flow-card[data-kind="wait"] .auto-flow-card-icon { background: color-mix(in srgb, #5b6abf 14%, transparent); color: #5b6abf; }
 .react-flow__node.selected .auto-flow-card { outline: 2px solid var(--mw-brand); outline-offset: 1px; }
 .react-flow__handle { width: 8px; height: 8px; background: var(--mw-brand); border: 2px solid #fff; }
 .auto-flow-inspector .auto-task-node { margin-bottom: 12px; }

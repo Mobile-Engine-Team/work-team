@@ -1,5 +1,11 @@
 import type { RelayNode } from "./api";
-import { CONTEXT_VARS, TRIGGER_CATEGORIES, TRIGGER_OPTIONS, isScheduleEvent } from "./api";
+import {
+  CONTEXT_VARS,
+  TRIGGER_CATEGORIES,
+  TRIGGER_OPTIONS,
+  WAIT_EVENT_OPTIONS,
+  isScheduleEvent,
+} from "./api";
 import { Field, Input, Textarea } from "../ui";
 
 type AgentOption = { id: string; name: string };
@@ -102,6 +108,77 @@ export function TriggerNodeEditor({
       {event === "issue.status_changed" && (
         <Field label="目标状态">
           <Input value={String(cfg.status || "")} onChange={(e) => set("status", e.target.value)} placeholder="如 done" />
+        </Field>
+      )}
+    </div>
+  );
+}
+
+export function WaitNodeEditor({
+  node,
+  onChange,
+}: {
+  node: RelayNode;
+  onChange: (next: RelayNode) => void;
+}) {
+  const cfg = node.config;
+  const event = String(cfg.event || "issue.status_changed");
+  const set = (key: string, value: string) =>
+    onChange({ ...node, config: { ...cfg, [key]: value } });
+  return (
+    <div className="auto-task-node" data-kind="wait">
+      <header>等待后续事件</header>
+      <p className="auto-task-field-hint">
+        跑到这里会暂停；命中配置的事件后再从下一节点继续（同一条自动任务）。
+      </p>
+      <Field label="等待事件">
+        <select aria-label="等待事件" value={event} onChange={(e) => set("event", e.target.value)}>
+          {WAIT_EVENT_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {event === "issue.status_changed" && (
+        <Field label="目标状态">
+          <Input
+            value={String(cfg.status || "")}
+            onChange={(e) => set("status", e.target.value)}
+            placeholder="如 in_review / done"
+          />
+        </Field>
+      )}
+      <Field label="标题需包含（可选）">
+        <Input
+          value={String(cfg.title_prefix || "")}
+          onChange={(e) => set("title_prefix", e.target.value)}
+          placeholder="如 [FIX]"
+        />
+      </Field>
+      <label className="auto-task-check">
+        <input
+          type="checkbox"
+          checked={String(cfg.link_parent || "") === "true"}
+          onChange={(e) => set("link_parent", e.target.checked ? "true" : "false")}
+        />
+        关联父任务（子任务标题/描述须含暂停时的任务 ID）
+      </label>
+      <label className="auto-task-check">
+        <input
+          type="checkbox"
+          checked={String(cfg.same_issue || "") === "true"}
+          onChange={(e) => set("same_issue", e.target.checked ? "true" : "false")}
+        />
+        仅同一任务（状态变更发生在触发时的那个任务上）
+      </label>
+      {(event === "room.message_created" || event === "comment.created") && (
+        <Field label="关键词（可选）">
+          <Input
+            value={String(cfg.keyword || "")}
+            onChange={(e) => set("keyword", e.target.value)}
+            placeholder="正文需包含"
+          />
         </Field>
       )}
     </div>

@@ -6,7 +6,7 @@ allowed-tools: Bash(workteam relay *)
 
 # workteam-relay
 
-配置**工作区全局**自动任务：监听群消息/任务事实/**定时器**，命中后通知人或请求智能体执行。
+配置**工作区全局**自动任务：监听群消息/任务事实/**定时器**，命中后通知人、请求智能体执行，或**等待**后续事件再续跑（画布 `wait` 节点）。
 
 命令入口：`workteam relay …`（与 `workteam` 同二进制）。
 
@@ -76,4 +76,6 @@ workteam relay create --title 新人入群总结 \
 | 周期 | `schedule.every` + `--every-seconds` |
 | Cron | `schedule.cron` + `--cron` + `--timezone` |
 
-提示词可用变量：`{{room_id}}` `{{issue_id}}` `{{actor_id}}` `{{user_id}}` `{{content}}` `{{recent_messages}}` 等；多步「请求执行」会共享触发上下文与前述说明。
+提示词可用变量：`{{room_id}}` `{{issue_id}}` `{{parent_issue_id}}` `{{actor_id}}` `{{user_id}}` `{{content}}` `{{recent_messages}}` 等；多步「请求执行」会共享触发上下文与前述说明。
+
+画布可插入「等待」节点：暂停本轮，等状态变更/执行完成等事实命中后再从下一节点继续（`title_prefix` / `link_parent` 用于对上异步新建的子任务）。

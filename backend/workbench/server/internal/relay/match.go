@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"context"
 	"strings"
 )
 
@@ -62,6 +63,105 @@ func MatchTrigger(n Node, fact Fact) bool {
 		}
 	}
 	return true
+}
+
+// MatchWait reports whether an open wait should resume on this fact.
+// bag is the paused run's template vars (must retain original issue_id for link_parent).
+func MatchWait(cfg map[string]any, fact Fact, bag map[string]string, db DB, ctx context.Context) bool {
+	if cfg == nil {
+		return false
+	}
+	event := str(cfg["event"])
+	if event == "" || event != fact.Type {
+		return false
+	}
+	if room := str(cfg["room_id"]); room != "" && room != fact.RoomID {
+		return false
+	}
+	if status := str(cfg["status"]); status != "" {
+		got := ""
+		if fact.Payload != nil {
+			got = str(fact.Payload["status"])
+		}
+		if got != status {
+			return false
+		}
+	}
+	if truthy(cfg["same_issue"]) {
+		parent := ""
+		if bag != nil {
+			parent = bag["issue_id"]
+			if parent == "" {
+				parent = bag["parent_issue_id"]
+			}
+		}
+		if parent == "" || fact.IssueID == "" || fact.IssueID != parent {
+			return false
+		}
+	}
+	titlePrefix := strings.TrimSpace(str(cfg["title_prefix"]))
+	linkParent := truthy(cfg["link_parent"])
+	if titlePrefix != "" || linkParent {
+		title, desc := issueText(ctx, db, fact)
+		if titlePrefix != "" && !strings.Contains(title, titlePrefix) {
+			return false
+		}
+		if linkParent {
+			parent := ""
+			if bag != nil {
+				parent = bag["issue_id"]
+				if p := bag["parent_issue_id"]; p != "" {
+					parent = p
+				}
+			}
+			if parent == "" {
+				return false
+			}
+			hay := title + "\n" + desc
+			if !strings.Contains(hay, parent) {
+				return false
+			}
+		}
+	}
+	if kw := strings.TrimSpace(str(cfg["keyword"])); kw != "" {
+		body := ""
+		if fact.Payload != nil {
+			body = str(fact.Payload["content"])
+			if body == "" {
+				body = str(fact.Payload["body"])
+			}
+			if body == "" {
+				body = str(fact.Payload["title"])
+			}
+		}
+		if !strings.Contains(strings.ToLower(body), strings.ToLower(kw)) {
+			return false
+		}
+	}
+	return true
+}
+
+func truthy(v any) bool {
+	s := strings.ToLower(strings.TrimSpace(str(v)))
+	return s == "true" || s == "1" || s == "yes"
+}
+
+func issueText(ctx context.Context, db DB, fact Fact) (title, desc string) {
+	if fact.Payload != nil {
+		title = str(fact.Payload["title"])
+	}
+	if fact.IssueID == "" || db == nil {
+		return title, desc
+	}
+	var t, d string
+	err := db.QueryRow(ctx, `SELECT coalesce(title,''), coalesce(description,'') FROM issue WHERE id=$1::uuid`, fact.IssueID).Scan(&t, &d)
+	if err != nil {
+		return title, desc
+	}
+	if t != "" {
+		title = t
+	}
+	return title, d
 }
 
 // SelfLoop blocks when the actor is the configured run agent (anti self-trigger).

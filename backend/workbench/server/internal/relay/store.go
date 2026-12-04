@@ -198,6 +198,89 @@ func (s *Store) FinishRun(ctx context.Context, id, status, reason string) error 
 	return err
 }
 
+func (s *Store) PauseRun(ctx context.Context, id string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE relay_automation_run SET status='waiting', skip_reason='', finished_at=NULL WHERE id=$1`, id)
+	return err
+}
+
+func (s *Store) ResumeRun(ctx context.Context, id string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE relay_automation_run SET status='running', skip_reason='', finished_at=NULL, started_at=COALESCE(started_at, now()) WHERE id=$1`, id)
+	return err
+}
+
+// WaitRow is an open pause point for a later fact to resume.
+type WaitRow struct {
+	ID           string
+	AutomationID string
+	WorkspaceID  string
+	RunID        string
+	NodeID       string
+	Match        map[string]any
+	Bag          map[string]string
+	PrevRuns     []string
+	History      string
+}
+
+type bagSnapshot struct {
+	Vars     map[string]string `json:"vars"`
+	PrevRuns []string          `json:"prev_runs,omitempty"`
+	History  string            `json:"history,omitempty"`
+}
+
+func (s *Store) CreateWait(ctx context.Context, automationID, workspace, runID, nodeID string, match map[string]any, bag *ContextBag) error {
+	matchRaw, _ := json.Marshal(match)
+	snap := bagSnapshot{Vars: map[string]string{}}
+	if bag != nil {
+		snap.Vars = bag.Vars
+		snap.PrevRuns = bag.PrevRuns
+		snap.History = bag.History
+	}
+	bagRaw, _ := json.Marshal(snap)
+	_, err := s.DB.Exec(ctx, `INSERT INTO relay_wait(automation_id,workspace_id,run_id,node_id,match_json,bag_json)
+		VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5::jsonb,$6::jsonb)`,
+		automationID, workspace, runID, nodeID, matchRaw, bagRaw)
+	return err
+}
+
+func (s *Store) ListOpenWaits(ctx context.Context, workspace string) ([]WaitRow, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id::text,automation_id::text,workspace_id::text,run_id::text,node_id,match_json,bag_json
+		FROM relay_wait WHERE workspace_id=$1::uuid AND consumed_at IS NULL ORDER BY created_at`, workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []WaitRow
+	for rows.Next() {
+		var w WaitRow
+		var matchRaw, bagRaw []byte
+		if err := rows.Scan(&w.ID, &w.AutomationID, &w.WorkspaceID, &w.RunID, &w.NodeID, &matchRaw, &bagRaw); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal(matchRaw, &w.Match)
+		var snap bagSnapshot
+		_ = json.Unmarshal(bagRaw, &snap)
+		w.Bag = snap.Vars
+		w.PrevRuns = snap.PrevRuns
+		w.History = snap.History
+		if w.Match == nil {
+			w.Match = map[string]any{}
+		}
+		if w.Bag == nil {
+			w.Bag = map[string]string{}
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) TryConsumeWait(ctx context.Context, id string) (bool, error) {
+	tag, err := s.DB.Exec(ctx, `UPDATE relay_wait SET consumed_at=now() WHERE id=$1::uuid AND consumed_at IS NULL`, id)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 type ScheduleDue struct {
 	AutomationID string
 	NodeID       string

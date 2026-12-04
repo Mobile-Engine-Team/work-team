@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Bell, Play, Zap } from "lucide-react";
-import { TRIGGER_OPTIONS, type RelayNode } from "./api";
+import { Bell, Hourglass, Play, Zap } from "lucide-react";
+import { TRIGGER_OPTIONS, WAIT_EVENT_OPTIONS, type RelayNode } from "./api";
 
 export type FlowNodeData = {
   relay: RelayNode;
@@ -17,6 +17,16 @@ function summary(relay: RelayNode): string {
   }
   if (relay.type === "notify") {
     return String(relay.config.message || "").trim() || "通知成员";
+  }
+  if (relay.type === "wait") {
+    const event = String(relay.config.event || "");
+    const label = WAIT_EVENT_OPTIONS.find((o) => o.value === event)?.label || event || "等待事件";
+    const status = String(relay.config.status || "").trim();
+    const prefix = String(relay.config.title_prefix || "").trim();
+    const bits = [label];
+    if (status) bits.push(`→ ${status}`);
+    if (prefix) bits.push(prefix);
+    return bits.join(" · ");
   }
   const prompt = String(relay.config.prompt || "").trim();
   return prompt ? prompt.slice(0, 36) : "请求智能体执行";
@@ -76,8 +86,20 @@ export const RunFlowNode = memo(function RunFlowNode({ data }: NodeProps) {
   );
 });
 
+export const WaitFlowNode = memo(function WaitFlowNode({ data }: NodeProps) {
+  const relay = (data as FlowNodeData).relay;
+  return (
+    <>
+      <Handle type="target" position={Position.Left} id="in" />
+      <FlowCard kind="wait" title="等待" body={summary(relay)} icon={<Hourglass size={14} />} />
+      <Handle type="source" position={Position.Right} id="out" />
+    </>
+  );
+});
+
 export const flowNodeTypes = {
   trigger: TriggerFlowNode,
   notify: NotifyFlowNode,
   run: RunFlowNode,
+  wait: WaitFlowNode,
 };
