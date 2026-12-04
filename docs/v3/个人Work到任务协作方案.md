@@ -237,7 +237,7 @@
 |---|---|---|
 | workteam CLI 会话 | 查询/管理；消息只读 | 已加 `workteam session list/get/create/update/messages`（messages 只读） |
 | 上下文注入 | 厚个人 / 薄群聊与任务 + CLI 自查 | 个人 Work 厚上下文；群聊 `@` / 任务执行薄注入 `session_id`/`task_id`；Sidechat 带范围材料 |
-| 内置 Work | 指引 + a2ui + 完整 mc + CLI | 路由 `chat/view/work`；检索走 `work`+CLI，看板走 `view`；内置 a2ui/guidance/workteam-cli 技能；CLI 凭调用方身份 |
+| 内置 Work | 指引 + a2ui + 完整 mc + CLI | 个人 Work 单一 agent loop（`Run`）；看板由 a2ui/a2ui-standard 技能在 loop 内输出 A2UI；不再走 `chat/view/work` 旁路路由；CLI 凭调用方身份 |
 | S2 @ 同会话 | 拉人/智能体进当前会话并保留历史 | Work 内 `@` 将当前会话打开为协作 room（复制历史、写入 `room_id`），不再另开 agent-chat/空白房 |
 | 其他智能体 | 同一套 CLI | 共用 `workteam`；内置 `multica-sessions` 技能；群聊派发带 session 自查提示 |
 | 首页智能体创建 | 故事 6 | 已走 `generateTaskDraft` 真起草，确认后落库；`suppress_run` 按负责人类型 |

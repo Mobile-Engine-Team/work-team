@@ -48,7 +48,7 @@ func (h *Handler) RunBuiltinTasks(ctx context.Context) {
 		case <-ticker.C:
 		}
 		_, _ = h.DB.Exec(ctx, `UPDATE agent_task_queue q SET status='failed',error='运行超时或服务重启，请在任务页重试',completed_at=now()
-            FROM workspace_work w WHERE q.agent_id=w.id AND q.runtime_id=w.id AND q.status='running' AND q.started_at<now()-interval '3 minutes'`)
+            FROM workspace_work w WHERE q.agent_id=w.id AND q.runtime_id=w.id AND q.status='running' AND q.started_at<now()-make_interval(secs => $1)`, int(mobilework.TurnTimeout().Seconds()))
 		limit := h.workAgentConcurrency(ctx, "")
 		if int(inflight.Load()) >= limit {
 			continue
@@ -86,7 +86,7 @@ func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 	m, err := h.getWorkspaceMember(ctx, uid, ws)
 	var answer string
 	if err == nil && m.Role != "guest" && prompt != "" {
-		run, cancel := context.WithTimeout(ctx, 180*time.Second)
+		run, cancel := context.WithTimeout(ctx, mobilework.TurnTimeout())
 		var instructions string
 		instructions, err = h.textAgentInstructions(run, agentID, ws, uid)
 		var projectID string

@@ -18,8 +18,8 @@ import (
 )
 
 // Recovery must never steal an attempt while its bounded execution is alive.
-const roomWorkTimeout = 180 * time.Second
-const roomWorkLease = roomWorkTimeout + 30*time.Second
+func roomWorkTimeout() time.Duration { return mobilework.TurnTimeout() }
+func roomWorkLease() time.Duration   { return roomWorkTimeout() + 30*time.Second }
 
 const claimRoomWork = `WITH next AS (
     SELECT message_id FROM collaboration_work WHERE status='queued' OR (status='running' AND updated_at<now()-make_interval(secs => $1))
@@ -94,7 +94,7 @@ func (h *Handler) RunRoomWork(ctx context.Context) {
 		var msg, ws, uid, prompt string
 		var room pgtype.UUID
 		var attempt int
-		err := h.DB.QueryRow(ctx, claimRoomWork, roomWorkLease.Seconds()).Scan(&msg, &ws, &uid, &room, &prompt, &attempt)
+		err := h.DB.QueryRow(ctx, claimRoomWork, roomWorkLease().Seconds()).Scan(&msg, &ws, &uid, &room, &prompt, &attempt)
 		if err != nil {
 			timer.Reset(1500 * time.Millisecond)
 			continue
@@ -109,7 +109,7 @@ func (h *Handler) RunRoomWork(ctx context.Context) {
 }
 
 func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room pgtype.UUID, prompt string, attempt int) {
-	run, cancel := context.WithTimeout(ctx, roomWorkTimeout)
+	run, cancel := context.WithTimeout(ctx, roomWorkTimeout())
 	defer cancel()
 	m, err := h.getWorkspaceMember(run, uid, ws)
 	var answer string

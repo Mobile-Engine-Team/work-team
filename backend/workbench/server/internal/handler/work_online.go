@@ -133,8 +133,8 @@ func (h *Handler) dispatchWork(ctx context.Context, ws, kind, instructions, inpu
 	return h.awaitWork(ctx, ws, kind, instructions, input, prompt, nil, nil)
 }
 func (h *Handler) awaitWork(ctx context.Context, ws, kind, instructions, input, prompt string, check func() error, partial func(string) error) (string, error) {
-	// Local MC turns often run many tool calls; 3m was aborting mid-run.
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	// Coding turns can run for hours; keep the online wait aligned with TurnTimeout.
+	ctx, cancel := context.WithTimeout(ctx, mobilework.TurnTimeout())
 	defer cancel()
 	member, ok := ctx.Value(workMemberKey{}).(db.Member)
 	if !ok || uuidToString(member.WorkspaceID) != ws {
@@ -172,7 +172,7 @@ func (h *Handler) awaitWork(ctx context.Context, ws, kind, instructions, input, 
 		return "", e
 	}
 	var task db.AgentTaskQueue
-	e = h.DB.QueryRow(ctx, `WITH t AS(INSERT INTO agent_task_queue(agent_id,runtime_id,initiator_user_id,originator_user_id,accountable_user_id,originator_source,context) SELECT a.id,r.id,$3,$3,$3,'direct_human','{"type":"workbench_turn"}'::jsonb`+memberOnlineBinding+` RETURNING id,runtime_id,agent_id), packet AS(INSERT INTO work_daemon_input(task_id,body,expires_at) SELECT id,$2::jsonb,now()+interval '12 minutes' FROM t) SELECT id,runtime_id,agent_id FROM t`, ws, raw, member.UserID).Scan(&task.ID, &task.RuntimeID, &task.AgentID)
+	e = h.DB.QueryRow(ctx, `WITH t AS(INSERT INTO agent_task_queue(agent_id,runtime_id,initiator_user_id,originator_user_id,accountable_user_id,originator_source,context) SELECT a.id,r.id,$3,$3,$3,'direct_human','{"type":"workbench_turn"}'::jsonb`+memberOnlineBinding+` RETURNING id,runtime_id,agent_id), packet AS(INSERT INTO work_daemon_input(task_id,body,expires_at) SELECT id,$2::jsonb,now()+make_interval(secs => $4) FROM t) SELECT id,runtime_id,agent_id FROM t`, ws, raw, member.UserID, int(mobilework.PacketTTL().Seconds())).Scan(&task.ID, &task.RuntimeID, &task.AgentID)
 	if e != nil {
 		return "", errors.New("Work 未绑定在线的 mc 执行端，或无法提交任务")
 	}

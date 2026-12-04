@@ -9,7 +9,7 @@ import (
 )
 
 func TestRoomWorkLeaseDoesNotStealLiveCompletion(t *testing.T) {
-	if roomWorkLease <= roomWorkTimeout {
+	if roomWorkLease() <= roomWorkTimeout() {
 		t.Fatal("recovery lease must exceed bounded execution")
 	}
 	ctx := context.Background()
@@ -33,13 +33,13 @@ INSERT INTO collaboration_work SELECT id,'running',1,now()-interval '139 seconds
 	claim := func() (int, error) {
 		var msg, ws, uid, room, prompt string
 		var attempt int
-		err := tx.QueryRow(ctx, claimRoomWork, roomWorkLease.Seconds()).Scan(&msg, &ws, &uid, &room, &prompt, &attempt)
+		err := tx.QueryRow(ctx, claimRoomWork, roomWorkLease().Seconds()).Scan(&msg, &ws, &uid, &room, &prompt, &attempt)
 		return attempt, err
 	}
 	if _, err = claim(); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("139-second live attempt was stolen: %v", err)
 	}
-	_, err = tx.Exec(ctx, "UPDATE collaboration_work SET updated_at=now()-make_interval(secs => $1)", roomWorkLease.Seconds()+1)
+	_, err = tx.Exec(ctx, "UPDATE collaboration_work SET updated_at=now()-make_interval(secs => $1)", roomWorkLease().Seconds()+1)
 	if err != nil {
 		t.Fatal(err)
 	}

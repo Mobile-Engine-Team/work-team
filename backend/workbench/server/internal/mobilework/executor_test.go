@@ -239,11 +239,8 @@ func TestMobileWorkNativeCLI(t *testing.T) {
 		}
 		messages, _ := json.Marshal(body["messages"])
 		answer := `{"kind":"chat","markdown":"**回路验证**"}`
-		if strings.Contains(string(messages), "读取协作空间的真实任务") {
+		if strings.Contains(string(messages), "读取协作空间的真实任务") || strings.Contains(string(messages), "生成数据看板") {
 			answer = `{"kind":"work","markdown":""}`
-		}
-		if strings.Contains(string(messages), "生成数据看板") {
-			answer = `{"kind":"view","markdown":""}`
 		}
 		if !strings.Contains(string(messages), "MobileWork 的默认助手 Work") {
 			t.Error("Work instructions did not reach the model (unexpected auxiliary request)")
@@ -260,7 +257,9 @@ func TestMobileWorkNativeCLI(t *testing.T) {
 	}))
 	defer server.Close()
 	configureMobileWorkTest(t, binary, server.URL+"/v1")
-	for _, tc := range []struct{ prompt, kind string }{{"请记住我喜欢简洁的回复", "chat"}, {"读取协作空间的真实任务", "work"}, {"生成数据看板", "view"}} {
+	// Compatibility router: boards/coding map to work; chat stays chat. Personal
+	// workbench no longer uses this router for the main path.
+	for _, tc := range []struct{ prompt, kind string }{{"请记住我喜欢简洁的回复", "chat"}, {"读取协作空间的真实任务", "work"}, {"生成数据看板", "work"}} {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		turn, err := Conversation(ctx, "用户的个人偏好：简洁", tc.prompt, "")
 		cancel()
