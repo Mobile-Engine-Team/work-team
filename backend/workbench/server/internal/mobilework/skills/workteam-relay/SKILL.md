@@ -1,0 +1,57 @@
+---
+name: workteam-relay
+description: 用 workteam relay CLI 创建/管理小队自动任务（触发→通知或请求执行）。
+allowed-tools: Bash(workteam relay *)
+---
+
+# workteam-relay
+
+在**智能体小队**上配置自动任务：监听群消息/任务事实，命中后通知人或请求智能体执行。
+
+命令入口：`workteam relay …`（与 `workteam` 同二进制）。
+
+## 何时使用
+
+用户说「给某小队建自动任务 / 询价就让助手回复 / 状态变更就通知我」等时用本技能。
+不要用本技能发送聊天消息；消息仍只读（`session messages`）。
+
+## 对话创建流程
+
+1. 问清：挂哪个小队（squad id）、听什么（触发+筛选）、谁做、做什么；若是「请求执行」必须拿到提示词。
+2. 调用创建命令（见下）。
+3. 回复里给出自动化 id，并提示可在「小队 → 自动任务」查看/改画布。
+
+## 命令
+
+```text
+workteam relay list [--squad <id>]
+workteam relay get <id>
+workteam relay create --squad <id> --title ... \
+  --trigger room.message_created|comment.created|issue.status_changed|issue.assignee_changed|task.completed|task.failed \
+  [--keyword ...] [--room ...] [--issue ...] \
+  --action run|notify \
+  [--agent <id>|--subject-type squad_leader] [--prompt ...] \
+  [--member <user_id>] [--message ...]
+workteam relay update <id> --revision N [--title ...]
+workteam relay enable <id>
+workteam relay disable <id>
+workteam relay runs <id>
+workteam relay delete <id>
+```
+
+## 硬边界
+
+- 不能对人配置 `--action run`（服务端会拒绝）。
+- `--action run` 必须有 `--prompt`。
+- 鉴权 = 当前调用身份；只能改自己有权管理的小队自动任务。
+- 危险操作（删除 / 对生产群挂执行）先向用户确认。
+
+## 触发短名单（P0）
+
+| 产品说法 | `--trigger` |
+|---|---|
+| 群新消息 | `room.message_created` |
+| 任务新评论 | `comment.created` |
+| 状态变更 | `issue.status_changed` |
+| 负责人变更 | `issue.assignee_changed` |
+| 执行成功/失败 | `task.completed` / `task.failed` |

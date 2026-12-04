@@ -1,0 +1,65 @@
+package relay
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestValidateGraphRequiresPromptOnRun(t *testing.T) {
+	raw := []byte(`{"nodes":[{"id":"t1","type":"trigger","config":{"event":"room.message_created"}},{"id":"a1","type":"run","config":{"agent_id":"x","prompt":""}}],"edges":[{"from":"t1","to":"a1"}]}`)
+	g, err := ParseGraph(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateGraph(g); err == nil {
+		t.Fatal("expected prompt validation error")
+	}
+}
+
+func TestValidateGraphRejectsMemberRun(t *testing.T) {
+	g := Graph{
+		Nodes: []Node{
+			{ID: "t1", Type: "trigger", Config: map[string]any{"event": FactRoomMessage}},
+			{ID: "a1", Type: "run", Config: map[string]any{"subject_type": "member", "agent_id": "u1", "prompt": "hi"}},
+		},
+		Edges: []Edge{{From: "t1", To: "a1"}},
+	}
+	if err := ValidateGraph(g); err == nil {
+		t.Fatal("expected member+run rejection")
+	}
+}
+
+func TestMatchKeyword(t *testing.T) {
+	n := Node{Type: "trigger", Config: map[string]any{"event": FactRoomMessage, "keyword": "询价"}}
+	ok := MatchTrigger(n, Fact{Type: FactRoomMessage, Payload: map[string]any{"content": "客户询价一下"}})
+	if !ok {
+		t.Fatal("expected keyword match")
+	}
+	if MatchTrigger(n, Fact{Type: FactRoomMessage, Payload: map[string]any{"content": "你好"}}) {
+		t.Fatal("expected keyword miss")
+	}
+}
+
+func TestFlatCreateRoundTrip(t *testing.T) {
+	g := Graph{
+		Nodes: []Node{
+			{ID: "t1", Type: "trigger", Config: map[string]any{"event": FactRoomMessage, "keyword": "询价"}},
+			{ID: "a1", Type: "run", Config: map[string]any{"subject_type": "squad_leader", "prompt": "按报价模板回复"}},
+		},
+		Edges: []Edge{{From: "t1", To: "a1"}},
+	}
+	if err := ValidateGraph(g); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseGraph(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ActionNodesInOrder(parsed)) != 1 {
+		t.Fatalf("actions=%d", len(ActionNodesInOrder(parsed)))
+	}
+}

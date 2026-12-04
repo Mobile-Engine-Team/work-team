@@ -1,0 +1,261 @@
+package relay
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/pkg/dbid"
+)
+
+// DB is the subset of pgxpool.Pool / handler dbExecutor used by relay.
+type DB interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+type Automation struct {
+	ID          string          `json:"id"`
+	WorkspaceID string          `json:"workspace_id"`
+	SquadID     string          `json:"squad_id"`
+	Title       string          `json:"title"`
+	Enabled     bool            `json:"enabled"`
+	GraphJSON   json.RawMessage `json:"graph_json"`
+	CreatedBy   string          `json:"created_by"`
+	Revision    int             `json:"revision"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+}
+
+type Run struct {
+	ID           string          `json:"id"`
+	AutomationID string          `json:"automation_id"`
+	WorkspaceID  string          `json:"workspace_id"`
+	TriggerFact  json.RawMessage `json:"trigger_fact"`
+	Status       string          `json:"status"`
+	SkipReason   string          `json:"skip_reason"`
+	StartedAt    *time.Time      `json:"started_at,omitempty"`
+	FinishedAt   *time.Time      `json:"finished_at,omitempty"`
+	CreatedAt    time.Time       `json:"created_at"`
+}
+
+type Store struct {
+	DB DB
+}
+
+func (s *Store) List(ctx context.Context, workspace, squad string) ([]Automation, error) {
+	var (
+		rows pgx.Rows
+		err  error
+	)
+	if squad == "" {
+		rows, err = s.DB.Query(ctx, `SELECT id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at
+			FROM relay_automation WHERE workspace_id=$1 ORDER BY updated_at DESC`, workspace)
+	} else {
+		rows, err = s.DB.Query(ctx, `SELECT id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at
+			FROM relay_automation WHERE workspace_id=$1 AND squad_id=$2 ORDER BY updated_at DESC`, workspace, squad)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Automation
+	for rows.Next() {
+		a, err := scanAuto(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Get(ctx context.Context, workspace, id string) (Automation, error) {
+	row := s.DB.QueryRow(ctx, `SELECT id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at
+		FROM relay_automation WHERE workspace_id=$1 AND id=$2`, workspace, id)
+	return scanAuto(row)
+}
+
+func (s *Store) Create(ctx context.Context, a Automation) (Automation, error) {
+	if a.ID == "" {
+		a.ID = uuidToString(dbid.NewV7())
+	}
+	err := s.DB.QueryRow(ctx, `INSERT INTO relay_automation(id,workspace_id,squad_id,title,enabled,graph_json,created_by)
+		VALUES($1,$2,$3,$4,$5,$6,$7)
+		RETURNING id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at`,
+		a.ID, a.WorkspaceID, a.SquadID, a.Title, a.Enabled, a.GraphJSON, a.CreatedBy).Scan(
+		&a.ID, &a.WorkspaceID, &a.SquadID, &a.Title, &a.Enabled, &a.GraphJSON, &a.CreatedBy, &a.Revision, &a.CreatedAt, &a.UpdatedAt)
+	return a, err
+}
+
+func (s *Store) Update(ctx context.Context, workspace, id string, title string, enabled *bool, graph json.RawMessage, revision int) (Automation, error) {
+	row := s.DB.QueryRow(ctx, `UPDATE relay_automation SET
+		title=COALESCE(NULLIF($3,''),title),
+		enabled=COALESCE($4,enabled),
+		graph_json=COALESCE($5,graph_json),
+		revision=revision+1,
+		updated_at=now()
+		WHERE workspace_id=$1 AND id=$2 AND revision=$6
+		RETURNING id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at`,
+		workspace, id, title, enabled, nullJSON(graph), revision)
+	return scanAuto(row)
+}
+
+func (s *Store) Delete(ctx context.Context, workspace, id string) error {
+	tag, err := s.DB.Exec(ctx, `DELETE FROM relay_automation WHERE workspace_id=$1 AND id=$2`, workspace, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
+func (s *Store) ListEnabled(ctx context.Context, workspace string) ([]Automation, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id,workspace_id,squad_id,title,enabled,graph_json,created_by,revision,created_at,updated_at
+		FROM relay_automation WHERE workspace_id=$1 AND enabled ORDER BY updated_at DESC`, workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Automation
+	for rows.Next() {
+		a, err := scanAuto(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) InsertOutbox(ctx context.Context, workspace, factType string, payload any) error {
+	raw, _ := json.Marshal(payload)
+	_, err := s.DB.Exec(ctx, `INSERT INTO relay_outbox(workspace_id,fact_type,payload) VALUES($1,$2,$3)`, workspace, factType, raw)
+	return err
+}
+
+func (s *Store) ClaimOutbox(ctx context.Context, limit int) ([]struct {
+	ID          string
+	WorkspaceID string
+	FactType    string
+	Payload     json.RawMessage
+}, error) {
+	rows, err := s.DB.Query(ctx, `WITH due AS (
+		SELECT id FROM relay_outbox WHERE processed_at IS NULL ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT $1
+	), done AS (
+		UPDATE relay_outbox o SET processed_at=now() FROM due WHERE o.id=due.id
+		RETURNING o.id,o.workspace_id,o.fact_type,o.payload
+	) SELECT id,workspace_id,fact_type,payload FROM done`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []struct {
+		ID          string
+		WorkspaceID string
+		FactType    string
+		Payload     json.RawMessage
+	}
+	for rows.Next() {
+		var row struct {
+			ID          string
+			WorkspaceID string
+			FactType    string
+			Payload     json.RawMessage
+		}
+		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.FactType, &row.Payload); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateRun(ctx context.Context, automationID, workspace string, fact Fact, status, reason string) (Run, error) {
+	raw, _ := json.Marshal(fact)
+	var r Run
+	now := time.Now().UTC()
+	var finished any
+	if status != "running" && status != "queued" {
+		finished = now
+	}
+	err := s.DB.QueryRow(ctx, `INSERT INTO relay_automation_run(automation_id,workspace_id,trigger_fact,status,skip_reason,started_at,finished_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7)
+		RETURNING id,automation_id,workspace_id,trigger_fact,status,skip_reason,started_at,finished_at,created_at`,
+		automationID, workspace, raw, status, reason, now, finished).Scan(
+		&r.ID, &r.AutomationID, &r.WorkspaceID, &r.TriggerFact, &r.Status, &r.SkipReason, &r.StartedAt, &r.FinishedAt, &r.CreatedAt)
+	return r, err
+}
+
+func (s *Store) FinishRun(ctx context.Context, id, status, reason string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE relay_automation_run SET status=$2,skip_reason=$3,finished_at=now() WHERE id=$1`, id, status, reason)
+	return err
+}
+
+func (s *Store) ListRuns(ctx context.Context, automationID string, limit int) ([]Run, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := s.DB.Query(ctx, `SELECT id,automation_id,workspace_id,trigger_fact,status,skip_reason,started_at,finished_at,created_at
+		FROM relay_automation_run WHERE automation_id=$1 ORDER BY created_at DESC LIMIT $2`, automationID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Run
+	for rows.Next() {
+		var r Run
+		if err := rows.Scan(&r.ID, &r.AutomationID, &r.WorkspaceID, &r.TriggerFact, &r.Status, &r.SkipReason, &r.StartedAt, &r.FinishedAt, &r.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+type scannable interface {
+	Scan(dest ...any) error
+}
+
+func scanAuto(row scannable) (Automation, error) {
+	var a Automation
+	err := row.Scan(&a.ID, &a.WorkspaceID, &a.SquadID, &a.Title, &a.Enabled, &a.GraphJSON, &a.CreatedBy, &a.Revision, &a.CreatedAt, &a.UpdatedAt)
+	return a, err
+}
+
+func nullJSON(raw json.RawMessage) any {
+	if len(raw) == 0 {
+		return nil
+	}
+	return raw
+}
+
+func uuidToString(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	b := id.Bytes
+	return formatUUID(b)
+}
+
+func formatUUID(b [16]byte) string {
+	const hex = "0123456789abcdef"
+	out := make([]byte, 36)
+	i := 0
+	for idx, v := range b {
+		if idx == 4 || idx == 6 || idx == 8 || idx == 10 {
+			out[i] = '-'
+			i++
+		}
+		out[i] = hex[v>>4]
+		out[i+1] = hex[v&0x0f]
+		i += 2
+	}
+	return string(out)
+}

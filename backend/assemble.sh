@@ -64,6 +64,17 @@ path = server / "cmd/server/router.go"
 source = replace_once(path.read_text(), 'r.Post("/api/workbench/conversations", h.WorkbenchConversation)', '''r.Post("/api/workbench/conversations", h.WorkbenchConversation)
             r.Get("/api/workbench/conversations/{id}", h.WorkConversationSettings)
             r.Put("/api/workbench/conversations/{id}", h.WorkConversationSettings)''')
+# Relay routes are also in backend.patch; keep assemble idempotent if patch already applied them.
+if 'relay/automations' not in source:
+    source = replace_once(source, 'r.Post("/api/workbench/squad-room/{id}", h.SquadRoom)', '''r.Post("/api/workbench/squad-room/{id}", h.SquadRoom)
+            r.Get("/api/workbench/relay/automations", h.RelayAutomations)
+            r.Post("/api/workbench/relay/automations", h.RelayAutomations)
+            r.Get("/api/workbench/relay/automations/{id}", h.RelayAutomations)
+            r.Put("/api/workbench/relay/automations/{id}", h.RelayAutomations)
+            r.Patch("/api/workbench/relay/automations/{id}", h.RelayAutomations)
+            r.Delete("/api/workbench/relay/automations/{id}", h.RelayAutomations)
+            r.Post("/api/workbench/relay/automations/{id}/trigger", h.RelayAutomationTrigger)
+            r.Get("/api/workbench/relay/automations/{id}/runs", h.RelayAutomationRuns)''')
 path.write_text(source)
 
 # Multica only falls back to macOS ChatGPT/Codex.app bundles for Codex. Windows

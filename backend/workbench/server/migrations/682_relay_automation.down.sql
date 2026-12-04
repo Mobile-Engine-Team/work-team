@@ -1,0 +1,11 @@
+DROP TRIGGER IF EXISTS relay_task_outbox ON agent_task_queue;
+DROP FUNCTION IF EXISTS relay_emit_task_status();
+DROP TRIGGER IF EXISTS relay_issue_outbox ON issue;
+DROP FUNCTION IF EXISTS relay_emit_issue_change();
+DROP TRIGGER IF EXISTS relay_comment_outbox ON comment;
+DROP FUNCTION IF EXISTS relay_emit_comment();
+DROP TRIGGER IF EXISTS relay_room_message_outbox ON collaboration_message;
+DROP FUNCTION IF EXISTS relay_emit_room_message();
+DROP TABLE IF EXISTS relay_outbox;
+DROP TABLE IF EXISTS relay_automation_run;
+DROP TABLE IF EXISTS relay_automation;

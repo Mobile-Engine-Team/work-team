@@ -2,7 +2,7 @@ diff --git a/server/cmd/server/main.go b/server/cmd/server/main.go
 index 3d985ab..5605cd8 100644
 --- a/server/cmd/server/main.go
 +++ b/server/cmd/server/main.go
-@@ -729,6 +729,12 @@ func main() {
+@@ -729,6 +729,13 @@ func main() {
  	// Start background workers.
  	sweepCtx, sweepCancel := context.WithCancel(context.Background())
  	go h.WorkbenchPi.Warmup(sweepCtx)
@@ -12,6 +12,7 @@ index 3d985ab..5605cd8 100644
 +	go h.RunBuiltinTasks(sweepCtx)
 +	go h.RunHistoryCommentAgents(sweepCtx)
 +	go h.RunMemberReminders(sweepCtx)
++	go h.RunRelayWorker(sweepCtx)
  	autopilotCtx, autopilotCancel := context.WithCancel(context.Background())
  	telemetryWorker := selfhosttelemetry.New(pool, version, telemetryConfig, slog.Default())
  	// Reuse the router's services here. In particular, the router wires the
@@ -45,7 +46,7 @@ index bb8bdc5..1be7b48 100644
  		r.Post("/api/invitations/{id}/accept", h.AcceptInvitation)
  		r.Post("/api/invitations/{id}/decline", h.DeclineInvitation)
  		r.Post("/api/share-links/join", h.JoinByShareLink)
-@@ -2230,15 +2231,78 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
+@@ -2230,15 +2231,86 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
  				})
  			})
  
@@ -62,6 +63,14 @@ index bb8bdc5..1be7b48 100644
 +			r.Put("/api/workbench/issues/{id}/labels", h.ReplaceTaskLabels)
 +			r.Get("/api/workbench/search", h.SearchWorkspace)
 +			r.Post("/api/workbench/squad-room/{id}", h.SquadRoom)
++			r.Get("/api/workbench/relay/automations", h.RelayAutomations)
++			r.Post("/api/workbench/relay/automations", h.RelayAutomations)
++			r.Get("/api/workbench/relay/automations/{id}", h.RelayAutomations)
++			r.Put("/api/workbench/relay/automations/{id}", h.RelayAutomations)
++			r.Patch("/api/workbench/relay/automations/{id}", h.RelayAutomations)
++			r.Delete("/api/workbench/relay/automations/{id}", h.RelayAutomations)
++			r.Post("/api/workbench/relay/automations/{id}/trigger", h.RelayAutomationTrigger)
++			r.Get("/api/workbench/relay/automations/{id}/runs", h.RelayAutomationRuns)
 +			r.Get("/api/workbench/input-files/{id}", h.WorkInputFile)
 +			r.Get("/api/workbench/files", h.WorkspaceFiles)
 +			r.Get("/api/workbench/artifacts/{id}", h.WorkArtifact)
