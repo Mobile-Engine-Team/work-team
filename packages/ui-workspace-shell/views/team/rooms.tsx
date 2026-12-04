@@ -7,7 +7,7 @@ import {
   useComposerMaxChars,
 } from "./collapsible-answer";
 import { ConversationComposer, ConversationTools, ConversationSendGlyph } from "./conversation-composer";
-import {MessageCircle, MessageSquare, Network, ListTodo, Users as MemberIcon} from "lucide-react";
+import {Download, MessageCircle, MessageSquare, Network, ListTodo, Users as MemberIcon, ZoomIn, ZoomOut} from "lucide-react";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { ArrowLeft, ArrowUpRight, AtSign, Bot, ChevronRight, Copy, CornerDownRight, FileText, Folder, Link2, Pencil, Plus, Search, Settings, Users, X } from "../icons";
 import {RoomTaskComposer} from "./room-task";
@@ -19,7 +19,8 @@ import {useRoomRead} from "./room-read";
 import {locate, messageExcerpt} from "./relations";
 import {readAttachment} from "../workbench/composer-files";
 import { SidePanel } from "./work-tools";
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
@@ -53,6 +54,86 @@ function isImageName(name:string){
   return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
 }
 
+function RoomImageViewer({url,name,onClose}:{url:string;name:string;onClose:()=>void}){
+  const [scale,setScale]=useState(1);
+  const [offset,setOffset]=useState({x:0,y:0});
+  const drag=useRef<{x:number;y:number;ox:number;oy:number}|null>(null);
+  const clamp=(value:number)=>Math.min(5,Math.max(0.5,value));
+  const zoomBy=(delta:number)=>setScale(current=>{
+    const next=clamp(Number((current+delta).toFixed(2)));
+    if(next<=1) setOffset({x:0,y:0});
+    return next;
+  });
+  useEffect(()=>{
+    const previous=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    const onKey=(e:KeyboardEvent)=>{
+      if(e.key==="Escape") onClose();
+      if(e.key==="+"||e.key==="=") setScale(current=>Math.min(5,Number((current+0.2).toFixed(2))));
+      if(e.key==="-"||e.key==="_") setScale(current=>{
+        const next=Math.max(0.5,Number((current-0.2).toFixed(2)));
+        if(next<=1) setOffset({x:0,y:0});
+        return next;
+      });
+      if(e.key==="0"){setScale(1);setOffset({x:0,y:0});}
+    };
+    window.addEventListener("keydown",onKey);
+    return ()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",onKey);};
+  },[onClose]);
+  const onWheel=(e:ReactWheelEvent)=>{
+    e.preventDefault();
+    zoomBy(e.deltaY<0?0.15:-0.15);
+  };
+  const onPointerDown=(e:ReactPointerEvent<HTMLDivElement>)=>{
+    if(scale<=1) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};
+  };
+  const onPointerMove=(e:ReactPointerEvent<HTMLDivElement>)=>{
+    if(!drag.current) return;
+    setOffset({
+      x:drag.current.ox+(e.clientX-drag.current.x),
+      y:drag.current.oy+(e.clientY-drag.current.y),
+    });
+  };
+  const endDrag=()=>{drag.current=null;};
+  return createPortal(
+    <div className="room-image-viewer" role="dialog" aria-modal="true" aria-label={"预览 "+name} onClick={onClose} onWheel={onWheel}>
+      <header className="room-image-viewer-bar" onClick={e=>e.stopPropagation()}>
+        <strong title={name}>{name}</strong>
+        <div className="room-image-viewer-actions">
+          <button type="button" aria-label="缩小" onClick={()=>zoomBy(-0.2)}><ZoomOut size={18}/></button>
+          <button type="button" aria-label="放大" onClick={()=>zoomBy(0.2)}><ZoomIn size={18}/></button>
+          <a href={url} download={name} aria-label="下载原图"><Download size={18}/></a>
+          <button type="button" aria-label="关闭" onClick={onClose}><X size={18}/></button>
+        </div>
+      </header>
+      <div
+        className="room-image-viewer-stage"
+        data-zoomed={scale>1?"":undefined}
+        onClick={e=>e.stopPropagation()}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+      >
+        <img
+          src={url}
+          alt={name}
+          draggable={false}
+          style={{transform:`translate(${offset.x}px, ${offset.y}px) scale(${scale})`}}
+          onDoubleClick={()=>{
+            if(scale>1){setScale(1);setOffset({x:0,y:0});}
+            else setScale(2);
+          }}
+        />
+      </div>
+      <p className="room-image-viewer-hint">滚轮缩放 · 双击放大/还原 · Esc 关闭</p>
+    </div>,
+    document.body,
+  );
+}
+
 function RoomImage({id,name,workspace}:{id:string;name:string;workspace:string}){
   const [url,setUrl]=useState("");
   const [open,setOpen]=useState(false);
@@ -69,13 +150,7 @@ function RoomImage({id,name,workspace}:{id:string;name:string;workspace:string})
     <button type="button" className="room-image" aria-label={"预览 "+name} onClick={()=>setOpen(true)}>
       <img src={url} alt={name}/>
     </button>
-    {open && <Modal title={name} onClose={()=>setOpen(false)}>
-      <div className="room-image-lightbox"><img src={url} alt={name}/></div>
-      <div className="team-actions">
-        <a href={url} download={name}>下载原图</a>
-        <Action onClick={()=>setOpen(false)}>关闭</Action>
-      </div>
-    </Modal>}
+    {open && <RoomImageViewer url={url} name={name} onClose={()=>setOpen(false)}/>}
   </>;
 }
 
@@ -680,7 +755,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     const end=mentionRange.current?.end ?? el?.selectionEnd ?? start;
     const before=content.slice(0,start);
     if(option.kind==="task" && option.issue){
-      const card="【任务："+option.issue.title+"】(#/team/"+workspace.slug+"/issue/"+option.issue.id+")";
+      const card="[【任务："+option.issue.title+"】](#/team/"+workspace.slug+"/issue/"+option.issue.id+")";
       const prefix=before+(before && !/\s$/.test(before) ? " " : "")+card+" ";
       setContent(prefix+content.slice(end));
       setMention("");

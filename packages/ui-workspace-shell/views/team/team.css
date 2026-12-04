@@ -553,6 +553,35 @@
   padding: 2px 4px;
   border-radius: 4px;
 }
+.team-task-mention,
+.team-app-link {
+  color: var(--mw-brand);
+  text-decoration: none;
+  cursor: pointer;
+}
+.team-task-mention {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin: 0 2px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--mw-brand) 22%, var(--mw-divider));
+  border-radius: 999px;
+  background: var(--mw-row-active-bg);
+  font-weight: 500;
+  line-height: 20px;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+.team-task-mention:hover,
+.team-app-link:hover {
+  text-decoration: underline;
+}
+.team-task-mention:focus-visible,
+.team-app-link:focus-visible {
+  outline: 2px solid var(--mw-brand);
+  outline-offset: 2px;
+}
 .team-reply-target {
   display: flex;
   align-items: center;
