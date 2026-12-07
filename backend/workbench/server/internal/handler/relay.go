@@ -26,14 +26,56 @@ func (h *Handler) RunRelayWorker(ctx context.Context) {
 	h.relayEngine().RunLoop(ctx)
 }
 
+// relayReadAccess allows human members and Work CLI task tokens to GET
+// automations. Writes still go through benchAccess (human-only).
+func (h *Handler) relayReadAccess(w http.ResponseWriter, r *http.Request) (db.Member, bool) {
+	ws := h.resolveWorkspaceID(r)
+	m, ok := h.requireWorkspaceMember(w, r, ws, "workspace not found")
+	if !ok {
+		return m, false
+	}
+	if m.Role == "guest" {
+		writeError(w, 403, "工作台仅对工作区成员开放")
+		return m, false
+	}
+	actor, _ := h.resolveActor(r, requestUserID(r), ws)
+	if actor == "member" {
+		return m, true
+	}
+	if r.Method != http.MethodGet || r.Header.Get("X-Actor-Source") != "task_token" {
+		writeError(w, 403, "自动任务只读访问需要有效任务身份")
+		return m, false
+	}
+	agent, ok := parseUUIDOrBadRequest(w, r.Header.Get("X-Agent-ID"), "agent")
+	if !ok {
+		return m, false
+	}
+	if _, ok := parseUUIDOrBadRequest(w, r.Header.Get("X-Task-ID"), "task"); !ok {
+		return m, false
+	}
+	a, err := h.Queries.GetAgent(r.Context(), agent)
+	if err != nil || uuidToString(a.WorkspaceID) != uuidToString(m.WorkspaceID) || a.ArchivedAt.Valid {
+		writeError(w, 403, "智能体已无自动任务读取权限")
+		return m, false
+	}
+	return m, true
+}
+
 // RelayAutomations handles list/create under /api/workbench/relay/automations
 // and get/update/delete/trigger/runs under /api/workbench/relay/automations/{id}.
 func (h *Handler) RelayAutomations(w http.ResponseWriter, r *http.Request) {
-	m, ok := h.benchAccess(w, r)
+	id := chi.URLParam(r, "id")
+	read := r.Method == http.MethodGet
+	var m db.Member
+	var ok bool
+	if read {
+		m, ok = h.relayReadAccess(w, r)
+	} else {
+		m, ok = h.benchAccess(w, r)
+	}
 	if !ok {
 		return
 	}
-	id := chi.URLParam(r, "id")
 	switch {
 	case id == "" && r.Method == http.MethodGet:
 		h.listRelay(w, r, m)
@@ -82,7 +124,7 @@ func (h *Handler) RelayAutomationTrigger(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handler) RelayAutomationRuns(w http.ResponseWriter, r *http.Request) {
-	m, ok := h.benchAccess(w, r)
+	m, ok := h.relayReadAccess(w, r)
 	if !ok {
 		return
 	}
