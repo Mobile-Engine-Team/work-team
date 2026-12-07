@@ -19,7 +19,7 @@ import { Failure } from "./ui";
 import { TeamSettings } from "./team-settings";
 import { useTeamPeople } from "./tasks";
 import { AvatarArtwork } from "./workspace-avatar";
-import { settingsAgentLists, settingsRuntimeList } from "./settings-scope";
+import { settingsRuntimeList } from "./settings-scope";
 import "./space-overview.css";
 function Metric({
   icon: Icon,
@@ -61,20 +61,11 @@ export function SpaceOverview({
     teamApi.listRuntimes({ workspace_id: team.id }),
   );
   const projects = useTeamQuery(["projects"], () => teamApi.listProjects());
-  const allowed = settingsAgentLists(people.agents.data || [], {
-    userId: user.id,
-    role: people.role,
-  });
-  const agents = Array.from(
-    new Map(
-      [
-        ...allowed.mine,
-        ...allowed.team,
-        ...(people.agents.data || []).filter(
-          (a) => a.system_key === "mobilework" && !!a.owner_id,
-        ),
-      ].map((a) => [a.id, a]),
-    ).values(),
+  // Trust ListAgents visibility for roster counts — same as the agents directory.
+  const agents = (people.agents.data || []).filter(
+    (a) =>
+      !a.archived_at &&
+      !(a.system_key === "mobilework" && !a.owner_id),
   );
   const squads = (people.squads.data || []).filter((s) => !s.archived_at);
   const machines = new Map<string, boolean>();

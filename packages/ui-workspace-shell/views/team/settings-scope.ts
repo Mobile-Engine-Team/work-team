@@ -5,8 +5,9 @@ import {
   type PermissionContext,
 } from "@multica/core/permissions";
 
-// Settings separates ownership from granted use; native admin inventory access
-// does not turn another member's private agent into a shared team resource.
+// Mine vs assignable-to-me. Directory inventory should NOT use `team` alone —
+// ListAgents already returns owner/admin-visible private agents; browsing the
+// roster must keep those. Use canAssignAgentToIssue only for invoke/assign.
 export function settingsAgentLists(
   agents: Agent[],
   context: PermissionContext,

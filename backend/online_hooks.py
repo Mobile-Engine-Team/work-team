@@ -101,3 +101,31 @@ else:
 '''
     wb.write_text(text[:start] + replacement + text[end:])
     print('unified personal Work onto runPersonalWorkLoop')
+
+# ListAgents / ListAllAgents / GetAgent hide kind=system. Per-member Work used
+# to be created as kind=system, so the directory never showed Work. Include
+# system_key=mobilework even if a row is still kind=system (agent-builder
+# carriers stay excluded — they are not mobilework).
+for rel, old, new in [
+    (
+        'pkg/db/queries/agent.sql',
+        "WHERE workspace_id = $1 AND archived_at IS NULL AND kind = 'user'",
+        "WHERE workspace_id = $1 AND archived_at IS NULL AND (kind = 'user' OR system_key = 'mobilework')",
+    ),
+    (
+        'pkg/db/queries/agent.sql',
+        "WHERE workspace_id = $1 AND kind = 'user'",
+        "WHERE workspace_id = $1 AND (kind = 'user' OR system_key = 'mobilework')",
+    ),
+    (
+        'pkg/db/generated/agent.sql.go',
+        "WHERE workspace_id = $1 AND archived_at IS NULL AND kind = 'user'",
+        "WHERE workspace_id = $1 AND archived_at IS NULL AND (kind = 'user' OR system_key = 'mobilework')",
+    ),
+    (
+        'pkg/db/generated/agent.sql.go',
+        "WHERE workspace_id = $1 AND kind = 'user'\\nORDER BY created_at ASC",
+        "WHERE workspace_id = $1 AND (kind = 'user' OR system_key = 'mobilework')\\nORDER BY created_at ASC",
+    ),
+]:
+    edit_if(rel, old, new)

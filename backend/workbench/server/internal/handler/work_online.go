@@ -66,13 +66,16 @@ func (h *Handler) ensureMemberWorkAgent(ctx context.Context, ws, userID string) 
 		}
 		display = fmt.Sprintf("%s（%d）", base, i+1)
 	}
+	// kind must be 'user' so ListAgents / GetAgent (kind=user only) expose each
+	// member's Work in the directory and settings. Agent-builder carriers stay
+	// kind=system and remain hidden.
 	err = h.DB.QueryRow(ctx, `
 		INSERT INTO agent(
 			workspace_id, owner_id, name, description, instructions,
 			runtime_mode, runtime_id, system_key, visibility, permission_mode, kind
 		) VALUES (
 			$1::uuid, $2, $3, '内置智能体', '根据可见材料完成工作并提供有依据的交付。',
-			'local', NULL, 'mobilework', 'workspace', 'private', 'system'
+			'local', NULL, 'mobilework', 'workspace', 'public_to', 'user'
 		) RETURNING id`, ws, user, display).Scan(&id)
 	if err != nil || !id.Valid {
 		// Concurrent create: re-read.
@@ -84,7 +87,8 @@ func (h *Handler) ensureMemberWorkAgent(ctx context.Context, ws, userID string) 
 	}
 	_, _ = h.DB.Exec(ctx, `
 		INSERT INTO agent_invocation_target(agent_id, target_type, target_id)
-		VALUES ($1, 'member', $2) ON CONFLICT DO NOTHING`, id, user)
+		VALUES ($1, 'workspace', $2::uuid), ($1, 'member', $3)
+		ON CONFLICT DO NOTHING`, id, ws, user)
 	return id, true
 }
 

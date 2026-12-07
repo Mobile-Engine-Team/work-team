@@ -6,7 +6,6 @@ import { Directory, type DirectoryItem } from "./directory";
 import { ChatEntry } from "./agent-chat";
 import { useSearchParams } from "react-router-dom";
 import {
-  settingsAgentLists,
   settingsRuntimeList,
   isWorkspaceShared,
 } from "./settings-scope";
@@ -79,20 +78,12 @@ export function TeamSettings({
   );
   const daemon = useTeamQuery(["daemon"], readTeamDaemon);
   const availableRuntimes = settingsRuntimeList(runtimes.data ?? [], user.id);
-  const agentLists = settingsAgentLists(
-    (people.agents.data ?? []).filter((a) => a.system_key !== "mobilework"),
-    {
-      userId: user.id,
-      role: people.role,
-    },
-  );
-
   const endpointOwner = runtimes.data?.find(
     (r) => r.daemon_id === daemon.data?.daemonId,
   )?.owner_id;
-  const accessible = new Set(
-    [...agentLists.mine, ...agentLists.team].map((a) => a.id),
-  );
+  // Directory inventory trusts ListAgents visibility (owner/admin see everyone's
+  // private agents; members see own + allow-listed). Do not re-filter with
+  // canAssign — that gate is for invoke/assign, not for browsing the roster.
   const agents = showArchived
     ? (archive.data || []).filter(
         (a) => a.archived_at && a.owner_id === user.id,
@@ -100,9 +91,8 @@ export function TeamSettings({
     : (people.agents.data || []).filter(
         (a) =>
           !a.archived_at &&
-          (accessible.has(a.id) ||
-            // Ownerless workspace Work is a legacy singleton; prefer per-member Work.
-            (a.system_key === "mobilework" && !!a.owner_id)),
+          // Ownerless workspace Work is a legacy singleton; prefer per-member Work.
+          !(a.system_key === "mobilework" && !a.owner_id),
       );
   const current = agents.find((a) => a.id === selected);
   const activity = useTeamQuery(["agents", "activity-30d"],
@@ -139,10 +129,17 @@ export function TeamSettings({
           : (rt?.status || a.runtime_availability) === "online"
         : workReady
       : (rt?.status || a.runtime_availability) === "online";
+    // Directory should read as "X的 Work 助手", not a raw system title.
+    const workOwner =
+      builtin && a.owner_id
+        ? a.owner_id === user.id
+          ? "我"
+          : ownerName(a.owner_id)
+        : "";
     return {
       id: a.id,
       squadCount:squadCount(a.id),
-      name: a.name,
+      name: builtin && workOwner ? `${workOwner}的 Work 助手` : a.name,
       avatar: a.avatar_url,
       description: a.description,
       owner: a.owner_id ? (a.owner_id === user.id ? "我" : ownerName(a.owner_id)) : builtin ? "系统" : ownerName(a.owner_id),
