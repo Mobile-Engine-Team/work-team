@@ -20,6 +20,7 @@ import xyflowStyles from '@xyflow/react/dist/style.css?inline'
 import spaceStyles from './views/team/space-overview.css?inline'
 import managementStyles from "./views/team/team-management.css?inline"
 import noticeStyles from "./views/team/notification-center.css?inline"
+import inboxStyles from "./views/team/inbox.css?inline"
 import homeStyles from './views/workbench/home.css?inline'
 import experienceGuideStyles from './views/workbench/experience-guide.css?inline'
 import agentChatStyles from './views/team/agent-chat.css?inline'
@@ -104,7 +105,7 @@ export function apply(ctx) {
   root.lang = 'zh-CN'
   document.title = '团队工作台'
   const style = document.createElement('style')
-  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles, experienceGuideStyles, agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles, activeModeStyles].join('\n')
+  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles, experienceGuideStyles, agentChatStyles, noticeStyles, inboxStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles, activeModeStyles].join('\n')
   document.head.append(style)
   ctx.effect(() => () => {
     style.remove()

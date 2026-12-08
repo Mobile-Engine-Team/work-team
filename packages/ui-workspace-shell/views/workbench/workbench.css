@@ -5,6 +5,185 @@
   overflow: hidden;
   background: var(--background);
 }
+.mw-module-rail {
+  flex: none;
+  width: var(--module-rail, 64px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 10px 6px 12px;
+  border-right: 1px solid color-mix(in srgb, var(--mw-divider) 80%, transparent);
+  background: color-mix(in srgb, var(--mw-home-page) 88%, #dce5f0);
+  z-index: 2;
+}
+.mw-module-rail-brand {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+.mw-module-rail-brand > span {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--mw-brand);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.mw-module-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  padding-top: 0;
+  overflow: auto;
+}
+.mw-module-rail-account {
+  position: relative;
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mw-module-rail-account > button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e8edf5;
+  color: var(--mw-gray-2);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mw-gray-5) 45%, transparent);
+}
+.mw-module-rail-account > button:hover,
+.mw-module-rail-account > button[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 1px var(--mw-brand);
+  color: var(--mw-brand);
+}
+.mw-module-rail-account > button > i {
+  font-style: normal;
+}
+.mw-module-rail-account .mw-account-menu {
+  left: calc(100% + 10px);
+  bottom: 0;
+  top: auto;
+}
+.mw-module-rail-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 2px 6px;
+  border-radius: 10px;
+  color: var(--mw-gray-3);
+  text-align: center;
+  cursor: pointer;
+}
+.mw-module-rail-label {
+  max-width: 100%;
+  padding: 0 1px;
+  font-size: 10px;
+  line-height: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mw-module-rail-item:hover {
+  color: var(--mw-gray-1);
+  background: color-mix(in srgb, #fff 55%, transparent);
+}
+.mw-module-rail-item[aria-current="page"] {
+  color: var(--mw-brand);
+  background: #fff;
+  box-shadow: 0 1px 2px #18355a0f;
+  font-weight: 500;
+}
+.mw-module-rail-item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.mw-module-rail-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+.mw-module-rail-icon > b {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f54a45;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mw-home-page) 88%, #dce5f0);
+}
+.mw-sidebar-tools {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  margin: 0;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+.mw-sidebar-tools button {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--mw-gray-3);
+}
+.mw-sidebar-tools button:hover {
+  color: var(--mw-brand);
+  background: var(--mw-row-active-bg);
+}
+.mw-sidebar-tools svg {
+  stroke-width: 1.6;
+}
+.mw-sidebar-expand {
+  position: fixed;
+  z-index: 30;
+  left: calc(var(--module-rail, 64px) + 10px);
+  top: 8px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--mw-gray-3);
+  background: var(--mw-home-page);
+  -webkit-app-region: no-drag;
+}
+.mw-sidebar-expand:hover {
+  color: var(--mw-brand);
+  background: var(--mw-row-active-bg);
+}
 .wb-sidebar {
   width: 224px;
   flex-shrink: 0;

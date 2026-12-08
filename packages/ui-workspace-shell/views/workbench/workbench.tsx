@@ -21,6 +21,7 @@ import {CreationTabs, WorkbenchTaskComposer} from "./task-composer";
 import {teamFetch} from "../team/request-transport";
 import {teamServer} from "../team/client";
 import {WorkspaceNavigation} from "./workspace-navigation";
+import {ModuleRail} from "./module-rail";
 import {SidebarResize,useSidebarWidth} from "./sidebar-resize";
 import {PersonalSettings} from "../team/preferences";
 import {WorkAction} from "./work-action";
@@ -44,7 +45,7 @@ import {
   ArrowLeft,
   RefreshCw,
   ExternalLink,
-  Trash2, Settings, UserRoundCog, ListTodo, Bot,
+  Trash2, Settings, ListTodo, Bot,
 } from "lucide-react";
 import { useTeam, useTeamQuery, text, teamApi } from "../team/client";
 import { Action, Failure, Modal } from "../team/ui";
@@ -297,6 +298,7 @@ export function WorkbenchShell({
   const accountEntry=useRef<HTMLButtonElement>(null);
   const [switchAccount,setSwitchAccount]=useState(false);
   const accountPopup=useRef<HTMLElement>(null);
+  useEffect(()=>{setAccountMenu(false)},[view]);
   useEffect(()=>{
     if(!accountMenu) return;
     function dismiss(event:PointerEvent){if(!accountPopup.current?.contains(event.target as Node))setAccountMenu(false)}
@@ -845,34 +847,43 @@ export function WorkbenchShell({
     }
   };
   return (
-    <div className={"wb-shell"+(collapsed?" rail-collapsed":"")}>
+    <div className={"wb-shell"+(collapsed?" rail-collapsed":"")+(view==="inbox"?" wb-shell--inbox":"")}>
       <ExperienceGuide
         open={experienceGuide}
         onClose={()=>{setExperienceGuide(false);setGuideProgress(experienceGuideHasProgress());}}
         onAction={runGuideAction}
         available={entries}
       />
-      <div className="v3-rail-tools">
-        <button aria-label="搜索会话与任务" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={14}/></button>
-        <button aria-label={collapsed?"展开侧栏":"收起侧栏"} onClick={()=>{if(window.innerWidth>760)wideCollapsed.current=!collapsed;setCollapsed(!collapsed)}}>{collapsed?<PanelLeftOpen size={14}/>:<PanelLeftClose size={14}/>}</button>
-      </div>
+      {view!=="inbox"&&collapsed&&<button type="button" className="mw-sidebar-expand" aria-label="展开侧栏" onClick={()=>{wideCollapsed.current=false;setCollapsed(false)}}><PanelLeftOpen size={15}/></button>}
       {switchAccount&&<Modal title="切换当前用户" onClose={()=>setSwitchAccount(false)}><p>当前登录为 {selfLabel}{memberSecondary(people.members.data?.find(m=>m.user_id===user.id))?`（${user.name}）`:""}。切换后，请用另一个账号重新登录。</p><div className="team-actions"><Action onClick={()=>setSwitchAccount(false)}>取消</Action><Action primary onClick={onLogout}>退出并切换</Action></div></Modal>}
-      <PersonalSettings onLogout={onLogout} open={!!prefs} initialTab={prefs} close={()=>setPrefs("")}/><WorkSuggestion key={workspace.id+user.id}/><WorkspaceSearch/>
-      <aside className="wb-sidebar" id="mw-workspace-sidebar">
+      <PersonalSettings onLogout={onLogout} open={!!prefs} initialTab={prefs} close={()=>setPrefs("")}/>
+      {workspace.kind!=="personal"&&view!=="inbox"&&view!=="agents"&&view!=="runtime"&&view!=="files"&&<WorkSuggestion key={workspace.id+user.id}/>}
+      <WorkspaceSearch/>
+      <ModuleRail
+        view={view}
+        account={{
+          label: selfLabel,
+          open: accountMenu,
+          setOpen: setAccountMenu,
+          popupRef: accountPopup,
+          entryRef: accountEntry,
+          onSwitch: ()=>{setSwitchAccount(true);setAccountMenu(false)},
+          onSettings: ()=>{setPrefs("账户管理");setAccountMenu(false)},
+          onHelp: ()=>{setPrefs("帮助与反馈");setAccountMenu(false)},
+        }}
+      />
+      {view!=="inbox"&&!collapsed&&<aside className="wb-sidebar" id="mw-workspace-sidebar">
         <SidebarResize side="left" controls="mw-workspace-sidebar" setWidth={rail.setWidth} save={rail.save}/>
+        <div className="mw-sidebar-tools" role="group" aria-label="侧栏工具">
+          <button type="button" aria-label="搜索会话与任务" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={15}/></button>
+          <button type="button" aria-label="收起侧栏" onClick={()=>{if(window.innerWidth>760)wideCollapsed.current=true;setCollapsed(true)}}><PanelLeftClose size={15}/></button>
+        </div>
         <button aria-label="新建" className="wb-new" data-guide-target="nav-new" onClick={() => to({ view: "workbench" })}>
           <CirclePlus size={18} />
           新建
         </button>
         <WorkspaceNavigation key={workspace.id+user.id} view={view} issueId={issueId} showTasks={entries.has("tasks")} show={entry=>entries.has(entry)} pins={data?.pins||[]}/>
-        <footer ref={accountPopup}><button ref={accountEntry} onClick={()=>setAccountMenu(!accountMenu)} aria-label="账户菜单" aria-expanded={accountMenu}><i>{selfLabel.slice(0,1)}</i><span>{selfLabel}</span><ChevronRight size={14}/></button>
-          {accountMenu&&<div className="mw-account-menu"><div className="mw-account-user"><i aria-hidden="true">{selfLabel.slice(0,1)}</i><strong>{selfLabel}</strong></div><hr/>
-            <button onClick={()=>{setSwitchAccount(true);setAccountMenu(false)}}>切换当前用户<UserRoundCog size={15}/></button>
-            <button onClick={()=>{setPrefs("账户管理");setAccountMenu(false)}}>设置<Settings size={15}/></button>
-            <button onClick={()=>{setPrefs("帮助与反馈");setAccountMenu(false)}}>帮助与反馈<ChevronRight size={15}/></button>
-          </div>}
-        </footer>
-      </aside>
+      </aside>}
       <main className={"wb-main"+(home?" wb-home":"")}>
         {!showing ? (
           <>

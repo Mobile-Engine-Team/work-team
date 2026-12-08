@@ -37,6 +37,7 @@
 }
 .team-root {
   --rail: 258px;
+  --module-rail: 64px;
   font-family: var(--mw-font-family-cn);
   text-autospace: no-autospace;
   position: relative;
@@ -48,8 +49,9 @@
 .team-root .wb-sidebar {
   background: transparent;
   width: var(--rail);
-  padding: 58px 12px 0;
+  padding: 8px 12px 0;
   border: 0;
+  border-right: 1px solid var(--mw-divider);
 }
 .team-root .wb-sidebar button {
   border-radius: 6px;
@@ -83,20 +85,27 @@
 .team-root .team-heading {
   position: absolute;
   top: 8px;
-  left: 12px;
+  left: calc(var(--module-rail) + 12px);
   width: calc(var(--rail) - 24px);
   display: block;
+  pointer-events: none;
+  z-index: 10;
 }
 .team-root .team-heading .v3-switch {
   display: flex;
   align-items: center;
   gap: 9px;
-  width: 100%;
+  width: auto;
+  max-width: calc(100% - 72px);
   height: 36px;
   padding: 0 7px;
   text-align: left;
   font-size: 13px;
   font-weight: 600;
+  pointer-events: auto;
+}
+.team-root .team-heading .v3-workspaces {
+  pointer-events: auto;
 }
 .v3-switch small {
   display: grid;
@@ -330,38 +339,27 @@ html[data-mw-theme="dark"] .team-root {
   font-style: normal;
 }
 .v3-rail-tools {
-  display: flex;
-  gap: 6px;
-  position: absolute;
-  left: 82px;
-  top: 3px;
-  z-index: 12;
-  -webkit-app-region: no-drag;
-}
-.v3-rail-tools button {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: var(--mw-gray-3);
-}
-.v3-rail-tools button:hover {
-  color: var(--mw-brand);
+  display: none;
 }
 .team-root .team-heading {
-  top: 28px;
+  top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .team-root .wb-sidebar {
-  padding-top: 72px;
+  padding-top: 48px;
 }
 .team-root .v3-top-actions {
   top: 5px;
 }
 .team-root .wb-main {
-  margin-top: 30px;
+  margin-top: 0;
 }
-.team-root:has(.rail-collapsed) .team-heading,
-.team-root .rail-collapsed .wb-sidebar {
+.team-root:has(.rail-collapsed) .team-heading {
+  display: none;
+}
+.team-root:has(.wb-shell--inbox) .team-heading {
   display: none;
 }
 .team-root .wb-sidebar button {
@@ -374,7 +372,7 @@ html[data-mw-theme="dark"] .team-root {
   .team-root .wb-shell:not(.rail-collapsed) .wb-sidebar {
     position: absolute;
     z-index: 7;
-    inset: 0 auto 0 0;
+    inset: 0 auto 0 var(--module-rail);
     width: min(258px, 85vw);
     background: var(--mw-home-page);
   }
@@ -383,12 +381,11 @@ html[data-mw-theme="dark"] .team-root {
   margin-top: 0;
 }
 .team-root .team-heading {
-  top: 4px;
+  top: 8px;
 }
 .team-root .wb-sidebar {
-  padding-top: 58px;
+  padding-top: 48px;
 }
-.team-root .v3-rail-tools,
 .team-root .v3-top-actions {
   position: fixed;
   top: 7px;
@@ -416,7 +413,6 @@ html[data-mw-theme="dark"] .team-root {
 }
 .team-root .v3-project-catalog :is(.pd-project-card,.pd-card-meta,.pd-project-card footer) {line-height:22px}
 .team-root .v3-project-catalog :is(.pd-page-heading p,.pd-project-card h2,.pd-project-card p) {margin:0}
-.team-root .wb-sidebar {position:relative}
 .team-root .v3-work-reminder {
   position: fixed; z-index: 15; bottom: 20px; right: 22px;
   width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
@@ -520,7 +516,8 @@ html[data-mw-theme="dark"] .team-root .v3-project-detail {background:var(--mw-ho
 .team-root .v3-project-detail .project-node-meta {line-height:22px;}
 .team-root .wb-main:has(.v3-project-detail),.team-root .wb-main>.team-content:has(.v3-project-detail){scrollbar-width:none;}
 
-.team-root .wb-sidebar { padding-top:60px; gap:0; }
+.team-root .wb-sidebar { padding-top:48px; gap:0; position:relative; }
+.team-root .wb-sidebar .mw-sidebar-tools { top:12px; right:8px; }
 .team-root .wb-sidebar .wb-new { height:39px; min-height:39px; margin-bottom:8px; font-size:14px; }
 .team-root .wb-sidebar .mw-space-links { flex-shrink:0; display:flex; flex-direction:column; gap:0; margin:0 -12px 3px; padding:6px 12px 8px; border-bottom:1px solid var(--mw-divider); }
 .team-root .mw-space-links button { height:36px; min-height:36px; padding:0 10px; gap:10px; font-size:13px; font-weight:400; }
@@ -562,9 +559,20 @@ html[data-mw-theme="dark"] .team-root .v3-project-detail {background:var(--mw-ho
 .team-root .wb-sidebar .v3-nav-folder .mw-nav-row {height:33px;min-height:33px;font-size:13px;padding-left:6px}
 .team-root .wb-sidebar .mw-nav-more {padding:6px 8px;font-size:12px;color:var(--mw-gray-3);min-height:24px}
 .mw-sidebar-regions section>p {font-size:12px;line-height:1.8;padding:6px 4px;color:var(--mw-gray-4)}
-.team-root .wb-sidebar footer {padding:8px 0 16px;margin-top:4px;border-top:1px solid var(--mw-divider)}
-.team-root .wb-sidebar footer>button:first-child {height:52px;padding:0 9px 0 0;gap:12px;font-weight:500}
-.team-root .wb-sidebar footer>button>i {width:32px;height:32px;border-radius:50%}
+.team-root .wb-sidebar footer.mw-sidebar-account,
+.team-root .wb-sidebar footer {padding:6px 0 12px;margin-top:4px;border-top:1px solid var(--mw-divider)}
+.team-root .wb-sidebar footer.mw-sidebar-account>button:first-child,
+.team-root .wb-sidebar footer>button:first-child {
+  height:40px;min-height:40px;padding:0 8px;gap:10px;font-weight:400;font-size:13px;color:var(--mw-gray-2);border-radius:8px;
+}
+.team-root .wb-sidebar footer.mw-sidebar-account>button:first-child:hover,
+.team-root .wb-sidebar footer>button:first-child:hover {background:var(--mw-row-active-bg)}
+.team-root .wb-sidebar footer.mw-sidebar-account>button>i,
+.team-root .wb-sidebar footer>button>i {
+  width:28px;height:28px;border-radius:8px;background:var(--mw-gray-8,#eff3f8);color:var(--mw-gray-2);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:600;
+}
+.team-root .wb-sidebar footer.mw-sidebar-account>button>svg,
+.team-root .wb-sidebar footer>button:first-child>svg {color:var(--mw-gray-4);margin-left:auto}
 .v3-view-directory > header { display:flex;align-items:center;justify-content:space-between;height:64px;flex:none;padding:0 24px;border-bottom:1px solid var(--mw-divider) }
 .v3-view-directory h1, .v3-view-rows article {display:flex;align-items:center;gap:10px}
 .v3-view-directory h1 {margin:0;font-size:14px;font-weight:600}
@@ -575,14 +583,17 @@ html[data-mw-theme="dark"] .team-root .v3-project-detail {background:var(--mw-ho
 .v3-view-rows strong {font-size:13px;line-height:22px;color:var(--mw-gray-2);font-weight:500}
 .v3-view-rows small {font-size:11px;line-height:22px;color:var(--mw-gray-4)}
 
-.team-root .wb-sidebar footer {position:relative}
+.team-root .wb-sidebar footer,
+.team-root .wb-sidebar footer.mw-sidebar-account {position:relative}
 .mw-account-menu {position:absolute;bottom:100%;left:0;width:246px;max-width:calc(100vw - 24px);background:var(--mw-home-pane);border:1px solid var(--mw-divider);border-radius:8px;padding:12px 0;box-shadow:0 8px 30px #18355a26;z-index:80}
 .mw-account-user {display:flex;align-items:center;gap:12px;padding:4px 16px 12px;min-width:0;font-size:13px}
 .mw-account-user i {display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:var(--mw-brand);color:white;font-style:normal}
 .mw-account-user strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
 .mw-account-menu hr {border:0;border-top:1px solid var(--mw-divider);margin:0 12px 5px}
-.team-root .wb-sidebar footer .mw-account-menu button {display:flex;justify-content:space-between;align-items:center;width:100%;height:35px;padding:0 20px;border-radius:0;font-weight:400;font-size:13px}
-.team-root .wb-sidebar footer .mw-account-menu button:hover {background:var(--mw-hover)}
+.team-root .wb-sidebar footer .mw-account-menu button,
+.mw-module-rail-account .mw-account-menu button {display:flex;justify-content:space-between;align-items:center;width:100%;height:35px;padding:0 20px;border-radius:0;font-weight:400;font-size:13px}
+.team-root .wb-sidebar footer .mw-account-menu button:hover,
+.mw-module-rail-account .mw-account-menu button:hover {background:var(--mw-hover)}
 
 .team-root .v3-workspaces {width:min(330px,calc(100vw - 24px));padding:0;top:calc(100% + 12px);border-radius:10px;max-height:calc(100dvh - 100px);overflow:auto}
 .v3-workspaces header {display:flex;align-items:center;justify-content:space-between;padding:16px 16px 12px;font-size:13px}
