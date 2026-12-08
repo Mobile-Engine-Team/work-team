@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useTeam } from "../team/client";
 import { Action, Failure, Input, Modal } from "../team/ui";
 import { request, StatusSchema } from "./api";
+import { rememberTeamRoute } from "./team-route";
 
 const itemSchema = z.object({
   id: z.string(), title: z.string(), kind: z.enum(["issue", "room", "agent", "work"]),
@@ -39,7 +40,11 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
   const [params,setParams]=useSearchParams();
   const navigate=useNavigate();
   const queryClient=useQueryClient();
-  const openPage=(route:Record<string,string>)=>navigate("/team/"+workspace.slug+"?"+new URLSearchParams(route));
+  const openPage=(route:Record<string,string>)=>{
+    const path="/team/"+workspace.slug+"?"+new URLSearchParams(route);
+    rememberTeamRoute(path);
+    navigate(path);
+  };
   const [allRecent,setAllRecent]=useState(false),[allPins,setAllPins]=useState(false);
   const [closed,setClosed]=useState<Record<string,boolean>>({});
   const [more,setMore]=useState<Record<string,boolean>>({});
@@ -127,22 +132,23 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
   }
   const actionError=pinAction.error||renameAction.error||archiveAction.error;
   return <>
-    <nav aria-label="空间导航" className="mw-space-links">
+    <nav aria-label="空间导航" className="mw-space-links" data-guide-target="nav-space-links">
       {[{id:"settings",label:"协作空间",Icon:Users},{id:"agents",label:"智能体",Icon:Bot},{id:"squads",label:"智能体小队",Icon:Network},{id:"auto-tasks",label:"自动任务",Icon:Workflow}]
         .filter(item=>show(item.id)).map(({id,label,Icon})=><button key={id} aria-current={view===id?"page":undefined}
+        data-guide-target={"nav-"+id}
         onClick={()=>openPage({view:id})}><Icon size={16}/><span>{label}</span></button>)}
     </nav>
     <div className="wb-sidebar-scroll mw-sidebar-regions">
-      <section aria-label="最近会话">
+      <section aria-label="最近会话" data-guide-target="nav-recents">
         <header><span>最近会话</span></header>
         {visible(recent,5,allRecent).map(item=>row(item,{allowMenu:true}))}
         {recent.length>5&&<button className="mw-nav-more" onClick={()=>setAllRecent(!allRecent)}>{allRecent?"收起":"查看全部会话"}<ChevronDown size={12}/></button>}
         {items.data&&!recent.length&&<p>没有匹配的会话</p>}
         <Failure error={items.error||actionError} retry={()=>{pinAction.reset();renameAction.reset();archiveAction.reset();void items.refetch();}}/>
       </section>
-      <section aria-label="看板视图"><header><span>看板视图</span>{showTasks&&<button aria-label="浏览全部视图" title="浏览全部视图" onClick={()=>openPage({view:"tasks",directory:"1"})}><List size={14}/></button>}</header>
-        {showTasks&&<button className="mw-nav-row" aria-current={view==="tasks"&&!params.has("scope")&&!params.has("directory")?"page":undefined} onClick={()=>openPage({view:"tasks"})}><LayoutGrid size={15}/><span>全部任务</span></button>}
-        <button className="mw-nav-row" aria-current={view==="projects" || (!!issueId && params.has("project"))?"page":undefined} onClick={()=>openPage({view:"projects"})}><Folder size={15}/><span>全部项目</span></button>
+      <section aria-label="看板视图" data-guide-target="nav-boards"><header><span>看板视图</span>{showTasks&&<button aria-label="浏览全部视图" title="浏览全部视图" onClick={()=>openPage({view:"tasks",directory:"1"})}><List size={14}/></button>}</header>
+        {showTasks&&<button className="mw-nav-row" data-guide-target="nav-tasks" aria-current={view==="tasks"&&!params.has("scope")&&!params.has("directory")?"page":undefined} onClick={()=>openPage({view:"tasks"})}><LayoutGrid size={15}/><span>全部任务</span></button>}
+        <button className="mw-nav-row" data-guide-target="nav-projects" aria-current={view==="projects" || (!!issueId && params.has("project"))?"page":undefined} onClick={()=>openPage({view:"projects"})}><Folder size={15}/><span>全部项目</span></button>
         {(allPins?pins:pins.slice(0,3)).map(p=><button className="mw-nav-row" key={p.id} aria-current={params.get("pin")===p.id?"page":undefined} onClick={()=>openPage({view:"workbench",pin:p.id})}><PanelsTopLeft size={15}/><span>{p.name}</span></button>)}
         {pins.length>3&&<button className="mw-nav-more" onClick={()=>setAllPins(!allPins)}>{allPins?"收起":"显示更多（"+(pins.length-3)+"）"}</button>}
       </section>

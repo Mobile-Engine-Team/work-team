@@ -65,6 +65,12 @@ import { canPreviewAnswer, canPinAnswer } from "./conversation-view-state";
 import { AnswerOutcome, hasAnswerBody } from "./answer-outcome";
 import { ComposerScopeSchema, ResultSchema, workspaceScope, type ComposerScope, type Message, type State } from "./schemas";
 import { WorkScopePicker } from "./scope-picker";
+import {
+  ExperienceGuide,
+  ExperienceGuideTrigger,
+  experienceGuideHasProgress,
+  type GuideAction,
+} from "./experience-guide";
 
 function readSession(key: string): unknown {
   try { return JSON.parse(sessionStorage.getItem(key) || "null"); }
@@ -285,6 +291,8 @@ export function WorkbenchShell({
     return ()=>compact.removeEventListener("change",adapt);
   },[]);
   const [accountMenu,setAccountMenu]=useState(false),[prefs,setPrefs]=useState("");
+  const [experienceGuide,setExperienceGuide]=useState(false);
+  const [guideProgress,setGuideProgress]=useState(()=>experienceGuideHasProgress());
   const accountEntry=useRef<HTMLButtonElement>(null);
   const [switchAccount,setSwitchAccount]=useState(false);
   const accountPopup=useRef<HTMLElement>(null);
@@ -813,8 +821,36 @@ export function WorkbenchShell({
   const prepareTask=()=>{prefill("请将这段讨论整理为任务"+(draft.trim()?"\n\n"+draft:""));composerInput.current?.focus();};
   const suggest=()=>{prefill(recommendations[0]);composerInput.current?.focus()};
   const showPartners=()=>composerMentions.show("all");
+  const runGuideAction=(action:GuideAction)=>{
+    if(action==="expand-sidebar"){ wideCollapsed.current=false; setCollapsed(false); return; }
+    if(action==="focus-composer"){ composerInput.current?.focus(); return; }
+    if(action==="suggest"){ suggest(); return; }
+    if(action==="show-partners"){ showPartners(); return; }
+    if(action==="go-home"){ to({view:"workbench"}); return; }
+    if(action==="open-task"){ to({view:"workbench",compose:"task"}); return; }
+    if(action==="open-agents"){ to({view:"agents"}); return; }
+    if(action==="open-squads"){ to({view:"squads"}); return; }
+    if(action==="open-auto-tasks"){ to({view:"auto-tasks"}); return; }
+    if(action==="open-auto-task-new"){ to({view:"auto-tasks",autoTask:"new"}); return; }
+    if(action==="open-tasks"){ to({view:"tasks"}); return; }
+    if(action==="open-projects"){ to({view:"projects"}); return; }
+    if(action==="open-settings"){ to({view:"settings"}); return; }
+    if(action==="open-task-display"){
+      to({view:"tasks"});
+      window.setTimeout(()=>{
+        const trigger=document.querySelector<HTMLElement>('[data-guide-target="tasks-display"]');
+        if(trigger && trigger.getAttribute("aria-expanded")!=="true") trigger.click();
+      },120);
+    }
+  };
   return (
     <div className={"wb-shell"+(collapsed?" rail-collapsed":"")}>
+      <ExperienceGuide
+        open={experienceGuide}
+        onClose={()=>{setExperienceGuide(false);setGuideProgress(experienceGuideHasProgress());}}
+        onAction={runGuideAction}
+        available={entries}
+      />
       <div className="v3-rail-tools">
         <button aria-label="搜索会话与任务" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={14}/></button>
         <button aria-label={collapsed?"展开侧栏":"收起侧栏"} onClick={()=>{if(window.innerWidth>760)wideCollapsed.current=!collapsed;setCollapsed(!collapsed)}}>{collapsed?<PanelLeftOpen size={14}/>:<PanelLeftClose size={14}/>}</button>
@@ -823,7 +859,7 @@ export function WorkbenchShell({
       <PersonalSettings onLogout={onLogout} open={!!prefs} initialTab={prefs} close={()=>setPrefs("")}/><WorkSuggestion key={workspace.id+user.id}/><WorkspaceSearch/>
       <aside className="wb-sidebar" id="mw-workspace-sidebar">
         <SidebarResize side="left" controls="mw-workspace-sidebar" setWidth={rail.setWidth} save={rail.save}/>
-        <button aria-label="新建" className="wb-new" onClick={() => to({ view: "workbench" })}>
+        <button aria-label="新建" className="wb-new" data-guide-target="nav-new" onClick={() => to({ view: "workbench" })}>
           <CirclePlus size={18} />
           新建
         </button>
@@ -1029,7 +1065,12 @@ export function WorkbenchShell({
               >
                 {home&&<img className="wb-home-robot" src={composerRobot} alt=""/>}
                 <HomeComposerBody home={home}>
-                {home&&<div className="wb-home-creation-header"><CreationTabs task={false} change={task=>task ? to({view:"workbench",compose:"task"}) : composerInput.current?.focus()}/></div>}
+                {home&&<div className="wb-home-creation-header"><CreationTabs task={false} change={task=>{
+                  if(task){to({view:"workbench",compose:"task"});return;}
+                  // Stay on the team hash route; never hand control to the DSH /session shell.
+                  to({view:"workbench"});
+                  requestAnimationFrame(()=>composerInput.current?.focus());
+                }}/></div>}
                 <input type="file" multiple hidden ref={selectFiles} aria-label="添加会话附件" onChange={e=>{addFiles(Array.from(e.target.files||[]));e.target.value=""}}/>
                 {attachmentError&&<p role="alert">{attachmentError}</p>}
                 {uploads.length>0 && <div className="wb-input-files">{uploads.map(f=><button type="button" key={f.key} onClick={()=>setUploads(uploads.filter(row=>row.key!==f.key))} aria-label={"移除 "+f.file.name}><Paperclip size={13}/>{f.file.name}<X size={13}/></button>)}</div>}
@@ -1075,22 +1116,22 @@ export function WorkbenchShell({
                 )}
                 <ConversationTools className="wb-composer-actions">
                   <button type="button" aria-label="选择附件" onClick={()=>selectFiles.current?.click()}><Plus size={17}/></button>
-                  {home&&<button type="button" aria-label="选择伙伴" aria-expanded={composerMentions.open} onClick={showPartners}><AtSign size={17}/></button>}
+                  {home&&<button type="button" aria-label="选择伙伴" aria-expanded={composerMentions.open} data-guide-target="mention" onClick={showPartners}><AtSign size={17}/></button>}
                   {isPrivateWork&&<><button type="button" className="mw-composer-action" aria-label="提及成员" onClick={()=>composerMentions.show("member")}><AtSign size={16}/>成员</button><button type="button" className="mw-composer-action" aria-label="智能体" onClick={()=>composerMentions.show("agent")}><Bot size={16}/>智能体</button><button type="button" className="mw-composer-action" onClick={prepareTask}><ListTodo size={15}/>转为任务</button></>}
-                  {home&&!draft&&<button type="button" className="wb-fill" onClick={suggest}>填入建议</button>}
-                  <button className="wb-send" aria-label={text("wb.send")} disabled={!canSend}><ConversationSendGlyph/></button>
+                  {home&&!draft&&<button type="button" className="wb-fill" data-guide-target="suggest-fill" onClick={suggest}>填入建议</button>}
+                  <button className="wb-send" aria-label={text("wb.send")} data-guide-target={home?"send":undefined} disabled={!canSend}><ConversationSendGlyph/></button>
                 </ConversationTools>
                 {composerMentions.menu}
                 </HomeComposerBody>
-                {!isPrivateWork && <WorkScopePicker key={composerScopeKey} value={composerScope} onChange={selectScope}
+                {!isPrivateWork && <div data-guide-target={home?"scope":undefined}><WorkScopePicker key={composerScopeKey} value={composerScope} onChange={selectScope}
                   projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending}
-                  error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} />}
+                  error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} /></div>}
                 <div className="wb-composer-caption"><ComposerCharHint value={draft} max={composerMax}/></div>
                 {!isPrivateWork && (runtimeNotice || data?.mock) && <small className="wb-model-status" role="status">{runtimeNotice || "Work · Mock 模型适配器"}</small>}
               </ConversationComposer>
             )}
             {isPrivateWork&&<div className="mw-work-caption"><span>{runtimeNotice || "与 Work 一起工作"}</span><span>Enter 发送 · Shift Enter 换行</span></div>}
-            {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与 Work 一起工作</span><i/><button onClick={showPartners}><Users size={15}/>@ 伙伴，开始协作<ChevronRight size={13}/></button></div>}
+            {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与 Work 一起工作</span><i/><button onClick={showPartners}><Users size={15}/>@ 伙伴，开始协作<ChevronRight size={13}/></button><i/><ExperienceGuideTrigger onOpen={()=>setExperienceGuide(true)} hasProgress={guideProgress}/></div>}
             </div>
             {isPrivateWork && selectedBoard?.result && <ConversationViewPreview boards={conversationBoards} versions={selectedVersions} selected={selectedBoard}
               onSelect={openBoard} error={boardError || (send.error?.message ?? "")} generating={selectedBoard.status === "running" || previewRequest?.revision === true}
@@ -1112,7 +1153,9 @@ export function WorkbenchShell({
                 entry?.scrollIntoView({block:"center"}); entry?.focus({preventScroll:true});
               }} openIssue={id => navigate("/team/"+workspace.slug+"/issue/"+id)} />}
             {isPrivateWork && openConversationPanel === "work" && <SidePanel key={conversation} ws={workspace.id} id={conversation}
-              kind="workbench" close={() => setConversationPanel(null)}/>}
+              kind="workbench"
+              context={{ title: conversationName || data?.conversations.find(value=>value.id===conversation)?.title || "Work", detail: "私聊 Work" }}
+              close={() => setConversationPanel(null)}/>}
             {isPrivateWork && (openConversationPanel === "members" || openConversationPanel === "settings") && <ConversationManagement settings={openConversationPanel==="settings"} close={()=>setConversationPanel(null)}>
               {openConversationPanel==="settings" && <>
                 <ConversationInformation title={conversationName??data?.conversations.find(value=>value.id===conversation)?.title??"Work"}

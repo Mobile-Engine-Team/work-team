@@ -3,6 +3,7 @@
 .wb-home .wb-chat-content { padding:0; overflow:visible; }
 .wb-home .wb-welcome { padding:0; text-align:center; }
 .wb-home-title,.wb-home-guides,.wb-home-guides span,.wb-home-guides button,.wb-composer-actions,.wb-home-tabs,.wb-home-tabs button,.wb-composer-scope,.wb-input-files,.wb-input-files button,.wb-question button { display:flex;align-items:center; }
+.wb-home-guides { flex-wrap:wrap; }
 .wb-home-title { justify-content:center;gap:12px; }
 .wb-home-title img { width:40px;height:40px; }
 .wb-home .wb-welcome h1 { font-size:30px;line-height:42px;letter-spacing:-.6px;font-weight:600;margin:0; }

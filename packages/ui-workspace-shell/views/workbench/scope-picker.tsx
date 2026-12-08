@@ -38,7 +38,7 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
   };
   return <div className="wb-composer-scope">
     <Popover open={open} onOpenChange={next => { setOpen(next); if (next) setQuery(""); }}>
-      <PopoverTrigger type="button" aria-label="工作空间" title={path || selected?.title} data-unavailable={unavailable || undefined}>
+      <PopoverTrigger type="button" aria-label="工作空间" title={path || selected?.title} data-unavailable={unavailable || undefined} data-guide-target="scope-project">
         <Folder size={14}/><span>{selected?.title || (unavailable ? "范围不可用" : value.projectId ? "正在加载项目…" : "当前协作空间")}</span><ChevronDown size={12}/>
       </PopoverTrigger>
       <PopoverContent className="wb-scope-popup" side="top" align="start" sideOffset={8} initialFocus={search}
@@ -55,7 +55,7 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
       </PopoverContent>
     </Popover>
     <Popover open={permissionOpen} onOpenChange={setPermissionOpen}>
-      <PopoverTrigger type="button" aria-label="执行权限"><UserRoundCheck size={14}/><span>{permissions.find(p => p.value === value.permission)?.label}</span><ChevronDown size={12}/></PopoverTrigger>
+      <PopoverTrigger type="button" aria-label="执行权限" data-guide-target="scope-permission"><UserRoundCheck size={14}/><span>{permissions.find(p => p.value === value.permission)?.label}</span><ChevronDown size={12}/></PopoverTrigger>
       <PopoverContent className="wb-scope-popup wb-permission-popup" side="top" align="start" sideOffset={8} aria-label="选择执行权限">
         <div className="wb-scope-options">{permissions.map(p => <button type="button" key={p.value}
           aria-pressed={p.value === value.permission} disabled={unavailable}
