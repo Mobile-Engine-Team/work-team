@@ -916,6 +916,7 @@ export function TaskBoard({
             type="button"
             className="v3-display-trigger"
             data-task-display=""
+            data-guide-target="tasks-display"
             aria-expanded={display}
             aria-label="显示"
             title="显示"
@@ -923,7 +924,7 @@ export function TaskBoard({
           >
             <DisplayIcon size={16} />
           </button>
-          <Action primary onClick={() => onCreate()}>
+          <Action primary onClick={() => onCreate()} data-guide-target="tasks-create">
             <Plus size={16} />
             新建任务
           </Action>

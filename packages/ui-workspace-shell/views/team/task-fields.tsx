@@ -34,6 +34,7 @@ export function TaskFields({
   draft,
   update,
   owners,
+  executors,
   statuses,
   project,
   compact = false,
@@ -42,27 +43,48 @@ export function TaskFields({
 }: {
   draft: TeamDraft;
   update: (patch: Partial<TeamDraft>) => void;
+  /** Human-only options for 负责人. */
   owners: Option[];
+  /** Member / agent / squad options for 执行人. */
+  executors?: Option[];
   statuses: Option[];
   project?: Pick<Project, "id" | "title">;
   compact?: boolean;
   onUploading: (value: boolean) => void;
   onUploadFailure: (value: boolean) => void;
 }) {
+  const ownerValue = draft.owner.startsWith("member:") ? draft.owner : (owners[0]?.value || "none");
   const owner = compact ? (
     <SearchPicker
       label="任务负责人"
-      searchLabel="搜索负责人"
-      value={draft.owner}
+      searchLabel="搜索负责人（仅成员）"
+      value={ownerValue}
       options={owners}
       onChange={(owner) => update({ owner })}
     />
   ) : (
     <Picker
-      label={text("owner")}
-      value={draft.owner}
+      label="负责人"
+      value={ownerValue}
       options={owners}
       onChange={(owner) => update({ owner })}
+    />
+  );
+  const executorList = executors || owners;
+  const executor = compact ? (
+    <SearchPicker
+      label="任务执行人"
+      searchLabel="搜索执行人（人或智能体）"
+      value={draft.executor}
+      options={executorList}
+      onChange={(executor) => update({ executor })}
+    />
+  ) : (
+    <Picker
+      label="执行人"
+      value={draft.executor}
+      options={executorList}
+      onChange={(executor) => update({ executor })}
     />
   );
   const status = <Picker
@@ -109,16 +131,20 @@ export function TaskFields({
   return <>
     {compact ? <>
       <div className="team-task-main-fields">{title}{description}</div>
-      <div className="team-task-property-strip">{status}{priority}{owner}{projectPicker}{more}</div>
+      <div className="team-task-property-strip">{status}{priority}{owner}{executor}{projectPicker}{more}</div>
     </> : <>
       <Field label={text("taskTitle")}>{title}</Field>
       <Field label={text("requirements")}>{description}</Field>
       <div className="team-two-fields">
-        <Field label={text("owner")}>{owner}</Field>
+        <Field label="负责人">{owner}</Field>
+        <Field label="执行人">{executor}</Field>
+      </div>
+      <p className="team-role-hint">负责人必须是成员；执行人可为成员或智能体。智能体异常会告警给负责人。</p>
+      <div className="team-two-fields">
         <Field label={text("state")}>{status}</Field>
+        <Field label="优先级">{priority}</Field>
       </div>
       <div className="team-two-fields">
-        <Field label="优先级">{priority}</Field>
         <Field label={text("taskProject")}>{projectPicker}</Field>
       </div>
       {more}

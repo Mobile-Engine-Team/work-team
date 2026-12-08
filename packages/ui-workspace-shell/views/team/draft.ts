@@ -27,7 +27,10 @@ export const DraftSchema = z.object({
   priority: z.enum(["none", "low", "medium", "high", "urgent"]).default("none"),
   dueDate: z.string().default(""),
   projectID: z.string().default(""),
+  /** Human owner only (`member:<id>`). Required for accountability. */
   owner: z.string().default("none"),
+  /** Executor may be member / agent / squad (`none` | `member:` | `agent:` | `squad:`). */
+  executor: z.string().default("none"),
   status: z.string().default("backlog"),
   mode: z.enum(["manual", "agent"]).default("manual"),
   excerpts: z.array(z.string()).default([]),

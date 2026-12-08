@@ -29,7 +29,15 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
   const people = useTeamPeople();
   const statuses = useStatuses();
   const projects = useTeamQuery(["projects"], () => teamApi.listProjects());
-  const defaults = () => DraftSchema.parse({ title, description, owner: initialOwner, draftAgentID: initialOwner, projectID: projectID || "", status: "todo" });
+  const defaults = () => DraftSchema.parse({
+    title,
+    description,
+    owner: initialOwner?.startsWith("member:") ? initialOwner : `member:${user.id}`,
+    executor: initialOwner || "none",
+    draftAgentID: initialOwner || "",
+    projectID: projectID || "",
+    status: "todo",
+  });
   const [draft, setDraft] = useState(defaults);
   const [more, setMore] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
@@ -48,7 +56,12 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
     if (saving.current) return;
     saving.current = true;
     try {
-      const [kind, assignee_id] = (agent ? executor?.value || "none" : draft.owner).split(":");
+      const assigneeChoice = agent
+        ? executor?.value || "none"
+        : draft.executor !== "none"
+          ? draft.executor
+          : draft.owner;
+      const [kind, assignee_id] = assigneeChoice.split(":");
       const assignee_type = kind === "member" || kind === "agent" || kind === "squad" ? kind : undefined;
       requestID.current ??= crypto.randomUUID();
       let details = draft.description.trim();
@@ -79,11 +92,13 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
         details = generated.draft.description.trim() || details;
         dueDate = generated.draft.due_date || "";
       }
+      const ownerId = draft.owner.startsWith("member:") ? draft.owner.slice(7) : user.id;
       const input: CreateIssueRequest = {
         title: taskTitle,
         description: details,
         status: agent ? "todo" : draft.status,
         priority: agent ? "none" : draft.priority,
+        owner_member_id: ownerId,
         ...(assignee_type && assignee_id && { assignee_type, assignee_id }),
         ...(!agent && { start_date: draft.startDate, label_names: draft.labels.split(/[,，]/).map(s => s.trim()).filter(Boolean) }),
         ...(dueDate && { due_date: dueDate }),
@@ -132,7 +147,8 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
         {agent ? <>{project}<p className="room-task-hint">只需描述需求，先保存为待规划任务，不会立即执行。</p></> : <>
           <div className="room-task-properties"><Picker label="任务状态" value={draft.status} options={statuses.options} onChange={status => update({ status })} disabled={busy}/>
           <Picker label="任务优先级" value={draft.priority} options={priorities} onChange={priority => update({ priority: priority as TeamDraft["priority"] })} disabled={busy}/>
-          <SearchPicker label="任务负责人" value={draft.owner} options={people.assigneeOptions} onChange={owner => update({ owner })} disabled={busy}/>
+          <SearchPicker label="任务负责人" searchLabel="搜索负责人（仅成员）" value={draft.owner.startsWith("member:") ? draft.owner : `member:${user.id}`} options={people.memberOptions} onChange={owner => update({ owner })} disabled={busy}/>
+          <SearchPicker label="任务执行人" searchLabel="搜索执行人（人或智能体）" value={draft.executor} options={people.executorOptions} onChange={executor => update({ executor })} disabled={busy}/>
           {project}
           <button type="button" className="room-task-more" aria-label="更多任务属性" aria-expanded={more} onClick={() => setMore(value => !value)}><Plus size={13}/>更多</button></div>
           {more && <div className="room-task-extra">

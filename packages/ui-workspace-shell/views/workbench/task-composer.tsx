@@ -19,9 +19,13 @@ export function CreationTabs({ task, change }: { task: boolean; change: (task: b
     event.preventDefault();
     select(event.key === "Home" ? false : event.key === "End" ? true : !current);
   };
-  return <div role="tablist" aria-label="新建类型" className="wb-home-tabs">
-    <button id="wb-new-chat-tab" type="button" role="tab" aria-controls="wb-new-chat-panel" aria-selected={!task} tabIndex={task ? -1 : 0} onClick={() => change(false)} onKeyDown={e => onKeyDown(e, false)}><MessageSquare size={15} />会话</button>
-    <button id="wb-new-task-tab" type="button" role="tab" aria-controls="wb-new-task-panel" aria-selected={task} tabIndex={task ? 0 : -1} onClick={() => change(true)} onKeyDown={e => onKeyDown(e, true)}><ListTodo size={15} />任务</button>
+  return <div role="tablist" aria-label="新建类型" className="wb-home-tabs" data-guide-target="tabs">
+    <button id="wb-new-chat-tab" type="button" role="tab" aria-controls="wb-new-chat-panel" aria-selected={!task} tabIndex={task ? -1 : 0}
+      onClick={(event) => { event.preventDefault(); event.stopPropagation(); change(false); }}
+      onKeyDown={e => onKeyDown(e, false)}><MessageSquare size={15} />会话</button>
+    <button id="wb-new-task-tab" type="button" role="tab" aria-controls="wb-new-task-panel" aria-selected={task} tabIndex={task ? 0 : -1}
+      onClick={(event) => { event.preventDefault(); event.stopPropagation(); change(true); }}
+      onKeyDown={e => onKeyDown(e, true)}><ListTodo size={15} />任务</button>
   </div>;
 }
 
