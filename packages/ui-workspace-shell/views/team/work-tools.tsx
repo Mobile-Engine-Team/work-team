@@ -178,7 +178,7 @@ export function SidePanel({
       {(contextTitle || issue) && (
         <div className="v3-side-meta">
           <div className="v3-side-context">
-            <ContextIcon size={15}/>
+            <ContextIcon size={16}/>
             <span>
               <small>{sidechatContextLabel(chatKind)}{contextDetail ? ` · ${contextDetail}` : ""}</small>
               <strong>{contextTitle || `${issue!.identifier} · ${issue!.title}`}</strong>
@@ -194,7 +194,17 @@ export function SidePanel({
         </div>
       )}
       <div className="v3-side-messages" ref={history} aria-live="polite">
-      {!messages.length && <p className="v3-side-empty">围绕左侧对象提问或下达调整指令。答复仅自己可见，不会自动发到公共区。</p>}
+      {!messages.length && (
+        <div className="v3-side-empty-panel">
+          <div className="v3-side-empty-mark" aria-hidden="true"><Sparkles size={18}/></div>
+          <p className="v3-side-empty">围绕左侧对象提问或下达调整指令。答复仅自己可见，不会自动发到公共区。</p>
+          {!!suggestions.length && (
+            <div className="v3-side-suggestions" aria-label="示例指令">
+              {suggestions.map((tip)=><button key={tip} type="button" disabled={send.isPending} onClick={()=>send.mutate(tip)}>{tip}</button>)}
+            </div>
+          )}
+        </div>
+      )}
       {messages.map((m, i) => (
         <article key={i}>
           <div className="v3-side-turn v3-side-turn-user">
@@ -230,11 +240,6 @@ export function SidePanel({
       </div>
       {toast && <div className="v3-side-toast" role="status">{toast}</div>}
       <div className="v3-side-input">
-        {!messages.length && !!suggestions.length && (
-          <div className="v3-side-suggestions" aria-label="示例指令">
-            {suggestions.map((tip)=><button key={tip} type="button" disabled={send.isPending} onClick={()=>send.mutate(tip)}>{tip}</button>)}
-          </div>
-        )}
         <ConversationComposer className="v3-side-composer">
           {files.length>0 && <div className="v3-side-files">{files.map((file,index)=>
             <button key={index} className="v3-side-file" disabled={send.isPending} aria-label={"移除 "+file.name}
