@@ -7,12 +7,13 @@ import {
   useComposerMaxChars,
 } from "./collapsible-answer";
 import { ConversationComposer, ConversationTools, ConversationSendGlyph } from "./conversation-composer";
-import {Download, MessageCircle, MessageSquare, Network, ListTodo, Users as MemberIcon, ZoomIn, ZoomOut} from "lucide-react";
+import {Download, MessageCircle, MessageSquare, Network, ListTodo, Radar, Users as MemberIcon, ZoomIn, ZoomOut} from "lucide-react";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { ArrowLeft, ArrowUpRight, AtSign, Bot, ChevronRight, Copy, CornerDownRight, FileText, Folder, Link2, Pencil, Plus, Search, Settings, Users, X } from "../icons";
 import {RoomTaskComposer} from "./room-task";
 import {RoomSearch} from "./room-search";
 import {ConversationHeader} from "./conversation-header";
+import { ActiveModeToggle, activeModeHint, useActiveMode } from "./active-mode";
 import {prepareMentionAgents} from "./mention-runtime";
 import {executionErrorMessage} from "./execution-error";
 import {useRoomRead} from "./room-read";
@@ -21,7 +22,8 @@ import {ComposerEmojiButton, isEmojiStickerMessage} from "./emoji-picker";
 import {locate, messageExcerpt} from "./relations";
 import {readAttachment} from "../workbench/composer-files";
 import { SidePanel } from "./work-tools";
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { SIDECHAT_FILL_COMPOSER } from "./sidechat-demo";
+import { Component, Fragment, useEffect, useRef, useState, type ErrorInfo, type KeyboardEvent as ReactKeyEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -46,6 +48,62 @@ import {
   Picker,
   Textarea,
 } from "./ui";
+import { rememberTeamRoute } from "../workbench/team-route";
+
+const ROOM_HISTORY_PAGE = 80;
+
+/** Isolate one bad bubble so a single message cannot unmount the whole room. */
+class MessageBoundary extends Component<
+  { children: ReactNode; fallback?: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(_error: Error, _info: ErrorInfo) {}
+  render() {
+    if (this.state.failed) {
+      return (
+        this.props.fallback ?? (
+          <p className="room-system-message" role="alert">
+            这条消息无法展示，已跳过。
+          </p>
+        )
+      );
+    }
+    return this.props.children;
+  }
+}
+
+class RoomBoundary extends Component<
+  { children: ReactNode; onBack: () => void },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(_error: Error, _info: ErrorInfo) {}
+  render() {
+    if (this.state.error) {
+      return (
+        <section className="v3-room-unavailable" aria-label="会话详情">
+          <div role="alert">
+            <h3>这个会话暂时打不开</h3>
+            <p>多半是某条历史消息渲染失败。可先返回列表，或重试打开。</p>
+          </div>
+          <Failure error={this.state.error} retry={() => this.setState({ error: null })} />
+          <Action onClick={this.props.onBack}>
+            <ArrowLeft size={14} />
+            返回会话
+          </Action>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 type RoomStickyAgent = {id: string; name: string; builtin: boolean; label?: string; nickname?: string; online?: boolean; host_id?: string};
 
@@ -228,15 +286,19 @@ const Detail = Room.extend({
       agent: z
         .object({
           id: z.string().optional(),
-          name: z.string(),
-          status: z.string(),
-          error: z.string(),
-          answer: z.string(),
+          name: z.string().default("智能体"),
+          status: z.string().default(""),
+          error: z.string().default(""),
+          answer: z.string().default(""),
         })
         .nullable()
         .optional(),
       work: z
-        .object({ status: z.string(), answer: z.string(), failure: z.string() })
+        .object({
+          status: z.string().default(""),
+          answer: z.string().default(""),
+          failure: z.string().default(""),
+        })
         .nullable()
         .optional(),
       id: z.string(),
@@ -332,15 +394,20 @@ export function RoomPage() {
       ),
     refetchInterval: 3500,
   });
-  const open = (room: string) => setParams({ view: "rooms", room });
-  if (params.get("room"))
+  const open = (room: string) => {
+    const next = { view: "rooms", room };
+    rememberTeamRoute(`/team/${workspace.slug}?${new URLSearchParams(next)}`);
+    setParams(next);
+  };
+  const roomId = params.get("room");
+  if (roomId) {
+    const back = () => setParams({ view: "rooms" });
     return (
-      <Conversation
-        key={[workspace.id,user.id,params.get("room")].join(":")}
-        id={params.get("room")!}
-        back={() => setParams({ view: "rooms" })}
-      />
+      <RoomBoundary key={[workspace.id, user.id, roomId].join(":")} onBack={back}>
+        <Conversation id={roomId} back={back} />
+      </RoomBoundary>
     );
+  }
   return (
     <section>
       <header className="team-toolbar">
@@ -456,10 +523,23 @@ function CreateRoom({
 function Conversation({ id, back }: { id: string; back: () => void }) {
   const { workspace, user } = useTeam();
   const navigate = useNavigate();
+  const [historyLimit, setHistoryLimit] = useState(ROOM_HISTORY_PAGE);
+  useEffect(() => {
+    rememberTeamRoute(`/team/${workspace.slug}?${new URLSearchParams({ view: "rooms", room: id })}`);
+  }, [workspace.slug, id]);
+  useEffect(() => {
+    // Drop a stuck send fingerprint so reopen does not replay a corrupt pending key.
+    try {
+      sessionStorage.removeItem(["mobilework", "room-draft", workspace.id, user.id, id, "pending"].join(":"));
+    } catch {
+      /* ignore */
+    }
+  }, [workspace.id, user.id, id]);
   const room = useQuery({
     queryKey: ["team", workspace.id, "rooms", user.id, id],
     queryFn: () => request(workspace.id, "/rooms/" + id, Detail),
-    refetchInterval: 2000,
+    // Large rooms (200+ messages) thrash if we hard-poll the full transcript every 2s.
+    refetchInterval: (query) => ((query.state.data?.messages.length || 0) > ROOM_HISTORY_PAGE ? 8000 : 2000),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     retry: false,
@@ -521,9 +601,16 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const lastMessage = room.data?.messages.at(-1)?.id;
   const scrollTo = params.get("message");
   useEffect(() => {
+    if (!scrollTo || !room.data?.messages.length) return;
+    const index = room.data.messages.findIndex((m) => m.id === scrollTo);
+    if (index < 0) return;
+    const need = room.data.messages.length - index;
+    setHistoryLimit((n) => Math.max(n, need + 5));
+  }, [scrollTo, room.data?.id, room.data?.messages]);
+  useEffect(() => {
     if (scrollTo && room.data && room.isFetchedAfterMount && !room.error)
       locate("msg-" + scrollTo);
-  }, [scrollTo, room.data?.id, room.isFetchedAfterMount, room.error]);
+  }, [scrollTo, room.data?.id, room.isFetchedAfterMount, room.error, historyLimit]);
   const [panel, setPanel] = useState<"" | "search" | "work">("");
   const [copied,setCopied]=useState("");
   const [mention,setMention]=useState<"" | "all" | "people" | "agents" | "tasks">("");
@@ -631,6 +718,21 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     if(value) sessionStorage.setItem(draftKey,value);
     else sessionStorage.removeItem(draftKey);
   };
+  useEffect(() => {
+    const onFill = (event: Event) => {
+      const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+      if (!text) return;
+      setContent(text);
+      requestAnimationFrame(() => {
+        const el = input.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      });
+    };
+    window.addEventListener(SIDECHAT_FILL_COMPOSER, onFill);
+    return () => window.removeEventListener(SIDECHAT_FILL_COMPOSER, onFill);
+  }, [draftKey, invites, target, replyTo]);
   const [task, setTask] = useState<{ msg: string; description: string; title?:string } | null>(null);
   const [outgoing, setOutgoing] = useState<{ id: string; content: string } | null>(null);
   const send = useTeamAction(async () => {
@@ -705,12 +807,18 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     );
     await room.refetch();
   });
+  // Must run unconditionally — was previously after the loading/error returns and
+  // crashed every room once the transcript finished fetching (hooks order change).
+  const [activeMode, toggleActiveMode] = useActiveMode(`room:${id}`);
   if(room.error instanceof WorkbenchAccessError)return <section className="v3-room-unavailable" aria-label="会话详情">
     <div role="alert"><h3>无法访问此会话</h3><p>你不是该会话的参与者，请联系会话成员。</p></div>
     <Action onClick={back}><ArrowLeft size={14}/>返回会话</Action>
   </section>;
   if(room.error)return <section className="v3-room-unavailable"><Failure error={room.error} retry={()=>void room.refetch()}/><Action onClick={back}>返回会话</Action></section>;
   if(!authorized || !room.data)return <section className="v3-room-unavailable" role="status">正在读取会话…</section>;
+  const allMessages = room.data.messages;
+  const hiddenCount = Math.max(0, allMessages.length - historyLimit);
+  const visibleMessages = hiddenCount ? allMessages.slice(hiddenCount) : allMessages;
   const visibleMembers=(members.data || []).filter(m=>room.data.members.includes(m.user_id));
   const presence=room.data.member_presence || {};
   const nicknames=room.data.agent_nicknames || {};
@@ -723,7 +831,10 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const canEdit=room.data.owner_id===user.id;
   const availableAgents=agents.data || [];
   const workHosts=room.data.work_hosts || [];
-  const workAgent=availableAgents.find(agent=>agent.builtin);
+  // Mentions may return one Work row per host × runtime; prefer this user's host.
+  const workAgent=
+    availableAgents.find(agent=>agent.builtin && agent.host_id===user.id) ||
+    availableAgents.find(agent=>agent.builtin);
   const joinedAgents=availableAgents.filter(agent=>!agent.builtin && agent.joined);
   const workParticipants=workHosts.map(host=>({
     id:workAgent?.id || host.user_id,
@@ -735,7 +846,11 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const isMixed=!isDirect && (joinedAgents.length > 0 || workParticipants.length > 0);
   const directPeer=visibleMembers.find(member=>member.user_id!==user.id);
   const memberSummary=room.data.members.length+joinedAgents.length+workParticipants.length;
-  const placeholder=isDirect ? `发送消息给 ${memberPrimary(directPeer) || "对方"}…` : "发送消息，@成员或@全体成员协作，@智能体或任务";
+  const placeholder=isDirect
+    ? `发送消息给 ${memberPrimary(directPeer) || "对方"}…`
+    : activeMode
+      ? "发送消息，智能体将自行判断是否回复；也可 @成员 / @智能体"
+      : "发送消息，@成员或@全体成员协作，@智能体或任务";
   const ownWorkHosted=workHosts.some(host=>host.user_id===user.id);
   const ownWork=!!workAgent && !ownWorkHosted ? workAgent : undefined;
   const memberAgentName=(agent:typeof availableAgents[number])=>{
@@ -869,26 +984,39 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     <section className={"v3-room"+(panel || management ? " room-with-panel" : "")}>
       <div className="room-main">
       <ConversationHeader title={room.data.title} badge={isDirect ? "私聊" : "群聊"} panel={panel} onPanel={togglePanel}
+        mode={!isDirect ? <ActiveModeToggle active={activeMode} onToggle={toggleActiveMode} /> : undefined}
         actions={<>
         <button aria-label="查看参与成员" className="room-people" aria-expanded={management === "members"} onClick={()=>openSettings("members")}>
           <span>{visibleMembers.slice(0,3).map(m=>{const label=memberPrimary(m)||m.name||"";return <i key={m.id} data-tone={avatarTone(label)}>{label.slice(0,1)}</i>;})}{[...workParticipants,...joinedAgents].slice(0,Math.max(0,3-visibleMembers.length)).map(agent=><i key={"hostId" in agent ? agent.hostId : agent.id}><img src={workAvatar} alt=""/></i>)}</span>{memberSummary}
         </button>
         <button aria-label="会话设置" aria-expanded={settings} onClick={()=>openSettings("settings")}><Settings size={17}/></button>
       </>}/>
+      {!isDirect && activeMode && <div className="mw-active-mode-banner" role="status"><Radar size={14}/><span><strong>主动模式</strong>{activeModeHint(true)}</span></div>}
       {!!room.data.linked_tasks.length && <nav className="room-linked" aria-label="关联任务"><span>关联任务</span>{room.data.linked_tasks.map(t=><button key={t.id} onClick={()=>openIssue(t.id)}><ListTodo size={14}/>{t.title}<ChevronRight size={12}/></button>)}</nav>}
       <div className="room-history" ref={history} onScroll={e=>{const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<90;}}>
       {!room.data.messages.length&&!outgoing&&<Empty>暂无消息</Empty>}
-      {room.data.messages.map((m) => {
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          className="room-system-message"
+          style={{cursor:"pointer",border:0,background:"transparent",width:"100%"}}
+          onClick={() => setHistoryLimit((n) => n + ROOM_HISTORY_PAGE)}
+        >
+          还有 {hiddenCount} 条更早的消息，点击加载
+        </button>
+      )}
+      {visibleMessages.map((m) => {
         const proposal=roomTaskProposal(m.content,m.work?.answer);
         const silentRelay = !!m.hidden;
         const agentBusy = silentRelay && m.agent && !m.agent.answer && m.agent.status !== "failed" && m.agent.status !== "completed";
         return (
-          <Fragment key={m.id}>
+          <MessageBoundary key={m.id}>
+          <Fragment>
           {!!m.invited?.length && <p className="room-system-message">{participantName(m.sender_id)} 邀请 {m.invited.join("、")} 加入会话</p>}
           {agentBusy && <p className="room-system-message">自动任务执行中…</p>}
           {!silentRelay && <article
             className={"room-message"+(m.sender_id===user.id?" room-mine":"")}
-            tabIndex={-1} key={m.id}
+            tabIndex={-1}
             id={"msg-" + m.id}
           >
             <header>
@@ -1001,6 +1129,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               </article>
             )}
           </Fragment>
+          </MessageBoundary>
         );})}
       {outgoing && !room.data.messages.some((m) => m.id === outgoing.id) && (
         <article className="room-message room-mine" aria-busy="true">
@@ -1108,10 +1237,12 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         </div><Failure error={agents.error || members.error || squads.error || mentionTasks.error}/>
         <footer>发送后邀请加入 · 其他成员的 Work 助手需由本人邀请</footer>
       </div>}
-      </ConversationComposer>{!!invites.length && <div className="room-invite-summary" role="status">发送后邀请 {invites.map(i=>i.name).join("、")} 加入当前会话。新成员可以查看历史消息和附件。</div>}<div className="room-caption"><span>{isDirect ? "仅参与者可见" : "@成员 / @全体成员协作，@智能体或任务"}</span><span className="room-caption-meta"><ComposerCharHint value={content} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div></div>
+      </ConversationComposer>{!!invites.length && <div className="room-invite-summary" role="status">发送后邀请 {invites.map(i=>i.name).join("、")} 加入当前会话。新成员可以查看历史消息和附件。</div>}<div className="room-caption"><span>{isDirect ? "仅参与者可见" : activeMode ? activeModeHint(true) : "@成员 / @全体成员协作，@智能体或任务 · 关闭主动模式后仅 @ / 回复触发"}</span><span className="room-caption-meta"><ComposerCharHint value={content} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div></div>
       <Failure error={send.error || download.error || retryWork.error || confirmProposal.error} /></div>
       {panel==="search" && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}/>}
-      {panel==="work" && <SidePanel key={id} ws={workspace.id} kind="room" id={id} close={()=>setPanel("")}/>}
+      {panel==="work" && <SidePanel key={id} ws={workspace.id} kind="room" id={id}
+        context={{ title: room.data.title, detail: isDirect ? "私聊" : "群聊" }}
+        close={()=>setPanel("")}/>}
       {management && <ConversationManagement settings={settings} close={()=>{setManagement("");setPanel("");}}>
         {settings && <>
           <ConversationInformation title={nextTitle} onTitleChange={setNextTitle} onSave={saveTitle} onCompositionChange={setComposingTitle} disabled={!canEdit} hint="邀请伙伴加入这段讨论" onCopy={copyLink}/>

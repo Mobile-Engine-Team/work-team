@@ -2,7 +2,8 @@
 .room-main{flex:1;display:flex;min-width:0;min-height:0;flex-direction:column;container-type:inline-size}
 .room-main .room-header{height:56px;min-height:56px;box-sizing:border-box;flex:none;align-items:center;justify-content:space-between;padding:0 24px;gap:16px;border-bottom:0}
 .room-topic,.room-project,.room-people,.room-linked,.room-linked button{display:flex;align-items:center;gap:8px}
-.room-topic{min-width:0}.room-topic h1,.room-project{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.room-topic{min-width:0;flex:1}.room-topic h1,.room-project{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.room-topic h1{min-width:0}
 .room-topic h1{font-size:14px!important;line-height:22px!important;font-weight:600!important}
 .room-topic{color:var(--mw-gray-3)}.room-topic h1{color:var(--mw-gray-1);font-family:"PingFang SC",sans-serif}
 .room-project{color:var(--mw-gray-3);background:var(--mw-gray-8);border-radius:4px;padding:3px 8px;gap:5px;font-size:12px}
