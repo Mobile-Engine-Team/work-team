@@ -673,6 +673,17 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const [replyTo,setReplyTo]=useState<{id:string;content:string;label:string;agent?:z.infer<typeof agentTargetSchema>}|null>(null);
   const [stickyMuted,setStickyMuted]=useState(false);
   useEffect(()=>{setStickyMuted(false);},[id]);
+  // Keep before loading/error returns — same hooks-order trap as useActiveMode below.
+  useEffect(()=>{
+    if(!stickyMuted) return;
+    const sticky=stickyRoomAgent(
+      room.data?.messages || [],
+      user.id,
+      agents.data || [],
+      (agents.data || []).find(agent=>agent.builtin),
+    );
+    if(!sticky) setStickyMuted(false);
+  },[stickyMuted,room.data?.messages,user.id,agents.data]);
   const [nickEdit,setNickEdit]=useState<{id:string;name:string;value:string}|null>(null);
   function beginReply(next:NonNullable<typeof replyTo>){
     setStickyMuted(false);
@@ -840,11 +851,6 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const workAgent=
     availableAgents.find(agent=>agent.builtin && agent.host_id===user.id) ||
     availableAgents.find(agent=>agent.builtin);
-  useEffect(()=>{
-    if(!stickyMuted) return;
-    const sticky=stickyRoomAgent(room.data?.messages || [],user.id,availableAgents,workAgent);
-    if(!sticky) setStickyMuted(false);
-  },[stickyMuted,room.data?.messages,user.id,availableAgents,workAgent]);
   const joinedAgents=availableAgents.filter(agent=>!agent.builtin && agent.joined);
   const workParticipants=workHosts.map(host=>({
     id:workAgent?.id || host.user_id,
