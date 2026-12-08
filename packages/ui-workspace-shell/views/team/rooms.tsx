@@ -671,8 +671,11 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     await agents.refetch();
   });
   const [replyTo,setReplyTo]=useState<{id:string;content:string;label:string;agent?:z.infer<typeof agentTargetSchema>}|null>(null);
+  const [stickyMuted,setStickyMuted]=useState(false);
+  useEffect(()=>{setStickyMuted(false);},[id]);
   const [nickEdit,setNickEdit]=useState<{id:string;name:string;value:string}|null>(null);
   function beginReply(next:NonNullable<typeof replyTo>){
+    setStickyMuted(false);
     setReplyTo(next);
     selectTarget(next.agent || null);
     requestAnimationFrame(()=>input.current?.focus());
@@ -694,6 +697,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     try{return agentTargetSchema.nullable().parse(JSON.parse(sessionStorage.getItem(targetKey)||"null"))}catch{return null}
   });
   function selectTarget(t:typeof target){
+    if(t) setStickyMuted(false);
     setTarget(t);
     if(t) sessionStorage.setItem(targetKey,JSON.stringify(t));else sessionStorage.removeItem(targetKey);
   }
@@ -738,7 +742,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const [outgoing, setOutgoing] = useState<{ id: string; content: string } | null>(null);
   const send = useTeamAction(async () => {
     if (composerOverLimit(content, composerMax)) throw Error(`消息超过 ${composerMax} 字上限，请删减后再发送`);
-    const sticky = stickyRoomAgent(room.data?.messages || [], user.id, agents.data || [], (agents.data || []).find(a=>a.builtin));
+    const sticky = stickyMuted ? null : stickyRoomAgent(room.data?.messages || [], user.id, agents.data || [], (agents.data || []).find(a=>a.builtin));
     // Plain follow-ups after an agent reply should keep calling that agent.
     // Any @ in the draft means the user is addressing someone explicitly.
     const hasAt=/(?:^|[\s\u3000])@/u.test(content);
@@ -836,6 +840,11 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const workAgent=
     availableAgents.find(agent=>agent.builtin && agent.host_id===user.id) ||
     availableAgents.find(agent=>agent.builtin);
+  useEffect(()=>{
+    if(!stickyMuted) return;
+    const sticky=stickyRoomAgent(room.data?.messages || [],user.id,availableAgents,workAgent);
+    if(!sticky) setStickyMuted(false);
+  },[stickyMuted,room.data?.messages,user.id,availableAgents,workAgent]);
   const joinedAgents=availableAgents.filter(agent=>!agent.builtin && agent.joined);
   const workParticipants=workHosts.map(host=>({
     id:workAgent?.id || host.user_id,
@@ -1173,11 +1182,12 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           <span><strong>回复 {replyTo.label}{replyTo.agent?" · 将继续调用":""}</strong>{replyTo.content || "附件"}</span>
           <button type="button" aria-label="取消回复" onClick={clearReply}><X size={14}/></button>
         </div>}
-        {!replyTo && !target && !/(?:^|[\s\u3000])@/u.test(content) && (()=>{
+        {!replyTo && !target && !stickyMuted && !/(?:^|[\s\u3000])@/u.test(content) && (()=>{
           const sticky=stickyRoomAgent(room.data.messages,user.id,availableAgents,workAgent);
           return sticky ? <div className="room-reply-draft" role="status">
             <i><Bot size={14}/></i>
-            <span><strong>将继续调用 {mentionAgentLabel(sticky)}</strong>直接发送即可；@其他人可改派</span>
+            <span><strong>将继续调用 {mentionAgentLabel(sticky)}</strong>直接发送即可；点 × 退出，或 @其他人改派</span>
+            <button type="button" aria-label="退出继续调用" onClick={()=>setStickyMuted(true)}><X size={14}/></button>
           </div> : null;
         })()}
         {!!files.length && <div className="room-file-queue">{files.map((f,i)=><button type="button" key={i} disabled={send.isPending} aria-label={"移除附件 "+f.name} onClick={()=>{setFiles(files.filter((_,index)=>index!==i));}}><FileText size={14}/>{f.name}<X size={12}/></button>)}</div>}
