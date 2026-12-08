@@ -71,6 +71,7 @@ import {
   experienceGuideHasProgress,
   type GuideAction,
 } from "./experience-guide";
+import { HomePromptMarquee } from "./home-prompt-marquee";
 
 function readSession(key: string): unknown {
   try { return JSON.parse(sessionStorage.getItem(key) || "null"); }
@@ -1132,6 +1133,12 @@ export function WorkbenchShell({
             )}
             {isPrivateWork&&<div className="mw-work-caption"><span>{runtimeNotice || "与 Work 一起工作"}</span><span>Enter 发送 · Shift Enter 换行</span></div>}
             {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与 Work 一起工作</span><i/><button onClick={showPartners}><Users size={15}/>@ 伙伴，开始协作<ChevronRight size={13}/></button><i/><ExperienceGuideTrigger onOpen={()=>setExperienceGuide(true)} hasProgress={guideProgress}/></div>}
+            {home&&!draft&&(
+              <HomePromptMarquee
+                hasWork={!!(counts && counts.issue > 0)}
+                onPick={(prompt)=>{prefill(prompt);composerInput.current?.focus();}}
+              />
+            )}
             </div>
             {isPrivateWork && selectedBoard?.result && <ConversationViewPreview boards={conversationBoards} versions={selectedVersions} selected={selectedBoard}
               onSelect={openBoard} error={boardError || (send.error?.message ?? "")} generating={selectedBoard.status === "running" || previewRequest?.revision === true}
