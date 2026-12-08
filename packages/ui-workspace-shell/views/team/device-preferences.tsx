@@ -1,9 +1,32 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SettingsInfo, SettingsRow } from "./settings-row";
 import { readTeamDaemon } from "./desktop";
 import { z } from "zod";
-import { useTeamAction, useTeamQuery } from "./client";
+import { teamApi, useTeam, useTeamAction, useTeamQuery } from "./client";
 import { Action, Field, Failure, Input, Modal } from "./ui";
+import {
+  apiKeyHint,
+  emptyModelCatalog,
+  providerKindOptions,
+  providerLabel,
+  type ModelProviderKind,
+} from "./configured-models";
+import {
+  buildDaemonRegistrations,
+  daemonStatusLabel,
+  staleRegistrations,
+  unregisterDaemonRuntimes,
+} from "./daemon-registry";
+import {
+  createModelEntry,
+  createModelProvider,
+  deleteModelEntry,
+  deleteModelProvider,
+  patchModelEntry,
+  pruneStaleRuntimes,
+  readModelCatalog,
+} from "./model-catalog-api";
+
 const daemonStateLabel: Record<string, string> = {
   running: "运行中",
   stopped: "已停止",
@@ -11,6 +34,7 @@ const daemonStateLabel: Record<string, string> = {
   restart_required: "需要重启",
   unavailable: "不可用",
 };
+
 const Device = z.object({
   theme: z.string(),
   language: z.string(),
@@ -20,15 +44,23 @@ const Device = z.object({
   answerPreviewHeight: z.number().default(600),
   composerMaxChars: z.number().default(16000),
   models: z.array(z.string()),
+  modelCatalog: z
+    .object({
+      providers: z.array(z.any()),
+      models: z.array(z.any()),
+    })
+    .default(emptyModelCatalog),
   guard: z.boolean(),
   fileProtection: z.boolean(),
   modelProtection: z.boolean(),
   autoLaunch: z.boolean(),
   daemonAutoStart: z.boolean(),
   daemonAutoStop: z.boolean(),
+  daemonAutoMaintain: z.boolean().default(true),
   messageSound: z.boolean(),
 });
 type Settings = z.infer<typeof Device>;
+
 async function operation(op: string, args?: Settings) {
   const response = await fetch("/api/workbench/operation", {
     method: "POST",
@@ -39,23 +71,95 @@ async function operation(op: string, args?: Settings) {
   if (!response.ok) throw Error(data.error || "无法读取本机设置");
   return Device.parse(data);
 }
+
 export function useDevicePreferences() {
   return useTeamQuery(["device-preferences"], () => operation("read"));
 }
+
 export function DevicePanel({ tab }: { tab: string }) {
+  const { workspace } = useTeam();
   const device = useDevicePreferences();
-  const daemon = useTeamQuery(["daemon-diagnostics"], () => readTeamDaemon(true), tab === "守护进程");
+  const daemon = useTeamQuery(
+    ["daemon-diagnostics"],
+    () => readTeamDaemon(true),
+    tab === "守护进程",
+  );
+  const runtimes = useTeamQuery(
+    ["runtimes"],
+    () => teamApi.listRuntimes({ workspace_id: workspace.id }),
+    tab === "守护进程",
+  );
+  const catalogQuery = useTeamQuery(
+    ["model-catalog"],
+    () => readModelCatalog(workspace.id),
+    tab === "模型",
+  );
   const [layer, setLayer] = useState("");
   const [name, setName] = useState("");
+  const [providerKind, setProviderKind] = useState<ModelProviderKind>("openai");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [providerId, setProviderId] = useState("");
+  const [modelId, setModelId] = useState("");
+  const [targetId, setTargetId] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [cleanNote, setCleanNote] = useState("");
+  const autoCleaned = useRef("");
   const save = useTeamAction(async (patch: Partial<Settings>) => {
     if (!device.data) throw Error("设备偏好尚未读取");
     await operation("save", { ...device.data, ...patch });
     await device.refetch();
-    if (patch.models) setLayer("");
+  });
+  const catalogSave = useTeamAction(async (task: () => Promise<unknown>) => {
+    await task();
+    await catalogQuery.refetch();
+  });
+  const clean = useTeamAction(async (mode: "stale" | { runtimeIds: string[] }) => {
+    if (mode === "stale") {
+      const result = await pruneStaleRuntimes(workspace.id);
+      setCleanNote(
+        result.deleted
+          ? `已清理 ${result.deleted} 个失效运行时`
+          : "没有可清理的失效注册",
+      );
+      await runtimes.refetch();
+      return;
+    }
+    const result = await unregisterDaemonRuntimes(mode.runtimeIds);
+    setCleanNote(
+      result.deleted
+        ? `已注销 ${result.deleted} 个运行时${result.unbound ? `，并解绑 ${result.unbound} 个智能体` : ""}`
+        : "没有可注销的运行时",
+    );
+    await runtimes.refetch();
   });
   const settings = device.data;
+  const catalog = catalogQuery.data ?? emptyModelCatalog;
+  const registrations = useMemo(
+    () => buildDaemonRegistrations(runtimes.data ?? [], daemon.data?.daemonId),
+    [runtimes.data, daemon.data?.daemonId],
+  );
+  const stale = staleRegistrations(registrations);
+  const staleKey = stale
+    .flatMap((row) => row.runtimeIds)
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (
+      tab !== "守护进程" ||
+      !settings?.daemonAutoMaintain ||
+      !staleKey ||
+      clean.isPending ||
+      autoCleaned.current === staleKey
+    ) {
+      return;
+    }
+    autoCleaned.current = staleKey;
+    clean.mutate("stale");
+  }, [tab, settings?.daemonAutoMaintain, staleKey, clean.isPending, clean.mutate]);
+
   if (!settings) return <Failure error={device.error} />;
   const toggle = (
     key:
@@ -93,10 +197,23 @@ export function DevicePanel({ tab }: { tab: string }) {
     setError("");
     setLayer(value);
   };
-  const close = () => setLayer("");
+  const close = () => {
+    setLayer("");
+    setTargetId("");
+    setError("");
+  };
   return (
     <>
-      <Failure error={device.error || save.error} />
+      <Failure
+        error={
+          device.error ||
+          save.error ||
+          clean.error ||
+          runtimes.error ||
+          catalogQuery.error ||
+          catalogSave.error
+        }
+      />
       {tab === "系统设置" && (
         <>
           <SettingsRow
@@ -237,36 +354,110 @@ export function DevicePanel({ tab }: { tab: string }) {
         </>
       )}
       {tab === "模型" && (
-        <>
-          <SettingsRow
-            title="本地模型样例"
-            description="管理显示名称。内置 Work 可在智能体设置中选择运行时和模型。"
-          >
-            <Action
-              onClick={() => {
-                setName("");
-                show("添加模型");
-              }}
-            >
-              添加模型
-            </Action>
-          </SettingsRow>
+        <div className="mw-model-catalog" aria-label="模型与供应商">
+          <p className="mw-model-catalog-lead">
+            模型供应商与模型保存在当前工作区。创建智能体时可选择已启用的模型。
+          </p>
           {toggle("modelProtection", "模型安全防护")}
-          <h3>已保存样例</h3>
-          {!settings.models.length && <p>暂无模型样例</p>}
-          {settings.models.map((value) => (
-            <SettingsRow key={value} title={value} description="本地样例">
+          {catalogQuery.isPending && <p role="status">正在读取模型目录…</p>}
+          <section className="mw-catalog-section">
+            <header>
+              <h3>模型供应商 <small>{catalog.providers.length}</small></h3>
               <Action
                 onClick={() => {
-                  setName(value);
-                  show("移除模型");
+                  setName("");
+                  setProviderKind("openai");
+                  setBaseUrl("https://api.openai.com/v1");
+                  setApiKey("");
+                  show("添加供应商");
                 }}
               >
-                移除 {value}
+                添加供应商
               </Action>
-            </SettingsRow>
-          ))}
-        </>
+            </header>
+            {!catalog.providers.length && !catalogQuery.isPending && <p>暂无供应商</p>}
+            <div className="mw-catalog-list">
+              {catalog.providers.map((provider) => (
+                <div className="mw-catalog-card" key={provider.id}>
+                  <div>
+                    <strong>{provider.name}</strong>
+                    <small>
+                      {providerKindOptions.find((o) => o.value === provider.kind)?.label} · {provider.baseUrl}
+                    </small>
+                    <small className="mw-catalog-mono">{apiKeyHint(provider)}</small>
+                  </div>
+                  <Action
+                    onClick={() => {
+                      setTargetId(provider.id);
+                      setName(provider.name);
+                      show("移除供应商");
+                    }}
+                  >
+                    移除
+                  </Action>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="mw-catalog-section">
+            <header>
+              <h3>模型 <small>{catalog.models.length}</small></h3>
+              <Action
+                disabled={!catalog.providers.length}
+                onClick={() => {
+                  setName("");
+                  setModelId("");
+                  setProviderId(catalog.providers[0]?.id || "");
+                  show("添加模型");
+                }}
+              >
+                添加模型
+              </Action>
+            </header>
+            {!catalog.models.length && !catalogQuery.isPending && (
+              <p>暂无模型。先添加供应商，再添加模型。</p>
+            )}
+            <div className="mw-catalog-list">
+              {catalog.models.map((model) => (
+                <div className="mw-catalog-card" key={model.id}>
+                  <div>
+                    <strong>{model.name}</strong>
+                    <small>
+                      {providerLabel(catalog.providers, model.providerId)} · {model.modelId}
+                    </small>
+                  </div>
+                  <div className="mw-catalog-actions">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label={`${model.name}启用状态`}
+                      aria-checked={model.enabled}
+                      disabled={catalogSave.isPending}
+                      onClick={() =>
+                        catalogSave.mutate(() =>
+                          patchModelEntry(workspace.id, model.id, {
+                            enabled: !model.enabled,
+                          }),
+                        )
+                      }
+                    >
+                      <span />
+                    </button>
+                    <Action
+                      onClick={() => {
+                        setTargetId(model.id);
+                        setName(model.name);
+                        show("移除模型");
+                      }}
+                    >
+                      移除
+                    </Action>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
       )}
       {tab === "守护进程" && (() => {
         const status = daemon.data;
@@ -291,8 +482,59 @@ export function DevicePanel({ tab }: { tab: string }) {
               <div><strong>{label}</strong><p>{key === "daemonAutoStart" ? "启动应用并登录后自动连接本机执行端，默认开启。" : "退出应用时停止本机执行端。"}</p></div>
               <button type="button" role="switch" aria-label={label} aria-checked={settings[key]} disabled={save.isPending} onClick={() => save.mutate({ [key]: !settings[key] })}><span /></button>
             </div>)}
+            <div className="mw-daemon-setting">
+              <div>
+                <strong>自动维护注册状态</strong>
+                <p>检测到同名机器的失效重复注册时，自动请求服务端合并并删除离线运行时。</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-label="自动维护注册状态"
+                aria-checked={settings.daemonAutoMaintain}
+                disabled={save.isPending}
+                onClick={() => save.mutate({ daemonAutoMaintain: !settings.daemonAutoMaintain })}
+              >
+                <span />
+              </button>
+            </div>
             <div className="mw-daemon-setting"><div><strong>CLI 状态</strong><p>{diagnostics ? diagnostics.cliAvailable ? `workteam CLI 已就绪${diagnostics.cliVersion ? ` · ${diagnostics.cliVersion}` : ""}` : "本机执行端未提供 workteam CLI。" : daemon.error ? "无法读取 CLI 状态。" : "正在检查…"}</p></div></div>
           </div>
+          <section className="mw-daemon-registry" aria-labelledby="mw-daemon-registry-heading">
+            <header>
+              <h2 id="mw-daemon-registry-heading">注册管理</h2>
+              <Action
+                disabled={!stale.length || clean.isPending || runtimes.isPending}
+                onClick={() => clean.mutate("stale")}
+              >
+                {clean.isPending ? "清理中…" : "清理失效注册"}
+              </Action>
+            </header>
+            <p>列表来自当前工作区的真实运行时注册。守护进程重新注册时，服务端也会自动合并同名离线记录。</p>
+            {cleanNote && <p role="status">{cleanNote}</p>}
+            {runtimes.isPending && <p role="status">正在读取运行时…</p>}
+            <div className="mw-catalog-list">
+              {registrations.map((row) => (
+                <div className="mw-catalog-card" key={row.id} data-status={row.status}>
+                  <div>
+                    <strong>{row.machineName}{row.local ? " · 本机" : ""}</strong>
+                    <small>
+                      {daemonStatusLabel[row.status]} · {row.harnessCount} 个 harness · {row.deviceInfo}
+                    </small>
+                    <small className="mw-catalog-mono">{row.daemonId}</small>
+                    <small>注册于 {row.registeredAt} · 最近心跳 {row.lastSeenAt}{row.note ? ` · ${row.note}` : ""}</small>
+                  </div>
+                  <Action
+                    disabled={row.status === "online" || clean.isPending}
+                    onClick={() => clean.mutate({ runtimeIds: row.runtimeIds })}
+                  >
+                    {row.status === "online" ? "当前在线" : "注销"}
+                  </Action>
+                </div>
+              ))}
+              {!runtimes.isPending && !registrations.length && <p>暂无守护进程注册记录</p>}
+            </div>
+          </section>
           <section className="mw-daemon-diagnostics" aria-labelledby="mw-daemon-diagnostics-heading">
             <h2 id="mw-daemon-diagnostics-heading">诊断信息</h2>
             <dl className="mw-daemon-card">{facts.map(([label, value, mono]) => <div key={label}><dt>{label}</dt><dd className={mono ? "mw-daemon-mono" : undefined}>{value ?? "—"}</dd></div>)}</dl>
@@ -340,11 +582,11 @@ export function DevicePanel({ tab }: { tab: string }) {
           </SettingsRow>
         </>
       )}
-      {layer === "添加模型" && (
+      {layer === "添加供应商" && (
         <Modal title={layer} onClose={close}>
-          <Field label="样例名称">
+          <Field label="供应商名称">
             <Input
-              aria-label="样例名称"
+              aria-label="供应商名称"
               value={name}
               maxLength={64}
               onChange={(e) => {
@@ -353,28 +595,57 @@ export function DevicePanel({ tab }: { tab: string }) {
               }}
             />
           </Field>
+          <Field label="类型">
+            <select
+              aria-label="供应商类型"
+              value={providerKind}
+              onChange={(e) => setProviderKind(e.target.value as ModelProviderKind)}
+            >
+              {providerKindOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="API Base URL">
+            <Input
+              aria-label="API Base URL"
+              value={baseUrl}
+              maxLength={300}
+              onChange={(e) => setBaseUrl(e.target.value)}
+            />
+          </Field>
+          <Field label="API Key（服务端加密存储）">
+            <Input
+              aria-label="API Key"
+              type="password"
+              value={apiKey}
+              maxLength={512}
+              placeholder="sk-..."
+              onChange={(e) => setApiKey(e.target.value)}
+            />
+          </Field>
           {error && <p role="alert">{error}</p>}
-          <Failure error={save.error} />
           <div className="team-actions">
             <Action onClick={close}>取消</Action>
             <Action
               primary
-              disabled={save.isPending}
+              disabled={catalogSave.isPending}
               onClick={() => {
                 const value = name.trim();
                 if (!value) {
-                  setError("请输入模型样例名称");
+                  setError("请输入供应商名称");
                   return;
                 }
-                if (
-                  settings.models.some(
-                    (m) => m.toLowerCase() === value.toLowerCase(),
-                  )
-                ) {
-                  setError("模型样例名称重复");
-                  return;
-                }
-                save.mutate({ models: [...settings.models, value] });
+                catalogSave.mutate(
+                  () =>
+                    createModelProvider(workspace.id, {
+                      name: value,
+                      kind: providerKind,
+                      baseUrl: baseUrl.trim() || "https://example.com",
+                      apiKey: apiKey.trim(),
+                    }),
+                  { onSuccess: () => close() },
+                );
               }}
             >
               添加
@@ -382,19 +653,109 @@ export function DevicePanel({ tab }: { tab: string }) {
           </div>
         </Modal>
       )}
-      {layer === "移除模型" && (
+      {layer === "添加模型" && (
         <Modal title={layer} onClose={close}>
-          <p>移除「{name}」？</p>
-          <Failure error={save.error} />
+          <Field label="显示名称">
+            <Input
+              aria-label="显示名称"
+              value={name}
+              maxLength={64}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError("");
+              }}
+            />
+          </Field>
+          <Field label="模型 ID">
+            <Input
+              aria-label="模型 ID"
+              value={modelId}
+              maxLength={120}
+              placeholder="例如 gpt-4o"
+              onChange={(e) => setModelId(e.target.value)}
+            />
+          </Field>
+          <Field label="供应商">
+            <select
+              aria-label="所属供应商"
+              value={providerId}
+              onChange={(e) => setProviderId(e.target.value)}
+            >
+              {catalog.providers.map((provider) => (
+                <option key={provider.id} value={provider.id}>{provider.name}</option>
+              ))}
+            </select>
+          </Field>
+          {error && <p role="alert">{error}</p>}
           <div className="team-actions">
             <Action onClick={close}>取消</Action>
             <Action
               primary
-              disabled={save.isPending}
+              disabled={catalogSave.isPending}
+              onClick={() => {
+                const value = name.trim();
+                const id = modelId.trim();
+                if (!value) {
+                  setError("请输入显示名称");
+                  return;
+                }
+                if (!id) {
+                  setError("请输入模型 ID");
+                  return;
+                }
+                if (!providerId) {
+                  setError("请选择供应商");
+                  return;
+                }
+                catalogSave.mutate(
+                  () =>
+                    createModelEntry(workspace.id, {
+                      name: value,
+                      modelId: id,
+                      providerId,
+                    }),
+                  { onSuccess: () => close() },
+                );
+              }}
+            >
+              添加
+            </Action>
+          </div>
+        </Modal>
+      )}
+      {layer === "移除供应商" && (
+        <Modal title={layer} onClose={close}>
+          <p>移除供应商「{name}」及其下全部模型？</p>
+          <div className="team-actions">
+            <Action onClick={close}>取消</Action>
+            <Action
+              primary
+              disabled={catalogSave.isPending}
               onClick={() =>
-                save.mutate({
-                  models: settings.models.filter((m) => m !== name),
-                })
+                catalogSave.mutate(
+                  () => deleteModelProvider(workspace.id, targetId),
+                  { onSuccess: () => close() },
+                )
+              }
+            >
+              确认移除
+            </Action>
+          </div>
+        </Modal>
+      )}
+      {layer === "移除模型" && (
+        <Modal title={layer} onClose={close}>
+          <p>移除「{name}」？</p>
+          <div className="team-actions">
+            <Action onClick={close}>取消</Action>
+            <Action
+              primary
+              disabled={catalogSave.isPending}
+              onClick={() =>
+                catalogSave.mutate(
+                  () => deleteModelEntry(workspace.id, targetId),
+                  { onSuccess: () => close() },
+                )
               }
             >
               确认移除

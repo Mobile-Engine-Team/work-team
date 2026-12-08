@@ -11,6 +11,8 @@ import { machineKey, machineName, ProviderLogo, runtimeName } from "./runtime-di
 import { Action, Failure, Field, Input, Textarea } from "./ui";
 import { directoryAvatarImage, directoryAvatarPalette } from "./directory-avatar";
 import { AvatarArtwork } from "./workspace-avatar";
+import { findDuplicateMachineGroups } from "./daemon-registry";
+import { pruneStaleRuntimes } from "./model-catalog-api";
 
 export function AgentCreate({ runtimes, unavailableMachineCount, loading, error, retry, members, ownerName, daemonId, manage, trigger, close, openAgent }: {
   runtimes: AgentRuntime[];
@@ -54,6 +56,8 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
     const key = machineKey(runtime);
     machines.set(key, [...(machines.get(key) ?? []), runtime]);
   }
+  const liveDuplicates = findDuplicateMachineGroups(runtimes);
+  const showDaemonCleanup = liveDuplicates.length > 0;
   const qoder = runtimes.find((r) => r.provider === "qoder_cloud");
   const local = !!daemonId && selected?.daemon_id === daemonId && selected?.owner_id === user.id;
   const tokens = starters.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -61,6 +65,13 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const supportsStandard = resolvedModel?.supports_explicit_standard_service_tier;
   const speed = tier && (speedOptions.some((option) => option.id === tier) || (tier === "default" && supportsStandard)) ? tier : "";
   const save = useTeamAction((data: CreateAgentRequest) => teamApi.createAgent(data));
+  const clean = useTeamAction(async () => {
+    const selectedDaemon = selected?.daemon_id;
+    const offlineDaemonIds = new Set(liveDuplicates.flatMap((item) => item.offlineDaemonIds));
+    await pruneStaleRuntimes(workspace.id);
+    if (selectedDaemon && offlineDaemonIds.has(selectedDaemon)) setId("");
+    retry();
+  });
   const draftValid = available && !!name.trim() && tokens.length <= 3 && tokens.every((line) => [...line].length <= 4000) && (access !== "members" || grants.length > 0);
   const updateSelection = (runtime: AgentRuntime) => {
     if (id !== runtime.id) {
@@ -87,7 +98,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
         : access === "members" ? grants.map((target_id) => ({ target_type: "member", target_id })) : [],
     }, { onSuccess: () => setStep(3) });
   };
-  const dismiss = () => { if (!save.isPending) close(); };
+  const dismiss = () => { if (!save.isPending && !clean.isPending) close(); };
   useLayoutEffect(() => {
     const anchor = marker.current?.closest(".wb-main");
     if (!anchor) return;
@@ -133,11 +144,25 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
               <ol aria-label="创建智能体步骤">
                 {["选择运行时", "配置", "完成"].map((label, i) => <li key={label} aria-current={step === i + 1 ? "step" : undefined} data-done={step > i + 1}><span>{step > i + 1 ? <Check size={13}/> : i + 1}</span>{label}</li>)}
               </ol>
-              <button type="button" className="mw-agent-wizard-close" aria-label="关闭弹窗" disabled={save.isPending} onClick={dismiss}><X size={20}/></button>
+              <button type="button" className="mw-agent-wizard-close" aria-label="关闭弹窗" disabled={save.isPending || clean.isPending} onClick={dismiss}><X size={20}/></button>
             </header>
             <div className="mw-agent-wizard-body" ref={body}>
               {step === 1 && <>
                 <div className="mw-agent-wizard-title"><h2>这个智能体在哪里运行？</h2><label><Search size={16}/><input ref={searchInput} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索 harness 或机器" aria-label="搜索 harness 或机器"/></label></div>
+                {showDaemonCleanup && (
+                  <div className="mw-daemon-cleanup" role="status">
+                    <div>
+                      <strong>检测到重复的本机 harness 注册</strong>
+                      <p>
+                        「{liveDuplicates[0]?.machineName || "本机"}」同时出现全离线与部分可用两套列表，通常是拉代码 / 切分支后旧守护进程未注销。可删除失效离线运行时，或到设置 → 守护进程管理。
+                      </p>
+                    </div>
+                    <Action disabled={clean.isPending} onClick={() => clean.mutate()}>
+                      {clean.isPending ? "清理中…" : "清理失效注册"}
+                    </Action>
+                  </div>
+                )}
+                <Failure error={clean.error}/>
                 <div role="radiogroup" aria-label="运行时">
                   <section className="mw-agent-runtime-group"><h3>机器 <span>{machines.size}</span></h3>
                     <Failure error={error} retry={retry}/>

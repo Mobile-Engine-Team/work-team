@@ -22,6 +22,9 @@ import { RuntimeProfileForm } from "./runtime-profiles";
 import { RemoteHost } from "./remote-host";
 import { AvatarArtwork } from "./workspace-avatar";
 import { Users } from "lucide-react";
+import { findDuplicateMachineGroups } from "./daemon-registry";
+import { useDevicePreferences } from "./device-preferences";
+import { pruneStaleRuntimes } from "./model-catalog-api";
 
 import codexLogo from "../../../../desktop/renderer/assets/codex.svg?inline";
 import claudeLogo from "../../../../desktop/renderer/assets/claude.svg?inline";
@@ -357,6 +360,7 @@ export function RuntimeDirectory({
   const [rename, setRename] = useState(false),
     [name, setName] = useState("");
   const daemon = useTeamQuery(["daemon"], readTeamDaemon);
+  const device = useDevicePreferences();
   const control = useTeamAction(
     async (operation: "enable" | "stop" | "restart") => {
       try {
@@ -367,9 +371,13 @@ export function RuntimeDirectory({
       }
     },
   );
+  const clean = useTeamAction(async () => {
+    await pruneStaleRuntimes(workspace.id);
+  });
   const enabled = ["running", "restart_required", "starting"].includes(
     daemon.data?.state || "",
   );
+  const liveDuplicates = findDuplicateMachineGroups(runtimes);
   const groups = new Map<string, Runtime[]>();
   for (const runtime of runtimes) {
     if (runtime.provider === "qoder_cloud") continue;
@@ -424,6 +432,24 @@ export function RuntimeDirectory({
     agents.filter((a) => rs.some((r) => r.id === a.runtime_id));
   const config = runtimes.find((r) => r.provider === "qoder_cloud");
   const registeredLocal = !!daemon.data?.daemonId && groups.has(daemon.data.daemonId);
+  const autoCleaned = useRef("");
+  const staleKey = liveDuplicates
+    .flatMap((item) => item.offlineRuntimeIds)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (
+      mid ||
+      !device.data?.daemonAutoMaintain ||
+      !staleKey ||
+      clean.isPending ||
+      autoCleaned.current === staleKey
+    ) {
+      return;
+    }
+    autoCleaned.current = staleKey;
+    clean.mutate();
+  }, [mid, device.data?.daemonAutoMaintain, staleKey, clean.isPending, clean.mutate]);
   const onlineCount = [...groups.values()].filter((rs) => rs.some((r) => r.status === "online")).length;
   const filters = [
     { value: "all", label: "全部运行时", count: groups.size },
@@ -542,7 +568,20 @@ export function RuntimeDirectory({
           )}
         </div>
       </header>
-      <Failure error={daemon.error || control.error} />
+      <Failure error={daemon.error || control.error || clean.error} />
+      {!mid && liveDuplicates.length > 0 && (
+        <div className="mw-daemon-cleanup rt-daemon-cleanup" role="status">
+          <div>
+            <strong>检测到失效重复注册</strong>
+            <p>
+              {liveDuplicates.length} 组同名机器同时存在离线与在线记录。清理会删除失效的离线运行时；也可在设置 → 守护进程开启自动维护。
+            </p>
+          </div>
+          <Action disabled={clean.isPending} onClick={() => clean.mutate()}>
+            {clean.isPending ? "清理中…" : "清理失效注册"}
+          </Action>
+        </div>
+      )}
       {!mid ? (
         <div className="rt-list-scroll">
           <div className="rt-table" role="grid" aria-label="运行时列表">
