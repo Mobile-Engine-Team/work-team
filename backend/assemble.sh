@@ -26,6 +26,7 @@ GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/bac
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/backend/workbench/experience.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/agent-reply-trigger.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/a2ui-view-fallback.patch"
+GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/issue-owner.patch"
 cp -R "$root/backend/workbench/server/." "$target/server/"
 # Default LISTEN_ADDR=127.0.0.1 keeps local scripts loopback-only; Docker sets 0.0.0.0.
 # Leave profiling and maintenance disabled for the assembled product binary.
@@ -75,7 +76,40 @@ if 'relay/automations' not in source:
             r.Delete("/api/workbench/relay/automations/{id}", h.RelayAutomations)
             r.Post("/api/workbench/relay/automations/{id}/trigger", h.RelayAutomationTrigger)
             r.Get("/api/workbench/relay/automations/{id}/runs", h.RelayAutomationRuns)''')
+if 'model-catalog' not in source:
+    source = replace_once(source, 'r.Put("/api/workbench/preferences", h.MemberPreferences)', '''r.Put("/api/workbench/preferences", h.MemberPreferences)
+            r.Get("/api/workbench/model-catalog", h.ModelCatalog)
+            r.Post("/api/workbench/model-providers", h.ModelProviders)
+            r.Put("/api/workbench/model-providers/{id}", h.ModelProviderItem)
+            r.Delete("/api/workbench/model-providers/{id}", h.ModelProviderItem)
+            r.Post("/api/workbench/models", h.ModelEntries)
+            r.Patch("/api/workbench/models/{id}", h.ModelEntryItem)
+            r.Delete("/api/workbench/models/{id}", h.ModelEntryItem)
+            r.Post("/api/workbench/runtimes/prune-stale", h.PruneStaleRuntimes)''')
 path.write_text(source)
+
+# After legacy_daemon_ids merge, also fold offline same-machine UUID duplicates
+# left by pull/checkout/reinstall without legacy ids.
+path = server / "internal/handler/daemon.go"
+source = path.read_text()
+old = '''\t\tif !isCustom {
+\t\t\tregistered, provider := registered, provider
+\t\t\tafterCommit = append(afterCommit, func() {
+\t\t\t\th.mergeLegacyRuntimes(r, registered, provider, req.LegacyDaemonIDs, mergeOwnerID)
+\t\t\t})
+\t\t}'''
+new = '''\t\tif !isCustom {
+\t\t\tregistered, provider := registered, provider
+\t\t\tafterCommit = append(afterCommit, func() {
+\t\t\t\th.mergeLegacyRuntimes(r, registered, provider, req.LegacyDaemonIDs, mergeOwnerID)
+\t\t\t\tif registered.Status == "online" {
+\t\t\t\t\th.pruneStaleMachineDuplicates(r, registered.ID, registered.WorkspaceID, mergeOwnerID, provider, registered.CustomName.String, registered.DeviceInfo, registered.Name)
+\t\t\t\t}
+\t\t\t})
+\t\t}'''
+if 'pruneStaleMachineDuplicates' not in source:
+    source = replace_once(source, old, new)
+    path.write_text(source)
 
 # Multica only falls back to macOS ChatGPT/Codex.app bundles for Codex. Windows
 # Codex Desktop keeps the CLI under ~/.codex off PATH. Mirror DSH's cross-

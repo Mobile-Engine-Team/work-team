@@ -46,7 +46,7 @@ index bb8bdc5..1be7b48 100644
  		r.Post("/api/invitations/{id}/accept", h.AcceptInvitation)
  		r.Post("/api/invitations/{id}/decline", h.DeclineInvitation)
  		r.Post("/api/share-links/join", h.JoinByShareLink)
-@@ -2230,15 +2231,86 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
+@@ -2230,15 +2231,94 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
  				})
  			})
  
@@ -58,6 +58,14 @@ index bb8bdc5..1be7b48 100644
 +			r.Post("/api/workbench/suggestions", h.WorkSuggestion)
 +			r.Get("/api/workbench/preferences", h.MemberPreferences)
 +			r.Put("/api/workbench/preferences", h.MemberPreferences)
++			r.Get("/api/workbench/model-catalog", h.ModelCatalog)
++			r.Post("/api/workbench/model-providers", h.ModelProviders)
++			r.Put("/api/workbench/model-providers/{id}", h.ModelProviderItem)
++			r.Delete("/api/workbench/model-providers/{id}", h.ModelProviderItem)
++			r.Post("/api/workbench/models", h.ModelEntries)
++			r.Patch("/api/workbench/models/{id}", h.ModelEntryItem)
++			r.Delete("/api/workbench/models/{id}", h.ModelEntryItem)
++			r.Post("/api/workbench/runtimes/prune-stale", h.PruneStaleRuntimes)
 +			r.Get("/api/workbench/issues/{id}/followup", h.IssueFollowup)
 +			r.Post("/api/workbench/issues/{id}/followup", h.IssueFollowup)
 +			r.Put("/api/workbench/issues/{id}/labels", h.ReplaceTaskLabels)
@@ -133,7 +141,7 @@ index bb8bdc5..1be7b48 100644
  			r.Post("/api/workbench/pins/{id}/refresh", h.WorkbenchRefresh)
  
  			r.Post("/api/model-probes", h.ModelProbe)
-@@ -2262,6 +2310,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
+@@ -2262,6 +2318,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
  					r.Post("/planning-requests", h.ProjectPlanning)
  					r.Post("/planning-requests/{requestId}/cancel", h.CancelProjectPlanning)
  					r.Post("/blueprint/draft/apply-suggestion", h.ApplyProjectSuggestion)
