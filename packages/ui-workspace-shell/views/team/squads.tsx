@@ -305,7 +305,7 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
         {s && <div className="team-actions">
           {!s.archived_at && <Action size="sm" aria-label="用小队开聊" disabled={openRoom.isPending} onClick={() => openRoom.mutate()}><MessageCircle size={15}/>对话</Action>}
-          {canManage && <button type="button" className="team-squad-icon" aria-label="编辑小队" title="设置" disabled={!members.data} onClick={() => setEdit(true)}><SlidersHorizontal size={16}/></button>}
+          {canManage && <Action size="sm" aria-label="编辑小队" title="编辑小队" disabled={!members.data} onClick={() => setEdit(true)}><SlidersHorizontal size={15}/>编辑小队</Action>}
           {!s.archived_at && <Action size="sm" primary onClick={assignWork}><Plus size={16}/>分配工作</Action>}
           <DropdownMenu>
             <DropdownMenuTrigger render={<button type="button" className="team-squad-icon" aria-label="更多操作"/>}><MoreHorizontal size={17}/></DropdownMenuTrigger>
