@@ -861,6 +861,9 @@ export function WorkbenchShell({
       <WorkspaceSearch/>
       <ModuleRail
         view={view}
+        workspaceKind={workspace.kind}
+        workspaceSlug={workspace.slug}
+        userId={user.id}
         account={{
           label: selfLabel,
           open: accountMenu,

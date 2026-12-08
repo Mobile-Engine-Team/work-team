@@ -1,6 +1,8 @@
-import React, { useEffect, useSyncExternalStore } from 'react'
+import React, { useSyncExternalStore } from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import TeamPage from './views/team/team-page'
+import PersonalOfficePage from './views/personal/personal-office'
+import personalOfficeStyles from './views/personal/personal-office.css?inline'
 import { Tasks } from './views/team/tasks-page'
 import { TeamInbox } from './views/team/inbox'
 import { SquadsPage } from './views/team/squads'
@@ -68,24 +70,12 @@ function Workbench({ renderSlot, pageStore }) {
     entries: new Set(entries.map(entry => entry.options.key)),
     renderPage: (key, props) => renderSlot(PAGE_SLOT, { ...props, renderBuiltinPage }, { entryKey: key }),
   }
-  // If the host drops us onto a DSH personal /session path, bounce back to the team hash app.
-  useEffect(() => {
-    const path = window.location.pathname || '/'
-    if (!/^\/(session(?:\/|$)|workspace\/[^/]+\/session(?:\/|$))/.test(path)) return
-    let restore = '/team'
-    try {
-      const remembered = sessionStorage.getItem('mobilework:last-team-route') || ''
-      if (remembered.startsWith('/team')) restore = remembered
-    } catch {}
-    const next = new URL(window.location.href)
-    next.pathname = '/'
-    next.hash = '#' + restore
-    window.location.replace(next.toString())
-  }, [])
   return <Pages.Provider value={assembly}><HashRouter>
     <div className="mw-mac-top-base titlebar-drag pointer-events-auto fixed inset-x-0 top-0 z-[24] h-8 bg-[var(--mw-home-page)]" />
     <div className="team-pilot-shell"><div className="team-pilot-main">
       <Routes>
+        <Route path="/personal" element={<PersonalOfficePage />} />
+        <Route path="/personal/*" element={<PersonalOfficePage />} />
         <Route path="/team" element={<TeamPage showInvitationNotifications />} />
         <Route path="/team/:slug" element={<TeamPage showInvitationNotifications />} />
         <Route path="/team/:slug/issue/:issueId" element={<TeamPage showInvitationNotifications />} />
@@ -105,7 +95,7 @@ export function apply(ctx) {
   root.lang = 'zh-CN'
   document.title = '团队工作台'
   const style = document.createElement('style')
-  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles, experienceGuideStyles, agentChatStyles, noticeStyles, inboxStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles, activeModeStyles].join('\n')
+  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles, experienceGuideStyles, agentChatStyles, noticeStyles, inboxStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles, activeModeStyles, personalOfficeStyles].join('\n')
   document.head.append(style)
   ctx.effect(() => () => {
     style.remove()

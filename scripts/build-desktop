@@ -70,7 +70,11 @@ def main():
                     'portOffset': int(os.environ.get('WORKBENCH_PORT_OFFSET', '0'))}
     if standalone:
         installation = {"standalone": True}
-    files = [NATIVE/name for name in ('main.mjs', 'windows-host.mjs', 'window-close.mjs', 'menu.mjs', 'application-menu-locale.mjs', 'package.json', 'AppIcon.icns')]
+    files = [NATIVE/name for name in (
+        'main.mjs', 'windows-host.mjs', 'window-close.mjs', 'menu.mjs',
+        'application-menu-locale.mjs', 'personal-work.mjs', 'personal-preload.cjs',
+        'package.json', 'AppIcon.icns',
+    )]
     stamp = hashlib.sha256(json.dumps(installation, sort_keys=True).encode())
     stamp.update(VERSION.encode())
     for file in [Path(__file__), *files]:

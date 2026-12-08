@@ -104,17 +104,27 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const accept = useAcceptWorkspaceInvitation(session.user.data?.id);
   const workspace = spaces.data?.find((w) => w.slug === slug);
   useEffect(() => {
+    // Personal Multica workspace is no longer the 个人办公 surface — send users to /personal.
+    if (!workspace || workspace.kind !== "personal" || !session.user.data?.id) return;
+    if (inviteQuery || joinCodeOpen) return;
+    navigate("/personal", { replace: true });
+  }, [workspace, session.user.data?.id, inviteQuery, joinCodeOpen, navigate]);
+  useEffect(() => {
     if (slug || !spaces.data?.length || !session.user.data?.id) return;
     // Invite / join links keep the generic /team entry; otherwise reopen the last space.
     if (inviteQuery) {
-      const fallback = spaces.data.find(w => w.kind === "personal") || spaces.data[0];
+      const fallback =
+        spaces.data.find(w => w.kind !== "personal") ||
+        spaces.data.find(w => w.kind === "personal") ||
+        spaces.data[0];
       navigate(`/team/${fallback.slug}`+inviteQuery, {replace:true});
       return;
     }
     const remembered = readLastWorkspaceSlug(session.user.data.id);
+    const teams = spaces.data.filter(w => w.kind !== "personal");
     const initial =
-      (remembered && spaces.data.find(w => w.slug === remembered)) ||
-      spaces.data.find(w => w.kind === "personal") ||
+      (remembered && teams.find(w => w.slug === remembered)) ||
+      teams[0] ||
       spaces.data[0];
     navigate(`/team/${initial.slug}`, {replace:true});
   }, [slug, spaces.data, navigate, inviteQuery, session.user.data?.id]);

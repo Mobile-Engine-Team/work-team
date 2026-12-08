@@ -9,6 +9,7 @@ import { windowsHost } from './windows-host.mjs'
 import { promisify } from 'node:util'
 import { installMenu } from './menu.mjs'
 import { shouldKeepWindow } from './window-close.mjs'
+import { createPersonalWorkController } from './personal-work.mjs'
 
 const exec = promisify(execFile)
 const profile = process.argv.includes('--workbench-profile=b') ? 'b' : 'a'
@@ -47,6 +48,7 @@ let ownedHost
 let loading = false
 let saveTimer
 const boundsFile = join(data, 'window-state.json')
+const personalWork = createPersonalWorkController({ getWindow: () => win })
 
 function reveal() {
   if (!win || win.isDestroyed()) return
@@ -202,10 +204,26 @@ async function startDialogBroker() {
       let body = ''
       for await (const chunk of req) {
         body += chunk
-        if (body.length > 8192) throw Error()
+        if (body.length > 65536) throw Error()
       }
-      const { type, host, fingerprint } = JSON.parse(body)
+      const payload = JSON.parse(body)
+      const { type, host, fingerprint } = payload
       let value
+      if (type === 'personal-show') {
+        value = await personalWork.show({ checkout, bounds: payload.bounds })
+        res.end(JSON.stringify(value))
+        return
+      }
+      if (type === 'personal-hide') {
+        value = personalWork.hide()
+        res.end(JSON.stringify(value))
+        return
+      }
+      if (type === 'personal-bounds') {
+        value = personalWork.bounds(payload.bounds)
+        res.end(JSON.stringify(value))
+        return
+      }
       reveal()
       if (type === 'key' || type === 'model-auth') {
         const result = await dialog.showOpenDialog(win, type === 'key'
@@ -289,7 +307,7 @@ else {
     if (argv.includes('--workbench-reload')) void connect()
   })
   app.on('activate',reveal)
-  app.on('before-quit',() => { quitting = true; broker?.close();void ownedHost?.stop() })
+  app.on('before-quit',() => { quitting = true; broker?.close();void ownedHost?.stop();void personalWork.dispose() })
   app.on('will-quit',() => { if (socketDir) void rm(socketDir,{recursive:true,force:true}) })
   app.on('window-all-closed',() => app.quit())
   app.whenReady().then(open).catch(() => {

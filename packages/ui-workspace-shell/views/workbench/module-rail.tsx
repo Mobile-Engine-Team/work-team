@@ -10,9 +10,10 @@ import {
   UserRoundCog,
   Users,
 } from "lucide-react";
-import { teamApi, useTeam } from "../team/client";
-import { useNotificationItems } from "../team/notification-center";
+import { teamApi, useTeamSession } from "../team/client";
 import { rememberTeamRoute } from "./team-route";
+import { readLastWorkspaceSlug } from "../team/last-workspace";
+import type { Workspace } from "@multica/core/types";
 
 const LAST_TEAM_KEY = "mobilework.lastTeamWorkspaceSlug:";
 
@@ -32,6 +33,23 @@ function writeLastTeam(userId: string, slug: string) {
   }
 }
 
+function pickTeam(
+  spaces: Workspace[] | undefined,
+  teamSlug: string,
+  workspaceSlug: string,
+  workspaceKind: string | undefined,
+  userId: string,
+) {
+  const teams = (spaces || []).filter((space) => space.kind !== "personal");
+  const lastTeamSlug = readLastTeam(userId) || readLastWorkspaceSlug(userId);
+  return (
+    teams.find((space) => space.slug === teamSlug) ||
+    teams.find((space) => space.slug === lastTeamSlug) ||
+    teams.find((space) => space.slug === workspaceSlug && workspaceKind !== "personal") ||
+    teams[0]
+  );
+}
+
 type ModuleId = "personal" | "team" | "inbox" | "library";
 
 export type ModuleRailAccount = {
@@ -48,38 +66,57 @@ export type ModuleRailAccount = {
 export function ModuleRail({
   view,
   account,
+  mode,
+  teamSlug = "",
+  workspaceKind,
+  workspaceSlug = "",
+  userId = "",
 }: {
   view: string;
   account: ModuleRailAccount;
+  mode?: "personal" | "team";
+  teamSlug?: string;
+  workspaceKind?: string;
+  workspaceSlug?: string;
+  userId?: string;
 }) {
-  const { workspace, user } = useTeam();
+  const session = useTeamSession();
+  const uid = userId || session.user.data?.id || "";
   const navigate = useNavigate();
   const spaces = useQuery({
     queryKey: ["team", "workspaces"],
     queryFn: () => teamApi.listWorkspaces(),
+    enabled: !!uid,
   });
-  const notices = useNotificationItems();
-  const unread = notices.data?.filter((item) => !item.read).length ?? 0;
 
   useEffect(() => {
-    if (workspace.kind !== "personal") writeLastTeam(user.id, workspace.slug);
-  }, [workspace.kind, workspace.slug, user.id]);
+    if (workspaceKind && workspaceKind !== "personal" && workspaceSlug && uid) {
+      writeLastTeam(uid, workspaceSlug);
+    }
+  }, [workspaceKind, workspaceSlug, uid]);
 
-  const personal = spaces.data?.find((space) => space.kind === "personal");
-  const teams = (spaces.data || []).filter((space) => space.kind !== "personal");
-  const lastTeamSlug = readLastTeam(user.id);
-  const teamTarget =
-    teams.find((space) => space.slug === lastTeamSlug) ||
-    teams.find((space) => space.id === workspace.id) ||
-    teams[0];
+  const teamTarget = pickTeam(spaces.data, teamSlug, workspaceSlug, workspaceKind, uid);
+  const teamBase = teamTarget?.slug || (workspaceKind !== "personal" ? workspaceSlug : "") || "";
+
+  const inbox = useQuery({
+    queryKey: ["team", "rail-inbox", teamTarget?.id || teamBase, uid],
+    queryFn: async () => {
+      if (!teamTarget) return [];
+      // listInbox uses current API workspace header from last TeamScope; prefer explicit fetch when possible
+      return teamApi.listInbox();
+    },
+    enabled: !!uid && mode !== "personal" && !!teamTarget,
+    refetchInterval: 5000,
+  });
+  const unread = inbox.data?.filter((item) => !item.read).length ?? 0;
 
   const active: ModuleId =
-    view === "inbox"
-      ? "inbox"
-      : view === "agents" || view === "runtime" || view === "files"
-        ? "library"
-        : workspace.kind === "personal"
-          ? "personal"
+    mode === "personal" || view === "personal"
+      ? "personal"
+      : view === "inbox"
+        ? "inbox"
+        : view === "agents" || view === "runtime" || view === "files"
+          ? "library"
           : "team";
 
   const open = (path: string) => {
@@ -98,10 +135,7 @@ export function ModuleRail({
       id: "personal",
       label: "个人办公",
       Icon: UserRound,
-      onClick: () => {
-        if (!personal) return;
-        open(`/team/${personal.slug}`);
-      },
+      onClick: () => open("/personal"),
     },
     {
       id: "team",
@@ -117,13 +151,19 @@ export function ModuleRail({
       label: "收件箱",
       Icon: Bell,
       badge: unread,
-      onClick: () => open(`/team/${workspace.slug}?view=inbox`),
+      onClick: () => {
+        if (!teamBase) return;
+        open(`/team/${teamBase}?view=inbox`);
+      },
     },
     {
       id: "library",
       label: "能力库",
       Icon: LayoutGrid,
-      onClick: () => open(`/team/${workspace.slug}?view=agents`),
+      onClick: () => {
+        if (!teamBase) return;
+        open(`/team/${teamBase}?view=agents`);
+      },
     },
   ];
 
@@ -141,9 +181,7 @@ export function ModuleRail({
             aria-current={active === id ? "page" : undefined}
             title={label}
             aria-label={badge ? `${label}，${badge} 条未读` : label}
-            disabled={
-              (id === "personal" && !personal) || (id === "team" && !teamTarget)
-            }
+            disabled={(id === "team" || id === "inbox" || id === "library") && !teamTarget}
             onClick={onClick}
           >
             <span className="mw-module-rail-icon">

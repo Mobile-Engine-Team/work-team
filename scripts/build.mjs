@@ -9,6 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const app = resolve(root, 'desktop/renderer')
 const shell = '@team-workbench/ui-workspace-shell/client'
 const shellDir = resolve(root, 'packages/ui-workspace-shell')
+const workAppSrc = resolve(root, '..', 'work', 'apps', 'app', 'src')
 const shared = new Set(['react', 'react-dom', 'react/jsx-runtime', 'react-dom/client'])
 
 // DSH injects shared React instances; page plugins use the workspace shell context.
@@ -26,6 +27,11 @@ function sources(pagePlugin) {
       if (id === '@pg' || id.startsWith('@pg/')) {
         const rest = id === '@pg' ? '' : id.slice(4)
         return this.resolve(resolve(shellDir, 'playground-a2ui', rest), importer, { skipSelf: true })
+      }
+      // Personal office can import MobileWork app modules from the sibling work checkout.
+      if (id === '@mobilework/app' || id.startsWith('@mobilework/app/')) {
+        const rest = id === '@mobilework/app' ? 'index.react.tsx' : id.slice('@mobilework/app/'.length)
+        return this.resolve(resolve(workAppSrc, rest), importer, { skipSelf: true })
       }
       if (id.startsWith('@/')) return this.resolve(resolve(app, 'src', id.slice(2)), importer, { skipSelf: true })
       return null
