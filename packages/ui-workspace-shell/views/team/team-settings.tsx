@@ -438,7 +438,7 @@ export function TeamSettings({
                 <div className="team-actions">
                   {current.archived_at ? <Action size="sm" disabled={restore.isPending} onClick={() => restore.mutate(current.id, {onSuccess:() => here(undefined, "全部智能体")})}>恢复</Action> : <>
                     {current.system_key === "mobilework" ? <Action size="sm" aria-label="发起对话" onClick={() => setParams({ view: "workbench", from: "agent" })}><MessageCircle size={15}/>对话</Action> : <ChatEntry agent={current.id} title={current.name} compact/>}
-                    {manageable && <button type="button" className="team-squad-icon" aria-label="设置" title="设置" onClick={() => openAgent(current)}><SlidersHorizontal size={16}/></button>}
+                    {manageable && <Action size="sm" aria-label="编辑智能体" title="编辑智能体" onClick={() => openAgent(current)}><SlidersHorizontal size={15}/>编辑智能体</Action>}
                     <Action size="sm" primary onClick={assignWork}><Plus size={16}/>分配工作</Action>
                   </>}
                   <DropdownMenu>

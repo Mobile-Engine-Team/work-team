@@ -68,17 +68,17 @@ export function Directory({
   const filtered = !!search || status !== "全部状态";
   return (
     <section className="mw-directory">
-      <header>
+      <header data-guide-target={squads ? "squads-header" : "agents-header"}>
         <div>
           <h1>{squads ? "智能体小队" : kind}</h1>
         </div>
-        <Action primary onClick={(event) => onCreate(event.currentTarget)}>
+        <Action primary onClick={(event) => onCreate(event.currentTarget)} data-guide-target={squads ? "squads-create" : "agents-create"}>
           <Plus size={16} />
           创建{kind}
         </Action>
       </header>
       <div className="directory-toolbar">
-        <div className="directory-scopes" role="group" aria-label="查看范围">
+        <div className="directory-scopes" role="group" aria-label="查看范围" data-guide-target={squads ? "squads-scopes" : "agents-scopes"}>
           {scopes.map((value) => (
             <button
               type="button"

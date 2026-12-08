@@ -80,13 +80,13 @@ export function AutoTasksPanel({
 
   return (
     <section className="auto-task-home">
-      <header className="auto-task-home-header">
+      <header className="auto-task-home-header" data-guide-target="auto-tasks-header">
         <div>
           <h1>自动任务</h1>
           <p>监听群聊、任务与定时事件，自动通知或请求智能体执行。</p>
         </div>
         {canManage && (
-          <Action primary onClick={() => onAutoTask("new")}>
+          <Action primary onClick={() => onAutoTask("new")} data-guide-target="auto-tasks-create">
             <Plus size={16} />
             新建自动任务
           </Action>
@@ -103,7 +103,7 @@ export function AutoTasksPanel({
           <h2>还没有自动任务</h2>
           <p>从「新人入群」「群新消息」等触发源开始，在画布上拖拽连线编排。</p>
           {canManage && (
-            <Action primary onClick={() => onAutoTask("new")}>
+            <Action primary onClick={() => onAutoTask("new")} data-guide-target="auto-tasks-create">
               <Plus size={16} />
               创建第一条
             </Action>

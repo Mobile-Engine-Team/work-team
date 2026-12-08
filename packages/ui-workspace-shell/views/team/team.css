@@ -1,3 +1,9 @@
+.team-role-hint {
+  margin: 0 0 12px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--mw-gray-3);
+}
 .team-root {
   height: 100%;
   min-height: 0;

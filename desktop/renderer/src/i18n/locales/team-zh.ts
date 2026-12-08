@@ -858,7 +858,7 @@ export default {
   "team.project.topic.open": "讨论中",
   "team.project.topic.resolved": "已关闭",
   "team.project.aiPlanning": "用 AI 调整蓝图",
-  "team.project.aiAssist": "用 AI 调整蓝图",
+  "team.project.aiAssist": "AI 调整",
   "team.project.planningAssistant": "规划助手",
   "team.project.chooseAssistant": "选择一个个体智能体",
   "team.project.planningSupport":
