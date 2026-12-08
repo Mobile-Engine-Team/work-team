@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ArrowUpRight, Bot, Folder, KeyRound, Layers, Lightbulb, ListTodo, MessageSquare, MessagesSquare, Paperclip, Search, ShieldAlert, UserRound } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Bot, Folder, GitBranch, KeyRound, Layers, Lightbulb, ListTodo, Lock, MessageSquare, MessagesSquare, Paperclip, Search, ShieldAlert, Undo2, UserRound } from "lucide-react";
 import { readAttachment } from "../workbench/composer-files";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { AnswerMarkdown } from "../workbench/answer-markdown";
@@ -18,6 +18,25 @@ import {
 } from "./client";
 import { memberPrimary, memberSearchText, memberSecondary } from "./member-display";
 import { Action, Empty, Failure, Modal, Textarea } from "./ui";
+import {
+  fillLeftComment,
+  fillLeftComposer,
+  matchSidechatDemo,
+  sidechatContextLabel,
+  sidechatSuggestions,
+  type SidechatAction,
+  type SidechatActionId,
+  type SidechatKind,
+} from "./sidechat-demo";
+
+type SideMessage = {
+  q: string;
+  a: string;
+  files: File[];
+  pending?: boolean;
+  draft?: string;
+  actions?: SidechatAction[];
+};
 
 export function SidePanel({
   ws,
@@ -25,25 +44,34 @@ export function SidePanel({
   handoff,
   embedded=false,
   issue,
+  context,
   kind,
   id,
   close,
+  onAction,
 }: {
   ws: string;
   firstPrompt?:string;
   handoff?: { text: string };
   embedded?:boolean;
   issue?: { identifier: string; title: string };
-  kind: string;
+  context?: { label?: string; title: string; detail?: string };
+  kind: SidechatKind | string;
   id: string;
   close: () => void;
+  onAction?: (action: SidechatActionId, payload?: { draft?: string }) => boolean | void;
 }) {
   const seeded=useRef(false), lastHandoff=useRef<{text:string}>(undefined), upload=useRef<HTMLInputElement>(null), history=useRef<HTMLDivElement>(null);
-  const { user } = useTeam();
   const [files,setFiles]=useState<File[]>([]);
   const [fileError,setFileError]=useState("");
   const [project,setProject]=useState(""), [permission,setPermission]=useState("default");
+  const [toast,setToast]=useState("");
   const projects=useTeamQuery(["projects"],()=>teamApi.listProjects());
+  const chatKind = (kind || "room") as SidechatKind;
+  const suggestions = sidechatSuggestions(chatKind);
+  const contextTitle = context?.title || (issue ? `${issue.identifier} · ${issue.title}` : "");
+  const contextDetail = context?.detail || context?.label || (issue ? "当前任务" : "");
+  const ContextIcon = chatKind === "blueprint" ? GitBranch : chatKind === "issue" || chatKind === "archived-issue" ? ListTodo : MessageSquare;
   const pickFiles=(added: File[])=>{
     if(files.length+added.length>4) {setFileError("每条消息最多四个附件");return;}
     if(added.some(file=>file.size>3*1024*1024)) {setFileError("单个附件不能超过 3 MB");return;}
@@ -55,11 +83,29 @@ export function SidePanel({
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   };
   const [prompt, setPrompt] = useState(""),
-    [messages, setMessages] = useState<{ q: string; a: string; files: File[]; pending?: boolean }[]>([]);
-  const workName = `${user?.name || "成员"}的 Work 助手`;
+    [messages, setMessages] = useState<SideMessage[]>([]);
+  const workName = "Work";
   const activeRequest=useRef<AbortController | null>(null);
   useEffect(()=>()=>{activeRequest.current?.abort();},[]);
-  // Sidechat is read-only; its completion must not refresh all team editors.
+  useEffect(()=>{ if(!toast) return; const t=setTimeout(()=>setToast(""),3200); return ()=>clearTimeout(t); },[toast]);
+  const runAction=(action: SidechatActionId, payload?: { draft?: string })=>{
+    if (onAction?.(action, payload) === true) {
+      if (action === "fill-comment" || action === "fill-reply") setToast(action === "fill-comment" ? "已填入左侧评论框，核对修改后再发送" : "已填入左侧输入框，核对修改后再发送");
+      if (action === "undo-blueprint") setToast("已撤销本次 AI 调整");
+      if (action === "publish-blueprint") setToast("已打开变更预览");
+      return;
+    }
+    if (action === "fill-comment" && payload?.draft) {
+      fillLeftComment(payload.draft);
+      setToast("已填入左侧评论框，核对修改后再发送");
+      return;
+    }
+    if (action === "fill-reply" && payload?.draft) {
+      fillLeftComposer(payload.draft);
+      setToast("已填入左侧输入框，核对修改后再发送");
+    }
+  };
+  // Sidechat is read-only to the server transcript; local write-back only goes through explicit actions.
   const send = useMutation({mutationFn:async (seed?:string) => {
     if(activeRequest.current)return;
     const controller=new AbortController();activeRequest.current=controller;
@@ -67,25 +113,38 @@ export function SidePanel({
     const pendingFiles=[...files];
     const question=submitted.trim() || pendingFiles.map(file=>file.name).join("、");
     try {
-      const inputs=await Promise.all(pendingFiles.map(file=>readAttachment(file,file.name)));
-      if(controller.signal.aborted)return;
-      // Retain the text and attachments until the reply is acknowledged.
       setMessages((previous) => [...previous, { q: question, a: "", files: pendingFiles, pending: true }]);
-      const result = await request(
-        ws,
-        "/side-work",
-        z.object({ answer: z.string() }),
-        { kind, id, prompt:submitted, project_id:project, permission, files:inputs, history: messages.slice(-8).map(({q,a}) => ({question:q,answer:Array.from(a).slice(-4000).join("")})) },
-        "POST",controller.signal,
-      );
+      const demo = !pendingFiles.length ? matchSidechatDemo(chatKind, question) : null;
+      let answer = "";
+      let draft: string | undefined;
+      let actions: SidechatAction[] | undefined;
+      if (demo) {
+        answer = demo.answer;
+        draft = demo.draft;
+        actions = demo.actions;
+        if (demo.applyBlueprint) onAction?.("apply-blueprint-demo");
+      } else {
+        const inputs=await Promise.all(pendingFiles.map(file=>readAttachment(file,file.name)));
+        if(controller.signal.aborted)return;
+        const result = await request(
+          ws,
+          "/side-work",
+          z.object({ answer: z.string() }),
+          { kind, id, prompt:submitted, project_id:project, permission, files:inputs, history: messages.slice(-8).map(({q,a}) => ({question:q,answer:Array.from(a).slice(-4000).join("")})) },
+          "POST",controller.signal,
+        );
+        if(controller.signal.aborted)return;
+        answer = result.answer;
+      }
       if(controller.signal.aborted)return;
       setPrompt("");setFiles([]);setFileError("");
       setMessages((previous) => {
         const next = [...previous];
         let last = -1;
         for (let i = next.length - 1; i >= 0; i--) if (next[i].pending && next[i].q === question) { last = i; break; }
-        if (last >= 0) next[last] = { q: question, a: result.answer, files: pendingFiles };
-        else next.push({ q: question, a: result.answer, files: pendingFiles });
+        const row = { q: question, a: answer, files: pendingFiles, draft, actions };
+        if (last >= 0) next[last] = row;
+        else next.push(row);
         return next;
       });
     } catch (error) {
@@ -94,7 +153,6 @@ export function SidePanel({
         const next = [...previous];
         let last = -1;
         for (let i = next.length - 1; i >= 0; i--) if (next[i].pending && next[i].q === question) { last = i; break; }
-        // Failed calls are not answers and must not enter subsequent history.
         if (last >= 0) next.splice(last,1);
         return next;
       });
@@ -107,19 +165,42 @@ export function SidePanel({
     lastHandoff.current=handoff;
     if (handoff.text) {setPrompt(handoff.text);send.mutate(handoff.text);}
   },[handoff,send.isPending,send.mutate]);
-  useEffect(()=>{history.current?.scrollTo({top:history.current.scrollHeight});},[messages.length]);
+  useEffect(()=>{history.current?.scrollTo({top:history.current.scrollHeight});},[messages.length, toast]);
   return (
-    <aside className={"v3-side-chat"+(embedded?" v3-side-chat-embedded":"")} role={embedded?undefined:"dialog"} aria-label="临时 Work 会话" onKeyDown={e=>{if(e.key==="Escape" && !e.defaultPrevented){e.stopPropagation();close();}}}>
-      {!embedded && <header>
-        <h3>{workName}</h3>
-        <button aria-label="关闭临时 Work" onClick={close}><X size={17}/></button>
-      </header>}
-      {issue && <div className="v3-side-context"><ListTodo size={15}/><span><small>当前任务 · {issue.identifier}</small><strong>{issue.title}</strong></span></div>}
+    <aside className={"v3-side-chat"+(embedded?" v3-side-chat-embedded":"")} role={embedded?undefined:"dialog"} aria-label="伴随助手" onKeyDown={e=>{if(e.key==="Escape" && !e.defaultPrevented){e.stopPropagation();close();}}}>
+      <header className="v3-side-chat-header">
+        <h3><Sparkles size={15} aria-hidden="true"/>伴随助手</h3>
+        <div className="v3-side-chat-header-actions">
+          <button type="button" disabled={!messages.length || send.isPending} onClick={()=>{setMessages([]);setPrompt("");setToast("");}}>清空</button>
+          <button type="button" aria-label="关闭伴随助手" onClick={close}><X size={17}/></button>
+        </div>
+      </header>
+      {(contextTitle || issue) && (
+        <div className="v3-side-meta">
+          <div className="v3-side-context">
+            <ContextIcon size={15}/>
+            <span>
+              <small>{sidechatContextLabel(chatKind)}{contextDetail ? ` · ${contextDetail}` : ""}</small>
+              <strong>{contextTitle || `${issue!.identifier} · ${issue!.title}`}</strong>
+            </span>
+          </div>
+          <label className="v3-side-agent">
+            <small>对话对象</small>
+            <span>Work（云端 7x24 默认）<ChevronDown size={12}/></span>
+            <select aria-label="对话对象" defaultValue="work" disabled={send.isPending}>
+              <option value="work">Work（云端 7x24 默认）</option>
+            </select>
+          </label>
+        </div>
+      )}
       <div className="v3-side-messages" ref={history} aria-live="polite">
-      {!messages.length && <p className="v3-side-empty">临时问答，不写回主会话。问完可直接关闭。</p>}
+      {!messages.length && <p className="v3-side-empty">围绕左侧对象提问或下达调整指令。答复仅自己可见，不会自动发到公共区。</p>}
       {messages.map((m, i) => (
         <article key={i}>
-          <div className="v3-side-question"><TeamMarkdown content={m.q} images={false}/></div>
+          <div className="v3-side-turn v3-side-turn-user">
+            <small>你（仅自己可见）</small>
+            <div className="v3-side-question"><TeamMarkdown content={m.q} images={false}/></div>
+          </div>
           {m.files.map((file,index)=><button className="v3-side-file" key={index} onClick={()=>download(file)}><Paperclip size={13}/>{file.name}</button>)}
           {m.pending ? (
             <p className="wb-progress" role="status">
@@ -129,18 +210,37 @@ export function SidePanel({
               </span>
             </p>
           ) : (
-            <div className="v3-side-answer"><img src={workAvatar} alt=""/><div><strong>{workName}</strong><AnswerMarkdown content={m.a}/></div></div>
+            <div className="v3-side-turn v3-side-turn-assistant">
+              <div className="v3-side-answer"><img src={workAvatar} alt=""/><div><strong>{workName}</strong><AnswerMarkdown content={m.a}/>
+                {m.draft && <div className="v3-side-draft"><pre>{m.draft}</pre></div>}
+                {!!m.actions?.length && <div className="v3-side-action-row">
+                  {m.actions.map(action=>(
+                    <button key={action.id} type="button" className={action.tone==="primary"?"v3-side-action primary":"v3-side-action"}
+                      onClick={()=>runAction(action.id,{draft:m.draft})}>
+                      {action.id==="undo-blueprint" && <Undo2 size={14}/>}
+                      {action.label}
+                    </button>
+                  ))}
+                </div>}
+              </div></div>
+            </div>
           )}
         </article>
       ))}
       </div>
+      {toast && <div className="v3-side-toast" role="status">{toast}</div>}
       <div className="v3-side-input">
+        {!messages.length && !!suggestions.length && (
+          <div className="v3-side-suggestions" aria-label="示例指令">
+            {suggestions.map((tip)=><button key={tip} type="button" disabled={send.isPending} onClick={()=>send.mutate(tip)}>{tip}</button>)}
+          </div>
+        )}
         <ConversationComposer className="v3-side-composer">
           {files.length>0 && <div className="v3-side-files">{files.map((file,index)=>
             <button key={index} className="v3-side-file" disabled={send.isPending} aria-label={"移除 "+file.name}
               onClick={()=>{setFiles(previous=>previous.filter((_,i)=>i!==index));setFileError("");}}><Paperclip size={13}/>{file.name}<X size={12}/></button>)}</div>}
-          <Textarea aria-label="临时会话消息" value={prompt} disabled={send.isPending}
-            placeholder="基于当前会话问一句，得到答复即可" maxLength={8000}
+          <Textarea aria-label="伴随助手消息" value={prompt} disabled={send.isPending}
+            placeholder="围绕当前对象提问或下达调整指令" maxLength={8000}
             onChange={e=>setPrompt(e.target.value)}
             onKeyDown={e=>{
               if(e.key==="Enter" && !e.shiftKey && !e.nativeEvent.isComposing){
@@ -166,7 +266,7 @@ export function SidePanel({
         </ConversationComposer>
         {fileError && <p role="alert">{fileError}</p>}
         <Failure error={send.error || projects.error} />
-        <small>仅你可见 · 关闭或刷新后清空</small>
+        <small className="v3-side-privacy"><Lock size={12}/>仅自己可见 · 不会自动发到公共区</small>
       </div>
     </aside>
   );

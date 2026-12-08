@@ -11,6 +11,7 @@ import {
 import { allProjectIssues } from "./project-issues";
 import { ProjectChangeDetails } from "./project-change-details";
 import { ProjectPlanning, ProjectStart } from "./project-planning";
+import { SidePanel } from "./work-tools";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, Play, Plus, Undo2, Redo2, Maximize, LayoutGrid, Link2, History, Trash2, GitBranch, Save, Check, ZoomIn, ZoomOut } from "lucide-react";
 import { ApiError } from "@multica/core/api";
@@ -83,7 +84,7 @@ export function BlueprintEditor({
   canPublish: boolean;
   onOpen: (id: string) => void;
 }) {
-  const { user } = useTeam();
+  const { user, workspace } = useTeam();
   const people = useTeamPeople();
   const draftQuery = useTeamQuery(["blueprint", project.id, "draft"], () =>
     teamApi.getBlueprintDraft(project.id),
@@ -137,7 +138,9 @@ export function BlueprintEditor({
     null,
   );
   const [planning, setPlanning] = useState(false),
+    [sidechat, setSidechat] = useState(false),
     [starting, setStarting] = useState(false);
+  const sidechatMark = useRef<string[]>([]);
   const [showHistory, setShowHistory] = useState(false),
     [viewVersion, setViewVersion] = useState<BlueprintVersion | null>(null);
   const [zoom, setZoom] = useState(1),
@@ -463,12 +466,45 @@ export function BlueprintEditor({
     if (back) {
       setHistory((h) => h.slice(0, -1));
       setRedo((h) => [...h, step]);
+      sidechatMark.current = [];
     } else {
       setRedo((h) => h.slice(0, -1));
       setHistory((h) => [...h, step]);
     }
     if (merged.conflicts.length)
       setError(new Error(text("project.undoConflict")));
+  }
+  function applySidechatBlueprintDemo() {
+    if (!editable) return false;
+    const latest = graphRef.current;
+    if (!latest.nodes.length) return false;
+    const prefer = (keys: string[]) =>
+      latest.nodes.find((n) => keys.some((key) => n.title.includes(key) || (issues.find((i) => i.id === n.issue_id)?.identifier || "").includes(key)));
+    const target =
+      prefer(["核心通信", "重连", "ENG-105", "自测"]) ||
+      latest.nodes[Math.min(1, latest.nodes.length - 1)] ||
+      latest.nodes[0];
+    const upstream =
+      latest.edges.find((e) => e.to === target.id) ||
+      latest.edges[0];
+    const nextDue = "2025-12-14";
+    const nextHandoff = "完成即可";
+    const next: BlueprintGraph = {
+      ...latest,
+      nodes: latest.nodes.map((n) =>
+        n.id === target.id ? { ...n, due_date: nextDue } : n,
+      ),
+      edges: upstream
+        ? latest.edges.map((e) =>
+            e.id === upstream.id ? { ...e, handoff: nextHandoff } : e,
+          )
+        : latest.edges,
+    };
+    if (graphEqual(latest, next)) return false;
+    change(next);
+    selectNode(target.id);
+    sidechatMark.current = [target.id, upstream?.id || ""].filter(Boolean);
+    return true;
   }
   function addEdge(from: string, to: string) {
     if (!editable) return;
@@ -595,7 +631,7 @@ export function BlueprintEditor({
     selectNewNode(n);
   });
   return (
-    <section className="mw-blueprint">
+    <section className="mw-blueprint" data-sidechat={sidechat || undefined}>
       <div className="project-plan-heading">
         <div>
           <span className="project-eyebrow">{text("project.blueprint")}</span>
@@ -740,11 +776,11 @@ export function BlueprintEditor({
         )}
         {editable && (
           <Action
-            onClick={() => action.mutate("planning")}
+            onClick={() => setSidechat(true)}
             disabled={saving || !!conflict}
           >
             <Sparkles size={15} />
-            {text("project.aiAssist")}
+            AI 调整
           </Action>
         )}
         <Action
@@ -1203,6 +1239,33 @@ export function BlueprintEditor({
           )}
         </aside>
       </div>
+      {sidechat && (
+        <SidePanel
+          key={"blueprint:"+project.id}
+          ws={workspace.id}
+          kind="blueprint"
+          id={project.id}
+          context={{ title: project.title, detail: text("project.blueprint") }}
+          close={() => setSidechat(false)}
+          onAction={(sideAction) => {
+            if (sideAction === "apply-blueprint-demo") return applySidechatBlueprintDemo();
+            if (sideAction === "undo-blueprint") {
+              if (history.length) undoChange(true);
+              return true;
+            }
+            if (sideAction === "publish-blueprint") {
+              void action.mutate("preview");
+              return true;
+            }
+            if (sideAction === "open-planning") {
+              void action.mutate("planning");
+              setSidechat(false);
+              return true;
+            }
+            return false;
+          }}
+        />
+      )}
       {planning && draft && (
         <ProjectPlanning
           project={project}

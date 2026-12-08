@@ -6,6 +6,7 @@ import { runFailureHint, failureForEntry } from "./model-auth";
 import { CollapsibleMessage } from "./collapsible-message";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AtSign, ArrowUp, Send, CornerDownRight, X } from "../icons";
+import { SIDECHAT_FILL_COMMENT } from "./sidechat-demo";
 import type {
   Issue,
   TimelineEntry,
@@ -100,6 +101,19 @@ export function TimelineComposer({
     if (timelineScroll.current) timelineScroll.current.scrollTop = timelineScroll.current.scrollHeight;
     postedComment.current = null;
   }, [entries, send.data]);
+  useEffect(() => {
+    const onFill = (event: Event) => {
+      const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+      if (!text || archived) return;
+      editor.current?.clear();
+      editor.current?.insertText(text);
+      setDraft(text);
+      editor.current?.focus();
+      document.querySelector(".v3-fixed-comment, .team-composer")?.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener(SIDECHAT_FILL_COMMENT, onFill);
+    return () => window.removeEventListener(SIDECHAT_FILL_COMMENT, onFill);
+  }, [archived]);
   const mention = (id: string, name: string, type = "agent") => {
     editor.current?.mention(id, name, type);
     setMenu(false);
