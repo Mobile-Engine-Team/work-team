@@ -1,0 +1,134 @@
+diff --git a/server/cmd/server/notification_listeners.go b/server/cmd/server/notification_listeners.go
+--- a/server/cmd/server/notification_listeners.go
++++ b/server/cmd/server/notification_listeners.go
+@@ -1078,17 +1078,24 @@
+ 		if agentID != "" {
+ 			exclude[agentID] = true
+ 		}
+-
++		failEvent := events.Event{
++			Type:        e.Type,
++			WorkspaceID: e.WorkspaceID,
++			ActorType:   "agent",
++			ActorID:     agentID,
++		}
++		// Human owner (负责人) always receives agent-failure alerts for decision.
++		if owner, err := queries.GetIssueOwnerMemberID(ctx, parseUUID(issueID)); err == nil && owner.Valid {
++			ownerID := util.UUIDToString(owner)
++			notifyDirect(ctx, queries, bus, "member", ownerID, e.WorkspaceID, failEvent, issueID, issue.Status,
++				"task_failed", "action_required",
++				issue.Title, "智能体执行异常，请负责人决策",
++				emptyDetails)
++			exclude[ownerID] = true
++		}
+ 		notifySubscribers(ctx, queries, bus, issueID, issue.Status, e.WorkspaceID,
+-			events.Event{
+-				Type:        e.Type,
+-				WorkspaceID: e.WorkspaceID,
+-				ActorType:   "agent",
+-				ActorID:     agentID,
+-			},
+-			exclude, "task_failed", "action_required",
+-			issue.Title, "",
+-			emptyDetails)
++			failEvent, exclude, "task_failed", "action_required",
++			issue.Title, "", emptyDetails)
+ 	})
+ }
+ 
+diff --git a/server/cmd/server/router.go b/server/cmd/server/router.go
+--- a/server/cmd/server/router.go
++++ b/server/cmd/server/router.go
+@@ -2242,6 +2242,7 @@
+ 			r.Get("/api/workbench/issues/{id}/followup", h.IssueFollowup)
+ 			r.Post("/api/workbench/issues/{id}/followup", h.IssueFollowup)
+ 			r.Put("/api/workbench/issues/{id}/labels", h.ReplaceTaskLabels)
++			r.Put("/api/workbench/issues/{id}/owner", h.SetIssueOwner)
+ 			r.Get("/api/workbench/search", h.SearchWorkspace)
+ 			r.Post("/api/workbench/squad-room/{id}", h.SquadRoom)
+ 			r.Get("/api/workbench/relay/automations", h.RelayAutomations)
+diff --git a/server/internal/handler/issue.go b/server/internal/handler/issue.go
+--- a/server/internal/handler/issue.go
++++ b/server/internal/handler/issue.go
+@@ -67,6 +67,8 @@
+ 	Priority      string  `json:"priority"`
+ 	AssigneeType  *string `json:"assignee_type"`
+ 	AssigneeID    *string `json:"assignee_id"`
++	// OwnerMemberID is the human accountable owner (负责人). Executor remains assignee_*.
++	OwnerMemberID *string `json:"owner_member_id,omitempty"`
+ 	CreatorType   string  `json:"creator_type"`
+ 	CreatorID     string  `json:"creator_id"`
+ 	ParentIssueID *string `json:"parent_issue_id"`
+@@ -1853,6 +1855,7 @@
+ 	}
+ 	h.fillStatusCategories(ctx, wsUUID, resp)
+ 
++		h.fillIssueOwnerMemberIDs(r.Context(), resp)
+ 	writeJSON(w, http.StatusOK, map[string]any{
+ 		"issues": resp,
+ 		"total":  total,
+@@ -2536,6 +2539,7 @@
+ 		writeError(w, http.StatusInternalServerError, "failed to load issue source context")
+ 		return
+ 	}
++	h.fillIssueOwnerMemberID(r.Context(), &resp)
+ 
+ 	writeJSON(w, http.StatusOK, resp)
+ }
+@@ -3093,6 +3097,8 @@
+ 	// 400 (service.ErrIssueLabelNotFound) rather than silently dropped.
+ 	LabelIDs   []string `json:"label_ids,omitempty"`
+ 	LabelNames []string `json:"label_names,omitempty"`
++	// OwnerMemberID forces a human owner (负责人). Defaults to creating member.
++	OwnerMemberID *string `json:"owner_member_id,omitempty"`
+ 	// Properties is an ID-keyed bag whose values use the same typed wire shape
+ 	// as Issue.properties and the standalone property PUT endpoint.
+ 	Properties map[string]json.RawMessage `json:"properties,omitempty"`
+@@ -3608,9 +3614,14 @@
+ 
+ 	issue := res.Issue
+ 	slog.Info("issue created", append(logger.RequestAttrs(r), "issue_id", uuidToString(issue.ID), "title", issue.Title, "status", issue.Status, "workspace_id", workspaceID)...)
++	if err := h.ensureIssueOwnerMemberID(r.Context(), issue.WorkspaceID, issue.ID, req.OwnerMemberID, issue.CreatorType, issue.CreatorID); err != nil {
++		writeError(w, http.StatusUnprocessableEntity, err.Error())
++		return
++	}
+ 
+ 	resp := issueToResponse(issue, prefix)
+ 	fillCreated(&resp)
++	h.fillIssueOwnerMemberID(r.Context(), &resp)
+ 	resp.Attachments = buildAttachmentResponses(res.Attachments)
+ 	// Echo the authoritative labels attached in the create transaction. Always
+ 	// non-nil (empty slice when none) so a newer client can tell the backend
+@@ -3637,6 +3648,7 @@
+ 	Priority        *string  `json:"priority"`
+ 	AssigneeType    *string  `json:"assignee_type"`
+ 	AssigneeID      *string  `json:"assignee_id"`
++	OwnerMemberID   *string  `json:"owner_member_id,omitempty"`
+ 	Position        *float64 `json:"position"`
+ 	StartDate       *string  `json:"start_date"`
+ 	DueDate         *string  `json:"due_date"`
+@@ -4003,6 +4015,16 @@
+ 		writeError(w, http.StatusBadRequest, "截止日期不能早于开始日期")
+ 		return
+ 	}
++	if _, ok := rawFields["owner_member_id"]; ok {
++		if req.OwnerMemberID == nil || *req.OwnerMemberID == "" {
++			writeError(w, http.StatusUnprocessableEntity, "负责人必须是当前空间的成员")
++			return
++		}
++		if err := h.setIssueOwnerMemberID(r.Context(), prevIssue.WorkspaceID, prevIssue.ID, *req.OwnerMemberID); err != nil {
++			writeError(w, http.StatusUnprocessableEntity, err.Error())
++			return
++		}
++	}
+ 	if _, ok := rawFields["parent_issue_id"]; ok {
+ 		if req.ParentIssueID != nil {
+ 			newParentID, ok := parseUUIDOrBadRequest(w, *req.ParentIssueID, "parent_issue_id")
+@@ -4287,6 +4309,7 @@
+ 		h.processChildEvents(r.Context(), issue.ParentIssueID, prevIssue.ParentIssueID)
+ 	}
+ 
++		h.fillIssueOwnerMemberID(r.Context(), &resp)
+ 	writeJSON(w, http.StatusOK, resp)
+ }
+ 

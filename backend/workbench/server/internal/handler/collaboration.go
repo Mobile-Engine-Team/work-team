@@ -758,6 +758,7 @@ func (h *Handler) TaskFromMessage(w http.ResponseWriter, r *http.Request) {
 		ProjectID                            json.RawMessage `json:"project_id"`
 		AssigneeType                         string          `json:"assignee_type"`
 		AssigneeID                           string          `json:"assignee_id"`
+		OwnerMemberID                        string          `json:"owner_member_id"`
 		StartDate                            string          `json:"start_date"`
 		DueDate                              string          `json:"due_date"`
 		LabelNames                           []string        `json:"label_names"`
@@ -878,6 +879,22 @@ func (h *Handler) TaskFromMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		roomError(w, err)
+		return
+	}
+	owner := m.UserID
+	if body.OwnerMemberID != "" {
+		parsed, ok := parseUUIDOrBadRequest(w, body.OwnerMemberID, "owner_member_id")
+		if !ok {
+			return
+		}
+		if err := h.ensureUserInWorkspace(ctx, m.WorkspaceID, parsed); err != nil {
+			writeError(w, 422, "负责人必须是当前空间的成员")
+			return
+		}
+		owner = parsed
+	}
+	if _, err = tx.Exec(ctx, `UPDATE issue SET owner_member_id=$2 WHERE id=$1`, result.Issue.ID, owner); err != nil {
 		roomError(w, err)
 		return
 	}
