@@ -121,17 +121,26 @@ export function matchSidechatDemo(kind: SidechatKind, prompt: string): SidechatD
   return null;
 }
 
-export function sidechatSuggestions(kind: SidechatKind): string[] {
+export function sidechatSuggestions(kind: SidechatKind): { label: string; prompt: string }[] {
   if (kind === "blueprint") {
     return [
-      "把核心通信层重连改造截止调到12月14日，前置连线改为完成即可",
-      "打开完整规划面板",
+      {
+        label: "调整截止与前置",
+        prompt: "把核心通信层重连改造截止调到12月14日，前置连线改为完成即可",
+      },
+      { label: "打开完整规划", prompt: "打开完整规划面板" },
     ];
   }
   if (kind === "issue" || kind === "archived-issue") {
-    return ["梳理长楼分歧并起草拍板回复", "总结一下当前任务进展"];
+    return [
+      { label: "起草拍板回复", prompt: "梳理长楼分歧并起草拍板回复" },
+      { label: "总结任务进展", prompt: "总结一下当前任务进展" },
+    ];
   }
-  return ["起草一条可直接发送的跟进回复", "梳理会话分歧并给出拍板口径"];
+  return [
+    { label: "起草跟进回复", prompt: "起草一条可直接发送的跟进回复" },
+    { label: "梳理分歧口径", prompt: "梳理会话分歧并给出拍板口径" },
+  ];
 }
 
 export function sidechatContextLabel(kind: SidechatKind): string {

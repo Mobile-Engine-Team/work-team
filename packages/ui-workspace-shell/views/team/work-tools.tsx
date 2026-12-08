@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ArrowUpRight, Bot, Folder, GitBranch, KeyRound, Layers, Lightbulb, ListTodo, Lock, MessageSquare, MessagesSquare, Paperclip, Search, ShieldAlert, Undo2, UserRound } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Bot, ClipboardList, Folder, KeyRound, Layers, Lightbulb, ListTodo, Lock, MessageSquare, MessageSquareText, MessagesSquare, Paperclip, Search, ShieldAlert, Undo2, UserRound } from "lucide-react";
 import { readAttachment } from "../workbench/composer-files";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { AnswerMarkdown } from "../workbench/answer-markdown";
@@ -22,12 +22,13 @@ import {
   fillLeftComment,
   fillLeftComposer,
   matchSidechatDemo,
-  sidechatContextLabel,
   sidechatSuggestions,
   type SidechatAction,
   type SidechatActionId,
   type SidechatKind,
 } from "./sidechat-demo";
+
+const SIDE_CHIP_ICONS = [MessageSquareText, ClipboardList, ListTodo, Lightbulb] as const;
 
 type SideMessage = {
   q: string;
@@ -69,9 +70,6 @@ export function SidePanel({
   const projects=useTeamQuery(["projects"],()=>teamApi.listProjects());
   const chatKind = (kind || "room") as SidechatKind;
   const suggestions = sidechatSuggestions(chatKind);
-  const contextTitle = context?.title || (issue ? `${issue.identifier} · ${issue.title}` : "");
-  const contextDetail = context?.detail || context?.label || (issue ? "当前任务" : "");
-  const ContextIcon = chatKind === "blueprint" ? GitBranch : chatKind === "issue" || chatKind === "archived-issue" ? ListTodo : MessageSquare;
   const pickFiles=(added: File[])=>{
     if(files.length+added.length>4) {setFileError("每条消息最多四个附件");return;}
     if(added.some(file=>file.size>3*1024*1024)) {setFileError("单个附件不能超过 3 MB");return;}
@@ -175,36 +173,7 @@ export function SidePanel({
           <button type="button" aria-label="关闭伴随助手" onClick={close}><X size={17}/></button>
         </div>
       </header>
-      {(contextTitle || issue) && (
-        <div className="v3-side-meta">
-          <div className="v3-side-context">
-            <ContextIcon size={16}/>
-            <span>
-              <small>{sidechatContextLabel(chatKind)}{contextDetail ? ` · ${contextDetail}` : ""}</small>
-              <strong>{contextTitle || `${issue!.identifier} · ${issue!.title}`}</strong>
-            </span>
-          </div>
-          <label className="v3-side-agent">
-            <small>对话对象</small>
-            <span>Work（云端 7x24 默认）<ChevronDown size={12}/></span>
-            <select aria-label="对话对象" defaultValue="work" disabled={send.isPending}>
-              <option value="work">Work（云端 7x24 默认）</option>
-            </select>
-          </label>
-        </div>
-      )}
       <div className="v3-side-messages" ref={history} aria-live="polite">
-      {!messages.length && (
-        <div className="v3-side-empty-panel">
-          <div className="v3-side-empty-mark" aria-hidden="true"><Sparkles size={18}/></div>
-          <p className="v3-side-empty">围绕左侧对象提问或下达调整指令。答复仅自己可见，不会自动发到公共区。</p>
-          {!!suggestions.length && (
-            <div className="v3-side-suggestions" aria-label="示例指令">
-              {suggestions.map((tip)=><button key={tip} type="button" disabled={send.isPending} onClick={()=>send.mutate(tip)}>{tip}</button>)}
-            </div>
-          )}
-        </div>
-      )}
       {messages.map((m, i) => (
         <article key={i}>
           <div className="v3-side-turn v3-side-turn-user">
@@ -240,6 +209,29 @@ export function SidePanel({
       </div>
       {toast && <div className="v3-side-toast" role="status">{toast}</div>}
       <div className="v3-side-input">
+        {!messages.length && !!suggestions.length && (
+          <section className="mw-prompt-chips v3-side-prompt-chips" aria-label="示例指令">
+            <div className="mw-prompt-chips-row" role="list">
+              {suggestions.map((tip, index)=>{
+                const Icon = SIDE_CHIP_ICONS[index % SIDE_CHIP_ICONS.length];
+                return (
+                  <button
+                    key={tip.label}
+                    type="button"
+                    role="listitem"
+                    className="mw-prompt-chip"
+                    disabled={send.isPending}
+                    title={tip.prompt}
+                    onClick={()=>send.mutate(tip.prompt)}
+                  >
+                    <Icon size={13} aria-hidden />
+                    <span>{tip.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
         <ConversationComposer className="v3-side-composer">
           {files.length>0 && <div className="v3-side-files">{files.map((file,index)=>
             <button key={index} className="v3-side-file" disabled={send.isPending} aria-label={"移除 "+file.name}
