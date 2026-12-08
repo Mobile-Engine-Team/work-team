@@ -7,6 +7,7 @@ import {
   useComposerMaxChars,
 } from "./collapsible-answer";
 import { ConversationComposer, ConversationTools, ConversationSendGlyph } from "./conversation-composer";
+import { ComposerPromptCards, resolvePromptPhase } from "./composer-prompt-cards";
 import {Download, MessageCircle, MessageSquare, Network, ListTodo, Radar, Users as MemberIcon, ZoomIn, ZoomOut} from "lucide-react";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { ArrowLeft, ArrowUpRight, AtSign, Bot, ChevronRight, Copy, CornerDownRight, FileText, Folder, Link2, Pencil, Plus, Search, Settings, Users, X } from "../icons";
@@ -1144,7 +1145,24 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           </div>
         </article>
       )}
-      </div><div className="room-composer-wrap">      <ConversationComposer as="form" className="room-composer"
+      </div><div className="room-composer-wrap">
+      {!replyTo && (
+        <ComposerPromptCards
+          variant="room"
+          phase={resolvePromptPhase(room.data.messages.length > 0 || !!outgoing, !!content.trim())}
+          draft={content}
+          disabled={send.isPending}
+          onPick={(prompt)=>{
+            setContent(prompt);
+            requestAnimationFrame(()=>{
+              const el=input.current;
+              el?.focus();
+              el?.setSelectionRange(el.value.length, el.value.length);
+            });
+          }}
+        />
+      )}
+      <ConversationComposer as="form" className="room-composer"
         onSubmit={(e) => {
           e.preventDefault();
           if (!send.isPending && !overLimit && (content.trim() || files.length)) send.mutate();

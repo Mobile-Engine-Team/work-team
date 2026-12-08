@@ -31,6 +31,7 @@ import { SidePanel } from "./work-tools";
 import {executionErrorMessage} from "./execution-error";
 import { RoomSearch } from "./room-search";
 import { Action, Failure, Field, Input, Modal, Textarea } from "./ui";
+import { ComposerPromptCards, resolvePromptPhase, startersToPrompts } from "./composer-prompt-cards";
 
 export function ChatEntry({ agent, title, compact }: { agent: string; title: string; compact?: boolean }) {
   const { workspace } = useTeam(), [, setParams] = useSearchParams();
@@ -208,8 +209,17 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
       </div>
       <div className="agent-chat-composer-wrap">
         {jump && <button className="agent-chat-jump" onClick={()=>{if(target)setParams({view:"agent-chat",chat:id},{replace:true});scrollToLatest();}}>回到底部</button>}
+          {current && (
+            <ComposerPromptCards
+              variant="agent"
+              phase={resolvePromptPhase(rows.length > 0, !!draft.trim())}
+              draft={draft}
+              disabled={disabled}
+              prompts={startersToPrompts(agent.data?.conversation_starters)}
+              onPick={(prompt)=>{saveDraft(prompt);key.current=crypto.randomUUID();input.current?.focus();}}
+            />
+          )}
           <ConversationComposer className="agent-chat-input">
-            {rows.length===0 && !!agent.data?.conversation_starters?.length && <div className="agent-chat-prompts">{agent.data.conversation_starters.map((starter,i)=><Action key={i} disabled={disabled} onClick={()=>{saveDraft(starter.prompt);key.current=crypto.randomUUID();input.current?.focus();}}>{starter.label}</Action>)}</div>}
             <textarea ref={input} aria-label="会话消息" placeholder={current?.status==="archived" ? "会话已归档" : `向 ${agentName} 发送消息…`} disabled={disabled} value={draft}
               onChange={event=>{saveDraft(event.target.value);key.current=crypto.randomUUID();mentions.read(event.currentTarget);}}
               onPaste={event=>{

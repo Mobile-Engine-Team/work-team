@@ -50,6 +50,61 @@
 .agent-chat-menu button { display:flex;align-items:center;gap:8px;width:100%;white-space:nowrap;padding:7px;border-radius:5px;color:var(--mw-gray-2);font-size:13px; }
 .agent-chat-menu button:hover,.agent-chat-menu button:focus-visible { background:var(--mw-row-active-bg);color:var(--mw-brand); }
 .agent-chat-prompts { display:flex;flex-wrap:wrap;gap:6px;padding:8px 24px 0; }
+
+/* Compact one-line prompt chips above the composer */
+.mw-prompt-chips {
+  margin: 0 0 10px;
+}
+.mw-prompt-chips-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 1px 2px 2px;
+  scrollbar-width: none;
+}
+.mw-prompt-chips-row::-webkit-scrollbar { display: none; }
+.mw-prompt-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mw-brand) 14%, var(--mw-gray-7));
+  background: color-mix(in srgb, var(--mw-brand-bg) 42%, var(--mw-home-pane));
+  color: var(--mw-gray-2);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: border-color .14s ease, color .14s ease, background .14s ease, transform .14s ease;
+}
+.mw-prompt-chip svg { flex: none; color: var(--mw-brand); }
+.mw-prompt-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mw-prompt-chip:hover:not(:disabled),
+.mw-prompt-chip:focus-visible:not(:disabled) {
+  transform: translateY(-1px);
+  color: var(--mw-brand);
+  border-color: color-mix(in srgb, var(--mw-brand) 40%, var(--mw-gray-7));
+  background: var(--mw-brand-bg);
+  outline: none;
+}
+.mw-prompt-chip:focus-visible {
+  outline: 2px solid var(--mw-brand);
+  outline-offset: 2px;
+}
+.mw-prompt-chip:disabled {
+  opacity: .5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mw-prompt-chip { transition: none; }
+}
 .agent-chat-input>textarea { display:block;width:100%;height:115px;max-height:22vh;min-height:40px;resize:none;outline:0;border:0;background:transparent;color:var(--mw-gray-1);padding:22px 24px 10px;font:inherit;font-size:15px;line-height:24px; }
 .agent-chat-input>textarea::placeholder { color:var(--mw-gray-4); }
 .agent-chat-input .team-upload { margin:0;padding:0 20px; }
