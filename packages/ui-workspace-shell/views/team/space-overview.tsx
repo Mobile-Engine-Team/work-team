@@ -49,10 +49,12 @@ export function SpaceOverview({
   edit,
   members,
   invite,
+  daemon,
 }: {
   edit: () => void;
   members: () => void;
   invite: () => void;
+  daemon: () => void;
 }) {
   const workReady=useWorkModelAvailability();
   const { workspace: team, user } = useTeam(),
@@ -115,10 +117,25 @@ export function SpaceOverview({
           <h1>协作空间</h1>
           <p>查看当前空间的成员、共享资料与运行环境。</p>
         </div>
-        <span className="space-role">
-          <ShieldCheck size={14} />
-          {role}
-        </span>
+        <div className="space-header-actions">
+          <button
+            type="button"
+            className="space-daemon-entry"
+            onClick={daemon}
+            data-guide-target="space-daemon"
+          >
+            <Server size={15} />
+            <span>
+              <strong>守护进程管理</strong>
+              <small>启停策略与注册状态</small>
+            </span>
+            <ArrowUpRight size={14} />
+          </button>
+          <span className="space-role">
+            <ShieldCheck size={14} />
+            {role}
+          </span>
+        </div>
       </header>
       <div className="space-body">
         <Failure

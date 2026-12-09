@@ -257,6 +257,12 @@
   flex-direction: column;
   overflow: hidden;
 }
+.tm-settings-dialog.tm-daemon-settings .tm-settings-main {
+  padding-top: 24px;
+}
+.tm-settings-dialog .mw-daemon-settings {
+  max-width: 720px;
+}
 .tm-settings-dialog > [data-slot="dialog-header"] {
   padding: 19px 24px;
   min-height: 65px;

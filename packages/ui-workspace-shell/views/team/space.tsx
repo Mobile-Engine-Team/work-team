@@ -1,6 +1,7 @@
-import { Copy, Crown, Link as LinkIcon, Mail, MoreHorizontal, Plus, Search, Settings, ShieldCheck, Users } from "../icons";
+import { Copy, Crown, Link as LinkIcon, Mail, MoreHorizontal, Plus, Search, Server, Settings, ShieldCheck, Users } from "../icons";
 import { WorkspaceAvatar } from "./workspace-avatar";
 import { SpaceOverview } from "./space-overview";
+import { DevicePanel } from "./device-preferences";
 import { useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -184,14 +185,15 @@ export function SpacePage() {
     setPanel("invite");
   }
   useEffect(() => {
-    if (params.get("manage") !== "general") return;
-    openSettings("profile");
+    const manage = params.get("manage");
+    if (manage !== "general" && manage !== "daemon") return;
+    openSettings(manage === "daemon" ? "daemon" : "profile");
     const next = new URLSearchParams(params);
     next.delete("manage");
     setParams(next, { replace: true });
   }, [params, workspace.id]);
   function closeSettings() {
-    if (manage && dirty)
+    if (manage && dirty && panel === "profile")
       setConfirm({ label: "放弃未保存的修改", run: async () => setPanel("") });
     else setPanel("");
   }
@@ -204,6 +206,13 @@ export function SpacePage() {
     i.invitee_email.toLowerCase().includes(query),
   );
   const general = panel === "profile";
+  const membersPanel = panel === "members" || panel === "invite";
+  const daemonPanel = panel === "daemon";
+  const heading = general
+    ? { title: "基础信息", desc: "让成员了解团队的目标与协作方式。" }
+    : daemonPanel
+      ? { title: "守护进程管理", desc: "管理本机执行端启停策略、注册状态与诊断信息。" }
+      : { title: "成员管理", desc: "管理团队成员、角色与加入方式。" };
   const memberTab = (value: string) => {
     setSection(value);
     setMenu("");
@@ -219,6 +228,7 @@ export function SpacePage() {
       <SpaceOverview
         edit={() => openSettings("profile")}
         members={() => openSettings("members")}
+        daemon={() => openSettings("daemon")}
         invite={() => {
           openSettings("members");
           openInvite();
@@ -228,7 +238,7 @@ export function SpacePage() {
       {panel && (
         <Modal
           title="团队设置"
-          className="tm-settings-dialog"
+          className={"tm-settings-dialog" + (daemonPanel ? " tm-daemon-settings" : "")}
           onClose={closeSettings}
         >
           <div className="tm-settings-layout">
@@ -253,38 +263,43 @@ export function SpacePage() {
                 基础信息
               </button>
               <button
-                aria-current={!general ? "page" : undefined}
+                aria-current={membersPanel ? "page" : undefined}
                 onClick={() => resetTab("members")}
               >
                 <Users size={17} />
                 成员管理<span>{members.data?.length}</span>
+              </button>
+              <button
+                aria-current={daemonPanel ? "page" : undefined}
+                onClick={() => resetTab("daemon")}
+              >
+                <Server size={17} />
+                守护进程管理
               </button>
               <p>此处配置仅用于当前团队。</p>
             </nav>
             <main className="tm-settings-main">
               <header className="tm-settings-heading">
                 <div>
-                  <h3>{general ? "基础信息" : "成员管理"}</h3>
-                  <p>
-                    {general
-                      ? "让成员了解团队的目标与协作方式。"
-                      : "管理团队成员、角色与加入方式。"}
-                  </p>
+                  <h3>{heading.title}</h3>
+                  <p>{heading.desc}</p>
                 </div>
-                {!general && manage && (
+                {membersPanel && manage && (
                   <Action primary onClick={openInvite}>
                     <Plus size={16} />
                     邀请成员
                   </Action>
                 )}
               </header>
-              {!manage && (
+              {!manage && !daemonPanel && (
                 <div className="tm-readonly">
                   <ShieldCheck size={15} />
                   你可以查看团队信息，联系所有者或管理员进行修改。
                 </div>
               )}
-              {general ? (
+              {daemonPanel ? (
+                <DevicePanel tab="守护进程" />
+              ) : general ? (
                 <form
                   className="tm-general-form"
                   onSubmit={(event) => {

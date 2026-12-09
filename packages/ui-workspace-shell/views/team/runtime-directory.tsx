@@ -574,7 +574,7 @@ export function RuntimeDirectory({
           <div>
             <strong>检测到失效重复注册</strong>
             <p>
-              {liveDuplicates.length} 组同名机器同时存在离线与在线记录。清理会删除失效的离线运行时；也可在设置 → 守护进程开启自动维护。
+              {liveDuplicates.length} 组同名机器同时存在离线与在线记录。清理会删除失效的离线运行时；也可在团队设置 → 守护进程管理开启自动维护。
             </p>
           </div>
           <Action disabled={clean.isPending} onClick={() => clean.mutate()}>

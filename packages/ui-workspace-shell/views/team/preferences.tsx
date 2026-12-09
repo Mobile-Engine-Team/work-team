@@ -1,5 +1,4 @@
 import { Palette } from "../icons";
-import { Server } from "lucide-react";
 import {
   MwSettingsAccountIcon,
   MwSettingsSystemIcon,
@@ -72,7 +71,8 @@ export function PersonalSettings({
   });
   useEffect(() => {
     if (open) {
-      setTab(initialTab);
+      // Daemon management moved to team settings; fall back if an old entry opens this tab.
+      setTab(initialTab === "守护进程" ? "账户管理" : initialTab);
       setLayer("");
       setInstruction(null);
     }
@@ -125,7 +125,6 @@ export function PersonalSettings({
     模型: MwSettingsModelsIcon,
     个性化: Palette,
     软件配置: MwSettingsChainIcon,
-    守护进程: Server,
     安全与审计: MwSettingsSecurityIcon,
     帮助与反馈: MwSettingsHelpIcon,
   };
@@ -136,7 +135,7 @@ export function PersonalSettings({
     "关于 MobileWork": "MobileWork V3",
   };
   return (
-    <Modal title="设置" onClose={close} overlayClassName="mw-preferences-overlay" className={`mw-preferences${tab === "守护进程" ? " mw-daemon-preferences" : ""}`}>
+    <Modal title="设置" onClose={close} overlayClassName="mw-preferences-overlay" className="mw-preferences">
       <nav aria-label="设置菜单">
         {Object.entries(sections).map(([name, Icon]) => (
           <button
@@ -155,7 +154,7 @@ export function PersonalSettings({
         ))}
       </nav>
       <section className="mw-preferences-body">
-        {tab !== "守护进程" && <h2>{tab}</h2>}
+        <h2>{tab}</h2>
         <Failure error={pref.error || save.error || profile.error || saveProfile.error} />
         {tab === "账户管理" && (
           <>
@@ -180,9 +179,9 @@ export function PersonalSettings({
             </SettingsRow>
           </>
         )}
-        {["系统设置", "模型", "安全与审计", "守护进程", "软件配置"].includes(
-          tab,
-        ) && <DevicePanel key={tab} tab={tab} />}
+        {["系统设置", "模型", "安全与审计", "软件配置"].includes(tab) && (
+          <DevicePanel key={tab} tab={tab} />
+        )}
         {tab === "帮助与反馈" && (
           <>
             <SettingsRow

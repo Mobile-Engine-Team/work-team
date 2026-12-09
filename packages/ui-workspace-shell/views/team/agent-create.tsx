@@ -154,7 +154,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                     <div>
                       <strong>检测到重复的本机 harness 注册</strong>
                       <p>
-                        「{liveDuplicates[0]?.machineName || "本机"}」同时出现全离线与部分可用两套列表，通常是拉代码 / 切分支后旧守护进程未注销。可删除失效离线运行时，或到设置 → 守护进程管理。
+                        「{liveDuplicates[0]?.machineName || "本机"}」同时出现全离线与部分可用两套列表，通常是拉代码 / 切分支后旧守护进程未注销。可删除失效离线运行时，或到团队设置 → 守护进程管理。
                       </p>
                     </div>
                     <Action disabled={clean.isPending} onClick={() => clean.mutate()}>
