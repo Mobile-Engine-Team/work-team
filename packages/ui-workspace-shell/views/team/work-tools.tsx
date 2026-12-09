@@ -530,6 +530,7 @@ export function WorkSuggestion() {
       <button
         className="v3-work-reminder"
         data-offer={offer ? "true" : undefined}
+        data-guide-target="work-suggestion"
         title="Work 主动提醒"
         aria-expanded={expanded}
         aria-label={expanded ? "收起 Work 主动提醒" : "展开 Work 主动提醒"}

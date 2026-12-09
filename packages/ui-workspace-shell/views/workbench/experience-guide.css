@@ -220,36 +220,45 @@
 
 .wb-guide-themes {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
   margin-top: 14px;
 }
 .wb-guide-theme {
   display: grid;
-  grid-template-columns: 22px 36px minmax(0, 1fr) 28px;
-  align-items: center;
-  column-gap: 10px;
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  column-gap: 8px;
+  row-gap: 8px;
   text-align: left;
+  min-height: 128px;
   padding: 12px;
   border-radius: 14px;
   border: 1px solid var(--mw-gray-7);
   background: color-mix(in srgb, var(--mw-home-pane) 92%, transparent);
-  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
 }
 .wb-guide-theme:hover {
   border-color: color-mix(in srgb, var(--mw-brand) 32%, var(--mw-gray-7));
   background: color-mix(in srgb, var(--mw-brand-bg) 42%, var(--mw-home-pane));
   box-shadow: 0 8px 20px #1890ff10;
+  transform: translateY(-1px);
 }
 .wb-guide-theme:focus-visible {
   outline: 2px solid var(--mw-brand);
   outline-offset: 2px;
 }
 .wb-guide-theme-index {
+  grid-column: 1;
+  grid-row: 1;
   font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--mw-gray-4);
-  text-align: center;
+  text-align: left;
 }
 .wb-guide-theme-icon {
+  grid-column: 1;
+  grid-row: 2;
   display: grid;
   place-items: center;
   width: 36px;
@@ -279,13 +288,16 @@
   background: #ecfdf5;
 }
 .wb-guide-theme-body {
+  grid-column: 1 / -1;
+  grid-row: 3;
   display: grid;
-  gap: 2px;
+  gap: 4px;
+  align-content: start;
   min-width: 0;
 }
 .wb-guide-theme-body strong {
   font-size: 13.5px;
-  line-height: 20px;
+  line-height: 19px;
   font-weight: 600;
   color: var(--mw-gray-1);
 }
@@ -294,6 +306,10 @@
   font-size: 12px;
   line-height: 17px;
   color: var(--mw-gray-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .wb-guide-theme-body small {
   font-size: 11px;
@@ -301,6 +317,10 @@
   color: var(--mw-gray-4);
 }
 .wb-guide-theme-go {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: start;
+  justify-self: end;
   display: grid;
   place-items: center;
   width: 28px;
@@ -453,10 +473,23 @@ html[data-mw-theme="dark"] .wb-guide-theme-task .wb-guide-theme-go {
   background: #7c2d1266;
 }
 
-@media (max-width: 760px) {
-  .wb-guide-theme {
-    grid-template-columns: 36px minmax(0, 1fr) 28px;
+@media (max-width: 900px) {
+  .wb-guide-themes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .wb-guide-theme-index { display: none; }
+}
+@media (max-width: 760px) {
+  .wb-guide-themes {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+  .wb-guide-theme {
+    flex: 0 0 min(72vw, 220px);
+    scroll-snap-align: start;
+  }
   .wb-guide-arrow { display: none; }
 }

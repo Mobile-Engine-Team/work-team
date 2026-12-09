@@ -11,17 +11,16 @@ import {
 import { createPortal } from "react-dom";
 import {
   ArrowRight,
-  AtSign,
   Bot,
   Check,
   ChevronLeft,
   Compass,
+  FolderKanban,
   LayoutGrid,
   ListTodo,
   MessageSquareText,
-  PanelLeft,
+  Radar,
   Sparkles,
-  Workflow,
   X,
 } from "lucide-react";
 
@@ -38,8 +37,13 @@ export type GuideAction =
   | "open-auto-task-new"
   | "open-tasks"
   | "open-projects"
+  | "open-projects-create"
   | "open-settings"
-  | "open-task-display";
+  | "open-task-display"
+  | "open-recent-session"
+  | "open-first-task"
+  | "open-companion"
+  | "open-suggestion";
 
 type GuideStep = {
   title: string;
@@ -69,281 +73,327 @@ type GuideTheme = {
 type Hole = { top: number; left: number; width: number; height: number; radius: number };
 type PanelPos = { top: number; left: number; placement: "above" | "below" | "left" | "right" | "center" };
 
-const STORAGE_KEY = "mw.experience-guide.progress";
+const STORAGE_KEY = "mw.experience-guide.progress.v2";
 const VIEW_PAD = 16;
 const PANEL_GAP = 14;
 const PANEL_WIDTH = 360;
-const PICKER_WIDTH = 420;
+const PICKER_WIDTH = 760;
 
 const THEMES: GuideTheme[] = [
   {
-    id: "ask-work",
-    title: "向 Work 提问",
-    subtitle: "从首页输入框开始，完成一次完整提问。",
+    id: "first-session",
+    title: "创建第一次会话",
+    subtitle: "学会用首页输入框创建不同类型会话。",
     duration: "约 2 分钟 · 6 步",
     accent: "ask",
     icon: <MessageSquareText size={18} />,
     steps: [
       {
         title: "找到对话入口",
-        body: "首页中央的输入区就是与 Work 对话的地方。直接写问题即可，不必先新建会话。",
-        tip: "欢迎区下方的输入框始终可用；有未完成草稿时会自动保留。",
+        body: "首页中央的输入区就是创建会话的起点。直接写内容即可，不必先找「新建会话」。",
+        tip: "侧栏「新建」随时能回到这里；草稿会自动保留。",
         target: "composer",
         enterAction: "go-home",
         action: "focus-composer",
         actionLabel: "聚焦输入框",
       },
       {
-        title: "会话与任务切换",
-        body: "输入框上方可在「会话」与「任务」之间切换。想先聊清楚用会话；需要跟踪进度时切到任务。",
-        tip: "本主题先留在「会话」。创建可跟踪工作项时，可另学「用看板跟进任务」。",
+        title: "先选「会话」还是「任务」",
+        body: "输入框上方可切换类型。想先聊清楚、拉人协作，留在「会话」；已有明确事项要跟踪时，再学「创建任务」章节。",
+        tip: "本主题只学创建会话。两种入口互不冲突，可随时切换。",
         target: "tabs",
       },
       {
-        title: "写下你的问题",
-        body: "用一句话说清想做什么，例如总结文档、梳理风险，或让 Work 帮你起草方案。目标越具体，回答越可用。",
-        tip: "没有思路时，可点「填入建议」先体验一次示例提问。",
+        title: "与 Work 开聊：个人会话",
+        body: "不 @ 任何人、直接提问并发送，会创建你与 Work 的个人会话。适合调研、起草、梳理思路。",
+        tip: "没有思路时可点「填入建议」，先体验一次示例提问。",
         target: "suggest-fill",
         action: "suggest",
         actionLabel: "填入示例问题",
       },
       {
-        title: "确认项目范围",
-        body: "输入区下方可选择项目。选对项目后，Work 会在对应上下文中回答，并带上本机工作目录（如已配置）。",
-        tip: "不确定时先保持「当前协作空间」，之后随时可改。",
+        title: "@ 伙伴：协作会话",
+        body: "点 @ 选择成员、智能体或小队后再发送，会打开协作会话。选 1 位成员时偏私聊；多人则为群聊。",
+        tip: "伙伴列表可筛选「全部 / 成员 / 智能体」。发送前只是草稿，发出后才真正建会话。",
+        target: "mention",
+        action: "show-partners",
+        actionLabel: "打开伙伴列表",
+      },
+      {
+        title: "选好项目与权限",
+        body: "输入区下方可指定所属项目与执行权限。选对项目后，Work 会带着对应上下文回答。",
+        tip: "不确定项目时先保持当前空间；权限只影响这次请求，不会改团队授权。",
         target: "scope-project",
       },
       {
-        title: "选择执行权限",
-        body: "「默认权限」适合大多数提问；需要更深入读写时，可切换为「完全访问」。这只影响本次 Work 请求，不会额外授权。",
-        tip: "权限选项保存在这次提问里，不会改变团队或设备权限。",
-        target: "scope-permission",
-      },
-      {
-        title: "发送并查看回答",
-        body: "按 Enter 或点发送开启对话。回答会出现在会话中，可继续追问；若生成了视图，还可固定到侧栏看板。",
+        title: "发送即创建",
+        body: "按 Enter 或点发送：无 @ 则进个人 Work 会话；有 @ 则按参与对象创建私聊或群聊。会话会出现在左侧「最近会话」。",
         tip: "Shift + Enter 换行，不会发送。",
         target: "send",
       },
     ],
   },
   {
-    id: "collaborate",
-    title: "@ 伙伴一起协作",
-    subtitle: "把智能体、小队或成员拉进对话，一起推进。",
-    duration: "约 2 分钟 · 5 步",
+    id: "session-skills",
+    title: "会话里能做什么",
+    subtitle: "统一聊天入口：管任务、查会话、推项目、检索与看板。",
+    duration: "约 3 分钟 · 8 步",
     accent: "collab",
-    icon: <AtSign size={18} />,
+    icon: <Sparkles size={18} />,
     steps: [
       {
-        title: "打开伙伴选择",
-        body: "在输入区点 @，或点首页「@ 伙伴，开始协作」，即可打开可协作对象列表。",
-        tip: "伙伴包括成员、智能体与智能体小队。",
-        target: "mention",
-        enterAction: "go-home",
-        action: "show-partners",
-        actionLabel: "打开伙伴列表",
-      },
-      {
-        title: "浏览可选伙伴",
-        body: "列表可按「全部 / 成员 / 智能体」筛选，也支持搜索。选中后会以 @ 形式写入输入内容。",
-        tip: "选择只写入草稿，发送后才真正开始协作。",
-        target: "partner-list",
-        enterAction: "show-partners",
-        action: "show-partners",
-        actionLabel: "再次打开列表",
-      },
-      {
-        title: "选择协作对象",
-        body: "挑选一位智能体、小队或成员。不确定时，可先选 Work 相关伙伴试一次，熟悉流程。",
-        tip: "需要长期复用的能力，可先到「智能体」目录创建，再回来 @。",
-        target: "partner-list",
-        enterAction: "show-partners",
-      },
-      {
-        title: "写清协作诉求",
-        body: "在 @ 之后补上目标，例如「一起梳理本周发布风险」或「帮我拆成可执行任务」。诉求越清楚，对方越容易接上。",
-        tip: "可以一次 @ 多个伙伴，让他们在同一条消息里协同。",
+        title: "一个入口，多项能力",
+        body: "与 Work 的对话是统一入口：可管理任务与评论、查询会话与成员、创建或调整项目与蓝图、做关键词检索，也能让它搭可视化看板、指引软件操作。权限跟随你当前身份。",
+        tip: "不必切换多个后台页；用自然语言说清目标即可，Work 会按权限代查代改。",
         target: "composer",
+        enterAction: "go-home",
         action: "focus-composer",
-        actionLabel: "回到输入框",
+        actionLabel: "聚焦输入框",
       },
       {
-        title: "需要时直接建任务",
-        body: "若这件事要跟踪进度、指派负责人，可切到「任务」页签创建任务，把讨论沉淀为可跟进的工作项。",
-        tip: "会话适合想清楚；任务适合跟到底。两边可以互相补充。",
+        title: "任务：增删改查与评论",
+        body: "可以直接说「建一条任务」「把状态改成进行中」「查我负责的阻塞项」「在这条任务下补一条评论」。新增、修改、删除、查询与评论（含删评论）都可走会话，范围受你的宿主权限约束。",
+        tip: "需要长期跟踪时，也可切到「任务」页签或看板手动建——两边结果一致。",
         target: "tabs",
         action: "open-task",
         actionLabel: "打开新建任务",
       },
-    ],
-  },
-  {
-    id: "find-space",
-    title: "认识左侧工作台",
-    subtitle: "搞清新建、能力入口、最近会话与看板分别做什么。",
-    duration: "约 2 分钟 · 5 步",
-    accent: "space",
-    icon: <PanelLeft size={18} />,
-    steps: [
       {
-        title: "用「新建」回到起点",
-        body: "侧栏顶部的「新建」会回到首页提问/建任务入口。迷路时点这里，最不容易走丢。",
-        tip: "窄屏下侧栏可收起；需要时再展开，以免挡住主内容。",
-        target: "nav-new",
-        enterAction: "expand-sidebar",
-        action: "go-home",
-        actionLabel: "回到首页",
-      },
-      {
-        title: "四个能力入口",
-        body: "「协作空间」「智能体」「智能体小队」「自动任务」是空间里的主要能力入口，从这里进入对应目录与配置。",
-        tip: "当前所在页会在侧栏高亮，方便确认位置。",
-        target: "nav-space-links",
-        enterAction: "expand-sidebar",
-      },
-      {
-        title: "协作空间",
-        body: "协作空间用于查看成员、邀请与空间设置。加人、调权限、了解谁在这个空间，都从这里开始。",
-        tip: "只是先认识入口；具体邀请流程可在进入后再慢慢试。",
-        target: "nav-settings",
-        action: "open-settings",
-        actionLabel: "打开协作空间",
-      },
-      {
-        title: "最近会话",
-        body: "你与 Work、伙伴或智能体的对话会出现在这里。未读会标数字；重要会话可置顶，方便每天回来接着做。",
-        tip: "会话右侧 ··· 可置顶、重命名或归档。",
+        title: "会话：查列表、上下文与成员",
+        body: "可让 Work 列出相关会话、回顾某次讨论的上下文、查看会话成员与基础信息。适合「上次和谁聊过发布风险」「这个群里有哪些智能体」一类问题。",
+        tip: "左侧「最近会话」也可手动打开；会话查询走同一套权限，看不到无权内容。",
         target: "nav-recents",
-      },
-      {
-        title: "看板与项目",
-        body: "「全部任务」「全部项目」以及你固定的视图，都在看板区域。用来跟进度、找项目、回看固定结果。",
-        tip: "在会话里固定视图后，也会出现在这个区域。",
-        target: "nav-boards",
-      },
-    ],
-  },
-  {
-    id: "use-agents",
-    title: "找到并使用智能体",
-    subtitle: "从目录发现智能体，再在对话里 @ 召唤。",
-    duration: "约 2 分钟 · 4 步",
-    accent: "agent",
-    icon: <Bot size={18} />,
-    requires: "agents",
-    steps: [
-      {
-        title: "打开智能体目录",
-        body: "侧栏点「智能体」，进入智能体目录。这里集中管理可复用的能力与助手。",
-        tip: "若侧栏已收起，先展开再找入口。",
-        target: "nav-agents",
         enterAction: "expand-sidebar",
-        action: "open-agents",
-        actionLabel: "打开智能体",
       },
       {
-        title: "浏览范围与列表",
-        body: "顶部可切换查看范围（如全部 / 我创建的）。用搜索与筛选快速定位已有智能体。",
-        tip: "先逛一圈现有智能体，避免重复创建。",
-        target: "agents-scopes",
-        enterAction: "open-agents",
+        title: "项目与蓝图",
+        body: "会话里可创建、修改、删除或查询项目，也可查询与调整蓝图。适合边讨论边落目标：「先建项目再挂任务」「按蓝图看还差哪一阶段」。",
+        tip: "复杂编排仍可去「全部项目」页细调；会话适合快速落地与核对。",
+        target: "nav-projects",
+        action: "open-projects",
+        actionLabel: "打开全部项目",
       },
       {
-        title: "创建或打开智能体",
-        body: "需要新能力时点「创建智能体」；已有合适的，直接点开详情，可发起对话或分配工作。",
-        tip: "创建后记得回来在对话里 @ 它，才会进入具体协作。",
-        target: "agents-create",
-        enterAction: "open-agents",
+        title: "统一检索",
+        body: "用关键词检索工作台内容（任务、会话、项目等），效果接近顶部全局搜索。适合「找出所有提到兼容性的讨论和任务」这类跨对象查找。",
+        tip: "检索结果同样受权限过滤；找不到时先确认是否在当前空间、是否有权查看。",
+        target: "composer",
+        enterAction: "go-home",
+        action: "focus-composer",
+        actionLabel: "回到输入框",
       },
       {
-        title: "在对话里 @ 召唤",
-        body: "回到首页输入区，用 @ 把智能体拉进对话。目录负责沉淀能力，对话负责当场协作。",
-        tip: "也可在「智能体小队」里把多个智能体编成一组，一次 @ 整队。",
+        title: "可视化看板与操作指引",
+        body: "需要进度一览时，可让 Work 新建或修改可视化看板（表格、图表等可交互视图）。不确定入口时，也可问「怎么邀请成员」「如何建任务」，它会给出步骤与可点入口，而不会替你提交表单。",
+        tip: "生成的视图可固定到侧栏看板区，方便反复打开。",
+        target: "nav-boards",
+        enterAction: "expand-sidebar",
+      },
+      {
+        title: "@ 伙伴一起做",
+        body: "在会话中 @ 成员、智能体或小队，把人与能力拉进同一条讨论。可一次 @ 多个对象；关闭主动模式时，智能体通常需被 @ 或被回复才会介入。",
+        tip: "主动模式与「多想一步」见第 6 章；伴随助手见第 5 章。",
         target: "mention",
         enterAction: "go-home",
         action: "show-partners",
         actionLabel: "打开伙伴列表",
       },
+      {
+        title: "Work 带着什么上下文",
+        body: "每次回复会带上：团队角色设定、可用工具与技能的简要提示；私聊保留较完整近期上下文与会话 id；群聊带最近消息与会话 id；在任务里触发时带本次消息与任务 id。因此你可以说「就刚才那条」「按当前任务继续」。",
+        tip: "换到新会话或新任务后，记得点明对象，避免沿用错上下文。",
+        target: "composer",
+        enterAction: "go-home",
+      },
     ],
   },
   {
-    id: "track-work",
-    title: "用看板跟进任务",
-    subtitle: "从全部任务进入，学会新建与切换视图。",
-    duration: "约 2 分钟 · 4 步",
+    id: "tasks-stack",
+    title: "创建任务并盖楼推进",
+    subtitle: "把事项建成任务，在动态区用评论盖楼协作。",
+    duration: "约 2 分钟 · 5 步",
     accent: "task",
     icon: <LayoutGrid size={18} />,
     requires: "tasks",
     steps: [
       {
+        title: "两种创建入口",
+        body: "首页切到「任务」页签可一句话建任务；侧栏「全部任务」适合在看板里新建并指定分组。",
+        tip: "也可以让智能体根据需求起草后再创建。",
+        target: "tabs",
+        enterAction: "go-home",
+        action: "open-task",
+        actionLabel: "打开新建任务",
+      },
+      {
         title: "打开全部任务",
-        body: "侧栏「看板视图」里的「全部任务」是任务主入口。所有可跟踪工作项都可以从这里找到。",
-        tip: "若只想从一句话创建任务，也可在首页切到「任务」页签。",
+        body: "侧栏「看板视图 → 全部任务」是任务主入口。创建后的事项都会出现在这里，便于指派与跟进。",
+        tip: "点「显示」可切换看板、列表、表格等布局。",
         target: "nav-tasks",
         enterAction: "expand-sidebar",
         action: "open-tasks",
         actionLabel: "打开全部任务",
       },
       {
-        title: "新建任务",
-        body: "点右上角「新建任务」，填写标题与关键信息。创建后会出现在当前看板/列表中，便于指派与跟进。",
-        tip: "也可以在某一列的 + 上直接新建，任务会落入对应分组。",
+        title: "新建一条任务",
+        body: "点「新建任务」，写清标题与关键信息。也可以在某一列的 + 上直接新建，任务会落入对应分组。",
+        tip: "标题写清「谁要交付什么结果」，后续盖楼会更省事。",
         target: "tasks-create",
         enterAction: "open-tasks",
       },
       {
-        title: "切换视图布局",
-        body: "点「显示」可在看板、列表、表格、泳道等布局间切换，并调整分组与排序，让进度一眼可读。",
-        tip: "先点「显示」打开面板，再挑选布局；不同布局适合不同跟进习惯。",
-        target: "tasks-display",
-        enterAction: "open-tasks",
-        action: "open-task-display",
-        actionLabel: "打开显示选项",
+        title: "在动态区盖楼",
+        body: "打开任一任务后，中间「动态」就是盖楼区：评论、回复、@ 智能体或成员，把讨论叠在任务上下文里，而不是另开聊天。",
+        tip: "需要智能体执行时，在评论里 @ 它并写清诉求；也可回复它的消息继续推进。若还没有任务，可先新建一条再回来学。",
+        target: "task-timeline",
+        enterAction: "open-first-task",
+        action: "open-first-task",
+        actionLabel: "打开一条任务",
       },
       {
-        title: "全部项目",
-        body: "「全部项目」按项目收纳工作。任务多了以后，先定位项目，再下钻任务，会更清晰。",
-        tip: "侧栏「与我有关」也会按项目折叠你相关的会话与事项。",
-        target: "nav-projects",
-        action: "open-projects",
-        actionLabel: "打开全部项目",
+        title: "改状态，把盖楼收成结果",
+        body: "讨论有结论后，在右侧属性区更新状态、负责人与截止日期。盖楼保留过程，属性沉淀结果，方便项目与看板统一查看。",
+        tip: "下一章会学如何把任务挂进项目，用项目视角推进。",
+        target: "task-timeline",
+        enterAction: "open-first-task",
       },
     ],
   },
   {
-    id: "automate",
-    title: "让自动任务替你盯着",
-    subtitle: "用触发与编排，把重复劳动交给自动任务。",
-    duration: "约 2 分钟 · 3 步",
-    accent: "auto",
-    icon: <Workflow size={18} />,
-    requires: "auto-tasks",
+    id: "projects-drive",
+    title: "用项目管理和推进",
+    subtitle: "创建项目，把任务与会话收拢到同一目标下。",
+    duration: "约 2 分钟 · 5 步",
+    accent: "space",
+    icon: <FolderKanban size={18} />,
     steps: [
       {
-        title: "打开自动任务",
-        body: "侧栏进入「自动任务」。这里配置监听群聊、任务变更与定时等事件，并自动通知或请求智能体执行。",
-        tip: "适合「每次发生某事就做某事」的重复流程。",
-        target: "nav-auto-tasks",
+        title: "打开全部项目",
+        body: "侧栏「看板视图 → 全部项目」集中查看目标、蓝图与任务进度。事项变多时，先找项目再下钻更清晰。",
+        tip: "「与我有关」也会按项目折叠你相关的会话与事项。",
+        target: "nav-projects",
         enterAction: "expand-sidebar",
-        action: "open-auto-tasks",
-        actionLabel: "打开自动任务",
+        action: "open-projects",
+        actionLabel: "打开全部项目",
       },
       {
-        title: "先看它能做什么",
-        body: "页头说明了自动任务的定位：监听事件 → 通知或呼叫智能体。先建立心智模型，再去画布上编排。",
-        tip: "没有权限新建时，仍可浏览已有自动任务，了解团队在用的流程。",
-        target: "auto-tasks-header",
-        enterAction: "open-auto-tasks",
+        title: "新建项目",
+        body: "点「新建项目」，写下标题与描述。先明确目标与交付标准，再安排后续任务会更顺。",
+        tip: "创建后可继续编辑蓝图、负责人与状态。",
+        target: "projects-create",
+        enterAction: "open-projects",
+        action: "open-projects-create",
+        actionLabel: "打开新建项目",
       },
       {
-        title: "新建并进入画布",
-        body: "点「新建自动任务」进入编排画布。从触发源开始，拖拽节点、连线，把条件与动作串起来。",
-        tip: "可从「新人入群」「群新消息」等常见触发源起步，再逐步加条件与动作。",
-        target: "auto-tasks-create",
-        enterAction: "open-auto-tasks",
-        action: "open-auto-task-new",
-        actionLabel: "新建自动任务",
+        title: "用蓝图安排任务",
+        body: "进入项目后，可用蓝图规划阶段与任务关系，再落到具体任务。项目负责「为什么做 / 做到哪」，任务负责「谁在做」。",
+        tip: "没有蓝图也可以先建任务，再逐步补计划。",
+        target: "nav-projects",
+        enterAction: "open-projects",
+      },
+      {
+        title: "会话与提问挂到项目",
+        body: "在首页提问或创建会话时，用下方项目选择器关联到对应项目。之后 Work 与协作上下文会跟着项目走。",
+        tip: "群聊创建时也可选择所属项目。",
+        target: "scope-project",
+        enterAction: "go-home",
+      },
+      {
+        title: "从项目推进日常",
+        body: "日常路径建议：项目看目标与阻塞 → 任务盖楼推进 → 需要时再开会话深聊。项目是导航，不是替代盖楼。",
+        tip: "侧栏看板区也能快速回到「全部任务 / 全部项目」。",
+        target: "nav-boards",
+        enterAction: "expand-sidebar",
+      },
+    ],
+  },
+  {
+    id: "companion",
+    title: "伴随助手怎么用",
+    subtitle: "在会话或任务旁开侧栏，边问边填回正文。",
+    duration: "约 2 分钟 · 4 步",
+    accent: "agent",
+    icon: <Bot size={18} />,
+    steps: [
+      {
+        title: "它适合干什么",
+        body: "伴随助手贴在当前会话或任务旁边，帮你梳理分歧、起草结论、总结盖楼，并可把结果填回评论区或正文。",
+        tip: "它是「旁边参谋」，不会替代主会话里的多人协作。",
+        target: "nav-recents",
+        enterAction: "expand-sidebar",
+      },
+      {
+        title: "会话里打开",
+        body: "进入任一会话后，点右上角伴随助手图标，侧栏即开。可先打开最近会话再点入口。",
+        tip: "个人 Work 会话与群聊/私聊都支持。",
+        target: "room-companion",
+        enterAction: "open-recent-session",
+        action: "open-companion",
+        actionLabel: "打开伴随助手",
+      },
+      {
+        title: "任务里打开",
+        body: "在任务详情右侧也可打开伴随助手，围绕当前任务提问，并把整理结果填回动态盖楼。",
+        tip: "先打开一条任务，再点右侧「伴随助手」。若列表为空，可先建任务再试。",
+        target: "task-companion",
+        enterAction: "open-first-task",
+        action: "open-companion",
+        actionLabel: "打开伴随助手",
+      },
+      {
+        title: "问完再填回",
+        body: "在侧栏把结论问清楚后，用填回能力写进评论或正文，让主会话/任务里的人都看得到，而不是只留在侧栏。",
+        tip: "侧栏上下文随关闭清空；重要结论记得落到盖楼或任务描述。",
+        target: "task-companion",
+        action: "open-companion",
+        actionLabel: "再次打开",
+      },
+    ],
+  },
+  {
+    id: "proactive",
+    title: "主动模式与多想一步",
+    subtitle: "学会主动回复、后台巡检，以及右下角提醒。",
+    duration: "约 2 分钟 · 5 步",
+    accent: "auto",
+    icon: <Radar size={18} />,
+    steps: [
+      {
+        title: "主动模式在哪",
+        body: "群聊标题旁、任务详情工具栏可见「主动模式」开关。控制智能体要不要在没被 @ 时自行判断是否回复。",
+        tip: "私聊没有该开关；默认偏安静，需要时再打开。",
+        target: "active-mode",
+        enterAction: "open-recent-session",
+      },
+      {
+        title: "开与关的差别",
+        body: "开启后：智能体按消息内容自行判断是否回复，无需每次 @。关闭后：仅被 @，或回复该智能体消息时才会触发。",
+        tip: "热闹讨论、希望智能体盯着接话时打开；需要安静、少打扰时关闭。",
+        target: "active-mode",
+      },
+      {
+        title: "后台巡检在做什么",
+        body: "Work 会在你浏览工作台时周期性巡检：看未归档任务、你负责的事项、会话关注点等，找出阻塞、逾期、缺负责人等信号。",
+        tip: "你在连续输入、弹窗打开或页面隐藏时，巡检会暂缓，避免打断。",
+        target: "work-suggestion",
+        enterAction: "go-home",
+      },
+      {
+        title: "右下角「多想一步」",
+        body: "巡检发现值得关注的事时，右下角会出现提醒。点开就是「Work · 多想一步」：说明原因，并可「一起看一下」。",
+        tip: "没有事项时展开也只是空态提示，不会乱编造。",
+        target: "work-suggestion",
+        action: "open-suggestion",
+        actionLabel: "展开提醒",
+      },
+      {
+        title: "跟进或稍后再说",
+        body: "点「一起看一下」会开启一次针对该信号的查询会话；「一小时后再说」则暂时静音。同一信号不会整天反复打扰。",
+        tip: "主动模式管「会话里谁先开口」；巡检与多想一步管「工作台外有没有该盯的事」。",
+        target: "work-suggestion",
+        action: "open-suggestion",
+        actionLabel: "展开提醒",
       },
     ],
   },
@@ -380,17 +430,26 @@ function themeAvailable(theme: GuideTheme, available?: ReadonlySet<string> | nul
 
 function padForTarget(target?: string) {
   if (!target) return 10;
-  if (target === "send" || target === "mention" || target === "suggest-fill") return 8;
+  if (target === "send" || target === "mention" || target === "suggest-fill" || target === "work-suggestion") return 8;
   if (target.startsWith("nav-") && target !== "nav-space-links" && target !== "nav-boards" && target !== "nav-recents")
     return 6;
   if (target === "tabs" || target === "scope" || target === "scope-project" || target === "scope-permission") return 6;
-  if (target === "tasks-display" || target === "agents-create" || target === "auto-tasks-create" || target === "tasks-create")
+  if (
+    target === "tasks-display" ||
+    target === "agents-create" ||
+    target === "auto-tasks-create" ||
+    target === "tasks-create" ||
+    target === "projects-create" ||
+    target === "room-companion" ||
+    target === "task-companion" ||
+    target === "active-mode"
+  )
     return 6;
   return 10;
 }
 
 function radiusForTarget(target?: string, size?: { width: number; height: number }) {
-  if (target === "send" || target === "mention") return 999;
+  if (target === "send" || target === "mention" || target === "work-suggestion") return 999;
   if (target === "nav-new") return 14;
   if (
     target === "tabs" ||
@@ -398,7 +457,9 @@ function radiusForTarget(target?: string, size?: { width: number; height: number
     target === "scope-project" ||
     target === "scope-permission" ||
     target === "suggest-fill" ||
-    target === "tasks-display"
+    target === "tasks-display" ||
+    target === "room-companion" ||
+    target === "active-mode"
   )
     return 12;
   if (target?.startsWith("nav-") && target !== "nav-space-links" && target !== "nav-boards" && target !== "nav-recents")
@@ -418,6 +479,10 @@ function measureHole(target?: string): Hole | null {
     if (target === "auto-tasks-create") return measureHole("auto-tasks-header");
     if (target === "agents-create") return measureHole("agents-header");
     if (target === "tasks-create") return measureHole("tasks-display");
+    if (target === "projects-create") return measureHole("nav-projects");
+    if (target === "room-companion" || target === "active-mode") return measureHole("nav-recents");
+    if (target === "task-companion" || target === "task-timeline") return measureHole("nav-tasks");
+    if (target === "work-suggestion") return null;
     return null;
   }
   const rect = el.getBoundingClientRect();
@@ -545,7 +610,7 @@ export function ExperienceGuide({
   const [hole, setHole] = useState<Hole | null>(null);
   const [panelPos, setPanelPos] = useState<PanelPos>(() => {
     if (typeof window === "undefined") return { top: 80, left: 80, placement: "center" };
-    return placePanel(null, { width: PICKER_WIDTH, height: 420 });
+    return placePanel(null, { width: PICKER_WIDTH, height: 380 });
   });
   const [placed, setPlaced] = useState(false);
   const scrolledTarget = useRef<string | null>(null);
@@ -811,9 +876,9 @@ export function ExperienceGuide({
               </div>
               <div className="wb-guide-hero-copy">
                 <p className="wb-guide-kicker">新手体验</p>
-                <h2 id={titleId}>选一个主题，跟着做一遍</h2>
+                <h2 id={titleId}>选一章，独立学会一项能力</h2>
                 <p>
-                  从提问、协作到侧栏、智能体、看板与自动任务，可按顺序学，也可只学当前需要的。
+                  从第一次会话、会话协作、任务盖楼，到项目、伴随助手与主动提醒——可按顺序学，也可只学当前需要的。
                   <span className="wb-guide-progress-pill">
                     已完成 {doneCount}/{themes.length}
                   </span>
@@ -853,7 +918,7 @@ export function ExperienceGuide({
             </div>
             <footer className="wb-guide-foot">
               <ListTodo size={14} />
-              <span>建议顺序：提问 → 协作 → 认识侧栏 → 智能体 → 看板 → 自动任务。</span>
+              <span>建议顺序：建会话 → 会话能力 → 任务盖楼 → 项目管理 → 伴随助手 → 主动模式与多想一步。</span>
             </footer>
           </>
         ) : (

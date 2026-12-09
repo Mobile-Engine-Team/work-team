@@ -14,7 +14,7 @@ export function ConversationHeader({ title, badge, mode, actions, panel, onPanel
     <div className="room-topic"><h1 title={title}>{title}</h1>{mode}</div>
     <div className="room-header-actions">
       <button type="button" disabled={disabled} aria-label="搜索会话消息" title="搜索会话消息" aria-expanded={panel === "search"} onClick={() => onPanel("search")}><Search size={17}/></button>
-      <button type="button" disabled={disabled} aria-label="打开伴随助手" title="伴随助手" aria-expanded={panel === "work"} onClick={() => onPanel("work")}><MessageSquare size={17}/></button>
+      <button type="button" disabled={disabled} aria-label="打开伴随助手" title="伴随助手" aria-expanded={panel === "work"} data-guide-target="room-companion" onClick={() => onPanel("work")}><MessageSquare size={17}/></button>
       {actions}
     </div>
   </header>;

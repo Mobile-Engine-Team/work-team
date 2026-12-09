@@ -1061,7 +1061,7 @@ export function TaskDetail({ id }: { id: string }) {
               context={{ title: `${item.identifier} · ${item.title}`, detail: item.project_id ? "项目任务" : "独立任务" }}
               close={() => setChatIssueId("")}/>
           </>}
-          <Action aria-label="打开伴随助手" onClick={() => setChatIssueId(id)}>
+          <Action aria-label="打开伴随助手" data-guide-target="task-companion" onClick={() => setChatIssueId(id)}>
             <Bot size={18}/><span>伴随助手<small>围绕当前任务提问，可填回评论区</small></span><Plus size={15}/>
           </Action>
           {archived ? <section className="v3-issue-source"><h3>任务来源</h3><p>没有来源会话</p></section> : <IssueSource data={source}/>}

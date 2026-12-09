@@ -209,6 +209,7 @@ export function TimelineComposer({
   return (
     <section
       className="team-timeline"
+      data-guide-target="task-timeline"
       onKeyDownCapture={(e) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (detail && !activeSection && !menu && e.key === "Enter" && (e.metaKey || e.ctrlKey) &&

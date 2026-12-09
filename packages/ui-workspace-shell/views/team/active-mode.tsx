@@ -51,6 +51,7 @@ export function ActiveModeToggle({
       aria-checked={active}
       aria-label={active ? "关闭主动模式" : "开启主动模式"}
       title={activeModeHint(active)}
+      data-guide-target="active-mode"
       disabled={disabled}
       onClick={onToggle}
     >
