@@ -57,6 +57,20 @@ bundle="$("$root/scripts/build-desktop")"
 
 log "4/4 重启 Host ($profile) 并打开桌面端…"
 "$root/scripts/local" restart "$profile"
-/usr/bin/open -n -a "$bundle" --args "--workbench-profile=$profile" "--workbench-reload"
+# 个人办公沿用历史习惯：缺省 MOBILEWORK_ENV=prod（不要落到 uat）。
+# `open -a` 不继承 shell 环境，改为直接拉起 Electron 二进制并带上 env。
+export MOBILEWORK_ENV="${MOBILEWORK_ENV:-prod}"
+case "$MOBILEWORK_ENV" in
+  prd|production) export MOBILEWORK_ENV=prod ;;
+esac
+log "MOBILEWORK_ENV=$MOBILEWORK_ENV"
+electron_bin="$bundle/Contents/MacOS/Electron"
+if [ -x "$electron_bin" ]; then
+  nohup env MOBILEWORK_ENV="$MOBILEWORK_ENV" "$electron_bin" \
+    "--workbench-profile=$profile" "--workbench-reload" \
+    >/dev/null 2>&1 &
+else
+  /usr/bin/open -n -a "$bundle" --args "--workbench-profile=$profile" "--workbench-reload"
+fi
 
-log "完成: $bundle (profile=$profile)"
+log "完成: $bundle (profile=$profile, MOBILEWORK_ENV=$MOBILEWORK_ENV)"

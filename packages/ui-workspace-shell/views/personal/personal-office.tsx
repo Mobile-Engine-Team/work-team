@@ -70,40 +70,67 @@ function PersonalOfficeBody() {
   useEffect(() => {
     if (!session.signedIn || !session.user.data) return;
     let cancelled = false;
-    const syncBounds = () => {
+    const readBounds = () => {
       const node = surfaceRef.current;
-      if (!node) return null;
-      const rect = node.getBoundingClientRect();
+      const caption =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--mw-window-caption-height"),
+        ) || 0;
+      // Prefer live surface left edge; always pin y/height to the window so a
+      // mid-layout getBoundingClientRect cannot park BrowserView at ~50% y.
+      const left = node ? Math.round(node.getBoundingClientRect().left) : RAIL_WIDTH;
+      const top = Math.max(0, Math.round(caption));
       return {
-        x: Math.round(rect.left),
-        y: Math.round(rect.top),
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
+        x: Math.max(0, left),
+        y: top,
+        width: Math.max(1, Math.round(window.innerWidth - left)),
+        height: Math.max(1, Math.round(window.innerHeight - top)),
         railWidth: RAIL_WIDTH,
       };
+    };
+    const pushBounds = () => {
+      const bounds = readBounds();
+      void personalDesktop("team:personalBounds", { bounds }).catch(() => undefined);
+      return bounds;
     };
     const attach = async () => {
       try {
         setError(null);
-        const bounds = syncBounds();
+        const bounds = readBounds();
         const result = await personalDesktop("team:personalShow", { bounds });
         if (cancelled) return;
         setEmbedMode(result.mode === "iframe" ? "iframe" : "browser-view");
         if (result.mode === "iframe" && result.url) setIframeUrl(result.url);
+        // Layout may settle after first paint / font load — re-pin bounds.
+        requestAnimationFrame(() => {
+          if (!cancelled) pushBounds();
+        });
+        window.setTimeout(() => {
+          if (!cancelled) pushBounds();
+        }, 120);
+        window.setTimeout(() => {
+          if (!cancelled) pushBounds();
+        }, 360);
       } catch (err) {
         if (!cancelled) setError(err);
       }
     };
     void attach();
     const onResize = () => {
-      const bounds = syncBounds();
-      if (!bounds) return;
-      void personalDesktop("team:personalBounds", { bounds }).catch(() => undefined);
+      pushBounds();
     };
     window.addEventListener("resize", onResize);
+    const observer =
+      typeof ResizeObserver !== "undefined" && surfaceRef.current
+        ? new ResizeObserver(() => {
+            if (!cancelled) pushBounds();
+          })
+        : null;
+    if (observer && surfaceRef.current) observer.observe(surfaceRef.current);
     return () => {
       cancelled = true;
       window.removeEventListener("resize", onResize);
+      observer?.disconnect();
       void personalDesktop("team:personalHide", {}).catch(() => undefined);
     };
   }, [session.signedIn, session.user.data?.id]);

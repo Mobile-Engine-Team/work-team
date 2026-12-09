@@ -11,6 +11,16 @@ import { installMenu } from './menu.mjs'
 import { shouldKeepWindow } from './window-close.mjs'
 import { createPersonalWorkController } from './personal-work.mjs'
 
+// Personal MobileWork defaults to prod (same as historical `MOBILEWORK_ENV=prod pnpm
+// dev`). `open -a` does not inherit shell env, so pin the default here; explicit
+// MOBILEWORK_ENV=uat|prod|prd still wins when the process was launched with it.
+{
+  const raw = String(process.env.MOBILEWORK_ENV || '').trim().toLowerCase()
+  if (raw === 'uat' || raw === 'test') process.env.MOBILEWORK_ENV = 'uat'
+  else if (raw === 'prod' || raw === 'prd' || raw === 'production') process.env.MOBILEWORK_ENV = 'prod'
+  else process.env.MOBILEWORK_ENV = 'prod'
+}
+
 const exec = promisify(execFile)
 const profile = process.argv.includes('--workbench-profile=b') ? 'b' : 'a'
 const product = join(process.resourcesPath, 'product')
@@ -221,6 +231,11 @@ async function startDialogBroker() {
       }
       if (type === 'personal-bounds') {
         value = personalWork.bounds(payload.bounds)
+        res.end(JSON.stringify(value))
+        return
+      }
+      if (type === 'personal-diag') {
+        value = await personalWork.diag()
         res.end(JSON.stringify(value))
         return
       }
