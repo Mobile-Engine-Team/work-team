@@ -119,7 +119,7 @@ export function TeamInbox({
   const queryClient = useQueryClient();
   const [archived, setArchived] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [filter, setFilter] = useState<NoticeFilter>("priority");
+  const [filter, setFilter] = useState<NoticeFilter>("important");
   const [teamScope, setTeamScope] = useState<TeamScope>("all");
 
   const spaces = useQuery({
@@ -207,13 +207,15 @@ export function TeamInbox({
   );
   const unread = scoped.filter((item) => !item.read);
   const pool = showAll ? scoped : unread;
-  const rows = pool.filter((item) =>
-    matchesNoticeFilter(presentNotice(item).kind, filter, String(item.type)),
-  );
+  const rows = pool.filter((item) => {
+    const view = presentNotice(item);
+    return matchesNoticeFilter(view.kind, filter, String(item.type), view.priority);
+  });
   const filterCount = (id: NoticeFilter) =>
-    pool.filter((item) =>
-      matchesNoticeFilter(presentNotice(item).kind, id, String(item.type)),
-    ).length;
+    pool.filter((item) => {
+      const view = presentNotice(item);
+      return matchesNoticeFilter(view.kind, id, String(item.type), view.priority);
+    }).length;
   const teamUnread = (id: string) =>
     (items.data || []).filter((item) => item.workspace_id === id && !item.read)
       .length;

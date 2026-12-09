@@ -9,17 +9,58 @@ export type NoticeKind =
   | "message"
   | "task"
   | "agent"
+  | "deadline"
   | "other";
-export type NoticeFilter = "all" | "priority" | "task" | "mention" | "agent" | "chat";
+
+/** Important notices vs other info buckets (task / chat / team). */
+export type NoticeFilter =
+  | "important"
+  | "other_task"
+  | "other_chat"
+  | "other_team"
+  | "all";
 
 export const NOTICE_FILTERS: { id: NoticeFilter; label: string }[] = [
-  { id: "priority", label: "拍板" },
+  { id: "important", label: "重要通知" },
+  { id: "other_task", label: "任务" },
+  { id: "other_chat", label: "会话" },
+  { id: "other_team", label: "团队" },
   { id: "all", label: "全部" },
-  { id: "task", label: "仅看任务" },
-  { id: "mention", label: "@我" },
-  { id: "agent", label: "智能体异常" },
-  { id: "chat", label: "普通消息" },
 ];
+
+const DEADLINE_TYPES = new Set([
+  "due_date_changed",
+  "due_soon",
+  "due_reminder",
+  "deadline_reminder",
+  "overdue",
+]);
+
+const ASSIGNMENT_TYPES = new Set([
+  "issue_assigned",
+  "assignment",
+  "assigned",
+  "project_handoff",
+  "assignee_changed",
+  "unassigned",
+  "review_requested",
+]);
+
+const STATUS_CHANGE_TYPES = new Set([
+  "status_changed",
+  "priority_changed",
+  "task_completed",
+  "children_done",
+]);
+
+/** Personal / agent runs that need human attention. */
+const INPUT_NEEDED_TYPES = new Set([
+  "input_required",
+  "needs_input",
+  "awaiting_input",
+  "permission_required",
+  "quick_create_unconfirmed",
+]);
 
 export const noticeBadge = (n: number) => (n > 99 ? "99+" : String(n));
 
@@ -46,27 +87,29 @@ export function presentNotice(
     invitation = !!d?.invitation_id;
   const mention =
     String(d?.mentioned) === "true" || ["mentioned", "mention"].includes(type);
-  const assignment = [
-    "issue_assigned",
-    "assignment",
-    "assigned",
-    "project_handoff",
-  ].includes(type);
+  const assignment = ASSIGNMENT_TYPES.has(type);
   const comment = type === "new_comment";
   const agentAlert = AGENT_ALERT_TYPES.has(type);
+  const deadline = DEADLINE_TYPES.has(type);
+  const inputNeeded =
+    INPUT_NEEDED_TYPES.has(type) ||
+    item.severity === "action_required" ||
+    /需要输入|等待输入|待确认/.test(`${item.title}${item.body || ""}`);
   const kind: NoticeKind = invitation
     ? "invitation"
-    : agentAlert
+    : agentAlert || inputNeeded
       ? "agent"
       : mention
         ? "mention"
         : assignment
           ? "assignment"
-          : d?.room_id || comment
-            ? "message"
-            : item.issue_id || type === "agent_completed"
-              ? "task"
-              : "other";
+          : deadline
+            ? "deadline"
+            : d?.room_id || comment
+              ? "message"
+              : item.issue_id || type === "agent_completed" || STATUS_CHANGE_TYPES.has(type)
+                ? "task"
+                : "other";
   const Icon =
     kind === "invitation"
       ? Users
@@ -74,7 +117,7 @@ export function presentNotice(
         ? AtSign
         : kind === "agent"
           ? AlertTriangle
-          : kind === "assignment" || kind === "task"
+          : kind === "assignment" || kind === "task" || kind === "deadline"
             ? ListTodo
             : kind === "other"
               ? Bell
@@ -87,12 +130,13 @@ export function presentNotice(
   const summary = room?.preview || item.body;
   const label = {
     invitation: "邀请通知",
-    mention: "@我",
+    mention: "@相关",
     assignment: "任务指派",
-    message: "普通消息",
+    message: "会话消息",
     task: "任务动态",
-    agent: "智能体异常",
-    other: "协作动态",
+    agent: "执行异常",
+    deadline: "截止提醒",
+    other: "团队动态",
   }[kind];
   const source =
     room?.source ||
@@ -114,7 +158,10 @@ export function presentNotice(
     kind === "mention" ||
     kind === "assignment" ||
     kind === "agent" ||
-    (kind === "task" && TASK_NOTICE_TYPES.has(type));
+    kind === "deadline" ||
+    (kind === "task" &&
+      (STATUS_CHANGE_TYPES.has(type) || TASK_NOTICE_TYPES.has(type))) ||
+    item.severity === "action_required";
   return { Icon, title, summary, label, source, kind, priority };
 }
 
@@ -122,29 +169,38 @@ export function matchesNoticeFilter(
   kind: NoticeKind,
   filter: NoticeFilter,
   type: string,
+  priority?: boolean,
 ) {
   if (filter === "all") return true;
-  if (filter === "priority")
+  if (filter === "important") {
+    if (priority !== undefined) return priority;
     return (
       kind === "invitation" ||
       kind === "mention" ||
       kind === "assignment" ||
       kind === "agent" ||
-      (kind === "task" && TASK_NOTICE_TYPES.has(type))
+      kind === "deadline" ||
+      (kind === "task" &&
+        (STATUS_CHANGE_TYPES.has(type) || TASK_NOTICE_TYPES.has(type)))
     );
-  if (filter === "task")
-    return kind === "assignment" || kind === "task" || kind === "agent";
-  if (filter === "mention") return kind === "mention";
-  if (filter === "agent") return kind === "agent";
-  if (filter === "chat") return kind === "message";
+  }
+  // Other information buckets — exclude important items so they stay under 重要通知.
+  const important =
+    priority ??
+    matchesNoticeFilter(kind, "important", type, undefined);
+  if (important) return false;
+  if (filter === "other_task")
+    return kind === "task" || kind === "assignment" || kind === "deadline";
+  if (filter === "other_chat") return kind === "message" || kind === "mention";
+  if (filter === "other_team")
+    return kind === "invitation" || kind === "other";
   return true;
 }
 
 export function noticeEmptyHint(filter: NoticeFilter, showAll: boolean) {
-  if (filter === "agent") return "暂无智能体异常告警";
-  if (filter === "task") return "暂无任务相关通知";
-  if (filter === "mention") return "暂无 @ 你的消息";
-  if (filter === "chat") return "暂无普通聊天消息";
-  if (filter === "priority") return "暂无待拍板事项";
+  if (filter === "important") return "暂无重要通知";
+  if (filter === "other_task") return "暂无其他任务信息";
+  if (filter === "other_chat") return "暂无其他会话信息";
+  if (filter === "other_team") return "暂无其他团队变动";
   return showAll ? "还没有协作动态" : "暂时没有未读通知";
 }

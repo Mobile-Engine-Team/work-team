@@ -31,14 +31,14 @@ export function useNotificationItems(){
 
 export function NotificationCenter(){
   const {workspace,user}=useTeam(),navigate=useNavigate();
-  const [open,setOpen]=useState(false),[all,setAll]=useState(false),[filter,setFilter]=useState<NoticeFilter>("priority"),[toastId,setToastId]=useState("");
+  const [open,setOpen]=useState(false),[all,setAll]=useState(false),[filter,setFilter]=useState<NoticeFilter>("important"),[toastId,setToastId]=useState("");
   const trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLElement>(null),previous=useRef<Set<string>|null>(null);
   const items=useNotificationItems();
   const device=useDevicePreferences();
   const soundEnabled=device.data?.messageSound!==false;
   const unread=items.data?.filter(item=>!item.read)||[];
   const pool=all?(items.data||[]):unread;
-  const rows=pool.filter(item=>matchesNoticeFilter(presentNotice(item).kind,filter,String(item.type)));
+  const rows=pool.filter(item=>{const view=presentNotice(item);return matchesNoticeFilter(view.kind,filter,String(item.type),view.priority);});
   const toast=unread.find(item=>item.id===toastId);
   const room=useQuery({queryKey:[...inboxKey(workspace.id,user.id),"room-context"],
     queryFn:()=>request(workspace.id,"/room-notices",roomContexts),
@@ -52,7 +52,7 @@ export function NotificationCenter(){
   const mark=useTeamAction((id:string)=>teamApi.markInboxRead(id));
   const markAll=useTeamAction(()=>teamApi.markAllInboxRead());
   const close=()=>{setOpen(false);trigger.current?.focus()};
-  const filterCount=(id:NoticeFilter)=>pool.filter(item=>matchesNoticeFilter(presentNotice(item).kind,id,String(item.type))).length;
+  const filterCount=(id:NoticeFilter)=>pool.filter(item=>{const view=presentNotice(item);return matchesNoticeFilter(view.kind,id,String(item.type),view.priority);}).length;
   useEffect(()=>{
     const unlock=()=>unlockNotificationSound();
     window.addEventListener("pointerdown",unlock,{once:true,passive:true});
@@ -106,7 +106,7 @@ export function NotificationCenter(){
     </button>
     {open&&<><div className="mw-notice-scrim" onClick={close}/>
       <aside id="mw-notice-panel" className="mw-notice-panel" role="dialog" aria-label="通知中心" tabIndex={-1} ref={panel}>
-        <header><div><h2>通知</h2><p>{unread.length?"待拍板事项已置顶分类，可集中处理后再看其他通知":"默认展示拍板：任务指派、@我与智能体异常"}</p></div><button aria-label="关闭通知" onClick={close}><X size={18}/></button></header>
+        <header><div><h2>通知</h2><p>{unread.length?"重要通知优先：执行失败、@相关、状态变更、指派与截止提醒":"默认展示重要通知；其他信息可按任务、会话、团队查看"}</p></div><button aria-label="关闭通知" onClick={close}><X size={18}/></button></header>
         <div className="mw-notice-tools"><div role="tablist" aria-label="已读筛选">
           <button role="tab" aria-selected={!all} onClick={()=>setAll(false)}>未读{unread.length>0&&<span>{noticeBadge(unread.length)}</span>}</button>
           <button role="tab" aria-selected={all} onClick={()=>setAll(true)}>全部</button></div>
@@ -134,8 +134,8 @@ export function NotificationCenter(){
             </article>;
           })}
           {items.isPending&&<p className="mw-notice-empty" role="status">正在读取通知…</p>}
-          {items.data&&!rows.length&&<div className="mw-notice-empty"><span>{all?<Inbox size={25}/>:<CheckCheck size={25}/>}</span><h3>{emptyHint}</h3><p>{filter==="chat"?"普通聊天不再与任务指派混排。":filter==="priority"?"没有需要你拍板的事项时，可切换到其他分类查看。":"任务指派、@我和智能体异常会进入拍板分类。"}</p></div>}
-        </div><footer><span className="mw-notice-live"/>拍板 · 任务 · 智能体异常 · 实时同步</footer>
+          {items.data&&!rows.length&&<div className="mw-notice-empty"><span>{all?<Inbox size={25}/>:<CheckCheck size={25}/>}</span><h3>{emptyHint}</h3><p>{filter==="important"?"没有重要通知时，可切换到任务、会话或团队查看其他信息。":filter.startsWith("other_")?"此类其他信息为空；重要通知不会出现在这里。":"重要通知与其他信息（任务 / 会话 / 团队）分开浏览。"}</p></div>}
+        </div><footer><span className="mw-notice-live"/>重要通知 · 任务 · 会话 · 团队 · 实时同步</footer>
       </aside></>}
     {toast&&toastView&&!open&&<div className={"mw-notice-toast"+(toastView.priority?" is-priority":"")}><button className="mw-notice-toast-open" onClick={()=>go(toast)}>
       <span className={"mw-notice-icon kind-"+toastView.kind}><toastView.Icon size={17}/></span><div role="status"><strong>{toastView.title}</strong>
