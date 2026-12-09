@@ -230,6 +230,9 @@ export function TaskBoard({
     changes({ hidden: v.length ? v : ["none"] });
   const [columnMenu, setColumnMenu] = useState("");
   const [folded, setFolded] = useState<string[]>([]);
+  /** Board columns with more than BOARD_PREVIEW cards stay collapsed until expanded. */
+  const [boardExpanded, setBoardExpanded] = useState<string[]>([]);
+  const BOARD_PREVIEW = 8;
   const shownColumns = tableColumns.filter(
     ([key]) => key === "title" || !hiddenColumns.includes(key),
   );
@@ -1240,6 +1243,27 @@ export function TaskBoard({
               }}
             >
               <h3>
+                {(() => {
+                  const columnKey = "board:" + grouping + ":" + s.value;
+                  const isFolded = folded.includes(columnKey);
+                  return (
+                    <button
+                      type="button"
+                      className="v3-column-fold"
+                      aria-label={(isFolded ? "展开" : "折叠") + s.label + "列"}
+                      aria-expanded={!isFolded}
+                      onClick={() =>
+                        setFolded((previous) =>
+                          isFolded
+                            ? previous.filter((key) => key !== columnKey)
+                            : [...previous, columnKey],
+                        )
+                      }
+                    >
+                      <ChevronDown size={14} />
+                    </button>
+                  );
+                })()}
                 {grouping === "status" ? <BoardStatusMark status={s.value} /> : grouping === "assignee" ?
                   <UserRound size={14} aria-hidden="true"/> : grouping === "project" ?
                   <Folder size={14} aria-hidden="true"/> : <Flag size={14} aria-hidden="true"/>}
@@ -1281,6 +1305,45 @@ export function TaskBoard({
                   >
                     选择列内任务
                   </Action>
+                  {(() => {
+                    const columnKey = "board:" + grouping + ":" + s.value;
+                    const columnItems = rows.filter((r) => groupValue(r) === s.value);
+                    const isFolded = folded.includes(columnKey);
+                    const isExpanded = boardExpanded.includes(columnKey);
+                    if (!columnItems.length) return null;
+                    return (
+                      <>
+                        <Action
+                          onClick={() => {
+                            setColumnMenu("");
+                            setFolded((previous) =>
+                              isFolded
+                                ? previous.filter((key) => key !== columnKey)
+                                : [...previous, columnKey],
+                            );
+                          }}
+                        >
+                          {isFolded ? "展开本列" : "折叠本列"}
+                        </Action>
+                        {columnItems.length > BOARD_PREVIEW && !isFolded && (
+                          <Action
+                            onClick={() => {
+                              setColumnMenu("");
+                              setBoardExpanded((previous) =>
+                                isExpanded
+                                  ? previous.filter((key) => key !== columnKey)
+                                  : [...previous, columnKey],
+                              );
+                            }}
+                          >
+                            {isExpanded
+                              ? "收起超长列表"
+                              : "展开全部 " + columnItems.length + " 条"}
+                          </Action>
+                        )}
+                      </>
+                    );
+                  })()}
                   {grouping === "status" && (
                     <Action
                       onClick={() => {
@@ -1293,10 +1356,54 @@ export function TaskBoard({
                   )}
                 </div>
               )}
-              {rows.filter((r) => groupValue(r) === s.value).map(card)}
-              {!rows.some((r) => groupValue(r) === s.value) && (
-                <p className="v3-no-tasks">无任务</p>
-              )}
+              {(() => {
+                const columnKey = "board:" + grouping + ":" + s.value;
+                const columnItems = rows.filter((r) => groupValue(r) === s.value);
+                if (!columnItems.length) {
+                  return <p className="v3-no-tasks">无任务</p>;
+                }
+                if (folded.includes(columnKey)) {
+                  return (
+                    <button
+                      type="button"
+                      className="v3-column-fold-toggle"
+                      onClick={() =>
+                        setFolded((previous) => previous.filter((key) => key !== columnKey))
+                      }
+                    >
+                      已折叠 {columnItems.length} 条 · 点击展开
+                    </button>
+                  );
+                }
+                const expanded = boardExpanded.includes(columnKey);
+                const overflow = columnItems.length > BOARD_PREVIEW;
+                const visible = overflow && !expanded
+                  ? columnItems.slice(0, BOARD_PREVIEW)
+                  : columnItems;
+                return (
+                  <>
+                    {visible.map(card)}
+                    {overflow && (
+                      <button
+                        type="button"
+                        className="v3-column-fold-toggle"
+                        aria-expanded={expanded}
+                        onClick={() =>
+                          setBoardExpanded((previous) =>
+                            expanded
+                              ? previous.filter((key) => key !== columnKey)
+                              : [...previous, columnKey],
+                          )
+                        }
+                      >
+                        {expanded
+                          ? "折叠列表"
+                          : "展开其余 " + (columnItems.length - BOARD_PREVIEW) + " 条"}
+                      </button>
+                    )}
+                  </>
+                );
+              })()}
             </section>
           ))}
         </div>
