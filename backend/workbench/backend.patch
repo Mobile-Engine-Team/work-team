@@ -2,7 +2,7 @@ diff --git a/server/cmd/server/main.go b/server/cmd/server/main.go
 index 3d985ab..5605cd8 100644
 --- a/server/cmd/server/main.go
 +++ b/server/cmd/server/main.go
-@@ -729,6 +729,13 @@ func main() {
+@@ -729,6 +729,14 @@ func main() {
  	// Start background workers.
  	sweepCtx, sweepCancel := context.WithCancel(context.Background())
  	go h.WorkbenchPi.Warmup(sweepCtx)
@@ -13,6 +13,7 @@ index 3d985ab..5605cd8 100644
 +	go h.RunHistoryCommentAgents(sweepCtx)
 +	go h.RunMemberReminders(sweepCtx)
 +	go h.RunRelayWorker(sweepCtx)
++	go h.RunAgentPatrol(sweepCtx)
  	autopilotCtx, autopilotCancel := context.WithCancel(context.Background())
  	telemetryWorker := selfhosttelemetry.New(pool, version, telemetryConfig, slog.Default())
  	// Reuse the router's services here. In particular, the router wires the
@@ -46,7 +47,7 @@ index bb8bdc5..1be7b48 100644
  		r.Post("/api/invitations/{id}/accept", h.AcceptInvitation)
  		r.Post("/api/invitations/{id}/decline", h.DeclineInvitation)
  		r.Post("/api/share-links/join", h.JoinByShareLink)
-@@ -2230,15 +2231,94 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
+@@ -2230,15 +2231,96 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
  				})
  			})
  
@@ -56,6 +57,8 @@ index bb8bdc5..1be7b48 100644
 +			r.Delete("/api/workbench/join-links/{id}", h.WorkspaceLinks)
 +			r.Post("/api/workbench/room-messages/{id}/retry", h.RetryRoomWork)
 +			r.Post("/api/workbench/suggestions", h.WorkSuggestion)
++			r.Get("/api/workbench/agents/{id}/patrol", h.AgentPatrol)
++			r.Put("/api/workbench/agents/{id}/patrol", h.AgentPatrol)
 +			r.Get("/api/workbench/preferences", h.MemberPreferences)
 +			r.Put("/api/workbench/preferences", h.MemberPreferences)
 +			r.Get("/api/workbench/model-catalog", h.ModelCatalog)
@@ -2281,7 +2284,6 @@ index 5338958..95ad525 100644
  	FirstTokenMS     int64      `json:"firstTokenMs,omitempty"`
  	RetrievalMS      int64      `json:"retrievalMs,omitempty"`
  	ValidationErrors []string   `json:"validationErrors,omitempty"`
-
 diff --git a/server/internal/handler/issue_table_rows.go b/server/internal/handler/issue_table_rows.go
 --- a/server/internal/handler/issue_table_rows.go
 +++ b/server/internal/handler/issue_table_rows.go
@@ -2355,7 +2357,6 @@ diff --git a/server/internal/handler/issue_table_rows.go b/server/internal/handl
  			slog.Warn("ListIssueTableRows total count failed", append(logger.RequestAttrs(r), "error", err)...)
  			writeIssueTableQueryFailure(w, r, "failed to count table rows")
  			return issueTableRowsResponse{}, false
-
 diff --git a/server/internal/workbench/pi.go b/server/internal/workbench/pi.go
 --- a/server/internal/workbench/pi.go
 +++ b/server/internal/workbench/pi.go
@@ -2538,7 +2539,6 @@ diff --git a/server/internal/workbench/pi.go b/server/internal/workbench/pi.go
  func (p *Pi) Close() {
  	p.mu.Lock()
  	defer p.mu.Unlock()
-
 diff --git a/server/internal/workbench/pi_test.go b/server/internal/workbench/pi_test.go
 --- a/server/internal/workbench/pi_test.go
 +++ b/server/internal/workbench/pi_test.go

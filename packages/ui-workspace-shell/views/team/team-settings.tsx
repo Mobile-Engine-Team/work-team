@@ -11,6 +11,7 @@ import {
 } from "./settings-scope";
 import { AgentCreate } from "./agent-create";
 import { AgentDelete } from "./agent-delete";
+import { AgentPatrolSection } from "./agent-patrol";
 import { UserActionError } from "./action-error";
 import { AgentProbe } from "./agent-probe";
 import type { Agent, AgentRuntime } from "@multica/core/types";
@@ -469,6 +470,7 @@ export function TeamSettings({
                     <div className="team-squad-section-title"><h2>指令</h2>{manageable && <Action size="sm" aria-label="编辑指令" onClick={openInstructions}><Pencil size={15}/>编辑</Action>}</div>
                     <p className="team-agent-instructions">{current.instructions || "还没有指令。为智能体描述职责、工作方式和交付标准。"}</p>
                   </section>
+                  <AgentPatrolSection agentId={current.id} agentName={current.name} manageable={!!manageable && !current.archived_at}/>
                   <section className="team-squad-section">
                     <div className="team-squad-section-title"><h2>参与的小队</h2></div>
                     <Failure error={memberships.error} retry={() => void memberships.refetch()}/>

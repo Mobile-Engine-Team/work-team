@@ -971,6 +971,40 @@
 /* Agent detail and settings are independent of the directory-list layout. */
 .team-agent-detail .team-squad-help,.team-agent-instructions,.team-agent-squads-empty {font-size:13px;line-height:22px;}
 .team-agent-instructions {margin:0;color:var(--mw-gray-2);white-space:pre-wrap;overflow-wrap:anywhere;}
+.team-agent-patrol-empty {display:grid;gap:12px;justify-items:start;}
+.team-agent-patrol-empty p {margin:0;font-size:13px;line-height:22px;color:var(--mw-gray-3);}
+.team-agent-patrol-start {display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:6px;border:1px solid var(--mw-gray-6);background:transparent;color:var(--mw-gray-2);font-size:12px;}
+.team-agent-patrol-start:hover {border-color:var(--mw-brand);color:var(--mw-brand);background:var(--mw-gray-9);}
+.team-agent-patrol-panel {display:grid;gap:12px;}
+.team-agent-patrol-meta {display:flex;flex-wrap:wrap;align-items:center;gap:10px;}
+.team-agent-patrol-state {display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;line-height:22px;background:var(--mw-gray-9);color:var(--mw-gray-3);}
+.team-agent-patrol-state[data-on=true] {background:color-mix(in srgb,#149675 12%,transparent);color:#2f8f74;}
+.team-agent-patrol-state[data-on=true]::before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor;}
+.team-agent-patrol-schedule {display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--mw-gray-2);}
+.team-agent-patrol-times {display:flex;flex-wrap:wrap;gap:16px 24px;margin:0;padding:0;}
+.team-agent-patrol-times > div {display:grid;gap:2px;}
+.team-agent-patrol-times dt {margin:0;font-size:11px;line-height:16px;color:var(--mw-gray-4);}
+.team-agent-patrol-times dd {margin:0;font-size:13px;line-height:20px;color:var(--mw-gray-2);}
+.team-agent-patrol-rules {margin:0;font-size:13px;line-height:22px;color:var(--mw-gray-2);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+.team-agent-patrol-focus {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none;}
+.team-agent-patrol-focus li {height:24px;padding:0 9px;border-radius:6px;background:var(--mw-gray-9);color:var(--mw-gray-3);font-size:12px;line-height:24px;}
+.team-modal.team-agent-patrol-dialog {width:min(520px,calc(100vw - 32px));max-width:520px!important;gap:0;padding:0;overflow:hidden;}
+.team-agent-patrol-dialog [data-slot=dialog-header] {padding:18px 22px 14px;border-bottom:1px solid var(--mw-divider);}
+.team-agent-patrol-form {display:grid;gap:18px;padding:18px 22px 20px;}
+.team-agent-patrol-switch {display:flex;align-items:flex-start;gap:10px;margin:0;cursor:pointer;}
+.team-agent-patrol-switch input {margin-top:3px;width:16px;height:16px;flex:none;}
+.team-agent-patrol-switch span {display:grid;gap:2px;}
+.team-agent-patrol-switch strong {font-size:13px;font-weight:500;color:var(--mw-gray-1);}
+.team-agent-patrol-switch small {font-size:12px;line-height:18px;color:var(--mw-gray-4);}
+.team-agent-patrol-block {display:grid;gap:12px;padding-top:2px;}
+.team-agent-patrol-block > header {font-size:12px;font-weight:500;color:var(--mw-gray-3);letter-spacing:.02em;}
+.team-agent-patrol-tabs {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border-radius:8px;background:var(--mw-gray-9);}
+.team-agent-patrol-tabs button {height:30px;border:0;border-radius:6px;background:transparent;color:var(--mw-gray-3);font-size:12px;}
+.team-agent-patrol-tabs button.is-active {background:var(--mw-home-pane,#fff);color:var(--mw-gray-1);box-shadow:0 0 0 1px var(--mw-divider);}
+.team-agent-patrol-presets {display:flex;flex-wrap:wrap;gap:6px;}
+.team-agent-patrol-presets button {height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--mw-gray-6);background:transparent;color:var(--mw-gray-3);font-size:12px;}
+.team-agent-patrol-presets button[aria-pressed=true] {border-color:var(--mw-brand);color:var(--mw-brand);background:color-mix(in srgb,var(--mw-brand) 8%,transparent);}
+.team-agent-patrol-presets button:hover {border-color:var(--mw-gray-4);color:var(--mw-gray-1);}
 .team-agent-detail .team-squad-section > .team-squad-help,.team-agent-squads-empty {margin:0;min-height:24px;line-height:24px;color:var(--mw-gray-3);}
 .team-agent-detail .team-squad-properties dd button {border-radius:5px;padding:4px 6px;margin-left:-6px;text-align:left;}
 .team-agent-detail .team-squad-properties dd button:hover {background:var(--mw-gray-9);color:var(--mw-brand);}
