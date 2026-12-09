@@ -362,6 +362,9 @@ html[data-mw-theme="dark"] .team-root {
 .team-root:has(.wb-shell--inbox) .team-heading {
   display: none;
 }
+.team-root:has(.wb-shell--library) .team-heading {
+  display: none;
+}
 .team-root .wb-sidebar button {
   line-height: 1.3;
 }

@@ -220,7 +220,12 @@ async function startDialogBroker() {
       const { type, host, fingerprint } = payload
       let value
       if (type === 'personal-show') {
-        value = await personalWork.show({ checkout, bounds: payload.bounds })
+        value = await personalWork.show({
+          checkout,
+          bounds: payload.bounds,
+          path: payload.path,
+          chrome: payload.chrome,
+        })
         res.end(JSON.stringify(value))
         return
       }
@@ -231,6 +236,11 @@ async function startDialogBroker() {
       }
       if (type === 'personal-bounds') {
         value = personalWork.bounds(payload.bounds)
+        res.end(JSON.stringify(value))
+        return
+      }
+      if (type === 'personal-openwork') {
+        value = await personalWork.openwork({ checkout })
         res.end(JSON.stringify(value))
         return
       }

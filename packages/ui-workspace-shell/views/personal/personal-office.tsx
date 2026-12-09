@@ -97,8 +97,16 @@ function PersonalOfficeBody() {
       try {
         setError(null);
         const bounds = readBounds();
-        const result = await personalDesktop("team:personalShow", { bounds });
-        if (cancelled) return;
+        const result = await personalDesktop("team:personalShow", {
+          bounds,
+          path: "/session",
+          chrome: "personal",
+        });
+        // show 可能在卸载后才返回：立刻再 hide，避免盖住能力库。
+        if (cancelled) {
+          void personalDesktop("team:personalHide", {}).catch(() => undefined);
+          return;
+        }
         setEmbedMode(result.mode === "iframe" ? "iframe" : "browser-view");
         if (result.mode === "iframe" && result.url) setIframeUrl(result.url);
         // Layout may settle after first paint / font load — re-pin bounds.
@@ -112,7 +120,11 @@ function PersonalOfficeBody() {
           if (!cancelled) pushBounds();
         }, 360);
       } catch (err) {
-        if (!cancelled) setError(err);
+        if (cancelled) {
+          void personalDesktop("team:personalHide", {}).catch(() => undefined);
+          return;
+        }
+        setError(err);
       }
     };
     void attach();

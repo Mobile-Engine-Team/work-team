@@ -27,6 +27,7 @@ import { RoomPage } from "./rooms";
 import { ProjectsPage } from "./projects";
 import { Invitations, useAcceptWorkspaceInvitation } from "./invitations";
 import { readLastWorkspaceSlug } from "./last-workspace";
+import { LibraryPage } from "../library/library-page";
 import "./team.css";
 export default function TeamPage({ showInvitationNotifications = false }: { showInvitationNotifications?: boolean }) {
   return (
@@ -291,13 +292,13 @@ function WorkspaceScreen({ issueId,onLogout }: { issueId?: string;onLogout:()=>v
   const view = params.get("view") || "workbench";
   const selected = issueId ? "tasks" : view;
   const fallback = selected === "inbox" && entries.has("tasks") ? "tasks" : "workbench";
-  const tab = selected === "workbench" || selected === "projects" || selected === "rooms" || selected === "files" || entries.has(selected) ? selected : fallback;
+  const tab = selected === "workbench" || selected === "projects" || selected === "rooms" || selected === "files" || selected === "library" || entries.has(selected) ? selected : fallback;
   useEffect(() => {
     if (selected !== tab) navigate(`/team/${workspace.slug}?view=${tab}`, { replace: true });
   }, [selected, tab, workspace.slug, navigate]);
   return <WorkbenchShell onLogout={onLogout} view={issueId ? view : tab} issueId={issueId}>
     <main className="team-content">
-      {tab === "files" ? <FilesPage/> : tab === "rooms" ? <RoomPage/> : tab === "projects" ? <ProjectsPage /> : entries.has(tab) && renderPage(tab, {
+      {tab === "library" ? <LibraryPage/> : tab === "files" ? <FilesPage/> : tab === "rooms" ? <RoomPage/> : tab === "projects" ? <ProjectsPage /> : entries.has(tab) && renderPage(tab, {
         issueId, onOpen: (id: string, commentId?: string) =>
           navigate(`/team/${workspace.slug}/issue/${id}${commentId ? `?comment=${encodeURIComponent(commentId)}` : ""}`),
       })}

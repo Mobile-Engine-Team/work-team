@@ -65,6 +65,12 @@ case "$MOBILEWORK_ENV" in
 esac
 log "MOBILEWORK_ENV=$MOBILEWORK_ENV"
 electron_bin="$bundle/Contents/MacOS/Electron"
+# 先结束旧桌面进程，否则会一直跑内存里的旧 main/personal-work。
+if pgrep -f 'Team Workbench.app/Contents/MacOS/Electron' >/dev/null 2>&1; then
+  log "结束旧桌面进程…"
+  pkill -f 'Team Workbench.app/Contents/MacOS/Electron' >/dev/null 2>&1 || true
+  sleep 1
+fi
 if [ -x "$electron_bin" ]; then
   nohup env MOBILEWORK_ENV="$MOBILEWORK_ENV" "$electron_bin" \
     "--workbench-profile=$profile" "--workbench-reload" \

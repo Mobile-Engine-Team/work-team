@@ -174,6 +174,47 @@ html[data-mw-personal-embed="1"] .mw-window-caption-controls {
 }
 `
 
+/** 能力库内容区：只露出 work 主内容，隐藏 MobileWork 左侧会话栏。 */
+const LIBRARY_EMBED_CSS = `
+${EMBED_LAYOUT_CSS}
+html[data-mw-library-embed="1"] {
+  --sidebar-width: 0px !important;
+  --mw-sidebar-width: 0px !important;
+}
+html[data-mw-library-embed="1"] [data-slot="sidebar"],
+html[data-mw-library-embed="1"] [data-slot="sidebar-gap"],
+html[data-mw-library-embed="1"] [data-slot="sidebar-container"],
+html[data-mw-library-embed="1"] [data-slot="sidebar-inner"],
+html[data-mw-library-embed="1"] [data-sidebar="sidebar"],
+html[data-mw-library-embed="1"] .mw-app-sidebar,
+html[data-mw-library-embed="1"] .group.peer[data-slot="sidebar"] {
+  display: none !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  position: fixed !important;
+  left: -100vw !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+html[data-mw-library-embed="1"] [data-slot="sidebar-wrapper"] {
+  --sidebar-width: 0px !important;
+}
+html[data-mw-library-embed="1"] [data-slot="sidebar-inset"] {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  flex: 1 1 auto !important;
+}
+`
+
 const EMBED_HEAD_SNIPPET = `<script>
 document.documentElement.setAttribute("data-mw-personal-embed","1");
 window.__mwEmbedErrors = [];
@@ -260,20 +301,114 @@ function injectConnectionScript(connection) {
   })()`
 }
 
-function injectEmbedLayoutScript() {
-  const css = JSON.stringify(EMBED_LAYOUT_CSS)
+function injectEmbedLayoutScript(chrome = 'personal', path = '') {
+  const library = chrome === 'library'
+  const css = JSON.stringify(library ? LIBRARY_EMBED_CSS : EMBED_LAYOUT_CSS)
+  const route = normalizeEmbedPath(path)
+  const targetHash = JSON.stringify(`#${route}`)
   return `(() => {
     try {
-      document.documentElement.setAttribute('data-mw-personal-embed', '1');
+      const root = document.documentElement;
+      root.setAttribute('data-mw-personal-embed', '1');
+      if (${library ? 'true' : 'false'}) {
+        root.setAttribute('data-mw-library-embed', '1');
+      } else {
+        root.removeAttribute('data-mw-library-embed');
+      }
       let style = document.getElementById('mw-personal-embed-layout');
       if (!style) {
         style = document.createElement('style');
         style.id = 'mw-personal-embed-layout';
-        document.documentElement.appendChild(style);
+        root.appendChild(style);
       }
       style.textContent = ${css};
+
+      // 能力库只靠 CSS/DOM 藏侧栏，绝不写 openwork.shell-config.sidebar=false——
+      // 那是持久配置，会把个人办公侧栏永久关掉。个人办公发现被关掉时强制改回并 reload。
+      let forceShellReload = false;
+      try {
+        const key = 'openwork.shell-config';
+        const prev = JSON.parse(localStorage.getItem(key) || '{}');
+        sessionStorage.removeItem('mw-library-forced-sidebar-off');
+        sessionStorage.removeItem('mw-library-sidebar-reloaded');
+        if (!${library ? 'true' : 'false'} && prev.sidebar === false) {
+          localStorage.setItem(key, JSON.stringify({ ...prev, sidebar: true }));
+          forceShellReload = true;
+        }
+      } catch {}
+
+      const sidebarSel = [
+        '[data-slot="sidebar"]',
+        '[data-slot="sidebar-gap"]',
+        '[data-slot="sidebar-container"]',
+        '[data-slot="sidebar-inner"]',
+        '[data-sidebar="sidebar"]',
+        '.mw-app-sidebar',
+        '[data-testid="module-function-nav"]',
+      ].join(',');
+
+      const hideSidebar = () => {
+        if (root.getAttribute('data-mw-library-embed') !== '1') return;
+        root.style.setProperty('--sidebar-width', '0px');
+        root.style.setProperty('--mw-sidebar-width', '0px');
+        document.querySelectorAll(sidebarSel).forEach((el) => {
+          el.style.setProperty('display', 'none', 'important');
+          el.style.setProperty('width', '0', 'important');
+          el.style.setProperty('min-width', '0', 'important');
+          el.style.setProperty('max-width', '0', 'important');
+          el.style.setProperty('visibility', 'hidden', 'important');
+          el.style.setProperty('pointer-events', 'none', 'important');
+          el.style.setProperty('left', '-100vw', 'important');
+        });
+      };
+
+      const restoreSidebar = () => {
+        root.style.removeProperty('--sidebar-width');
+        root.style.removeProperty('--mw-sidebar-width');
+        document.querySelectorAll(sidebarSel).forEach((el) => {
+          [
+            'display', 'width', 'min-width', 'max-width',
+            'visibility', 'pointer-events', 'left',
+            'height', 'overflow', 'opacity', 'position',
+            'border', 'padding', 'margin',
+          ].forEach((prop) => el.style.removeProperty(prop));
+        });
+      };
+
+      // 能力库与个人办公共用同一 BrowserView：切 chrome/path 时都必须改 hash，
+      // 否则从 /experts/skills 回个人办公会卡在技能市场。
+      if (${targetHash} && location.hash !== ${targetHash}) {
+        location.hash = ${targetHash};
+      }
+
+      if (${library ? 'true' : 'false'}) {
+        hideSidebar();
+        if (!window.__mwLibrarySidebarGuard) {
+          window.__mwLibrarySidebarGuard = new MutationObserver(() => hideSidebar());
+          window.__mwLibrarySidebarGuard.observe(document.documentElement, {
+            childList: true,
+            subtree: true,
+          });
+        }
+      } else {
+        if (window.__mwLibrarySidebarGuard) {
+          window.__mwLibrarySidebarGuard.disconnect();
+          window.__mwLibrarySidebarGuard = null;
+        }
+        restoreSidebar();
+      }
+
+      if (forceShellReload) {
+        location.reload();
+      }
     } catch {}
   })()`
+}
+
+function normalizeEmbedPath(path) {
+  const raw = String(path || '/session').trim() || '/session'
+  const withSlash = raw.startsWith('/') ? raw : `/${raw}`
+  return withSlash
 }
 
 /**
@@ -287,6 +422,9 @@ export function createPersonalWorkController({ getWindow }) {
   let origin = ''
   let view = null
   let visible = false
+  /** hide() 之后禁止迟到的 show/bounds 再把 BrowserView 贴回窗口（能力库竞态）。 */
+  let allowShow = false
+  let showGeneration = 0
   let connection = null
   let embedApi = null
   let invokeBound = false
@@ -676,7 +814,7 @@ export function createPersonalWorkController({ getWindow }) {
   }
 
   function applyBounds(bounds) {
-    if (!view) return
+    if (!view || !allowShow) return
     const win = getWindow()
     if (!win || win.isDestroyed()) return
     const content = win.getContentBounds()
@@ -722,12 +860,25 @@ export function createPersonalWorkController({ getWindow }) {
     }
   }
 
-  async function show({ checkout, bounds }) {
+  let embedChrome = 'personal'
+  let embedRoute = '/session'
+
+  async function show({ checkout, bounds, path = '/session', chrome = 'personal' }) {
+    const generation = ++showGeneration
+    allowShow = true
     bindInvoke()
     const win = getWindow()
     const shell = await ensureOrigin(checkout)
+    if (generation !== showGeneration || !allowShow) return { ok: true, mode: 'hidden', suppressed: true }
     await ensureRuntime(checkout)
-    const url = shell + '/#/session'
+    if (generation !== showGeneration || !allowShow) return { ok: true, mode: 'hidden', suppressed: true }
+    // 能力库已改为本地静态页，不再走 library chrome；个人办公始终会话首页。
+    const route = normalizeEmbedPath(chrome === 'library' ? '/session' : path)
+    const url = `${shell}/#${route}`
+    const prevChrome = embedChrome
+    const prevRoute = embedRoute
+    embedChrome = 'personal'
+    embedRoute = route
     if (!win || win.isDestroyed()) {
       return { ok: true, mode: 'iframe', url, connection }
     }
@@ -761,7 +912,11 @@ export function createPersonalWorkController({ getWindow }) {
         void appendDiagConsole(`FAIL code=${code} main=${isMainFrame} ${desc} ${validatedURL}`)
       })
       view.webContents.on('did-finish-load', () => {
-        void view.webContents.executeJavaScript(injectEmbedLayoutScript()).catch(() => undefined)
+        if (!allowShow) {
+          hide()
+          return
+        }
+        void view.webContents.executeJavaScript(injectEmbedLayoutScript(embedChrome, embedRoute)).catch(() => undefined)
         const script = injectConnectionScript(connection || embedApi?.getPersonalConnection?.())
         if (script !== 'void 0') {
           void view.webContents.executeJavaScript(script).catch(() => undefined)
@@ -769,29 +924,52 @@ export function createPersonalWorkController({ getWindow }) {
         publishRuntimeState()
         // Capture page state after React has a beat to paint.
         setTimeout(() => {
+          if (!allowShow) return
           void dumpBrowserViewDiag(view, { phase: 'did-finish-load+1.5s', connection })
         }, 1500)
         setTimeout(() => {
+          if (!allowShow) return
           void dumpBrowserViewDiag(view, { phase: 'did-finish-load+4s', connection })
         }, 4000)
       })
     }
+    if (generation !== showGeneration || !allowShow) return { ok: true, mode: 'hidden', suppressed: true }
     if (!visible) {
       win.setBrowserView(view)
       visible = true
     }
     applyBounds(bounds || defaultBounds(bounds?.railWidth))
     const currentUrl = view.webContents.getURL?.() || ''
-    const alreadyLoaded = currentUrl.startsWith(shell) || currentUrl.includes('/#/session')
-    // Reloading remounts React and re-seeds identity (null → committed), which
-    // aborts in-flight boot and surfaces as MW101013001「登录状态已变化」.
-    // Only load when the pane is empty / on a different origin.
-    if (!alreadyLoaded) {
+    const alreadyLoaded = currentUrl.startsWith(shell)
+    const hash = (() => {
+      try {
+        return new URL(currentUrl).hash || ''
+      } catch {
+        return ''
+      }
+    })()
+    const onWrongRoute = alreadyLoaded && hash !== `#${route}`
+    const leavingLibrary = prevChrome === 'library' || prevRoute !== route
+    // 个人办公必须回到会话首页+侧栏：路由不对或刚离开能力库时硬加载，避免卡在技能市场。
+    if (!alreadyLoaded || onWrongRoute || leavingLibrary) {
       await view.webContents.loadURL(url)
     } else {
+      await view.webContents.executeJavaScript(injectEmbedLayoutScript('personal', route)).catch(() => undefined)
       publishRuntimeState()
     }
-    return { ok: true, mode: 'browser-view', url, connection, reused: alreadyLoaded }
+    if (generation !== showGeneration || !allowShow) {
+      hide()
+      return { ok: true, mode: 'hidden', suppressed: true }
+    }
+    setTimeout(() => {
+      if (!allowShow || generation !== showGeneration || !view || view.webContents.isDestroyed()) return
+      void view.webContents.executeJavaScript(injectEmbedLayoutScript('personal', embedRoute)).catch(() => undefined)
+    }, 300)
+    setTimeout(() => {
+      if (!allowShow || generation !== showGeneration || !view || view.webContents.isDestroyed()) return
+      void view.webContents.executeJavaScript(injectEmbedLayoutScript('personal', embedRoute)).catch(() => undefined)
+    }, 1200)
+    return { ok: true, mode: 'browser-view', url, connection, reused: alreadyLoaded && !onWrongRoute && !leavingLibrary }
   }
 
   async function diag() {
@@ -857,13 +1035,21 @@ export function createPersonalWorkController({ getWindow }) {
   }
 
   function bounds(next) {
+    if (!allowShow) return { ok: true, skipped: true }
     applyBounds(next)
     return { ok: true }
   }
 
   function hide() {
+    showGeneration += 1
+    allowShow = false
     const win = getWindow()
-    if (win && !win.isDestroyed() && view && visible) {
+    if (view) {
+      try {
+        view.setBounds({ x: -10000, y: 0, width: 1, height: 1 })
+      } catch { /* ignore */ }
+    }
+    if (win && !win.isDestroyed() && view) {
       try {
         if (typeof win.removeBrowserView === 'function') win.removeBrowserView(view)
         else win.setBrowserView(null)
@@ -873,6 +1059,27 @@ export function createPersonalWorkController({ getWindow }) {
     }
     visible = false
     return { ok: true }
+  }
+
+  /** 能力库知识页：只拉起 personal openwork，不展示 BrowserView。 */
+  async function openwork({ checkout } = {}) {
+    bindInvoke()
+    await ensureRuntime(checkout)
+    const info = openworkServerInfoFromSnap(readRuntimeState())
+    if (!info?.running || !info?.baseUrl) {
+      return {
+        ok: false,
+        error: '个人办公引擎未就绪，请先打开一次个人办公后再试',
+        openwork: info,
+      }
+    }
+    return {
+      ok: true,
+      baseUrl: info.baseUrl,
+      token: info.clientToken || info.ownerToken || null,
+      hostToken: info.hostToken || null,
+      openwork: info,
+    }
   }
 
   async function dispose() {
@@ -889,9 +1096,14 @@ export function createPersonalWorkController({ getWindow }) {
     try { embedApi?.stopPersonalRuntime?.() } catch { /* ignore */ }
   }
 
-  return { show, hide, bounds, diag, dispose, resolveWorkRoots: () => resolveWorkRoots() }
+  return { show, hide, bounds, diag, openwork, dispose, resolveWorkRoots: () => resolveWorkRoots() }
 }
 
 export function isPersonalWorkAction(type) {
-  return type === 'personal-show' || type === 'personal-hide' || type === 'personal-bounds'
+  return (
+    type === 'personal-show' ||
+    type === 'personal-hide' ||
+    type === 'personal-bounds' ||
+    type === 'personal-openwork'
+  )
 }

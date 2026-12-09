@@ -3,6 +3,7 @@ import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import TeamPage from './views/team/team-page'
 import PersonalOfficePage from './views/personal/personal-office'
 import personalOfficeStyles from './views/personal/personal-office.css?inline'
+import libraryStyles from './views/library/library.css?inline'
 import { Tasks } from './views/team/tasks-page'
 import { TeamInbox } from './views/team/inbox'
 import { SquadsPage } from './views/team/squads'
@@ -95,7 +96,7 @@ export function apply(ctx) {
   root.lang = 'zh-CN'
   document.title = '团队工作台'
   const style = document.createElement('style')
-  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles, experienceGuideStyles, agentChatStyles, noticeStyles, inboxStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles, activeModeStyles, personalOfficeStyles].join('\n')
+  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles, experienceGuideStyles, agentChatStyles, noticeStyles, inboxStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles, activeModeStyles, personalOfficeStyles, libraryStyles].join('\n')
   document.head.append(style)
   ctx.effect(() => () => {
     style.remove()

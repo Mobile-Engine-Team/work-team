@@ -23,6 +23,7 @@ import {teamServer} from "../team/client";
 import {WorkspaceNavigation} from "./workspace-navigation";
 import {ModuleRail} from "./module-rail";
 import {SidebarResize,useSidebarWidth} from "./sidebar-resize";
+import {LibraryNav} from "../library/library-nav";
 import {PersonalSettings} from "../team/preferences";
 import {WorkAction} from "./work-action";
 import { ConversationHeader } from "../team/conversation-header";
@@ -292,6 +293,17 @@ export function WorkbenchShell({
     compact.addEventListener("change",adapt);
     return ()=>compact.removeEventListener("change",adapt);
   },[]);
+  // 能力库必须保持中间导航栏可见，并拆掉个人办公 BrowserView 遮罩。
+  useEffect(()=>{
+    if(view!=="library") return;
+    wideCollapsed.current=false;
+    setCollapsed(false);
+    void fetch("/api/workbench/desktop",{
+      method:"POST",
+      headers:{"content-type":"application/json"},
+      body:JSON.stringify({action:"team:personalHide",payload:{}}),
+    }).catch(()=>undefined);
+  },[view]);
   const [accountMenu,setAccountMenu]=useState(false),[prefs,setPrefs]=useState("");
   const [experienceGuide,setExperienceGuide]=useState(false);
   const [guideProgress,setGuideProgress]=useState(()=>experienceGuideHasProgress());
@@ -837,6 +849,10 @@ export function WorkbenchShell({
     if(action==="open-auto-task-new"){ to({view:"auto-tasks",autoTask:"new"}); return; }
     if(action==="open-tasks"){ to({view:"tasks"}); return; }
     if(action==="open-projects"){ to({view:"projects"}); return; }
+    if(action==="open-projects-create"){
+      to({view:"projects",create:"1"});
+      return;
+    }
     if(action==="open-settings"){ to({view:"settings"}); return; }
     if(action==="open-task-display"){
       to({view:"tasks"});
@@ -844,10 +860,58 @@ export function WorkbenchShell({
         const trigger=document.querySelector<HTMLElement>('[data-guide-target="tasks-display"]');
         if(trigger && trigger.getAttribute("aria-expanded")!=="true") trigger.click();
       },120);
+      return;
+    }
+    if(action==="open-recent-session"){
+      wideCollapsed.current=false;
+      setCollapsed(false);
+      window.setTimeout(()=>{
+        const recent=document.querySelector<HTMLElement>('[data-guide-target="nav-recents"] .mw-nav-row');
+        if(recent) recent.click();
+        else to({view:"workbench"});
+      },80);
+      return;
+    }
+    if(action==="open-first-task"){
+      const openCard=()=>{
+        const title=document.querySelector<HTMLElement>(".v3-card-title");
+        if(title){ title.click(); return true; }
+        const row=document.querySelector<HTMLElement>(".v3-task-table a, .v3-task-row a, a[href*='/issue/']");
+        if(row){ row.click(); return true; }
+        return false;
+      };
+      if(document.querySelector('[data-guide-target="task-timeline"],[data-guide-target="task-companion"]')) return;
+      to({view:"tasks"});
+      window.setTimeout(()=>{
+        if(openCard()) return;
+        window.setTimeout(openCard,280);
+      },160);
+      return;
+    }
+    if(action==="open-companion"){
+      const open=()=>{
+        const btn=document.querySelector<HTMLElement>('[data-guide-target="room-companion"],[data-guide-target="task-companion"]');
+        if(btn && btn.getAttribute("aria-expanded")!=="true") btn.click();
+      };
+      const existing=document.querySelector<HTMLElement>('[data-guide-target="room-companion"],[data-guide-target="task-companion"]');
+      if(existing){ open(); return; }
+      wideCollapsed.current=false;
+      setCollapsed(false);
+      window.setTimeout(()=>{
+        const recent=document.querySelector<HTMLElement>('[data-guide-target="nav-recents"] .mw-nav-row');
+        if(recent) recent.click();
+        window.setTimeout(open,220);
+      },80);
+      return;
+    }
+    if(action==="open-suggestion"){
+      const trigger=document.querySelector<HTMLElement>('[data-guide-target="work-suggestion"]');
+      if(trigger && trigger.getAttribute("aria-expanded")!=="true") trigger.click();
     }
   };
+  const isLibrary = view === "library";
   return (
-    <div className={"wb-shell"+(collapsed?" rail-collapsed":"")+(view==="inbox"?" wb-shell--inbox":"")}>
+    <div className={"wb-shell"+(collapsed?" rail-collapsed":"")+(view==="inbox"?" wb-shell--inbox":"")+(isLibrary?" wb-shell--library":"")}>
       <ExperienceGuide
         open={experienceGuide}
         onClose={()=>{setExperienceGuide(false);setGuideProgress(experienceGuideHasProgress());}}
@@ -857,7 +921,7 @@ export function WorkbenchShell({
       {view!=="inbox"&&collapsed&&<button type="button" className="mw-sidebar-expand" aria-label="展开侧栏" onClick={()=>{wideCollapsed.current=false;setCollapsed(false)}}><PanelLeftOpen size={15}/></button>}
       {switchAccount&&<Modal title="切换当前用户" onClose={()=>setSwitchAccount(false)}><p>当前登录为 {selfLabel}{memberSecondary(people.members.data?.find(m=>m.user_id===user.id))?`（${user.name}）`:""}。切换后，请用另一个账号重新登录。</p><div className="team-actions"><Action onClick={()=>setSwitchAccount(false)}>取消</Action><Action primary onClick={onLogout}>退出并切换</Action></div></Modal>}
       <PersonalSettings onLogout={onLogout} open={!!prefs} initialTab={prefs} close={()=>setPrefs("")}/>
-      {workspace.kind!=="personal"&&view!=="inbox"&&view!=="agents"&&view!=="runtime"&&view!=="files"&&<WorkSuggestion key={workspace.id+user.id}/>}
+      {workspace.kind!=="personal"&&view!=="inbox"&&!isLibrary&&<WorkSuggestion key={workspace.id+user.id}/>}
       <WorkspaceSearch/>
       <ModuleRail
         view={view}
@@ -875,20 +939,28 @@ export function WorkbenchShell({
           onHelp: ()=>{setPrefs("帮助与反馈");setAccountMenu(false)},
         }}
       />
-      {view!=="inbox"&&!collapsed&&<aside className="wb-sidebar" id="mw-workspace-sidebar">
+      {view!=="inbox"&&(!collapsed||isLibrary)&&<aside className="wb-sidebar" id="mw-workspace-sidebar">
         <SidebarResize side="left" controls="mw-workspace-sidebar" setWidth={rail.setWidth} save={rail.save}/>
-        <div className="mw-sidebar-tools" role="group" aria-label="侧栏工具">
-          <button type="button" aria-label="搜索会话与任务" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={15}/></button>
-          <button type="button" aria-label="收起侧栏" onClick={()=>{if(window.innerWidth>760)wideCollapsed.current=true;setCollapsed(true)}}><PanelLeftClose size={15}/></button>
-        </div>
-        <button aria-label="新建" className="wb-new" data-guide-target="nav-new" onClick={() => to({ view: "workbench" })}>
-          <CirclePlus size={18} />
-          新建
-        </button>
-        <WorkspaceNavigation key={workspace.id+user.id} view={view} issueId={issueId} showTasks={entries.has("tasks")} show={entry=>entries.has(entry)} pins={data?.pins||[]}/>
+        {isLibrary ? (
+          <LibraryNav />
+        ) : (
+          <>
+            <div className="mw-sidebar-tools" role="group" aria-label="侧栏工具">
+              <button type="button" aria-label="搜索会话与任务" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={15}/></button>
+              <button type="button" aria-label="收起侧栏" onClick={()=>{if(window.innerWidth>760)wideCollapsed.current=true;setCollapsed(true)}}><PanelLeftClose size={15}/></button>
+            </div>
+            <button aria-label="新建" className="wb-new" data-guide-target="nav-new" onClick={() => to({ view: "workbench" })}>
+              <CirclePlus size={18} />
+              新建
+            </button>
+            <WorkspaceNavigation key={workspace.id+user.id} view={view} issueId={issueId} showTasks={entries.has("tasks")} show={entry=>entries.has(entry)} pins={data?.pins||[]}/>
+          </>
+        )}
       </aside>}
       <main className={"wb-main"+(home?" wb-home":"")}>
-        {!showing ? (
+        {isLibrary ? (
+          children
+        ) : !showing ? (
           <>
             {params.get("return") && (
               <Action

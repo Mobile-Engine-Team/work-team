@@ -12,7 +12,7 @@ export function apply(ctx) {
   }
   const actions = new Set([...Object.keys(lifecycle), 'team:serverInfo', 'team:personalLinks', 'team:savePersonalLink',
     'team:modelAuthStatus', 'team:loginModel', 'team:importModelAuth', 'team:testAgent', 'team:connectRemote',
-    'team:pickDirectory', 'team:personalShow', 'team:personalHide', 'team:personalBounds'])
+    'team:pickDirectory', 'team:personalShow', 'team:personalHide', 'team:personalBounds', 'team:personalOpenwork'])
   protectedRoute(ctx, '/api/workbench/desktop', async (request, {action, payload = {}}) => {
     if (!actions.has(action)) throw new WorkbenchError(404, '未知桌面操作。')
     const auth = await service.authorize(request)
@@ -28,10 +28,17 @@ export function apply(ctx) {
         await auth.finish()
         return json({ ok: true, path: path || '' })
       }
-      if (action === 'team:personalShow' || action === 'team:personalHide' || action === 'team:personalBounds') {
+      if (
+        action === 'team:personalShow' ||
+        action === 'team:personalHide' ||
+        action === 'team:personalBounds' ||
+        action === 'team:personalOpenwork'
+      ) {
         const { nativeDialog } = await import('./dialogs.js')
         const type = action === 'team:personalShow' ? 'personal-show'
-          : action === 'team:personalHide' ? 'personal-hide' : 'personal-bounds'
+          : action === 'team:personalHide' ? 'personal-hide'
+          : action === 'team:personalBounds' ? 'personal-bounds'
+          : 'personal-openwork'
         const result = await nativeDialog(type, payload || {})
         await auth.finish()
         return json({ ok: true, ...(result && typeof result === 'object' ? result : {}) })
