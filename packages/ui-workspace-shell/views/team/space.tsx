@@ -364,9 +364,9 @@ export function SpacePage() {
                     <div className="tm-info-row">
                       <label className="tm-field">
                         <span>
-                          智能体上下文 <em>选填</em>
+                          团队全局角色定义 <em>选填</em>
                         </span>
-                        <p>为团队中的智能体统一提供业务背景与协作约定。</p>
+                        <p>统一用于主对话和伴随助手，可填写角色职责、业务背景与协作约定。</p>
                         <textarea
                           aria-label="智能体上下文"
                           rows={4}

@@ -85,7 +85,7 @@ export function def<T extends z.ZodRawShape>(
   category: Category,
   description: string,
   props: z.ZodObject<T>,
-  extra: Pick<Def<T>, "events" | "writable"> = {},
+  extra: NoInfer<Pick<Def<T>, "events" | "writable">> = {},
 ): Def<T> {
   return { category, description, props, ...extra };
 }

@@ -6,7 +6,7 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
 
-function CodeBlock({ children }: { children?: ReactNode }) {
+function CodeBlock({ children, className }: { children?: ReactNode; className?: string }) {
   const [copied, setCopied] = useState(false);
   const text = String(children ?? "").replace(/\n$/, "");
   return (
@@ -24,7 +24,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         {copied ? "已复制" : "复制代码"}
       </button>
       <pre>
-        <code>{children}</code>
+        <code className={className}>{children}</code>
       </pre>
     </div>
   );
@@ -114,7 +114,7 @@ export function TeamMarkdown({
               (child as { props?: { children?: ReactNode } }).props
             ) {
               return (
-                <CodeBlock>
+                <CodeBlock className={(child as { props: { className?: string } }).props.className}>
                   {(child as { props: { children?: ReactNode } }).props.children}
                 </CodeBlock>
               );

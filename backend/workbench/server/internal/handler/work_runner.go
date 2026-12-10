@@ -36,8 +36,10 @@ func (h *Handler) workAgentConcurrency(ctx context.Context, agentID string) int 
 // Built-in Work consumes only its own managed queue, never custom agents' jobs.
 func (h *Handler) RunBuiltinTasks(ctx context.Context) {
 	// Heartbeat must not wait on model calls; otherwise daemons mark Work offline mid-run.
-	if onlineWork(){return}
- go h.keepWorkRuntimesOnline(ctx)
+	if onlineWork() {
+		return
+	}
+	go h.keepWorkRuntimesOnline(ctx)
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	var inflight atomic.Int32
@@ -92,37 +94,30 @@ func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 		var projectID string
 		if err == nil && kind == "chat" {
 			_ = h.DB.QueryRow(run, `SELECT coalesce(project_id::text,'') FROM chat_session WHERE id=$1 AND workspace_id=$2`, source, ws).Scan(&projectID)
-			var input string
-			err = h.DB.QueryRow(run, `SELECT coalesce(string_agg(turn, E'\n' ORDER BY created_at,id),'') FROM (
-				SELECT cm.id,cm.created_at,cm.role||'：'||left(cm.content,3000) AS turn FROM chat_message cm
-				JOIN chat_session c ON c.id=cm.chat_session_id AND c.workspace_id=$2 AND c.creator_id=$3 AND c.agent_id=$4
-				WHERE cm.chat_session_id=$1 AND cm.task_id IS DISTINCT FROM $5 AND cm.role IN ('user','assistant')
-				AND cm.created_at<(SELECT min(created_at) FROM chat_message WHERE task_id=$5 AND role='user')
-				ORDER BY cm.created_at DESC,cm.id DESC LIMIT 16) recent`, source, ws, uid, agentID, task).Scan(&input)
+			input, contextErr := h.privateChatContext(run, m, parseUUID(source), task)
+			err = contextErr
 			if err == nil {
 				session := h.withWorkCLICreds(run, m, source+":"+task)
 				if projectID != "" {
 					session = mobilework.WithProject(session, projectID)
 				}
-				answer, err = h.workText(session, ws, instructions, thickPersonalSeed("", input), prompt)
+				answer, err = h.workText(session, ws, instructions, "session_id="+source+"\n"+thickPersonalSeed("", input), prompt)
 			}
 		} else if err == nil {
 			_ = h.DB.QueryRow(run, `SELECT coalesce(project_id::text,'') FROM issue WHERE id=$1 AND workspace_id=$2`, source, ws).Scan(&projectID)
-			seed := "当前任务触发：\n" + strings.TrimSpace(prompt)
+			seed := thinIssueSeed(source, prompt)
 			if issueContext != "" {
 				seed += "\n任务摘要：\n" + issueContext
 			}
 			if corpus := h.issueWorkCorpus(run, ws, source); corpus != "" {
 				seed += "\n任务详情与最近评论：\n" + corpus
 			}
-			// Issue replies already carry DB context; avoid tool/CLI loops.
-			replyInstructions := "你是工作区智能体「Work」。只根据已提供的任务材料写一条可执行的中文评论回复，包含方案要点、验收标准与负责人建议。" +
-				"不要调用工具、CLI，不要输出 tool_call/JSON/XML，不要复述这些限制。"
+
 			session := h.withWorkCLICreds(run, m, source+":"+task)
 			if projectID != "" {
 				session = mobilework.WithProject(session, projectID)
 			}
-			answer, err = h.workAnswer(session, ws, replyInstructions, seed, prompt)
+			answer, err = h.workText(session, ws, instructions, seed, prompt)
 		}
 		cancel()
 	} else {

@@ -11,7 +11,7 @@ var a2uiJSONBlock = regexp.MustCompile(`(?s)<a2ui-json>\s*(.*?)\s*</a2ui-json>`)
 
 // ResultFromAgentOutput turns a single agent-loop reply into a workbench Result.
 // A2UI ops (tagged blocks or bare JSON lines) become Dynamic; leftover prose is Markdown.
-func ResultFromAgentOutput(answer, prompt string, corpus Corpus, model string) Result {
+func ResultFromAgentOutput(answer, prompt string, corpus Corpus, model string, bases ...*Result) Result {
 	answer = strings.TrimSpace(answer)
 	dynamic := NewDynamic()
 	read := map[string]Evidence{}
@@ -37,6 +37,22 @@ func ResultFromAgentOutput(answer, prompt string, corpus Corpus, model string) R
 			continue
 		}
 		kept = append(kept, line)
+	}
+	// Incremental updates inherit a deep copy only when the model did not
+	// create a new surface. Plain answers must never accidentally repeat a board.
+	if len(ops) > 0 && len(bases) > 0 && bases[0] != nil && bases[0].Dynamic != nil {
+		hasCreate := false
+		for _, op := range ops {
+			var probe a2uiOp
+			if json.Unmarshal([]byte(op), &probe) == nil && probe.CreateSurface != nil {
+				hasCreate = true
+				break
+			}
+		}
+		if !hasCreate {
+			raw, _ := json.Marshal(bases[0].Dynamic)
+			_ = json.Unmarshal(raw, dynamic)
+		}
 	}
 	var protocolErrors []string
 	for _, op := range ops {
@@ -130,4 +146,17 @@ func looksLikeLegacyA2UIEvent(line string) bool {
 		return false
 	}
 	return probe.Type == "plan" || probe.Type == "section" || probe.Type == "final"
+}
+
+// BoardContext preserves the exact surface for a follow-up update when it fits
+// the context budget. Never truncate JSON into a misleading partial graph.
+func BoardContext(result *Result) string {
+	if result == nil || result.Dynamic == nil || result.Dynamic.Plan == nil {
+		return ""
+	}
+	raw, err := json.Marshal(result.Dynamic)
+	if err != nil || len([]rune(string(raw))) > 24000 {
+		return ""
+	}
+	return "\n当前看板完整快照（历史材料，修改时重新核对业务数据）：\n" + string(raw)
 }

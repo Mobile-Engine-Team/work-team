@@ -6,10 +6,13 @@ import (
 )
 
 const workteamCLIHint = `业务数据请用 workteam CLI 自查（会话消息只读）：
-- workteam session get|messages <session_id>
-- workteam issue get <task_id>
-- workteam project list|get
+- workteam session list [--kind=all]；session get|messages <session_id> [--kind=room|agent-chat|workbench]
+- workteam issue list|get|create|update|delete；issue comment list|add|delete（先 --help 核对参数）
+- workteam project list|get|create|update|delete
+- workteam blueprint get|update <project_id>（修改草稿需要 revision，冲突时重新读取）
+- workteam search <关键词>（统一检索当前成员可见的业务对象）
 - workteam workspace member list
+按当前宿主成员权限执行已授权的操作，不得绕过服务端权限。
 不要声称已发送或修改聊天消息。`
 
 const autoTaskRoomHint = `这是工作区「自动任务」触发的后台指令，不会作为某位成员的聊天发言展示。
@@ -48,6 +51,9 @@ func thinRoomSeed(sessionID, message string) string {
 // avoids depending solely on that path for referential replies.
 func roomWorkSeed(sessionID, message, recent string) string {
 	recent = strings.TrimSpace(recent)
+	if strings.HasPrefix(strings.TrimSpace(message), "【自动任务】") && recent != "" {
+		return "近期可见群聊记录：\n" + recent + "\n\n" + thinRoomSeed(sessionID, message)
+	}
 	if recent == "" {
 		return thinRoomSeed(sessionID, message)
 	}
@@ -68,5 +74,17 @@ func thinIssueSeed(taskID, message string) string {
 // sidechatSeed keeps scoped session/task materials and reminds the model not to write back.
 func sidechatSeed(kind, id, scoped string) string {
 	return fmt.Sprintf("Sidechat 临时上下文（不写回主群/主任务时间线）\nkind=%s id=%s\n%s\n%s",
-		kind, id, strings.TrimSpace(scoped), workteamCLIHint)
+		kind, id, strings.TrimSpace(scoped), workteamCLIHint) + "\n" + sidechatSourceID(kind, id)
+}
+
+func sidechatSourceID(kind, id string) string {
+	switch kind {
+	case "room", "agent-chat", "workbench":
+		return "session_id=" + id
+	case "issue", "archived-issue":
+		return "task_id=" + id
+	case "blueprint":
+		return "project_id=" + id
+	}
+	return ""
 }

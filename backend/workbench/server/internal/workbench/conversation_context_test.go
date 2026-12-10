@@ -64,3 +64,28 @@ func TestContextAnswerExcludesLayoutAndRetainsSemanticReplies(t *testing.T) {
 		t.Fatal("markdown lost")
 	}
 }
+
+func TestConversationContextRetainsCompleteSmallHistory(t *testing.T) {
+	turns := []ContextTurn{{Question: strings.Repeat("中", 5000), Answer: "完整结尾", Kind: "chat"}}
+	got := contextTurns(t, ConversationContext(turns, false))
+	if got[0].Question != turns[0].Question {
+		t.Fatal("history below budget was truncated")
+	}
+}
+func TestConversationContextCompressesMiddleTurnsExplicitly(t *testing.T) {
+	turns := []ContextTurn{{Question: "opening", Kind: "chat"}}
+	for i := 0; i < 60; i++ {
+		turns = append(turns, ContextTurn{Question: fmt.Sprintf("middle-constraint-%d", i), Answer: strings.Repeat("中", 2000), Kind: "chat"})
+	}
+	result := ConversationContext(turns, false)
+	if !strings.Contains(result, "context_summary") || !strings.Contains(result, "middle-constraint-0") || len([]rune(result)) > 32200 {
+		t.Fatal("missing bounded middle context")
+	}
+}
+
+func TestContextAnswerPreservesTextBeforeBudgeting(t *testing.T) {
+	reply := strings.Repeat("中", 6000) + "完整结论"
+	if ContextAnswer(&Result{Markdown: reply}) != reply {
+		t.Fatal("reply was shortened before the conversation budget was applied")
+	}
+}

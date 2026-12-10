@@ -66,7 +66,7 @@ class WorkbenchApiClient extends ApiClient {
     return super.updateAgent(id,data);
   }
   // Prefer workbench directory so optional real_name is available workspace-wide.
-  override async listMembers(workspaceId: string) {
+  override async listMembers(workspaceId: string): Promise<Awaited<ReturnType<ApiClient["listMembers"]>>> {
     const response = await teamFetch(`${teamServer}/api/workbench/members`, {
       headers: {
         "X-Workspace-ID": workspaceId,

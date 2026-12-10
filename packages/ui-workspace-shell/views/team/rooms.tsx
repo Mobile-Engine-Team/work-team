@@ -110,7 +110,7 @@ type RoomStickyAgent = {id: string; name: string; builtin: boolean; label?: stri
 
 /** Continue the latest agent/Work turn this user started, until another person speaks. */
 function stickyRoomAgent(
-  messages: {sender_id: string; agent?: {id: string; name: string; status?: string; answer?: string} | null; work?: {status?: string; answer?: string} | null}[],
+  messages: {sender_id: string; agent?: {id?: string; name: string; status?: string; answer?: string} | null; work?: {status?: string; answer?: string} | null}[],
   userId: string,
   agents: RoomStickyAgent[],
   work: RoomStickyAgent | undefined,
@@ -873,7 +873,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     if(!agent.builtin && (nicknames[agent.id] || agent.nickname)) return nicknames[agent.id] || agent.nickname || agent.name;
     return agent.label || (agent.builtin ? `${participantName(user.id)}的 Work 助手` : agent.name);
   };
-  const mentionAgentLabel=(agent:typeof availableAgents[number])=>{
+  const mentionAgentLabel=(agent:RoomStickyAgent)=>{
     if(!agent.builtin) return nicknames[agent.id] || agent.nickname || agent.name;
     if(agent.host_id===user.id || agent.name==="Work") return "Work · 我的助手";
     return agent.label || agent.name;
@@ -1092,7 +1092,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
                   <button type="button" className="room-message-action" title="回复并继续调用" aria-label={"回复 "+m.agent.name}
                     onClick={()=>{
                       const agent=availableAgents.find(a=>a.id===m.agent?.id) || (m.agent?.id ? {id:m.agent.id,name:m.agent.name,builtin:false as const} : undefined);
-                      beginReply({id:m.id,content:m.agent?.answer || m.content,label:m.agent.name,agent});
+                      beginReply({id:m.id,content:m.agent?.answer || m.content,label:m.agent?.name || "智能体",agent});
                     }}><CornerDownRight size={14}/><span>回复</span></button>
                   {!!m.agent.answer && <button type="button" className="room-message-action" title="复制回复" aria-label="复制回复" onClick={()=>void copyText(m.agent!.answer)}><Copy size={14}/></button>}
                 </div>}

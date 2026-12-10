@@ -135,7 +135,7 @@ func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room 
 			// Inject recent visible turns like Sidechat / task proposals. Group
 			// @Work does not create room_agent_turn, so CLI self-fetch alone is
 			// less reliable than for custom room agents.
-			recent, recentErr := h.scopedWorkInput(run, m, "room", room)
+			recent, recentErr := h.roomRecentContext(run, m, room, msg)
 			if recentErr != nil {
 				err = recentErr
 			} else {

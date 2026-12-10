@@ -243,7 +243,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
       </div>
     </div>
     {panel==="work" && current && <SidePanel key={delegate} ws={workspace.id} kind="agent-chat" id={id} firstPrompt={delegate}
-      context={{ title: current.title || current.agent_name || "智能体会话", detail: "智能体" }}
+      context={{ title: current.title || agentName || "智能体会话", detail: "智能体" }}
       close={()=>openPanel("")}/>}
     {panel==="search" && current && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}
       privateMessages={rows.filter(m=>m.content).map(m=>({id:m.id,title:m.content,kind:"message" as const})).reverse()}

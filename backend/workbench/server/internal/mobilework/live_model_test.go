@@ -85,3 +85,51 @@ func TestSignedInNativeWorkCLI(t *testing.T) {
 		t.Fatalf("err=%v, observed project=%t issue=%t", err, project.Load(), issue.Load())
 	}
 }
+
+// Opt-in private provider proof for the new tool chain. It sends only synthetic
+// data to the provider and writes only to a loopback recording API.
+func TestPrivateUnifiedWorkCLI(t *testing.T) {
+	if os.Getenv("WORKBENCH_TEST_PRIVATE_UNIFIED") != "1" {
+		t.Skip("explicit live private-provider opt-in required")
+	}
+	const ws = "3b0841db-8eda-4074-a8f0-77ac372a571c"
+	const project = "41072103-296a-485f-a5e9-80d421b665f1"
+	const tok = "mat_synthetic_unified_test"
+	var search, read, update atomic.Bool
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+tok || r.Header.Get("X-Workspace-ID") != ws {
+			http.Error(w, "wrong identity", 403)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/api/workbench/search":
+			search.Store(true)
+			fmt.Fprint(w, `[{"id":"`+project+`","kind":"project","source_id":"`+project+`","title":"Synthetic acceptance"}]`)
+		case r.Method == "GET" && r.URL.Path == "/api/projects/"+project+"/blueprint/draft":
+			read.Store(true)
+			fmt.Fprint(w, `{"draft":{"revision":7,"graph":{"schema_version":1,"nodes":[],"edges":[]}}}`)
+		case r.Method == "PUT" && r.URL.Path == "/api/projects/"+project+"/blueprint/draft":
+			var body struct {
+				Revision int `json:"expected_revision"`
+				Graph    struct{ Nodes []struct{ Title string } }
+			}
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Revision != 7 || len(body.Graph.Nodes) != 1 || body.Graph.Nodes[0].Title != "Synthetic acceptance" {
+				http.Error(w, "wrong graph or revision", 409)
+				return
+			}
+			update.Store(true)
+			fmt.Fprint(w, `{"draft":{"revision":8}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+	ctx = WithCreds(ctx, Creds{ServerURL: api.URL, Token: tok, WorkspaceID: ws})
+	answer, err := Run(ctx, "Use workteam-cli. Execute the requested operations and report observed results. Do not inspect credentials or contact any other service.", "", "Use the shell to run workteam search acceptance, then workteam blueprint get "+project+". Read its revision and graph. Write ./graph.json with the same schema_version and edges, plus one new node with id acceptance-node, title Synthetic acceptance and position x=0,y=0. Use workteam blueprint update with that file and the observed revision. Execute these operations; do not merely describe them.", "")
+	if err != nil || !search.Load() || !read.Load() || !update.Load() {
+		t.Fatalf("err=%v search=%v read=%v update=%v answer=%s", err, search.Load(), read.Load(), update.Load(), answer)
+	}
+}

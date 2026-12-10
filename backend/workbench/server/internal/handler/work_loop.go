@@ -16,15 +16,18 @@ const personalWorkInstructions = `你是内置 Work。用完整工具、技能�
 
 // runPersonalWorkLoop runs one Mobile Coder agent turn and maps the reply to a
 // workbench Result (Markdown and/or A2UI). No chat/view/work router.
-func (h *Handler) runPersonalWorkLoop(ctx context.Context, m db.Member, conversation, projectID, prompt, seed string, corpus workbench.Corpus, model string, progress func(string)) (workbench.Result, error) {
+func (h *Handler) runPersonalWorkLoop(ctx context.Context, m db.Member, conversation, projectID, prompt, seed string, corpus workbench.Corpus, model string, progress func(string), bases ...*workbench.Result) (workbench.Result, error) {
 	progress("Work 正在执行")
+	if len(bases) > 0 {
+		seed += workbench.BoardContext(bases[0])
+	}
 	session := h.withWorkCLICreds(ctx, m, conversation)
 	if projectID != "" {
 		session = mobilework.WithProject(session, projectID)
 	}
-	answer, err := h.workText(session, uuidToString(m.WorkspaceID), personalWorkInstructions, thickPersonalSeed("", seed), prompt)
+	answer, err := h.workText(session, uuidToString(m.WorkspaceID), "", "session_id="+conversation+"\n"+thickPersonalSeed("", seed), prompt)
 	if err != nil {
 		return workbench.Result{}, err
 	}
-	return workbench.ResultFromAgentOutput(answer, prompt, corpus, model), nil
+	return workbench.ResultFromAgentOutput(answer, prompt, corpus, model, bases...), nil
 }

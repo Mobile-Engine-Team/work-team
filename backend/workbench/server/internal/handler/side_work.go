@@ -25,6 +25,15 @@ func (h *Handler) workspaceWorkModel(ctx context.Context, workspaceID string) st
 }
 
 func (h *Handler) workText(ctx context.Context, workspaceID, instructions, input, prompt string) (string, error) {
+	// All tool-enabled entry points share capabilities and the editable team role.
+	var role string
+	if err := h.DB.QueryRow(ctx, `SELECT coalesce(context,'') FROM workspace WHERE id=$1`, workspaceID).Scan(&role); err != nil {
+		return "", err
+	}
+	instructions = personalWorkInstructions + "\n" + instructions + "\n" + workteamCLIHint
+	if strings.TrimSpace(role) != "" {
+		instructions += "\n团队全局角色定义与协作约定：\n" + role
+	}
 	if onlineWork() {
 		return h.dispatchWork(ctx, workspaceID, "text", instructions, input, prompt)
 	}
@@ -69,12 +78,9 @@ func (h *Handler) workAnswerForSession(ctx context.Context, m db.Member, session
 func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string, id pgtype.UUID) (string, error) {
 	var input string
 	if kind == "room" {
-		err := h.DB.QueryRow(ctx, `SELECT r.title || E'\n' || coalesce((SELECT string_agg(recent.content,E'\n' ORDER BY recent.created_at,recent.id) FROM (
-			SELECT cm.id,cm.created_at,'成员：' || cm.content || CASE WHEN cw.status='completed' THEN E'\nWork：' || cw.answer ELSE '' END AS content
-            FROM collaboration_message cm LEFT JOIN collaboration_work cw ON cw.message_id=cm.id
-            WHERE cm.room_id=r.id ORDER BY cm.created_at DESC,cm.id DESC LIMIT 24) recent),'')`+visibleRoom+" AND r.id=$3", m.WorkspaceID, m.UserID, id).Scan(&input)
-		return input, err
+		return h.roomRecentContext(ctx, m, id, "")
 	}
+
 	if kind == "workbench" {
 		// Work conversations are visible only to their owner, even within a team.
 		var title string
@@ -86,7 +92,7 @@ func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string,
 		if err != nil {
 			return "", err
 		}
-		rows, err := h.DB.Query(ctx, `SELECT prompt,result FROM (SELECT id,prompt,result,created_at FROM workbench_message WHERE conversation_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed' ORDER BY created_at DESC,id DESC LIMIT 16) recent ORDER BY created_at,id`, id, m.WorkspaceID, m.UserID)
+		rows, err := h.DB.Query(ctx, `SELECT prompt,result FROM (SELECT id,prompt,result,created_at FROM workbench_message WHERE conversation_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed' ORDER BY created_at DESC,id DESC) recent ORDER BY created_at,id`, id, m.WorkspaceID, m.UserID)
 		if err != nil {
 			return "", err
 		}
@@ -107,12 +113,13 @@ func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string,
 		return title + "\n" + workbench.ConversationContext(turns, false), rows.Err()
 	}
 	if kind == "agent-chat" {
-		err := h.DB.QueryRow(ctx, `SELECT s.title || E'\n' || coalesce((SELECT string_agg(recent.role || '：' || recent.content,E'\n' ORDER BY recent.created_at,recent.id) FROM (
-			SELECT role,content,created_at,id FROM chat_message WHERE chat_session_id=s.id AND message_kind<>'channel_command' AND (NOT channel_ingested OR channel_media_pending_until IS NULL OR channel_media_pending_until<now()) ORDER BY created_at DESC,id DESC LIMIT 24) recent),'')
-			FROM chat_session s JOIN member m ON m.workspace_id=s.workspace_id AND m.user_id=s.creator_id
-			WHERE s.workspace_id=$1 AND s.creator_id=$2 AND s.id=$3`, m.WorkspaceID, m.UserID, id).Scan(&input)
+		return h.privateChatContext(ctx, m, id, "")
+	}
+	if kind == "blueprint" {
+		err := h.DB.QueryRow(ctx, `SELECT p.title || E'\n' || coalesce(p.description,'') || E'\n蓝图草稿：' || coalesce((SELECT to_jsonb(d)::text FROM project_blueprint_draft d WHERE d.project_id=p.id),'尚未创建草稿') FROM project p WHERE p.workspace_id=$1 AND p.id=$2`, m.WorkspaceID, id).Scan(&input)
 		return input, err
 	}
+
 	if kind == "archived-issue" {
 		err := h.DB.QueryRow(ctx, `SELECT i.title||E'\n'||coalesce(i.description,'') FROM archived_issue i JOIN member m ON m.workspace_id=i.workspace_id
 			WHERE i.workspace_id=$1 AND m.user_id=$2 AND i.id=$3`, m.WorkspaceID, m.UserID, id).Scan(&input)
@@ -155,7 +162,7 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Prompt = strings.TrimSpace(body.Prompt)
-	if (body.Kind != "room" && body.Kind != "issue" && body.Kind != "archived-issue" && body.Kind != "agent-chat" && body.Kind != "workbench") || (body.Prompt == "" && len(body.Files) == 0) || (body.Permission != "" && body.Permission != "default" && body.Permission != "full") || len([]rune(body.Prompt)) > 8000 || len(body.History) > 8 {
+	if (body.Kind != "blueprint" && body.Kind != "room" && body.Kind != "issue" && body.Kind != "archived-issue" && body.Kind != "agent-chat" && body.Kind != "workbench") || (body.Prompt == "" && len(body.Files) == 0) || (body.Permission != "" && body.Permission != "default" && body.Permission != "full") || len([]rune(body.Prompt)) > 8000 || len(body.History) > 128 {
 		writeError(w, 422, "无效的问题或上下文")
 		return
 	}
@@ -195,27 +202,31 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runes := []rune(input)
-	if len(runes) > 16000 {
-		runes = runes[len(runes)-16000:]
-	}
+
 	// Prior turns travel with this request only. Object access is checked above
 	// and again before returning a response after the model call.
-	var history strings.Builder
+	var history []workbench.ContextTurn
+	var board *workbench.Result
+	historyCorpus, err := workbench.Load(r.Context(), h.DB, uuidToString(m.WorkspaceID), time.Now())
+	if err != nil {
+		roomError(w, err)
+		return
+	}
 	for _, turn := range body.History {
-		if len([]rune(turn.Question)) > 8000 || len([]rune(turn.Answer)) > 4000 {
+		if len([]rune(turn.Question)) > 8000 || len([]rune(turn.Answer)) > 64000 {
 			writeError(w, 422, "临时聊天记录过长")
 			return
 		}
-		fmt.Fprintf(&history, "\n提问：%s\n回复：%s", turn.Question, turn.Answer)
+		history = append(history, workbench.ContextTurn{Question: turn.Question, Answer: turn.Answer, Kind: "chat"})
+		parsed := workbench.ResultFromAgentOutput(turn.Answer, turn.Question, historyCorpus, "", board)
+		if parsed.Dynamic != nil && parsed.Dynamic.Plan != nil {
+			board = &parsed
+		}
 	}
-	turns := []rune(history.String())
-	if len(turns) > 12000 {
-		turns = turns[len(turns)-12000:]
+	if len(history) > 0 {
+		runes = append(runes, []rune("\n本次临时聊天：\n"+workbench.ConversationContext(history, false)+workbench.BoardContext(board))...)
 	}
-	if len(turns) > 0 {
-		runes = append(runes, []rune("\n本次临时聊天：")...)
-		runes = append(runes, turns...)
-	}
+
 	prompt := body.Prompt
 	if prompt == "" {
 		names := make([]string, 0, len(body.Files))
@@ -229,13 +240,24 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 		instructions += "用户选择了完全访问偏好；仍须在获准材料与 CLI 可见范围内操作。"
 	}
 	seed := sidechatSeed(body.Kind, uuidToString(id), string(runes)) + sideFileContext(body.Files)
-	run := h.withWorkCLICreds(r.Context(), m, body.Kind+":"+uuidToString(id))
+	run := h.withWorkCLICreds(r.Context(), m, "sidechat:"+uuidToString(m.UserID)+":"+body.Kind+":"+uuidToString(id))
+	if body.Kind == "room" {
+		run = mobilework.WithRoom(run, uuidToString(id))
+	}
+	if body.Kind == "blueprint" {
+		run = mobilework.WithProject(run, uuidToString(id))
+	}
 	if projectID.Valid {
 		run = mobilework.WithProject(run, uuidToString(projectID))
 	}
 	answer, err := h.workText(run, uuidToString(m.WorkspaceID), instructions, seed, prompt)
 	if err != nil {
 		writeError(w, 503, fmt.Sprint(err))
+		return
+	}
+	currentMember, memberErr := h.getWorkspaceMember(r.Context(), uuidToString(m.UserID), uuidToString(m.WorkspaceID))
+	if memberErr != nil || currentMember.Role == "guest" {
+		writeError(w, 403, "成员权限已失效")
 		return
 	}
 	if !chatAllowed() {
@@ -246,5 +268,11 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"answer": answer, "mock": mockWork()})
+	corpus, err := workbench.Load(r.Context(), h.DB, uuidToString(m.WorkspaceID), time.Now())
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	result := workbench.ResultFromAgentOutput(answer, prompt, corpus, h.workspaceWorkModel(r.Context(), uuidToString(m.WorkspaceID)), board)
+	writeJSON(w, 200, map[string]any{"answer": answer, "result": result, "mock": mockWork()})
 }

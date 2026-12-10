@@ -87,7 +87,7 @@ else:
         raise SystemExit('unify-loop: end marker not found')
     # Close the nests that previously wrapped the turn router (preferences / mock-else).
     replacement = '''\t\t\tif err == nil {
-\t\t\t\tresult, err = h.runPersonalWorkLoop(ctx, m, conversation, projectID, prompt, chatHistory+"\\n"+input, corpus, model, progress)
+\t\t\t\tresult, err = h.runPersonalWorkLoop(ctx, m, conversation, projectID, prompt, chatHistory+"\\n"+input, corpus, model, progress, base)
 \t\t\t\tif err != nil || (strings.TrimSpace(result.Markdown) == "" && (result.Dynamic == nil || !result.CanPinBoard())) {
 \t\t\t\t\tif fallback, fallbackErr := h.viewFallback(ctx, m, corpus, prompt, base); fallbackErr == nil {
 \t\t\t\t\t\tif err != nil || strings.TrimSpace(result.Markdown) == "" {
@@ -129,3 +129,29 @@ for rel, old, new in [
     ),
 ]:
     edit_if(rel, old, new)
+
+# Read-only unified session directory for CLI and all chat entry points.
+edit('cmd/server/router.go', 'r.Get("/api/workbench/search", h.SearchWorkspace)', 'r.Get("/api/workbench/search", h.SearchWorkspace)\n            r.Get("/api/workbench/sessions", h.UnifiedSessions)\n            r.Get("/api/workbench/sessions/{id}", h.UnifiedSession)')
+
+# A running, owner-bound managed Work turn inherits its invoking member's
+# business-object permissions on a closed route list. All other task tokens
+# keep normal agent identity; workspace binding is checked before delegation.
+edit('internal/middleware/auth.go',
+     'r.Header.Set("X-Actor-Source", "task_token")\n\t\t\t\tnext.ServeHTTP(w, r)',
+     '''r.Header.Set("X-Actor-Source", "task_token")
+                if managedWorkHostPath(r) {
+                    managed, allowed := queries.ManagedWorkHostAccess(r.Context(), tt)
+                    if managed && !allowed { http.Error(w, `{"error":"Work host permission expired or revoked"}`, http.StatusForbidden); return }
+                    if allowed {
+                    r.Header.Del("X-Agent-ID")
+                    r.Header.Del("X-Task-ID")
+                    r.Header.Set("X-Actor-Source", "work_host")
+                    }
+                }
+                next.ServeHTTP(w, r)''')
+
+# Ordinary task-token selector fixtures now also answer the managed delegation
+# lookup. They represent ordinary agents, so delegation must remain false.
+edit('internal/middleware/task_token_workspace_test.go',
+     'switch {\n\tcase strings.Contains(sql, "name: GetTaskTokenByHash"):',
+     'switch {\n case strings.Contains(sql,"FROM agent_task_queue t JOIN agent a"):\n  return fakeRow{scan:func(dest ...any){*dest[0].(*bool)=false;*dest[1].(*bool)=false}}\n case strings.Contains(sql, "name: GetTaskTokenByHash"):')

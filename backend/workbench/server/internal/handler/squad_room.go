@@ -114,8 +114,12 @@ func (h *Handler) sendRoomAgent(ctx context.Context, msg, agent, room, uid, ws, 
 	if err != nil {
 		return empty, err
 	}
-	// Thin injection: current message + session id; agent self-fetches via workteam CLI.
-	dispatch := thinRoomSeed(uuidToString(room), strings.TrimSpace(prompt))
+	// Use the same five-message window and trigger boundary as built-in Work.
+	recent, err := h.roomRecentContext(ctx, m, room, uuidToString(msg))
+	if err != nil {
+		return empty, err
+	}
+	dispatch := roomWorkSeed(uuidToString(room), strings.TrimSpace(prompt), recent)
 	result, err := h.TaskService.SendDirectChatMessage(ctx, chat, a, uid, dispatch, nil, "member", uid, msg)
 	if err != nil {
 		return empty, err

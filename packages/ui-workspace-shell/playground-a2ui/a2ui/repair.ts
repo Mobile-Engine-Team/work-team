@@ -159,10 +159,10 @@ function coerce(
     const pick = own ?? entries[0];
     if (pick) return { ok: true, value: pick[1] };
   }
-  if (issue.code === "invalid_enum_value" || issue.code === "invalid_union") {
+  if (issue.code === "invalid_value" || issue.code === "invalid_union") {
     if (typeof value === "number") return { ok: true, value: String(value) };
     if (typeof value === "string") {
-      const opts = (issue as { options?: unknown[] }).options;
+      const opts = (issue as { values?: unknown[] }).values;
       const hit = opts?.find(
         (o) => typeof o === "string" && o.toLowerCase() === value.toLowerCase(),
       );
@@ -176,9 +176,9 @@ function coerce(
 function flatten(issues: z.ZodIssue[]): z.ZodIssue[] {
   const out: z.ZodIssue[] = [];
   for (const issue of issues) {
-    if (issue.code === "invalid_union" && issue.unionErrors?.length) {
-      const branches = issue.unionErrors
-        .map((e) => flatten(e.issues))
+    if (issue.code === "invalid_union" && issue.errors?.length) {
+      const branches = issue.errors
+        .map((issues) => flatten(issues))
         .filter((b) => !b.every((i) => i.path[i.path.length - 1] === "path"));
       const best = branches.sort(
         (a, b) =>
@@ -197,14 +197,14 @@ function flatten(issues: z.ZodIssue[]): z.ZodIssue[] {
 
 function setPath(
   obj: Record<string, unknown>,
-  path: (string | number)[],
+  path: PropertyKey[],
   value: unknown,
 ) {
   let cur: any = obj;
   for (let i = 0; i < path.length - 1; i++) cur = cur?.[path[i]];
   if (cur && typeof cur === "object") cur[path[path.length - 1]] = value;
 }
-function getPath(obj: Record<string, unknown>, path: (string | number)[]) {
+function getPath(obj: Record<string, unknown>, path: PropertyKey[]) {
   return path.reduce<any>((cur, k) => cur?.[k], obj);
 }
 

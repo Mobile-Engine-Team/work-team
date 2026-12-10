@@ -9,7 +9,10 @@ import { ArrowDown, ArrowUp, ArrowUpRight, Bot, ClipboardList, Folder, KeyRound,
 import { readAttachment } from "../workbench/composer-files";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { AnswerMarkdown } from "../workbench/answer-markdown";
-import { request } from "../workbench/api";
+import { request, ResultSchema, type Result, type Evidence } from "../workbench/api";
+import { DynamicView } from "../workbench/dynamic-view";
+import { evidenceDestination } from "../workbench/evidence-presentation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   teamApi,
   useTeam,
@@ -21,7 +24,6 @@ import { Action, Empty, Failure, Modal, Textarea } from "./ui";
 import {
   fillLeftComment,
   fillLeftComposer,
-  matchSidechatDemo,
   sidechatSuggestions,
   type SidechatAction,
   type SidechatActionId,
@@ -35,6 +37,7 @@ type SideMessage = {
   a: string;
   files: File[];
   pending?: boolean;
+  result?: Result;
   draft?: string;
   actions?: SidechatAction[];
 };
@@ -62,6 +65,14 @@ export function SidePanel({
   close: () => void;
   onAction?: (action: SidechatActionId, payload?: { draft?: string }) => boolean | void;
 }) {
+  const queryClient = useQueryClient();
+  const {workspace} = useTeam();
+  const navigate = useNavigate();
+  const openEvidence=(e:Evidence)=>{
+    const destination=evidenceDestination(e);
+    if(destination==="issue" && e.issueId) navigate(`/team/${workspace.slug}/issue/${e.issueId}`);
+    else if((destination==="project" || destination==="topic") && e.projectId) navigate(`/team/${workspace.slug}?view=projects&project=${encodeURIComponent(e.projectId)}`);
+  };
   const seeded=useRef(false), lastHandoff=useRef<{text:string}>(undefined), upload=useRef<HTMLInputElement>(null), history=useRef<HTMLDivElement>(null);
   const [files,setFiles]=useState<File[]>([]);
   const [fileError,setFileError]=useState("");
@@ -112,35 +123,23 @@ export function SidePanel({
     const question=submitted.trim() || pendingFiles.map(file=>file.name).join("、");
     try {
       setMessages((previous) => [...previous, { q: question, a: "", files: pendingFiles, pending: true }]);
-      const demo = !pendingFiles.length ? matchSidechatDemo(chatKind, question) : null;
-      let answer = "";
-      let draft: string | undefined;
-      let actions: SidechatAction[] | undefined;
-      if (demo) {
-        answer = demo.answer;
-        draft = demo.draft;
-        actions = demo.actions;
-        if (demo.applyBlueprint) onAction?.("apply-blueprint-demo");
-      } else {
-        const inputs=await Promise.all(pendingFiles.map(file=>readAttachment(file,file.name)));
-        if(controller.signal.aborted)return;
-        const result = await request(
-          ws,
-          "/side-work",
-          z.object({ answer: z.string() }),
-          { kind, id, prompt:submitted, project_id:project, permission, files:inputs, history: messages.slice(-8).map(({q,a}) => ({question:q,answer:Array.from(a).slice(-4000).join("")})) },
-          "POST",controller.signal,
-        );
-        if(controller.signal.aborted)return;
-        answer = result.answer;
-      }
+      const inputs=await Promise.all(pendingFiles.map(file=>readAttachment(file,file.name)));
+      if(controller.signal.aborted)return;
+      const response = await request(ws,"/side-work",z.object({answer:z.string(),result:ResultSchema.optional()}),
+        {kind,id,prompt:submitted,project_id:project,permission,files:inputs,history:messages.slice(-128).map(({q,a})=>({question:q,answer:Array.from(a).slice(-64000).join("")}))},"POST",controller.signal);
+      const answer=response.answer;
+      const result=response.result;
+      const draft=(result?.dynamic?.plan ? result.markdown || "" : result?.markdown || answer).trim();
+      const actions:SidechatAction[]=!draft ? [] : chatKind==="room" || chatKind==="agent-chat" ? [{id:"fill-reply",label:"填入左侧输入框"}] : chatKind==="issue" || chatKind==="archived-issue" ? [{id:"fill-comment",label:"填入左侧评论框"}] : [];
+      void queryClient.invalidateQueries({predicate:query=>query.queryKey.includes(ws)});
+
       if(controller.signal.aborted)return;
       setPrompt("");setFiles([]);setFileError("");
       setMessages((previous) => {
         const next = [...previous];
         let last = -1;
         for (let i = next.length - 1; i >= 0; i--) if (next[i].pending && next[i].q === question) { last = i; break; }
-        const row = { q: question, a: answer, files: pendingFiles, draft, actions };
+        const row = { q: question, a: answer, files: pendingFiles, draft, actions, result };
         if (last >= 0) next[last] = row;
         else next.push(row);
         return next;
@@ -190,8 +189,8 @@ export function SidePanel({
             </p>
           ) : (
             <div className="v3-side-turn v3-side-turn-assistant">
-              <div className="v3-side-answer"><img src={workAvatar} alt=""/><div><strong>{workName}</strong><AnswerMarkdown content={m.a}/>
-                {m.draft && <div className="v3-side-draft"><pre>{m.draft}</pre></div>}
+              <div className="v3-side-answer"><img src={workAvatar} alt=""/><div><strong>{workName}</strong>{m.result?.dynamic?.plan ? <DynamicView result={m.result} onEvidence={openEvidence} onEntity={openEvidence} onFollowUp={text=>send.mutate(text)}/> : <AnswerMarkdown content={m.result?.markdown || m.a}/>}
+
                 {!!m.actions?.length && <div className="v3-side-action-row">
                   {m.actions.map(action=>(
                     <button key={action.id} type="button" className={action.tone==="primary"?"v3-side-action primary":"v3-side-action"}
@@ -339,21 +338,6 @@ export function WorkspaceSearch() {
       ),
     open && !!term,
   );
-  const members = useTeamQuery(
-    ["members"],
-    () => teamApi.listMembers(workspace.id),
-    open && !!term,
-  );
-  const agents = useTeamQuery(
-    ["agents"],
-    () => teamApi.listAgents({ workspace_id: workspace.id }),
-    open && !!term,
-  );
-  const squads = useTeamQuery(
-    ["squads"],
-    () => teamApi.listSquads(),
-    open && !!term,
-  );
   const items: WorkspaceSearchItem[] = [
     ...(results.data || []).flatMap((r): WorkspaceSearchItem[] => {
       if (r.kind === "issue") return [{key:`issue:${r.id}`,kind:"任务",label:r.title,detail:"任务",path:"/issue/"+r.id}];
@@ -361,25 +345,13 @@ export function WorkspaceSearch() {
       if (r.kind === "room") return [{key:`room:${r.id}`,kind:"会话",label:r.title,detail:"团队会话",path:"?view=rooms&room="+r.source_id}];
       if (r.kind === "room-message") return [{key:`room-message:${r.id}`,kind:"聊天记录",label:r.title,detail:"团队会话消息",path:"?view=rooms&room="+r.source_id+"&message="+r.id}];
       if (r.kind === "work") return [{key:`work:${r.id}`,kind:r.id===r.source_id?"会话":"聊天记录",label:r.title,detail:"Work",path:"?view=workbench&conversation="+r.source_id}];
+      if (r.kind === "member") return [{key:`member:${r.id}`,kind:"成员",label:r.title,detail:"团队成员",path:"?view=settings&members=1"}];
+      if (r.kind === "agent") return [{key:`agent:${r.id}`,kind:"智能体",label:r.title,detail:"智能体",path:"?view=agents&agent="+r.id}];
+      if (r.kind === "squad") return [{key:`squad:${r.id}`,kind:"智能体小队",label:r.title,detail:"智能体小队",path:"?view=squads&squad="+r.id}];
+      if (r.kind === "agent-chat" || r.kind === "agent-chat-message") return [{key:`${r.kind}:${r.id}`,kind:r.kind==="agent-chat"?"会话":"聊天记录",label:r.title,detail:"私聊",path:"?view=agent-chat&chat="+r.source_id}];
       return [];
     }),
-    ...(members.data || []).flatMap((m): WorkspaceSearchItem[] => {
-      const label=memberPrimary(m) || m.email || "";
-      const detail=memberSecondary(m) ? `${memberSecondary(m)} · ${m.email || "团队成员"}` : (m.email || "团队成员");
-      return memberSearchText(m).includes(term.toLocaleLowerCase())
-        ? [{key:"member:"+m.user_id,kind:"成员",label,detail,path:"?view=settings&members=1"}]
-        : [];
-    }),
-    ...(agents.data || []).flatMap((a): WorkspaceSearchItem[] =>
-      !a.archived_at && (a.name+" "+(a.description || "")).toLocaleLowerCase().includes(term.toLocaleLowerCase())
-        ? [{key:"agent:"+a.id,kind:"智能体",label:a.name,detail:a.description || "智能体",path:"?view=agents&agent="+a.id}]
-        : []
-    ),
-    ...(squads.data || []).flatMap((s): WorkspaceSearchItem[] =>
-      !s.archived_at && (s.name+" "+(s.description || "")).toLocaleLowerCase().includes(term.toLocaleLowerCase())
-        ? [{key:"squad:"+s.id,kind:"智能体小队",label:s.name,detail:s.description || "智能体小队",path:"?view=squads&squad="+s.id}]
-        : []
-    ),
+
   ];
   const visible = items.filter((item) => kind === "全部" || item.kind === kind);
   const selected = Math.min(active, Math.max(0, visible.length - 1));
@@ -393,7 +365,7 @@ export function WorkspaceSearch() {
     setActive(next);
     resultsList.current?.querySelectorAll<HTMLButtonElement>("button")[next]?.scrollIntoView({ block: "nearest" });
   };
-  const busy = results.isPending || members.isPending || agents.isPending || squads.isPending;
+  const busy = results.isPending;
   return open ? (
     <Modal title="全局搜索" onClose={close} finalFocus={() => returnFocus.current} className="workbench-search-dialog">
       <div className="workbench-search-query-row">
@@ -422,7 +394,7 @@ export function WorkspaceSearch() {
       <div className="workbench-search-kinds" role="group" aria-label="结果类型">
         {workspaceSearchKinds.map((value) => <button key={value} type="button" aria-pressed={kind===value} onClick={() => {setKind(value);setActive(0);}}>{value}</button>)}
       </div>
-      <Failure error={results.error || members.error || agents.error || squads.error} />
+      <Failure error={results.error} />
       <div className="workbench-search-results" id="workbench-search-results" ref={resultsList}>
         {term && visible.length > 0 && <div className="workbench-search-count" role="status">{visible.length} 条结果</div>}
         {visible.map((item,index) => {
@@ -431,7 +403,7 @@ export function WorkspaceSearch() {
             <span className="workbench-search-result-icon"><Icon size={16}/></span><span className="workbench-search-result-label"><strong>{item.label}</strong><small>{item.kind}{item.detail && " · "+item.detail}</small></span><ArrowUpRight size={15}/>
           </button>;
         })}
-        {(!term || (!visible.length && !busy && !results.error && !members.error && !agents.error && !squads.error)) && (
+        {(!term || (!visible.length && !busy && !results.error)) && (
           <div className="workbench-search-empty" role="status">
             <span aria-hidden="true"><Search size={20}/></span>
             <strong>{term ? "没有找到匹配结果" : "快速找到工作内容"}</strong>
