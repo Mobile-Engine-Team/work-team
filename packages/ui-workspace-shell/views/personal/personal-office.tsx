@@ -70,6 +70,7 @@ function PersonalOfficeBody() {
   useEffect(() => {
     if (!session.signedIn || !session.user.data) return;
     let cancelled = false;
+    const owner = crypto.randomUUID();
     const readBounds = () => {
       const node = surfaceRef.current;
       const caption =
@@ -90,7 +91,7 @@ function PersonalOfficeBody() {
     };
     const pushBounds = () => {
       const bounds = readBounds();
-      void personalDesktop("team:personalBounds", { bounds }).catch(() => undefined);
+      void personalDesktop("team:personalBounds", { owner, bounds }).catch(() => undefined);
       return bounds;
     };
     const attach = async () => {
@@ -98,13 +99,14 @@ function PersonalOfficeBody() {
         setError(null);
         const bounds = readBounds();
         const result = await personalDesktop("team:personalShow", {
+          owner,
           bounds,
           path: "/session",
           chrome: "personal",
         });
-        // show 可能在卸载后才返回：立刻再 hide，避免盖住能力库。
+        // show 可能在卸载后才返回：立刻再 hide，避免盖住资源。
         if (cancelled) {
-          void personalDesktop("team:personalHide", {}).catch(() => undefined);
+          void personalDesktop("team:personalHide", { owner }).catch(() => undefined);
           return;
         }
         setEmbedMode(result.mode === "iframe" ? "iframe" : "browser-view");
@@ -121,7 +123,7 @@ function PersonalOfficeBody() {
         }, 360);
       } catch (err) {
         if (cancelled) {
-          void personalDesktop("team:personalHide", {}).catch(() => undefined);
+          void personalDesktop("team:personalHide", { owner }).catch(() => undefined);
           return;
         }
         setError(err);
@@ -143,7 +145,7 @@ function PersonalOfficeBody() {
       cancelled = true;
       window.removeEventListener("resize", onResize);
       observer?.disconnect();
-      void personalDesktop("team:personalHide", {}).catch(() => undefined);
+      void personalDesktop("team:personalHide", { owner }).catch(() => undefined);
     };
   }, [session.signedIn, session.user.data?.id]);
 

@@ -27,7 +27,9 @@ test('product XDG and Pi dirs stay on the real user product paths', () => {
 })
 
 test('Windows executors discover their native shell instead of spawning /bin/sh', () => {
-  assert.deepEqual(productShellEnv('win32'), {})
-  assert.deepEqual(productShellEnv('darwin'), { SHELL: '/bin/sh' })
-  assert.deepEqual(productShellEnv('linux'), { SHELL: '/bin/sh' })
+  assert.deepEqual(productShellEnv('win32', {SHELL:'/bin/zsh'}), {})
+  assert.deepEqual(productShellEnv('darwin', {SHELL:'/bin/zsh'}), { SHELL: '/bin/zsh' })
+  assert.deepEqual(productShellEnv('linux', {SHELL:'/bin/bash'}), { SHELL: '/bin/bash' })
+  assert.deepEqual(productShellEnv('linux', {}), {})
+  assert.deepEqual(productShellEnv('darwin', {SHELL:'  /bin/zsh  '}), {SHELL:'/bin/zsh'})
 })

@@ -16,14 +16,14 @@
 .team-root * {
   box-sizing: border-box;
 }
-.team-root h1 {
+.team-root h1:not(.resource-native h1) {
   font-size: 25px;
   font-weight: 650;
   line-height: 1.4;
   letter-spacing: -0.5px;
   margin: 0;
 }
-.team-root h3 {
+.team-root h3:not(.resource-native h3) {
   font-size: 15px;
   font-weight: 600;
   display: flex;
@@ -31,12 +31,12 @@
   gap: 8px;
   margin: 0;
 }
-.team-root p {
+.team-root p:not(.resource-native p) {
   color: var(--muted-foreground);
   line-height: 1.7;
   margin: 7px 0 15px;
 }
-.team-root small {
+.team-root small:not(.resource-native small) {
   color: var(--muted-foreground);
   font-size: 12px;
 }

@@ -86,6 +86,10 @@ if 'model-catalog' not in source:
             r.Patch("/api/workbench/models/{id}", h.ModelEntryItem)
             r.Delete("/api/workbench/models/{id}", h.ModelEntryItem)
             r.Post("/api/workbench/runtimes/prune-stale", h.PruneStaleRuntimes)''')
+if 'resource-knowledge' not in source:
+    source = replace_once(source, 'r.Put("/api/workbench/preferences", h.MemberPreferences)', '''r.Put("/api/workbench/preferences", h.MemberPreferences)
+            r.Get("/api/workbench/resource-knowledge", h.ResourceKnowledge)
+            r.Put("/api/workbench/resource-knowledge", h.ResourceKnowledge)''')
 path.write_text(source)
 
 # After legacy_daemon_ids merge, also fold offline same-machine UUID duplicates

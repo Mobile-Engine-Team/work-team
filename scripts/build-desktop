@@ -71,7 +71,7 @@ def main():
     if standalone:
         installation = {"standalone": True}
     files = [NATIVE/name for name in (
-        'main.mjs', 'windows-host.mjs', 'window-close.mjs', 'menu.mjs',
+        'main.mjs', 'resources-preload.cjs', 'windows-host.mjs', 'window-close.mjs', 'menu.mjs',
         'application-menu-locale.mjs', 'personal-work.mjs', 'personal-preload.cjs',
         'package.json', 'AppIcon.icns',
     )]

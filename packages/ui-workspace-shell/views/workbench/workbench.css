@@ -11,63 +11,68 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: 10px 6px 12px;
-  border-right: 1px solid color-mix(in srgb, var(--mw-divider) 80%, transparent);
-  background: color-mix(in srgb, var(--mw-home-page) 88%, #dce5f0);
+  padding: 10px 5px 14px;
+  border-right: 1px solid var(--mw-divider, #f1f2f3);
+  background: var(--mw-home-page, #f8faff);
   z-index: 2;
 }
 .mw-module-rail-brand {
   display: grid;
   place-items: center;
-  height: 40px;
-  margin-bottom: 6px;
+  height: 42px;
+  margin-bottom: 10px;
   flex-shrink: 0;
 }
 .mw-module-rail-brand > span {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
-  background: var(--mw-brand);
+  background: linear-gradient(135deg, var(--mw-brand) 0%, #3aa3ff 100%);
   color: #fff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--mw-brand) 28%, transparent);
 }
 .mw-module-rail-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   flex: 1;
   min-height: 0;
-  padding-top: 0;
+  padding-top: 2px;
   overflow: auto;
 }
 .mw-module-rail-account {
   position: relative;
   margin-top: auto;
-  padding-top: 10px;
+  padding-top: 12px;
   display: flex;
   justify-content: center;
   flex-shrink: 0;
 }
 .mw-module-rail-account > button {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #e8edf5;
+  background: var(--mw-surface, #fff);
   color: var(--mw-gray-2);
   font-size: 12px;
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mw-gray-5) 45%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--mw-gray-7, #e7ebf0),
+    0 1px 3px rgba(18, 19, 20, 0.06);
+  transition: box-shadow 0.16s ease, color 0.16s ease, background-color 0.16s ease;
 }
 .mw-module-rail-account > button:hover,
 .mw-module-rail-account > button[aria-expanded="true"] {
-  box-shadow: inset 0 0 0 1px var(--mw-brand);
+  background: var(--mw-row-active-bg, #eff4fe);
+  box-shadow: inset 0 0 0 1.5px var(--mw-brand);
   color: var(--mw-brand);
 }
 .mw-module-rail-account > button > i {
@@ -79,23 +84,25 @@
   top: auto;
 }
 .mw-module-rail-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   width: 100%;
-  min-height: 56px;
-  padding: 8px 2px 6px;
+  min-height: 52px;
+  padding: 7px 2px;
   border-radius: 10px;
   color: var(--mw-gray-3);
   text-align: center;
   cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .mw-module-rail-label {
   max-width: 100%;
-  padding: 0 1px;
-  font-size: 10px;
+  padding: 0;
+  font-size: 10.5px;
   line-height: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -103,13 +110,24 @@
 }
 .mw-module-rail-item:hover {
   color: var(--mw-gray-1);
-  background: color-mix(in srgb, #fff 55%, transparent);
+  background: color-mix(in srgb, var(--mw-brand) 6%, transparent);
 }
 .mw-module-rail-item[aria-current="page"] {
   color: var(--mw-brand);
-  background: #fff;
-  box-shadow: 0 1px 2px #18355a0f;
-  font-weight: 500;
+  background: var(--mw-row-active-bg, #eff4fe);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mw-brand) 16%, transparent);
+  font-weight: 600;
+}
+.mw-module-rail-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 0 3px 3px 0;
+  background: var(--mw-brand);
 }
 .mw-module-rail-item:disabled {
   opacity: 0.4;
@@ -135,7 +153,7 @@
   font-size: 9px;
   font-weight: 600;
   line-height: 15px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mw-home-page) 88%, #dce5f0);
+  box-shadow: 0 0 0 2px var(--mw-home-page, #f8faff);
 }
 .mw-sidebar-tools {
   position: absolute;

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, nativeImage, session, shell, Tray } from 'electron'
+import { app, nativeTheme, BrowserWindow, dialog, Menu, nativeImage, session, shell, Tray } from 'electron'
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -21,6 +21,7 @@ import { createPersonalWorkController } from './personal-work.mjs'
   else process.env.MOBILEWORK_ENV = 'prod'
 }
 
+nativeTheme.themeSource = 'light'
 const exec = promisify(execFile)
 const profile = process.argv.includes('--workbench-profile=b') ? 'b' : 'a'
 const product = join(process.resourcesPath, 'product')
@@ -58,7 +59,7 @@ let ownedHost
 let loading = false
 let saveTimer
 const boundsFile = join(data, 'window-state.json')
-const personalWork = createPersonalWorkController({ getWindow: () => win })
+const personalWork = createPersonalWorkController({ getWindow: () => win, checkout })
 
 function reveal() {
   if (!win || win.isDestroyed()) return
@@ -225,17 +226,18 @@ async function startDialogBroker() {
           bounds: payload.bounds,
           path: payload.path,
           chrome: payload.chrome,
+          owner: payload.owner,
         })
         res.end(JSON.stringify(value))
         return
       }
       if (type === 'personal-hide') {
-        value = personalWork.hide()
+        value = personalWork.hide(payload.owner)
         res.end(JSON.stringify(value))
         return
       }
       if (type === 'personal-bounds') {
-        value = personalWork.bounds(payload.bounds)
+        value = personalWork.bounds(payload.bounds, payload.owner)
         res.end(JSON.stringify(value))
         return
       }
@@ -283,7 +285,7 @@ async function open() {
   } catch {}
   win = new BrowserWindow({ ...bounds, minWidth: 700, minHeight: 520, useContentSize: true,
     title: '团队工作台' + (profile === 'b' ? ' B' : ''), titleBarStyle: process.platform==='win32'?'default':'hidden', show: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
+    webPreferences: { preload: join(app.getAppPath(), 'resources-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
   win.on('page-title-updated', event => event.preventDefault())
   const persist = () => {
     if (quitting || win.isFullScreen() || win.isMaximized() || win.isMinimized()) return

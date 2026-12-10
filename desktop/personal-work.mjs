@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { readAgentResourceCatalog } from './agent-resource-catalog.mjs'
 import { createServer } from 'node:http'
 import { appendFile, readFile, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path'
+import { homedir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { BrowserView, ipcMain, shell } from 'electron'
+import { BrowserView, dialog, ipcMain, shell } from 'electron'
 
 const DIAG_CONSOLE = '/tmp/mw-embed-console.log'
 const DIAG_JSON = '/tmp/mw-embed-diag.json'
@@ -133,7 +135,9 @@ function resolveWorkRoots(checkout) {
     resolve(__dirname, '..', '..', '..', 'work'),
   ].filter(Boolean)
   for (const root of candidates) {
-    const dist = join(root, 'apps', 'app', 'dist')
+    const migratedDist = checkout ? join(checkout, '.local', 'personal-office') : ''
+    const dist = migratedDist && existsSync(join(migratedDist, 'index.html'))
+      ? migratedDist : join(root, 'apps', 'app', 'dist')
     if (existsSync(join(dist, 'index.html'))) {
       return {
         root,
@@ -174,49 +178,11 @@ html[data-mw-personal-embed="1"] .mw-window-caption-controls {
 }
 `
 
-/** 能力库内容区：只露出 work 主内容，隐藏 MobileWork 左侧会话栏。 */
-const LIBRARY_EMBED_CSS = `
-${EMBED_LAYOUT_CSS}
-html[data-mw-library-embed="1"] {
-  --sidebar-width: 0px !important;
-  --mw-sidebar-width: 0px !important;
-}
-html[data-mw-library-embed="1"] [data-slot="sidebar"],
-html[data-mw-library-embed="1"] [data-slot="sidebar-gap"],
-html[data-mw-library-embed="1"] [data-slot="sidebar-container"],
-html[data-mw-library-embed="1"] [data-slot="sidebar-inner"],
-html[data-mw-library-embed="1"] [data-sidebar="sidebar"],
-html[data-mw-library-embed="1"] .mw-app-sidebar,
-html[data-mw-library-embed="1"] .group.peer[data-slot="sidebar"] {
-  display: none !important;
-  width: 0 !important;
-  min-width: 0 !important;
-  max-width: 0 !important;
-  height: 0 !important;
-  overflow: hidden !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  position: fixed !important;
-  left: -100vw !important;
-  border: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-}
-html[data-mw-library-embed="1"] [data-slot="sidebar-wrapper"] {
-  --sidebar-width: 0px !important;
-}
-html[data-mw-library-embed="1"] [data-slot="sidebar-inset"] {
-  margin: 0 !important;
-  padding: 0 !important;
-  width: 100% !important;
-  max-width: 100% !important;
-  flex: 1 1 auto !important;
-}
-`
-
 const EMBED_HEAD_SNIPPET = `<script>
 document.documentElement.setAttribute("data-mw-personal-embed","1");
+document.documentElement.dataset.theme = "light";
+document.documentElement.style.colorScheme = "light";
+try { localStorage.setItem("openwork.react.settings.theme-mode","light"); } catch {}
 window.__mwEmbedErrors = [];
 window.addEventListener("error", (e) => {
   window.__mwEmbedErrors.push({
@@ -301,104 +267,25 @@ function injectConnectionScript(connection) {
   })()`
 }
 
-function injectEmbedLayoutScript(chrome = 'personal', path = '') {
-  const library = chrome === 'library'
-  const css = JSON.stringify(library ? LIBRARY_EMBED_CSS : EMBED_LAYOUT_CSS)
-  const route = normalizeEmbedPath(path)
-  const targetHash = JSON.stringify(`#${route}`)
+function injectEmbedLayoutScript(_chrome = 'personal', path = '') {
   return `(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-mw-personal-embed', '1');
+    root.removeAttribute('data-mw-library-embed');
+    if (window.__mwLibrarySidebarGuard) {
+      window.__mwLibrarySidebarGuard.disconnect();
+      window.__mwLibrarySidebarGuard = null;
+    }
+    let style = document.getElementById('mw-personal-embed-layout');
+    if (!style) { style = document.createElement('style'); style.id = 'mw-personal-embed-layout'; root.appendChild(style); }
+    style.textContent = ${JSON.stringify(EMBED_LAYOUT_CSS)};
+    root.classList.remove('dark'); root.dataset.theme = 'light'; root.dataset.mwTheme = 'light'; root.style.colorScheme = 'light';
     try {
-      const root = document.documentElement;
-      root.setAttribute('data-mw-personal-embed', '1');
-      if (${library ? 'true' : 'false'}) {
-        root.setAttribute('data-mw-library-embed', '1');
-      } else {
-        root.removeAttribute('data-mw-library-embed');
-      }
-      let style = document.getElementById('mw-personal-embed-layout');
-      if (!style) {
-        style = document.createElement('style');
-        style.id = 'mw-personal-embed-layout';
-        root.appendChild(style);
-      }
-      style.textContent = ${css};
-
-      // 能力库只靠 CSS/DOM 藏侧栏，绝不写 openwork.shell-config.sidebar=false——
-      // 那是持久配置，会把个人办公侧栏永久关掉。个人办公发现被关掉时强制改回并 reload。
-      let forceShellReload = false;
-      try {
-        const key = 'openwork.shell-config';
-        const prev = JSON.parse(localStorage.getItem(key) || '{}');
-        sessionStorage.removeItem('mw-library-forced-sidebar-off');
-        sessionStorage.removeItem('mw-library-sidebar-reloaded');
-        if (!${library ? 'true' : 'false'} && prev.sidebar === false) {
-          localStorage.setItem(key, JSON.stringify({ ...prev, sidebar: true }));
-          forceShellReload = true;
-        }
-      } catch {}
-
-      const sidebarSel = [
-        '[data-slot="sidebar"]',
-        '[data-slot="sidebar-gap"]',
-        '[data-slot="sidebar-container"]',
-        '[data-slot="sidebar-inner"]',
-        '[data-sidebar="sidebar"]',
-        '.mw-app-sidebar',
-        '[data-testid="module-function-nav"]',
-      ].join(',');
-
-      const hideSidebar = () => {
-        if (root.getAttribute('data-mw-library-embed') !== '1') return;
-        root.style.setProperty('--sidebar-width', '0px');
-        root.style.setProperty('--mw-sidebar-width', '0px');
-        document.querySelectorAll(sidebarSel).forEach((el) => {
-          el.style.setProperty('display', 'none', 'important');
-          el.style.setProperty('width', '0', 'important');
-          el.style.setProperty('min-width', '0', 'important');
-          el.style.setProperty('max-width', '0', 'important');
-          el.style.setProperty('visibility', 'hidden', 'important');
-          el.style.setProperty('pointer-events', 'none', 'important');
-          el.style.setProperty('left', '-100vw', 'important');
-        });
-      };
-
-      const restoreSidebar = () => {
-        root.style.removeProperty('--sidebar-width');
-        root.style.removeProperty('--mw-sidebar-width');
-        document.querySelectorAll(sidebarSel).forEach((el) => {
-          [
-            'display', 'width', 'min-width', 'max-width',
-            'visibility', 'pointer-events', 'left',
-            'height', 'overflow', 'opacity', 'position',
-            'border', 'padding', 'margin',
-          ].forEach((prop) => el.style.removeProperty(prop));
-        });
-      };
-
-      // 能力库与个人办公共用同一 BrowserView：切 chrome/path 时都必须改 hash，
-      // 否则从 /experts/skills 回个人办公会卡在技能市场。
-      if (${targetHash} && location.hash !== ${targetHash}) {
-        location.hash = ${targetHash};
-      }
-
-      if (${library ? 'true' : 'false'}) {
-        hideSidebar();
-        if (!window.__mwLibrarySidebarGuard) {
-          window.__mwLibrarySidebarGuard = new MutationObserver(() => hideSidebar());
-          window.__mwLibrarySidebarGuard.observe(document.documentElement, {
-            childList: true,
-            subtree: true,
-          });
-        }
-      } else {
-        if (window.__mwLibrarySidebarGuard) {
-          window.__mwLibrarySidebarGuard.disconnect();
-          window.__mwLibrarySidebarGuard = null;
-        }
-        restoreSidebar();
-      }
-
-      if (forceShellReload) {
+      localStorage.setItem('openwork.react.settings.theme-mode', 'light');
+      const key = 'openwork.shell-config';
+      const previous = JSON.parse(localStorage.getItem(key) || '{}');
+      if (previous.sidebar === false) {
+        localStorage.setItem(key, JSON.stringify({ ...previous, sidebar: true }));
         location.reload();
       }
     } catch {}
@@ -416,15 +303,18 @@ function normalizeEmbedPath(path) {
  * (module rail stays in the host page). Falls back to iframe URL when BrowserView
  * cannot be attached.
  */
-export function createPersonalWorkController({ getWindow }) {
+export function createPersonalWorkController({ getWindow, checkout: sourceCheckout }) {
   let roots = null
   let staticServer = null
   let origin = ''
   let view = null
   let visible = false
-  /** hide() 之后禁止迟到的 show/bounds 再把 BrowserView 贴回窗口（能力库竞态）。 */
+  /** hide() 之后禁止迟到的 show/bounds 再把 BrowserView 贴回窗口（资源竞态）。 */
   let allowShow = false
   let showGeneration = 0
+  let surfaceOwner = null
+  let pendingResourceDrafts = null
+  let skillCasesReady = null
   let connection = null
   let embedApi = null
   let invokeBound = false
@@ -433,41 +323,21 @@ export function createPersonalWorkController({ getWindow }) {
   let engineConnectionRevision = 0
   let serverInstanceId = null
 
+  function sendToSurfaces(channel, value) {
+    const host = getWindow();
+    if (host && !host.isDestroyed()) host.webContents.send(channel, value);
+    if (view && !view.webContents.isDestroyed()) view.webContents.send(channel, value);
+  }
   function deliverOidcResult(result) {
-    if (!view || view.webContents.isDestroyed()) return
-    try {
-      // Standalone MobileWork preload listens on mobilework:oidc:result.
-      view.webContents.send('mobilework:oidc:result', result)
-      view.webContents.send('personal-work:oidc-result', result)
-      if (result?.ok && result.account) {
-        serverConnectionRevision += 1
-        engineConnectionRevision += 1
-        publishRuntimeState()
-      }
-    } catch (error) {
-      console.warn('[personal-work] oidc result send failed', error)
+    sendToSurfaces('mobilework:oidc:result', result);
+    if (result?.ok && result.account) {
+      serverConnectionRevision += 1;
+      engineConnectionRevision += 1;
+      publishRuntimeState();
     }
   }
-
-  function deliverIdentityState(state) {
-    if (!view || view.webContents.isDestroyed()) return
-    try {
-      view.webContents.send('mobilework:identity-state', state)
-      view.webContents.send('personal-work:identity-state', state)
-    } catch (error) {
-      console.warn('[personal-work] identity state send failed', error)
-    }
-  }
-
-  function deliverRuntimeState(state) {
-    if (!view || view.webContents.isDestroyed()) return
-    try {
-      view.webContents.send('mobilework:runtime-state', state)
-      view.webContents.send('personal-work:runtime-state', state)
-    } catch (error) {
-      console.warn('[personal-work] runtime state send failed', error)
-    }
-  }
+  function deliverIdentityState(state) { sendToSurfaces('mobilework:identity-state', state); }
+  function deliverRuntimeState(state) { sendToSurfaces('mobilework:runtime-state', state); }
 
   function liveConnection() {
     return embedApi?.getPersonalConnection?.() || connection
@@ -624,8 +494,53 @@ export function createPersonalWorkController({ getWindow }) {
     return await embedApi.personalMobileworkInvoke(action, payload || {}, context)
   }
 
+  async function skillCases() {
+    if (!skillCasesReady) skillCasesReady = (async () => {
+      await ensureRuntime(sourceCheckout);
+      const root = resolveWorkRoots(sourceCheckout)?.root;
+      if (!root) throw new Error('技能运行时未找到');
+      const base = join(root, 'apps', 'desktop', 'electron');
+      const [{createSkillCases}, {createWorkspaceStore}, {createDesktopPathContext}] = await Promise.all([
+        import(pathToFileURL(join(base, 'ipc/skill-cases.mjs')).href),
+        import(pathToFileURL(join(base, 'workspace-store.mjs')).href),
+        import(pathToFileURL(join(base, 'desktop-path-context.mjs')).href),
+      ]);
+      const execResult = (ok, stdout = '', stderr = '', status = ok ? 0 : 1) => ({ok,stdout,stderr,status});
+      const paths = createDesktopPathContext({systemHomeDir:homedir(), userDataDir:join(embedApi.personalConfigDir(),'electron-user-data'), dev:false, dataDirName:process.env.MOBILEWORK_DIR_NAME || 'cmcc/.mobilework_team_embed'});
+      const store = createWorkspaceStore({desktopPaths:paths,execResult,getRuntimeManager:()=>null});
+      return createSkillCases({...store,execResult,openPath:target=>shell.openPath(target)});
+    })();
+    return skillCasesReady;
+  }
+
   async function handleDesktopCommand(action, list = []) {
     void appendDiagConsole(`IPC desktop:${action}`)
+    if (action === 'agentResourceCatalog') {
+      await ensureRuntime(sourceCheckout);
+      const root = resolveWorkRoots(sourceCheckout)?.root;
+      if (!root) throw new Error('资源运行时未找到');
+      const paths = await import(pathToFileURL(join(root,'packages/mobilework-paths/index.mjs')).href);
+      return readAgentResourceCatalog(paths.mobileworkSkillsDir(), await dispatchMobilework('mcp:list', {}));
+    }
+    if (['importSkill','importSkillZip','readLocalSkill','uninstallSkill','exportSkillZipPackage','skillContentMd5','openSkillFolder'].includes(action)) {
+      return (await skillCases())(null, action, list);
+    }
+    if (action === 'pickFile' || action === 'pickDirectory') {
+      const options = list[0] || {};
+      const result = await dialog.showOpenDialog(getWindow(), {
+        title: typeof options.title === 'string' ? options.title : undefined,
+        filters: action === 'pickFile' && Array.isArray(options.filters) ? options.filters : undefined,
+        properties: [action === 'pickFile' ? 'openFile' : 'openDirectory', ...(options.multiple ? ['multiSelections'] : [])],
+      });
+      if (result.canceled) return null;
+      return options.multiple ? result.filePaths : result.filePaths[0] || null;
+    }
+    if (action === 'statPaths') {
+      return Promise.all((list[0]?.paths || []).map(async path => {
+        try { const info = await stat(path); return {path,size:info.size,isDirectory:info.isDirectory()}; }
+        catch { return null; }
+      }));
+    }
     if (action === 'shellOpenExternal') {
       const url = String(list[0] || '')
       if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
@@ -644,28 +559,17 @@ export function createPersonalWorkController({ getWindow }) {
       return openworkServerInfoFromSnap(readRuntimeState())
     }
     if (action === 'runtimeBootstrap' || action === 'prepareFreshRuntime' || action === 'engineRestart') {
-      // openwork-server is already attached by ensureRuntime; republish so the
-      // renderer can pass sameExecutionIdentity / revision checks.
-      const workRoot = roots?.root || resolveWorkRoots()?.root
-      const wasRunning = Boolean(liveConnection()?.running)
-      const forceRestart = action === 'engineRestart' || action === 'prepareFreshRuntime'
-      if (forceRestart && typeof embedApi?.stopPersonalRuntime === 'function') {
-        try { embedApi.stopPersonalRuntime() } catch { /* ignore */ }
-        connection = null
+      const forceRestart = action === 'engineRestart' || action === 'prepareFreshRuntime';
+      if (forceRestart) {
+        if (runtimeReady) await runtimeReady;
+        embedApi?.stopPersonalRuntime?.();
+        connection = null;
+        serverInstanceId = null;
       }
-      if ((!wasRunning || forceRestart) && workRoot && typeof embedApi?.attachPersonalRuntime === 'function') {
-        const result = await embedApi.attachPersonalRuntime({ workRoot })
-        connection = result?.connection || embedApi.getPersonalConnection?.() || connection
-      }
-      // Only bump revisions when the connection actually changes. Bumping on
-      // every bootstrap makes the renderer treat the server as "already updated"
-      // mid-boot and abort with executionIdentityStale / workspace-changed.
-      if (!wasRunning || forceRestart) {
-        serverConnectionRevision += 1
-        engineConnectionRevision += 1
-      }
-      const snap = publishRuntimeState()
-      return { ok: true, embedded: true, snapshotVersion: snap.snapshotVersion }
+      // 所有入口共用同一个启动 Promise，防止页面先绘制时又启动第二个引擎。
+      await ensureRuntime(sourceCheckout);
+      const snap = publishRuntimeState();
+      return { ok: true, embedded: true, snapshotVersion: snap.snapshotVersion };
     }
     if (action === 'engineInfo') {
       return buildRuntimeSnapshot().engine
@@ -719,6 +623,7 @@ export function createPersonalWorkController({ getWindow }) {
           .map((entry) => ({
             id: String(entry?.id || ''),
             name: String(entry?.name || entry?.path || 'Workspace'),
+            preset: String(entry?.preset || ''),
             path: typeof entry?.path === 'string' ? entry.path : null,
             workspaceType: entry?.workspaceType || 'local',
             ...(entry?.isDefault === true ? { isDefault: true } : {}),
@@ -760,6 +665,17 @@ export function createPersonalWorkController({ getWindow }) {
   function bindInvoke() {
     if (invokeBound) return
     invokeBound = true
+    ipcMain.handle('work-resources:prepare', async (event) => {
+      if (event.sender !== getWindow()?.webContents) throw new Error('资源请求来源无效');
+      await ensureRuntime(sourceCheckout);
+      return { snapshot: publishRuntimeState() };
+    });
+    ipcMain.handle('work-resources:handoff', async (event, drafts) => {
+      if (event.sender !== getWindow()?.webContents) throw new Error('资源请求来源无效');
+      const allowed = ['mobilework.pendingSkillTryoutDraft', 'mobilework.pendingManagerComposerHandoff'];
+      pendingResourceDrafts = Object.fromEntries(allowed.filter(key => typeof drafts?.[key] === 'string').map(key => [key, drafts[key]]));
+      return { ok: true };
+    });
     // Same channel as mobilework-public (`window.__MOBILEWORK__.invoke`).
     ipcMain.handle('mobilework:invoke', async (_event, action, payload = {}, context) => {
       try {
@@ -838,7 +754,9 @@ export function createPersonalWorkController({ getWindow }) {
     view.setBounds({ x, y, width, height })
   }
 
-  async function ensureRuntime(checkout) {
+  let runtimeReady = null
+
+  async function startRuntime(checkout) {
     const workRoot = resolveWorkRoots(checkout)?.root
     if (!workRoot) return
     const embed = join(workRoot, 'apps', 'desktop', 'electron', 'personal-embed.mjs')
@@ -852,28 +770,41 @@ export function createPersonalWorkController({ getWindow }) {
       wireEmbedSinks()
       if (typeof embedApi.attachPersonalRuntime === 'function') {
         const result = await embedApi.attachPersonalRuntime({ workRoot })
+        if (result?.ok === false) throw new Error(result.error || '个人办公运行时启动失败')
         connection = result?.connection || embedApi.getPersonalConnection?.() || null
       }
       publishRuntimeState()
     } catch (error) {
       console.warn('[personal-work] runtime attach failed', error)
+      throw error
     }
+  }
+
+  function ensureRuntime(checkout) {
+    if (!runtimeReady) runtimeReady = startRuntime(checkout).finally(() => { runtimeReady = null })
+    return runtimeReady
   }
 
   let embedChrome = 'personal'
   let embedRoute = '/session'
 
-  async function show({ checkout, bounds, path = '/session', chrome = 'personal' }) {
+  async function show({ checkout, bounds, path = '/session', chrome = 'personal', owner = null }) {
+    surfaceOwner = owner
     const generation = ++showGeneration
     allowShow = true
     bindInvoke()
     const win = getWindow()
     const shell = await ensureOrigin(checkout)
     if (generation !== showGeneration || !allowShow) return { ok: true, mode: 'hidden', suppressed: true }
-    await ensureRuntime(checkout)
-    if (generation !== showGeneration || !allowShow) return { ok: true, mode: 'hidden', suppressed: true }
-    // 能力库已改为本地静态页，不再走 library chrome；个人办公始终会话首页。
-    const route = normalizeEmbedPath(chrome === 'library' ? '/session' : path)
+    // Paint the original UI immediately while its runtime starts. Cold engine
+    // startup must not leave the host on an unresponsive loading placeholder.
+    void ensureRuntime(checkout).then(() => {
+      if (!view || view.webContents.isDestroyed()) return
+      const script = injectConnectionScript(connection || embedApi?.getPersonalConnection?.())
+      if (script !== 'void 0') void view.webContents.executeJavaScript(script).catch(() => undefined)
+      publishRuntimeState()
+    }).catch(error => console.warn('[personal-work] runtime unavailable', error))
+    const route = normalizeEmbedPath('/session')
     const url = `${shell}/#${route}`
     const prevChrome = embedChrome
     const prevRoute = embedRoute
@@ -950,24 +881,29 @@ export function createPersonalWorkController({ getWindow }) {
     })()
     const onWrongRoute = alreadyLoaded && hash !== `#${route}`
     const leavingLibrary = prevChrome === 'library' || prevRoute !== route
-    // 个人办公必须回到会话首页+侧栏：路由不对或刚离开能力库时硬加载，避免卡在技能市场。
+    // 个人办公必须回到会话首页+侧栏：路由不对或刚离开资源时硬加载，避免卡在技能市场。
     if (!alreadyLoaded || onWrongRoute || leavingLibrary) {
       await view.webContents.loadURL(url)
     } else {
-      await view.webContents.executeJavaScript(injectEmbedLayoutScript('personal', route)).catch(() => undefined)
+      await view.webContents.executeJavaScript(injectEmbedLayoutScript(embedChrome, route)).catch(() => undefined)
       publishRuntimeState()
     }
     if (generation !== showGeneration || !allowShow) {
-      hide()
       return { ok: true, mode: 'hidden', suppressed: true }
+    }
+    if (pendingResourceDrafts) {
+      const drafts = pendingResourceDrafts;
+      pendingResourceDrafts = null;
+      await view.webContents.executeJavaScript(`for (const [key,value] of Object.entries(${JSON.stringify(drafts)})) localStorage.setItem(key,value)`);
+      await view.webContents.loadURL(url);
     }
     setTimeout(() => {
       if (!allowShow || generation !== showGeneration || !view || view.webContents.isDestroyed()) return
-      void view.webContents.executeJavaScript(injectEmbedLayoutScript('personal', embedRoute)).catch(() => undefined)
+      void view.webContents.executeJavaScript(injectEmbedLayoutScript(embedChrome, embedRoute)).catch(() => undefined)
     }, 300)
     setTimeout(() => {
       if (!allowShow || generation !== showGeneration || !view || view.webContents.isDestroyed()) return
-      void view.webContents.executeJavaScript(injectEmbedLayoutScript('personal', embedRoute)).catch(() => undefined)
+      void view.webContents.executeJavaScript(injectEmbedLayoutScript(embedChrome, embedRoute)).catch(() => undefined)
     }, 1200)
     return { ok: true, mode: 'browser-view', url, connection, reused: alreadyLoaded && !onWrongRoute && !leavingLibrary }
   }
@@ -1034,13 +970,16 @@ export function createPersonalWorkController({ getWindow }) {
     })
   }
 
-  function bounds(next) {
+  function bounds(next, owner = null) {
+    if (owner && owner !== surfaceOwner) return { ok: true, skipped: true }
     if (!allowShow) return { ok: true, skipped: true }
     applyBounds(next)
     return { ok: true }
   }
 
-  function hide() {
+  function hide(owner = null) {
+    if (owner && owner !== surfaceOwner) return { ok: true, skipped: true }
+    surfaceOwner = null
     showGeneration += 1
     allowShow = false
     const win = getWindow()
@@ -1058,10 +997,11 @@ export function createPersonalWorkController({ getWindow }) {
       }
     }
     visible = false
+    if (win && !win.isDestroyed()) win.webContents.focus()
     return { ok: true }
   }
 
-  /** 能力库知识页：只拉起 personal openwork，不展示 BrowserView。 */
+  /** 资源知识页：只拉起 personal openwork，不展示 BrowserView。 */
   async function openwork({ checkout } = {}) {
     bindInvoke()
     await ensureRuntime(checkout)
@@ -1084,6 +1024,9 @@ export function createPersonalWorkController({ getWindow }) {
 
   async function dispose() {
     hide()
+    // 在第一个 await 之前停止子进程，Electron 退出时也不会留下运行时。
+    try { embedApi?.stopPersonalRuntime?.() } catch { /* ignore */ }
+    connection = null
     if (view) {
       try { view.webContents.destroy() } catch { /* ignore */ }
       view = null
@@ -1096,6 +1039,7 @@ export function createPersonalWorkController({ getWindow }) {
     try { embedApi?.stopPersonalRuntime?.() } catch { /* ignore */ }
   }
 
+  bindInvoke();
   return { show, hide, bounds, diag, openwork, dispose, resolveWorkRoots: () => resolveWorkRoots() }
 }
 

@@ -13,7 +13,7 @@ test('module rail opens library with skills section', async () => {
   assert.doesNotMatch(rail, /view=agents/)
 })
 
-test('library page uses local static sections only (no MobileWork embed)', async () => {
+test('resource page selects original work surfaces and local management pages', async () => {
   const page = await readFile(join(root, 'packages/ui-workspace-shell/views/library/library-page.tsx'), 'utf8')
   assert.match(page, /LibrarySkillsPage/)
   assert.match(page, /LibraryToolsPage/)
@@ -28,11 +28,11 @@ test('library page uses local static sections only (no MobileWork embed)', async
 test('library view keeps nav open and hides personal BrowserView', async () => {
   const workbench = await readFile(join(root, 'packages/ui-workspace-shell/views/workbench/workbench.tsx'), 'utf8')
   assert.match(workbench, /view!=="inbox"&&\(!collapsed\|\|isLibrary\)/)
-  assert.match(workbench, /team:personalHide/)
+  assert.match(workbench, /setCollapsed\(false\)/)
   assert.match(workbench, /view!=="library"/)
   const rail = await readFile(join(root, 'packages/ui-workspace-shell/views/workbench/module-rail.tsx'), 'utf8')
   assert.match(rail, /team:personalHide/)
-  assert.match(rail, /finally\(\(\) => open\(`\/team\/\$\{teamBase\}\?view=library/)
+  assert.match(rail, /finally\(\(\) => open\(`\/team\/\$\{resourceBase\}\?view=library/)
   const personalWork = await readFile(join(root, 'desktop/personal-work.mjs'), 'utf8')
   assert.match(personalWork, /allowShow/)
   assert.match(personalWork, /showGeneration/)
@@ -49,13 +49,13 @@ test('library sections are local (no embedPath)', async () => {
   assert.doesNotMatch(sections, /\/knowledge/)
 })
 
-test('library static skill and tool catalogs exist', async () => {
-  const skills = await readFile(join(root, 'packages/ui-workspace-shell/views/library/data/skills.ts'), 'utf8')
-  const tools = await readFile(join(root, 'packages/ui-workspace-shell/views/library/data/tools.ts'), 'utf8')
-  assert.match(skills, /LIBRARY_SKILLS/)
-  assert.match(skills, /中文写作润色师/)
-  assert.match(tools, /LIBRARY_TOOLS/)
-  assert.match(tools, /邮件系统/)
+test('skills and tools use native resource components', async () => {
+  for (const page of ['skills', 'tools']) {
+    const source = await readFile(join(root, `packages/ui-workspace-shell/views/library/pages/${page}.tsx`), 'utf8')
+    assert.match(source, /NativeResourcePage/)
+    assert.ok(source.includes(`section="${page}"`))
+    assert.doesNotMatch(source, /ResourceSurface|iframe|LIBRARY_SKILLS|LIBRARY_TOOLS/)
+  }
 })
 
 test('personal office hard-resets to session and never stays on library routes', async () => {

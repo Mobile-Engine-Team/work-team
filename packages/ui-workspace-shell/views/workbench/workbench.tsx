@@ -293,16 +293,12 @@ export function WorkbenchShell({
     compact.addEventListener("change",adapt);
     return ()=>compact.removeEventListener("change",adapt);
   },[]);
-  // 能力库必须保持中间导航栏可见，并拆掉个人办公 BrowserView 遮罩。
+  // 资源必须保持中间导航栏可见，并拆掉个人办公 BrowserView 遮罩。
   useEffect(()=>{
     if(view!=="library") return;
     wideCollapsed.current=false;
     setCollapsed(false);
-    void fetch("/api/workbench/desktop",{
-      method:"POST",
-      headers:{"content-type":"application/json"},
-      body:JSON.stringify({action:"team:personalHide",payload:{}}),
-    }).catch(()=>undefined);
+
   },[view]);
   const [accountMenu,setAccountMenu]=useState(false),[prefs,setPrefs]=useState("");
   const [experienceGuide,setExperienceGuide]=useState(false);

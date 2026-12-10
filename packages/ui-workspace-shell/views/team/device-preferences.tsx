@@ -267,24 +267,7 @@ export function DevicePanel({ tab }: { tab: string }) {
               ))}
             </div>
           </div>
-          <SettingsRow title="主题" description="跟随系统，或固定浅色／深色。">
-            <div role="group" aria-label="主题">
-              {[
-                ["light", "浅色"],
-                ["dark", "深色"],
-                ["system", "跟随系统"],
-              ].map(([v, label]) => (
-                <button
-                  key={v}
-                  aria-pressed={settings.theme === v}
-                  disabled={save.isPending}
-                  onClick={() => save.mutate({ theme: v })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </SettingsRow>
+          <SettingsRow title="主题" description="始终使用白天模式。"><span>浅色</span></SettingsRow>
           <SettingsRow
             action
             title="存储位置"

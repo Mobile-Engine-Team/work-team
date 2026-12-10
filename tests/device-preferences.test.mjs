@@ -51,7 +51,7 @@ test("新设备和旧默认配置自动启动，主动关闭后持久保留", as
   await writeFile(join(dir,"device-preferences.json"),JSON.stringify({version:3,theme:"dark",daemonAutoStart:false}));
   const migrated=await store.read();
   assert.equal(migrated.daemonAutoStart,true);
-  assert.equal(migrated.theme,"dark");
+  assert.equal(migrated.theme,"light");
   await store.save({...migrated,daemonAutoStart:false});
   assert.equal((await devicePreferences(dir).read()).daemonAutoStart,false);
 });

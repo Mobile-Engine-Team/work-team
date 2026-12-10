@@ -36,7 +36,7 @@ export function LibraryNav() {
   };
 
   return (
-    <nav className="lib-nav" aria-label="能力库导航">
+    <nav className="lib-nav" aria-label="资源导航">
       <div className="lib-nav-list" data-home-guide="capability">
         {LIBRARY_SECTIONS.map((entry) => {
           const Icon = ICONS[entry.id];

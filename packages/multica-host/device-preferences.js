@@ -23,7 +23,7 @@ const emptyCatalog = { providers: [], models: [] };
 const defaults = {
   daemonStartupPolicy: 1,
   version: 0,
-  theme: "system",
+  theme: "light",
   language: "简体中文",
   close: "退出",
   chatSize: 15,
@@ -126,6 +126,7 @@ export function devicePreferences(directory) {
       const merged = {
         ...defaults,
         ...saved,
+        theme: "light",
         daemonAutoStart:
           saved.daemonStartupPolicy === 1 ? saved.daemonAutoStart : true,
         daemonStartupPolicy: 1,
@@ -154,12 +155,12 @@ export function devicePreferences(directory) {
       for (const [key, allowed] of Object.entries(choices)) {
         if (!allowed.includes(input[key]))
           throw new WorkbenchError(422, "无效的设备选项");
-        value[key] = input[key];
+        value[key] = key === "theme" ? "light" : input[key];
       }
       for (const key of switches) {
         if (typeof input[key] !== "boolean")
           throw new WorkbenchError(422, "无效的设备开关");
-        value[key] = input[key];
+        value[key] = key === "theme" ? "light" : input[key];
       }
       if (
         !Number.isInteger(input.chatSize) ||

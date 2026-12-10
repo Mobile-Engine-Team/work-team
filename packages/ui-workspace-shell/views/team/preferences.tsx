@@ -79,27 +79,14 @@ export function PersonalSettings({
   }, [open, initialTab]);
   useEffect(() => {
     if (!pref.data) return;
-    const root = document.documentElement,
-      media = matchMedia("(prefers-color-scheme: dark)");
-    const theme = device.data?.version ? device.data.theme : pref.data.theme;
-    const size = device.data?.version
-      ? device.data.chatSize
-      : pref.data.chat_size;
-    const inheritedDark = root.classList.contains("dark");
-    const apply = () => {
-      root.dataset.mwTheme =
-        theme === "system" ? (media.matches ? "dark" : "light") : theme;
-      root.classList.toggle("dark", root.dataset.mwTheme === "dark");
-      root.style.setProperty("--work-chat-size", size + "px");
-    };
-    apply();
-    media.addEventListener("change", apply);
-    return () => {
-      media.removeEventListener("change", apply);
-      root.classList.toggle("dark", inheritedDark);
-      delete root.dataset.mwTheme;
-      root.style.removeProperty("--work-chat-size");
-    };
+    const root = document.documentElement;
+    const size = device.data?.version ? device.data.chatSize : pref.data.chat_size;
+    root.dataset.mwTheme = "light";
+    root.dataset.theme = "light";
+    root.classList.remove("dark");
+    root.style.colorScheme = "light";
+    root.style.setProperty("--work-chat-size", size + "px");
+    return () => { root.style.removeProperty("--work-chat-size"); };
   }, [pref.data, device.data]);
   const save = useTeamAction(async (change: Partial<z.infer<typeof Pref>>) => {
     if (!pref.data) throw Error("账号偏好尚未读取");

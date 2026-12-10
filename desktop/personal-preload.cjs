@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 /**
  * Desktop bridge for MobileWork UI embedded in work-team.
@@ -13,6 +13,7 @@ const electronBridge = {
     embedded: true,
     product: "MobileWork",
   },
+  getPathForFile: (file) => webUtils.getPathForFile(file),
   invokeDesktop: (action, ...args) => ipcRenderer.invoke("personal-work:invoke", action, args),
   windowControl: {
     setRightPanelOpenMinimum: () => undefined,

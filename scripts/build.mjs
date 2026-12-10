@@ -1,3 +1,5 @@
+import { resourceSources } from './resource-source-resolver.mjs'
+import { execFileSync } from 'node:child_process'
 import { rendererNotices } from './renderer-notices.mjs'
 import { build } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
@@ -10,14 +12,18 @@ const app = resolve(root, 'desktop/renderer')
 const shell = '@team-workbench/ui-workspace-shell/client'
 const shellDir = resolve(root, 'packages/ui-workspace-shell')
 const workAppSrc = resolve(root, '..', 'work', 'apps', 'app', 'src')
+const nativeResources = resourceSources({ native: true })
 const shared = new Set(['react', 'react-dom', 'react/jsx-runtime', 'react-dom/client'])
+
+if (process.env.WORKBENCH_SKIP_PERSONAL_BUILD !== '1') execFileSync(process.execPath, [resolve(root, 'scripts/build-personal-office.mjs')], { stdio: 'inherit', env: process.env })
 
 // DSH injects shared React instances; page plugins use the workspace shell context.
 function sources(pagePlugin) {
   return {
     name: 'workbench-renderer-sources',
     enforce: 'pre',
-    async resolveId(id, importer) {
+    transform(code, id) { return nativeResources.transform(code, id) },
+    async resolveId(id, importer, options) {
       if (pagePlugin && (
         ['@tanstack/react-query', 'react-router-dom', '@multica/core/api'].includes(id)
         || (id.startsWith('.') && importer && resolve(dirname(importer), id) === resolve(app, 'vendor/multica-core/api'))
@@ -33,6 +39,8 @@ function sources(pagePlugin) {
         const rest = id === '@mobilework/app' ? 'index.react.tsx' : id.slice('@mobilework/app/'.length)
         return this.resolve(resolve(workAppSrc, rest), importer, { skipSelf: true })
       }
+      const resource = await nativeResources.resolveId.call(this, id, importer, options)
+      if (resource) return resource
       if (id.startsWith('@/')) return this.resolve(resolve(app, 'src', id.slice(2)), importer, { skipSelf: true })
       return null
     },

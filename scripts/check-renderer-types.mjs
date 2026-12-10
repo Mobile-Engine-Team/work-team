@@ -17,6 +17,7 @@ const options = {
     'react': [fromApp.resolve('@types/react/package.json').replace(/package\.json$/, 'index.d.ts')],
     'react/*': [resolve(dirname(fromApp.resolve('@types/react/package.json')), '*')],
     '@pg/*': [resolve(shell, 'playground-a2ui/*')],
+    '@resources/native': [resolve(root, 'desktop/resource-pages/native-page.d.ts')],
     '@/*': ['./src/*'],
     '@team-workbench/ui-workspace-shell/client': [resolve(shell, 'client.jsx')],
   },

@@ -7,8 +7,9 @@
   min-width: 0;
   min-height: 0;
   margin: 0;
-  padding: 20px 28px 16px;
+  padding: 24px 32px 20px;
   color: var(--mw-gray-1);
+  background: var(--mw-home-pane, #fff);
 }
 
 .mw-inbox-header {
@@ -16,15 +17,16 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   flex-shrink: 0;
 }
 
 .mw-inbox-header h1 {
   margin: 0;
-  font-size: 22px;
-  line-height: 30px;
+  font-size: 20px;
+  line-height: 28px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .mw-inbox-header p {
@@ -37,70 +39,135 @@
 .mw-inbox-header-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
+.mw-inbox-header-actions .mw-notice-read-all,
 .mw-inbox-archive-toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
   border: 1px solid var(--mw-gray-7);
-  color: var(--mw-gray-3);
-  font-size: 11px;
+  background: var(--mw-surface, #fff);
+  color: var(--mw-gray-2);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.mw-inbox-archive-toggle:hover,
+.mw-inbox-header-actions .mw-notice-read-all:hover:not(:disabled),
+.mw-inbox-archive-toggle:hover {
+  color: var(--mw-brand);
+  border-color: color-mix(in srgb, var(--mw-brand) 35%, transparent);
+  background: var(--mw-brand-50, #f5faff);
+}
+
 .mw-inbox-archive-toggle.is-active {
   color: var(--mw-brand);
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--mw-brand) 30%, transparent);
   background: var(--mw-row-active-bg);
 }
 
 .mw-inbox-teams {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 0 10px;
-  border-bottom: 1px solid var(--mw-gray-7);
+  gap: 8px;
+  padding: 0 0 12px;
   flex-shrink: 0;
+}
+
+.mw-inbox-teams .mw-notice-filter {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-color: transparent;
+  background: var(--mw-gray-9, #f5f7fa);
+  color: var(--mw-gray-2);
+}
+
+.mw-inbox-teams .mw-notice-filter:hover {
+  background: var(--mw-row-active-bg);
+  color: var(--mw-brand);
+  border-color: transparent;
+}
+
+.mw-inbox-teams .mw-notice-filter.is-active {
+  background: var(--mw-row-active-bg);
+  color: var(--mw-brand);
+  border-color: color-mix(in srgb, var(--mw-brand) 22%, transparent);
 }
 
 .mw-inbox-tools {
   padding: 0;
-  border-bottom: 1px solid var(--mw-gray-7);
+  border-bottom: 1px solid var(--mw-divider, #f1f2f3);
   flex-shrink: 0;
 }
 
 .mw-inbox-filters {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--mw-gray-7);
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--mw-divider, #f1f2f3);
+  background: var(--mw-home-page, #f8faff);
   flex-shrink: 0;
+}
+
+.mw-inbox-filters .mw-notice-filter {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--mw-gray-3);
+}
+
+.mw-inbox-filters .mw-notice-filter:hover {
+  color: var(--mw-gray-1);
+  background: color-mix(in srgb, #fff 70%, transparent);
+  border-color: transparent;
+}
+
+.mw-inbox-filters .mw-notice-filter.is-active {
+  background: #fff;
+  color: var(--mw-brand);
+  border-color: color-mix(in srgb, var(--mw-brand) 18%, transparent);
+  box-shadow: 0 1px 3px rgba(18, 19, 20, 0.06);
 }
 
 .mw-inbox-list {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 0 20px;
+  padding: 14px 2px 24px;
 }
 
 .mw-inbox-list .mw-notice-item {
   width: 100%;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  border: 1px solid var(--mw-divider, #f1f2f3);
+  border-radius: 12px;
+  margin: 0 0 8px;
+  background: #fff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
 .mw-inbox-list .mw-notice-item:hover {
-  border-color: var(--mw-gray-7);
-  background: var(--mw-hover);
+  border-color: var(--mw-gray-6, #dce1e6);
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(24, 53, 90, 0.05);
 }
 
 .mw-inbox-list .mw-notice-item.is-unread {
-  background: color-mix(in srgb, var(--mw-row-active-bg) 55%, transparent);
+  background: color-mix(in srgb, var(--mw-row-active-bg) 48%, #fff);
+  border-color: color-mix(in srgb, var(--mw-brand) 16%, transparent);
+}
+
+.mw-inbox-list .mw-notice-item.is-unread:hover {
+  background: color-mix(in srgb, var(--mw-row-active-bg) 70%, #fff);
+  border-color: color-mix(in srgb, var(--mw-brand) 28%, transparent);
 }
 
 .mw-inbox-list .mw-notice-open {
@@ -118,15 +185,23 @@
   bottom: 12px;
   display: flex;
   gap: 4px;
+  opacity: 0.72;
+  transition: opacity 0.15s ease;
+}
+
+.mw-inbox-list .mw-notice-item:hover .mw-inbox-item-actions,
+.mw-inbox-list .mw-notice-item:focus-within .mw-inbox-item-actions {
+  opacity: 1;
 }
 
 .mw-inbox-item-actions button {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 5px;
-  color: var(--mw-gray-4);
+  border-radius: 6px;
+  color: var(--mw-gray-3);
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .mw-inbox-item-actions button:hover {
@@ -135,7 +210,7 @@
 }
 
 .mw-inbox-list .mw-notice-item small {
-  padding-right: 64px;
+  padding-right: 68px;
 }
 
 .team-root .wb-shell--inbox .wb-main {

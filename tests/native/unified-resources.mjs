@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {resolve} from 'node:path';
+const endpoint=process.env.MW_RESOURCE_CDP;assert.ok(endpoint,'Use an isolated desktop profile');
+const b=await chromium.connectOverCDP(endpoint);
+try{
+ const ctx=b.contexts()[0],p=ctx.pages().find(p=>p.url().includes('view=library'));assert.ok(p);p.setDefaultTimeout(12000);
+ const nav=async s=>p.locator(`[data-library-section=${s}]`).dispatchEvent('click');
+ const click=async name=>p.getByRole('button',{name,exact:true}).dispatchEvent('click');
+ const shot=async name=>p.screenshot({path:resolve('.local/resource-evidence',name+'.png'),scale:'css'});
+ await nav('tools');await p.locator('.resource-native').waitFor();await p.getByText('百度地图',{exact:true}).waitFor();
+ assert.equal(await p.locator('iframe').count(),0);assert.equal(await p.locator('.resource-native').getByRole('button',{name:'专家',exact:true}).count(),0);
+ assert.equal(await p.evaluate(()=>typeof window.__MOBILEWORK_ELECTRON__),'undefined');
+ await p.getByRole('textbox',{name:'搜索工具'}).fill('百度地图');await p.getByText('百度地图',{exact:true}).waitFor();assert.equal(await p.getByText('腾讯文档',{exact:true}).count(),0);
+ await nav('skills');await nav('tools');await p.getByText('百度地图',{exact:true}).waitFor();await shot('unified-tools');
+ await click('我的工具');await p.getByRole('button',{name:/^创建(工具)?$/}).first().waitFor();const create=p.getByRole('button',{name:'创建',exact:true});await (await create.count()?create:p.getByRole('button',{name:'创建工具',exact:true})).dispatchEvent('click');
+ const name='本地验收工具-'+Date.now();await p.getByPlaceholder('例如：企业内部 ERP').fill(name);await p.getByPlaceholder('https://api.example.com/mcp').fill('https://example.com/mcp');await click('提交');await p.getByText(name,{exact:true}).waitFor();
+ await p.getByRole('button',{name:`打开${name}更多操作`,exact:true}).dispatchEvent('click');await p.getByText('修改工具',{exact:true}).dispatchEvent('click');await p.getByPlaceholder('描述该工具的功能和使用场景').fill('用于验证本地保存');await click('保存');await p.getByRole('heading',{name:'修改工具',exact:true}).waitFor({state:'hidden'});
+ await p.getByRole('button',{name:`打开${name}更多操作`,exact:true}).dispatchEvent('click');await p.getByText('删除',{exact:true}).dispatchEvent('click');await p.getByText(name,{exact:true}).waitFor({state:'hidden'});
+ console.log('PASS tools: native catalog/search/create/edit/delete, no duplicate expert navigation or iframe');
+ await nav('skills');await p.getByRole('textbox',{name:'搜索技能'}).fill('WPS');await p.getByText('WPS工作助手',{exact:true}).first().waitFor();await shot('unified-skills');await p.getByText('WPS工作助手',{exact:true}).first().dispatchEvent('click');await click('返回');await click('导入技能');await p.getByText('导入技能',{exact:true}).last().waitFor();await click('取消');console.log('PASS skills: catalog/search/details/import dialog');
+ const resourceURL=p.url();await click('个人办公');const v=ctx.pages().find(x=>x!==p);assert.ok(v);v.setDefaultTimeout(20000);await v.waitForFunction(()=>document.body.innerText.includes('今天帮你做些什么'));
+ await v.getByRole('button',{name:'展开侧边栏',exact:true}).dispatchEvent('click');await v.waitForFunction(()=>[...document.querySelectorAll('[data-sidebar=sidebar],[data-slot=sidebar]')].some(el=>el.getBoundingClientRect().width>200));
+ const width=await v.locator('[data-sidebar=sidebar],[data-slot=sidebar]').evaluateAll(es=>Math.max(...es.map(el=>el.getBoundingClientRect().width)));assert.ok(width>200);
+ await v.waitForTimeout(400);await v.screenshot({path:resolve('.local/resource-evidence/personal-sidebar-open.png'),scale:'css'});
+ const close=v.getByRole('button',{name:'收起侧边栏',exact:true});if(await close.count())await close.dispatchEvent('click');else await v.keyboard.press('Escape');
+ const editor=v.locator('[contenteditable=true]').first();await editor.waitFor();await editor.fill('侧边栏回归验收草稿，请勿发送');await v.getByRole('button',{name:'展开侧边栏',exact:true}).dispatchEvent('click');assert.ok((await editor.innerText()).includes('侧边栏回归验收草稿'));
+ await v.emulateMedia({colorScheme:'dark'});await p.emulateMedia({colorScheme:'dark'});for(const page of [p,v])assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('dark')),false);
+ await p.evaluate(url=>{location.href=url},resourceURL);await p.locator('.resource-native').waitFor();await click('个人办公');assert.ok((await editor.innerText()).includes('侧边栏回归验收草稿'));await editor.fill('');
+ console.log('PASS personal office: sidebar expands to '+width+'px, reopens, draft survives resource roundtrip, OS dark mode stays light');
+}finally{await b.close()}

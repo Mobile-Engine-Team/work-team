@@ -1,3 +1,4 @@
+import {localKnowledge} from './resource-knowledge.js'
 import { createHash } from 'node:crypto'
 import { devicePreferences } from './device-preferences.js'
 import { projectWorkdirs } from './project-workdirs.js'
@@ -14,7 +15,7 @@ import { squads } from './squads.js'
 export const inject = ['connection']
 const operations = Object.assign(Object.create(null), workspaces, tasks, inbox, members, squads)
 
-export function protectedRoute(ctx, path, handler) {
+export function protectedRoute(ctx, path, handler, {maxBytes = 256 * 1024} = {}) {
   ctx.effect(() => ctx.connection.fetch.register({
     path, methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
@@ -29,7 +30,7 @@ export function protectedRoute(ctx, path, handler) {
           throw new WorkbenchError(415, '请求必须使用 JSON。')
         }
         const raw = await request.text()
-        if (raw.length > 256 * 1024) throw new WorkbenchError(413, '请求内容超过工作台限制。')
+        if (Buffer.byteLength(raw) > maxBytes) throw new WorkbenchError(413, '请求内容超过工作台限制。')
         let body
         try { body = JSON.parse(raw) } catch {
           throw new WorkbenchError(400, '请求格式无效。')
@@ -55,6 +56,20 @@ export function apply(ctx) {
   process.env.WORKBENCH_PROJECT_WORKDIRS = workdirs.file
   const sessions = sessionStore(join(state, 'origins', createHash('sha256').update(new URL(origin).origin).digest('hex')), client)
   const api = upstream(origin)
+  protectedRoute(ctx, '/api/workbench/knowledge-local', async (request, body) => {
+    const auth = await authorize(request)
+    if(typeof body.workspaceId !== 'string' || !['read','write'].includes(body.operation)) throw new WorkbenchError(422,'知识库请求无效')
+    try {
+      await auth.call('GET','/api/workspaces/'+encodeURIComponent(body.workspaceId))
+      const store=localKnowledge(deviceDir,auth.user.id,body.workspaceId)
+      const result=body.operation==='read'?await store.read():await store.save(body.state)
+      await auth.finish()
+      return json(result)
+    }catch(error){
+      await auth.finish()
+      throw error
+    }
+  }, {maxBytes:6*1024*1024})
   const revoke = installTransport(ctx, new URL(origin).origin, sessions)
   async function clearSession(request) {
     const previous = await sessions.get(request)

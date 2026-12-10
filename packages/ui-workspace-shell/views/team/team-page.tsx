@@ -107,9 +107,9 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   useEffect(() => {
     // Personal Multica workspace is no longer the 个人办公 surface — send users to /personal.
     if (!workspace || workspace.kind !== "personal" || !session.user.data?.id) return;
-    if (inviteQuery || joinCodeOpen) return;
+    if (inviteQuery || joinCodeOpen || routeParams.get("view") === "library") return;
     navigate("/personal", { replace: true });
-  }, [workspace, session.user.data?.id, inviteQuery, joinCodeOpen, navigate]);
+  }, [workspace, session.user.data?.id, inviteQuery, joinCodeOpen, navigate, routeParams]);
   useEffect(() => {
     if (slug || !spaces.data?.length || !session.user.data?.id) return;
     // Invite / join links keep the generic /team entry; otherwise reopen the last space.

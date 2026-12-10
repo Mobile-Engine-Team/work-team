@@ -98,6 +98,8 @@ export function ModuleRail({
   const teamTarget = pickTeam(spaces.data, teamSlug, workspaceSlug, workspaceKind, uid);
   const teamBase = teamTarget?.slug || (workspaceKind !== "personal" ? workspaceSlug : "") || "";
 
+  const resourceBase = teamBase || spaces.data?.find(space => space.kind === "personal")?.slug || "";
+
   const inbox = useQuery({
     queryKey: ["team", "rail-inbox", teamTarget?.id || teamBase, uid],
     queryFn: async () => {
@@ -158,10 +160,10 @@ export function ModuleRail({
     },
     {
       id: "library",
-      label: "能力库",
+      label: "资源",
       Icon: LayoutGrid,
       onClick: () => {
-        if (!teamBase) return;
+        if (!resourceBase) return;
         // 先拆个人办公 BrowserView，再跳转；否则遮罩会盖住中间导航。
         void fetch("/api/workbench/desktop", {
           method: "POST",
@@ -169,7 +171,7 @@ export function ModuleRail({
           body: JSON.stringify({ action: "team:personalHide", payload: {} }),
         })
           .catch(() => undefined)
-          .finally(() => open(`/team/${teamBase}?view=library&section=skills`));
+          .finally(() => open(`/team/${resourceBase}?view=library&section=skills`));
       },
     },
   ];
@@ -188,7 +190,7 @@ export function ModuleRail({
             aria-current={active === id ? "page" : undefined}
             title={label}
             aria-label={badge ? `${label}，${badge} 条未读` : label}
-            disabled={(id === "team" || id === "inbox" || id === "library") && !teamTarget}
+            disabled={id === "library" ? !resourceBase : (id === "team" || id === "inbox") && !teamTarget}
             onClick={onClick}
           >
             <span className="mw-module-rail-icon">
