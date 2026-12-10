@@ -1,3 +1,4 @@
+import {AgentResourcePicker,emptyAgentResources,prepareAgentResources,resourcesForAgent} from "./agent-resources";
 import {useWorkModelAvailability} from "../workbench/model-availability";
 import { AssignedWork } from "./assigned-work";
 import { AvatarArtwork, WorkspaceAvatar } from "./workspace-avatar";
@@ -166,6 +167,7 @@ export function TeamSettings({
   const [name, setName] = useState("");
   const [instructions, setInstructions] = useState("");
   const [runtime, setRuntime] = useState("");
+  const [resources,setResources]=useState(emptyAgentResources);
   const [model, setModel] = useState("");
   const selectedRuntime = runtimes.data?.find((item) => item.id === runtime);
   const [email, setEmail] = useState("");
@@ -211,6 +213,7 @@ export function TeamSettings({
     setEditId(copy ? null : agent.id);
     setName(initialName);
     setInstructions(agent.instructions || "");
+    setResources({...resourcesForAgent(agent),dirty:copy});
     setDescription(agent.description || "");
     setRuntime(agent.runtime_id || "");
     setModel(agent.model || "");
@@ -233,7 +236,7 @@ export function TeamSettings({
   };
   const requestCloseSettings = () => {
     if (save.isPending || unlock.isPending) return;
-    const dirty = envDirty || initialSettings !== fingerprint(name, description, avatar, concurrency, starters, runtime, model, access, [...grants].sort(), args);
+    const dirty = envDirty || resources.dirty || initialSettings !== fingerprint(name, description, avatar, concurrency, starters, runtime, model, access, [...grants].sort(), args);
     if (mode === "agent" && dirty) setDiscardSettings(true);
     else closeSettings();
   };
@@ -261,7 +264,9 @@ export function TeamSettings({
       });
       setInvited(email);
     } else {
+      const resourcePatch:Partial<Awaited<ReturnType<typeof prepareAgentResources>>>=resources.dirty?await prepareAgentResources(resources):{};
       const data = {
+        ...resourcePatch,
         avatar_url: avatar,
         max_concurrent_tasks: concurrency,
         conversation_starters: starters,
@@ -286,6 +291,7 @@ export function TeamSettings({
       if (editId) {
         const original = agents.find(a => a.id === editId);
         const patch = {
+          ...(resources.dirty?{mcp_config:resourcePatch.mcp_config}:{}),
           ...(original?.avatar_url !== (avatar || null) ? { avatar_url: avatar } : {}),
           ...(original?.max_concurrent_tasks !== concurrency ? { max_concurrent_tasks: concurrency } : {}),
           ...(JSON.stringify(original?.conversation_starters || []) !== JSON.stringify(starters) ? { conversation_starters: starters } : {}),
@@ -314,6 +320,7 @@ export function TeamSettings({
             await runtimes.refetch();
             throw new UserActionError("执行端已共享，但智能体设置未保存。请重试保存；也可以在运行时设置中撤销共享。");
           }
+          if(resources.dirty && "skill_ids" in resourcePatch)await teamApi.setAgentSkills(editId,{skill_ids:resourcePatch.skill_ids||[]});
           await people.agents.refetch();
         }
         if (envDirty && env) {
@@ -694,6 +701,7 @@ export function TeamSettings({
                   );
                 })()}
               </div>
+              <AgentResourcePicker value={resources} onChange={setResources} disabled={save.isPending || !!current?.mcp_config_redacted}/>
               <Field label="并发任务数">
                 <Input
                   type="number"

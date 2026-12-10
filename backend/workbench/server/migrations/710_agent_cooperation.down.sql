@@ -1,0 +1,10 @@
+DROP TRIGGER agent_response_room ON collaboration_message;
+DROP TRIGGER agent_response_comment ON comment;
+DROP TRIGGER agent_response_status ON issue;
+DROP FUNCTION capture_agent_response_event();
+DROP TABLE agent_response_delivery;
+DROP TABLE agent_response_event;
+DROP TABLE agent_response_mode;
+ALTER TABLE agent_patrol DROP COLUMN last_error, DROP COLUMN run_token, DROP COLUMN lease_until;
+DROP TABLE agent_patrol_review;
+ALTER TABLE agent_patrol_finding DROP COLUMN owner_id;

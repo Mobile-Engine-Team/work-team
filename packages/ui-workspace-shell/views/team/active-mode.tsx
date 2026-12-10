@@ -1,29 +1,21 @@
-import { useState } from "react";
+import {useQuery,useMutation,useQueryClient} from "@tanstack/react-query";
+import {z} from "zod";
+import {useTeam} from "./client";
+import {request} from "../workbench/api";
 import { Radar } from "lucide-react";
 
-const storageKey = (scope: string) => `mw-active-mode:${scope}`;
+const ResponseMode = z.object({active:z.boolean()});
 
-/** Local-only active-mode flag. Persistence is static UI state until a backend lands. */
+/** Shared server state: failed writes never masquerade as enabled mode. */
 export function useActiveMode(scope: string) {
-  const [active, setActive] = useState(() => {
-    try {
-      return localStorage.getItem(storageKey(scope)) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const toggle = () => {
-    setActive((current) => {
-      const next = !current;
-      try {
-        localStorage.setItem(storageKey(scope), next ? "1" : "0");
-      } catch {
-        /* ignore quota / private mode */
-      }
-      return next;
-    });
-  };
-  return [active, toggle] as const;
+  const {workspace,user}=useTeam();
+  const [kind,id]=scope.split(":");
+  const client=useQueryClient();
+  const key=["team",workspace.id,"response-mode",user.id,kind,id];
+  const query=useQuery({queryKey:key,queryFn:()=>request(workspace.id,`/response-mode/${kind}/${id}`,ResponseMode),enabled:!!id,refetchInterval:5000,retry:false});
+  const write=useMutation({mutationFn:()=>request(workspace.id,`/response-mode/${kind}/${id}`,ResponseMode,{active:!query.data?.active},"PUT"),onSuccess:value=>client.setQueryData(key,value),onError:error=>window.alert(error instanceof Error?error.message:"响应模式未保存，请重试")});
+  const toggle=()=>{if(query.isError){void query.refetch();window.alert("响应模式尚未读取，请稍后重试");return;}if(!query.isPending&&!write.isPending)write.mutate();};
+  return [query.data?.active??false,toggle] as const;
 }
 
 export function activeModeHint(active: boolean) {

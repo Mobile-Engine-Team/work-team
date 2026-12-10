@@ -1,3 +1,4 @@
+import {AgentResourcePicker,emptyAgentResources,prepareAgentResources} from "./agent-resources";
 import { Dialog } from "@base-ui/react/dialog";
 import type { AgentRuntime, CreateAgentRequest, RuntimeModel } from "@multica/core/types";
 import { providerDisplayName } from "@multica/core/runtimes/display";
@@ -32,6 +33,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const [step, setStep] = useState(1);
   const [search, setSearch] = useState("");
   const [id, setId] = useState("");
+  const [resources,setResources]=useState(emptyAgentResources);
   const [model, setModel] = useState("");
   const [tier, setTier] = useState("");
   const [resolvedModel, setResolvedModel] = useState<RuntimeModel>();
@@ -64,7 +66,10 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const speedOptions = resolvedModel?.service_tiers ?? [];
   const supportsStandard = resolvedModel?.supports_explicit_standard_service_tier;
   const speed = tier && (speedOptions.some((option) => option.id === tier) || (tier === "default" && supportsStandard)) ? tier : "";
-  const save = useTeamAction((data: CreateAgentRequest) => teamApi.createAgent(data));
+  const save = useTeamAction(async(data: CreateAgentRequest) => {
+    const {mcp_config,...skills}=await prepareAgentResources(resources);
+    return teamApi.createAgent({...data,...skills,...(Object.keys(resources.tools).length?{mcp_config}:{})});
+  });
   const clean = useTeamAction(async () => {
     const selectedDaemon = selected?.daemon_id;
     const offlineDaemonIds = new Set(liveDuplicates.flatMap((item) => item.offlineDaemonIds));
@@ -208,6 +213,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                     <div className="team-field"><span>模型</span><ModelPicker key={id} runtimeId={id} online={available} provider={selected?.provider} local={local} value={model} onChange={(value) => { setModel(value); setTier(""); }} onResolvedModel={setResolvedModel}/></div>
                     <Field label="速度"><select value={speed} onChange={(e) => setTier(e.target.value)} disabled={!speedOptions.length && !supportsStandard}><option value="">运行时默认</option>{speedOptions.map((item) => <option key={item.id} value={item.id}>{["priority", "fast"].includes(item.id) ? "快速" : item.name}</option>)}{supportsStandard && !speedOptions.some((item) => item.id === "default") && <option value="default">标准</option>}</select></Field>
                   </div>
+                  <AgentResourcePicker value={resources} onChange={setResources} disabled={save.isPending}/>
                   <Field label="访问权限"><select value={access} onChange={(e) => setAccess(e.target.value)} disabled={workspace.kind === "personal"}><option value="private">仅自己</option>{workspace.kind !== "personal" && <><option value="workspace">整个工作区</option><option value="members">指定成员</option></>}</select></Field>
                   {access === "members" && <fieldset className="mw-agent-access"><legend>选择可运行此智能体的成员</legend>{members.length ? members.map((member) => <label key={member.id}><input type="checkbox" checked={grants.includes(member.id)} onChange={(e) => setGrants(e.target.checked ? [...grants, member.id] : grants.filter((grant) => grant !== member.id))}/>{member.name}</label>) : <p>暂无可选成员</p>}</fieldset>}
                 </section>

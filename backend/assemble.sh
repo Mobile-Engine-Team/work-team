@@ -336,3 +336,4 @@ if mika.is_file():
     mika.write_text(text)
 PY
 python3 "$root/backend/online_hooks.py" "$target/server"
+python3 "$root/backend/workbench/install-agent-cooperation.py" "$target/server"

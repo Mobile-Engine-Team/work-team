@@ -33,5 +33,6 @@ test('DSH transport relays workspace, method and raw body using the signed-in ac
   assert.equal(result.status, 409)
   assert.equal(result.headers.get('set-cookie'), null)
   assert.deepEqual(await result.json(), { error: 'version conflict' })
+  assert.equal(businessTarget(origin, '/api/skills/import').pathname, '/api/skills/import')
   assert.throws(() => businessTarget(origin, '/api/tokens'), /业务路径/)
 })

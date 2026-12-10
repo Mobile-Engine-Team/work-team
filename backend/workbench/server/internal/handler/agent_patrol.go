@@ -179,7 +179,7 @@ func validatePatrolSchedule(kind string, interval int, cronExpr, tz string) erro
 type patrolErr string
 
 func (e patrolErr) Error() string { return string(e) }
-func errInvalid(msg string) error  { return patrolErr(msg) }
+func errInvalid(msg string) error { return patrolErr(msg) }
 
 func patrolNextRun(kind string, interval int, cronExpr, tz string, after time.Time) (time.Time, error) {
 	cfg := map[string]any{"timezone": tz}
@@ -260,107 +260,6 @@ func (h *Handler) RunAgentPatrol(ctx context.Context) {
 	}
 }
 
-func (h *Handler) tickAgentPatrols(ctx context.Context) {
-	for i := 0; i < 20; i++ {
-		tx, err := h.TxStarter.Begin(ctx)
-		if err != nil {
-			return
-		}
-		var agent, workspace pgtype.UUID
-		var rules, focus, kind, cron, tz, agentName string
-		var interval int
-		err = tx.QueryRow(ctx, `SELECT p.agent_id,p.workspace_id,p.rules_prompt,p.focus_prompt,
-				p.schedule_kind,p.interval_seconds,p.cron_expr,p.timezone,a.name
-			FROM agent_patrol p
-			JOIN agent a ON a.id=p.agent_id AND a.workspace_id=p.workspace_id AND a.archived_at IS NULL
-			WHERE p.enabled AND p.next_run_at IS NOT NULL AND p.next_run_at<=now()
-			  AND (nullif(trim(p.rules_prompt),'') IS NOT NULL OR nullif(trim(p.focus_prompt),'') IS NOT NULL)
-			ORDER BY p.next_run_at
-			FOR UPDATE OF p SKIP LOCKED
-			LIMIT 1`).Scan(&agent, &workspace, &rules, &focus, &kind, &interval, &cron, &tz, &agentName)
-		if err != nil {
-			_ = tx.Rollback(ctx)
-			return
-		}
-		_ = runOneAgentPatrol(ctx, tx, workspace, agent, agentName, rules, focus)
-		next, nerr := patrolNextRun(kind, interval, cron, tz, time.Now())
-		if nerr != nil || next.IsZero() {
-			_, _ = tx.Exec(ctx, `UPDATE agent_patrol SET last_run_at=now(), next_run_at=NULL, updated_at=now() WHERE agent_id=$1`, agent)
-		} else {
-			_, _ = tx.Exec(ctx, `UPDATE agent_patrol SET last_run_at=now(), next_run_at=$2, updated_at=now() WHERE agent_id=$1`, agent, next)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return
-		}
-	}
-}
-
-func runOneAgentPatrol(ctx context.Context, tx pgx.Tx, workspace, agent pgtype.UUID, name, rules, focus string) error {
-	focusBlob := strings.ToLower(focus + " " + rules)
-	taskRows, err := tx.Query(ctx, `SELECT i.id,i.title,i.status,coalesce(i.due_date::text,''),coalesce(proj.title,'未关联项目')
-		FROM issue i LEFT JOIN project proj ON proj.id=i.project_id AND proj.workspace_id=i.workspace_id
-		WHERE i.workspace_id=$1 AND i.status NOT IN ('done','cancelled')
-		  AND (i.assignee_type='agent' AND i.assignee_id=$2
-		    OR i.status IN ('blocked','in_review')
-		    OR (i.due_date IS NOT NULL AND i.due_date < (now() AT TIME ZONE 'Asia/Shanghai')::date))
-		ORDER BY CASE WHEN i.status='blocked' THEN 0 WHEN i.due_date < (now() AT TIME ZONE 'Asia/Shanghai')::date THEN 1 ELSE 2 END, i.updated_at DESC
-		LIMIT 12`, workspace, agent)
-	if err != nil {
-		return err
-	}
-	type hit struct{ id, title, status, due, project string }
-	var hits []hit
-	for taskRows.Next() {
-		var h hit
-		if err := taskRows.Scan(&h.id, &h.title, &h.status, &h.due, &h.project); err != nil {
-			taskRows.Close()
-			return err
-		}
-		blob := strings.ToLower(h.title + " " + h.project + " " + h.status)
-		if focusBlob == "" || strings.Contains(blob, strings.TrimSpace(strings.ToLower(focus))) ||
-			patrolFocusMatch(focusBlob, blob) || h.status == "blocked" || h.due != "" {
-			hits = append(hits, h)
-		}
-	}
-	taskRows.Close()
-	if err := taskRows.Err(); err != nil {
-		return err
-	}
-	if len(hits) == 0 {
-		return nil
-	}
-	evidence := []string{"来自智能体「" + name + "」的定时巡视"}
-	if focus != "" {
-		evidence = append(evidence, "关注点："+truncateRunes(focus, 80))
-	}
-	for i, h := range hits {
-		if i >= 3 {
-			break
-		}
-		line := h.project + " · " + h.title
-		if h.status == "blocked" {
-			line += "（已阻塞）"
-		} else if h.due != "" {
-			line += "（截止 " + h.due + "）"
-		}
-		evidence = append(evidence, line)
-	}
-	title := name + "巡视发现需跟进事项"
-	summary := "按该智能体的巡视规则，发现 " + itoa(len(hits)) + " 项相关任务可能需要关注。"
-	query := "根据「" + name + "」的巡视关注点，帮我看看这些事项该如何处理"
-	if focus != "" {
-		query = "按关注点「" + truncateRunes(focus, 40) + "」，帮我梳理「" + name + "」巡视到的风险"
-	}
-	fp := "patrol:" + uuidToString(agent) + ":" + hits[0].id + ":" + hits[0].status + ":" + time.Now().UTC().Format("2006010215")
-	_, err = tx.Exec(ctx, `INSERT INTO agent_patrol_finding(agent_id,workspace_id,kind,title,summary,evidence,query,fingerprint)
-		VALUES($1,$2,'suggestion',$3,$4,$5,$6,$7)
-		ON CONFLICT(agent_id,fingerprint) DO UPDATE SET
-			title=EXCLUDED.title,summary=EXCLUDED.summary,evidence=EXCLUDED.evidence,query=EXCLUDED.query,
-			created_at=CASE WHEN agent_patrol_finding.consumed_at IS NULL THEN agent_patrol_finding.created_at ELSE now() END,
-			consumed_at=NULL`, agent, workspace, title, summary, evidence, query, fp)
-	return err
-}
-
 func patrolFocusMatch(focus, blob string) bool {
 	for _, part := range strings.FieldsFunc(focus, func(r rune) bool {
 		return r == ',' || r == '，' || r == ';' || r == '；' || r == '\n' || r == ' '
@@ -398,10 +297,10 @@ func itoa(n int) string {
 // loadPatrolInsights reads findings already produced by the patrol timer.
 // It does not run inspections on demand — schedule owns the clock.
 func loadPatrolInsights(ctx context.Context, tx pgx.Tx, m db.Member) ([]workInsight, error) {
-	rows, err := tx.Query(ctx, `SELECT f.id,f.agent_id,f.title,f.summary,f.evidence,f.query,f.fingerprint
-		FROM agent_patrol_finding f
-		WHERE f.workspace_id=$1 AND f.consumed_at IS NULL AND f.kind='suggestion'
-		ORDER BY f.created_at DESC LIMIT 8`, m.WorkspaceID)
+	rows, err := tx.Query(ctx, `SELECT f.id,NULL::uuid,f.title,f.summary,f.evidence,f.query,f.fingerprint
+        FROM agent_patrol_review f
+        WHERE f.workspace_id=$1 AND f.owner_id=$2 AND f.created_at>now()-interval '7 days'
+        ORDER BY f.created_at DESC LIMIT 8`, m.WorkspaceID, m.UserID)
 	if err != nil {
 		return nil, err
 	}
