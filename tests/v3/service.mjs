@@ -20,6 +20,28 @@ if (livePatrol || liveSync || liveDigest || crossRoom) {
 }
 const stamp = randomUUID().slice(0, 8);
 const password = randomUUID();
+// Exercise gateway and approval transitions independently of device dispatch.
+// The loopback-only lab creates the execution state a trusted worker would own.
+function startMcpRunFixture({ run, agent, workspaceId, user }) {
+  const token = "mat_" + randomUUID();
+  const dispatchedAt = labSql(`WITH execution AS (
+    UPDATE agent_task_queue
+       SET status='running', dispatched_at=now(), started_at=now()
+     WHERE id=:'run' AND agent_id=:'agent' AND status='queued'
+       AND dispatched_at IS NULL
+     RETURNING id, dispatched_at
+  ), credential AS (
+    INSERT INTO task_token(token_hash,task_id,agent_id,workspace_id,user_id,expires_at)
+    SELECT :'hash',id,:'agent',:'ws',:'user',now()+interval '5 minutes' FROM execution
+    RETURNING task_id
+  )
+  SELECT to_json(execution.dispatched_at)
+    FROM execution JOIN credential ON credential.task_id=execution.id`, {
+    hash: createHash("sha256").update(token).digest("hex"), run, agent, ws: workspaceId, user,
+  });
+  assert.ok(dispatchedAt, "an MCP run fixture must start from an unclaimed queue item");
+  return { token, dispatchedAt: JSON.parse(dispatchedAt) };
+}
 async function call(account, path, body, options = {}) {
   const response = await fetch(base + path, {
     method: options.method || (body === undefined ? "GET" : "POST"),
@@ -1022,6 +1044,12 @@ if (process.argv.includes("--delivery-supplement")) {
   await api(a, route + "/blueprint/publish", { request_id: randomUUID(), expected_revision: saved.revision, base_version: saved.base_version });
   const delivery = "/workbench/issue-delivery/" + up.id;
   const waiting = async () => (await api(a, route + "/start-tasks")).items.find(row => row.issue_id === down.id);
+  const verifyReady = async () => {
+    const state = await api(a, "/workbench/issue-delivery/" + down.id);
+    assert.equal(state.prerequisiteReason, "");
+    // Auto-dispatch may already have notified the human assignee.
+    assert.match((await waiting()).reason, /^(?:已通知负责人，请在任务页跟进)?$/);
+  };
   async function upload(who, filename) {
     const data = new FormData();
     data.append("file", new Blob(["实际补件内容"]), filename);
@@ -1066,7 +1094,7 @@ if (process.argv.includes("--delivery-supplement")) {
   assert.equal(await api(a, download), "实际补件内容");
   await api(a, delivery, confirm);
   await api(a, delivery, confirm);
-  assert.equal((await waiting()).reason, "");
+  await verifyReady();
   assert.equal((await notices()).length, 0);
   assert.ok(!(await api(a, "/workbench/inbox-actions")).some(row=>row.issue_id===up.id && row.type==="blueprint_delivery_missing"));
   if (process.env.WORKBENCH_TEST_LAB === "1") {
@@ -1078,7 +1106,7 @@ if (process.argv.includes("--delivery-supplement")) {
   const later = await upload(b, "后续补件.txt");
   const laterAsk = { ...ask, requestId: randomUUID(), attachmentIds: [later.id] };
   await api(b, delivery, laterAsk);
-  assert.equal((await waiting()).reason, "");
+  await verifyReady();
   await api(b, delivery, { action: "withdraw_supplement", requestId: laterAsk.requestId });
   assert.equal((await api(a, delivery)).supplement, null);
   assert.deepEqual((await api(a, delivery)).versions, reviewed);
@@ -1486,15 +1514,13 @@ if (process.argv.includes("--team-capabilities") || process.argv.includes("--hos
     owner_member_id:b.user.id,assignee_type:"agent",assignee_id:agent.id,suppress_run:true});
   const task=labSql(`INSERT INTO agent_task_queue(agent_id,runtime_id,issue_id,initiator_user_id,context,status)
     VALUES(:'agent',:'runtime',:'issue',:'owner','{}','queued') RETURNING id`,{agent:agent.id,runtime,issue:issue.id,owner:a.user.id});
-  const claimed=await api(a,"/daemon/runtimes/"+runtime+"/tasks/claim",{});
-  assert.equal(claimed.task?.id,task);
-  assert.doesNotMatch(JSON.stringify(claimed),/isolated-test-secret|example.invalid|v4-isolation/);
-  assert.ok(!JSON.stringify(claimed).includes(endpoint));
-  console.log("PASS 已绑定团队 MCP 的任务领取载荷无实例凭据、地址和配置");
+  await api(a,"/daemon/runtimes/"+runtime+"/tasks/claim",{},{denied:[423]});
+  assert.equal(labSql("SELECT status FROM agent_task_queue WHERE id=:'run'",{run:task}),"queued");
+  console.log("PASS 未验证隔离的成员电脑不能领取挂载团队 MCP 的任务");
+  const startRun = run => startMcpRunFixture({run,agent:agent.id,workspaceId:ws,user:a.user.id});
   const runPath="/workbench/run-team-mcp";
   const toolsPath=runPath+"/"+tool.id+"/tools";
-  const runIdentity={token:claimed.task.auth_token};
-  assert.ok(runIdentity.token);
+  const runIdentity=startRun(task);
   await api(a,runPath,undefined,{denied:[403]});
   await api(a,toolsPath,undefined,{denied:[403]});
   assert.deepEqual(await api(runIdentity,runPath),[],"运行机所有者不能替代任务负责人");
@@ -1539,14 +1565,7 @@ if (process.argv.includes("--team-capabilities") || process.argv.includes("--hos
     const sendRun=labSql(`INSERT INTO agent_task_queue(agent_id,runtime_id,issue_id,initiator_user_id,context,status)
       VALUES(:'agent',:'runtime',:'issue',:'owner','{}','queued') RETURNING id`,
       {agent:agent.id,runtime,issue:sendIssue.id,owner:a.user.id});
-    const claimAndStart=async()=>{
-      const task=(await api(a,"/daemon/runtimes/"+runtime+"/tasks/claim",{})).task;
-      assert.equal(task.id,sendRun);
-      await api(a,"/daemon/tasks/"+task.id+"/start",{runtime_id:runtime,dispatched_at:task.dispatched_at});
-      return task;
-    };
-    const firstClaim=await claimAndStart();
-    const origin={token:firstClaim.auth_token};
+    const origin=startRun(sendRun);
     const resumePath=runPath+"/approved";
     assert.deepEqual(await api(origin,resumePath,{}),{state:"none"});
     const writeTool=(await api(origin,toolsPath)).find(item=>item.name==="send_message");
@@ -1567,8 +1586,8 @@ if (process.argv.includes("--team-capabilities") || process.argv.includes("--hos
     assert.equal(card.serviceAccount,"团队隔离机器人");
     await api(c,confirmPath,{decision:"approve"});
     assert.equal(upstreamCalls.length,2);
-    await api(a,"/daemon/tasks/"+sendRun+"/cancel-ack",{mcp_claim_time:firstClaim.dispatched_at,process_cleanup_confirmed:true});
-    const next={token:(await claimAndStart()).auth_token};
+    await api(a,"/daemon/tasks/"+sendRun+"/cancel-ack",{mcp_claim_time:origin.dispatchedAt,process_cleanup_confirmed:true});
+    const next=startRun(sendRun);
     const sends=await Promise.allSettled([api(next,resumePath,{}),api(next,resumePath,{})]);
     assert.ok(sends.some(result=>result.status==="fulfilled" && result.value.state==="sent"));
     assert.equal(upstreamCalls.length,3);
@@ -1586,16 +1605,10 @@ if (process.argv.includes("--team-capabilities") || process.argv.includes("--hos
     const manualRun=labSql(`INSERT INTO agent_task_queue(agent_id,runtime_id,issue_id,initiator_user_id,context,status)
       VALUES(:'agent',:'runtime',:'issue',:'owner','{}','queued') RETURNING id`,
       {agent:agent.id,runtime,issue:manualIssue.id,owner:a.user.id});
-    const claimManual=async()=>{
-      const task=(await api(a,"/daemon/runtimes/"+runtime+"/tasks/claim",{})).task;
-      assert.equal(task.id,manualRun);
-      await api(a,"/daemon/tasks/"+task.id+"/start",{runtime_id:runtime,dispatched_at:task.dispatched_at});
-      return task;
-    };
-    const manualClaim=await claimManual();
+    const manualClaim=startRun(manualRun);
     const body="隔离成品内容。".repeat(50);
     const manualCall={...send,arguments:{...send.arguments,body}};
-    await api({token:manualClaim.auth_token},toolsPath,manualCall);
+    await api(manualClaim,toolsPath,manualCall);
     const manualCard=(await api(b,"/workbench/inbox-actions")).find(card=>card.type==="team_mcp_confirmation" && card.issue_id===manualIssue.id);
     const manualPath="/workbench/team-mcp-confirmations/"+manualCard.details.confirmation_id;
     await api(b,manualPath,{decision:"manual"});
@@ -1604,8 +1617,8 @@ if (process.argv.includes("--team-capabilities") || process.argv.includes("--hos
     assert.equal((await api(c,manualPath)).manualDraft,null);
     assert.ok((await api(c,manualPath)).summary.length<body.length);
     await api(b,manualPath,{decision:"receipt",receiptUrl:"https://example.invalid/manual"});
-    await api(a,"/daemon/tasks/"+manualRun+"/cancel-ack",{mcp_claim_time:manualClaim.dispatched_at,process_cleanup_confirmed:true});
-    const resumed={token:(await claimManual()).auth_token};
+    await api(a,"/daemon/tasks/"+manualRun+"/cancel-ack",{mcp_claim_time:manualClaim.dispatchedAt,process_cleanup_confirmed:true});
+    const resumed=startRun(manualRun);
     assert.equal((await api(resumed,resumePath,{})).state,"manual");
     await api(a,path+"/"+tool.id,{config:writeConfig},{method:"PUT"});
     assert.match((await api(resumed,toolsPath,manualCall)).content[0].text,/本人发送/);
@@ -1635,17 +1648,15 @@ if (process.argv.includes("--team-mcp-confirmations")) {
     const run=labSql(`INSERT INTO agent_task_queue(agent_id,runtime_id,issue_id,initiator_user_id,context,status)
       VALUES(:'agent',:'runtime',:'issue',:'owner','{}','queued') RETURNING id`,
       {agent:agent.id,runtime,issue:issue.id,owner:a.user.id});
-    const claimed=(await api(a,"/daemon/runtimes/"+runtime+"/tasks/claim",{})).task;
-    assert.equal(claimed.id,run);
-    await api(a,"/daemon/tasks/"+run+"/start",{runtime_id:runtime,dispatched_at:claimed.dispatched_at});
+    const execution=startMcpRunFixture({run,agent:agent.id,workspaceId:ws,user:a.user.id});
     const id = labSql(`SELECT team_mcp_request_confirmation(:'run',:'ws',:'agent',:'server',:'config'::jsonb,
       'send_message','schema-fixture','config-fixture','{"recipient":"fixture@example.invalid","body":"请确认"}',
       'fixture@example.invalid','请确认','隔离服务账号','隔离环境测试成品。')`,
       {run,ws,agent:agent.id,server:server.id,config:JSON.stringify(config)});
     assert.match(id,/^[a-f0-9-]{36}$/);
     assert.equal(status(run),"waiting_mcp_confirmation");
-    await api({token:claimed.auth_token},"/workbench/run-team-mcp",undefined,{denied:[401]});
-    return {id,issue,run,claim:claimed.dispatched_at,path:"/workbench/team-mcp-confirmations/"+id};
+    await api(execution,"/workbench/run-team-mcp",undefined,{denied:[401]});
+    return {id,issue,run,claim:execution.dispatchedAt,path:"/workbench/team-mcp-confirmations/"+id};
   };
   const first=await create("审批先确认后清理");
   const shown=(await inbox(b)).find(row=>row.details?.confirmation_id===first.id);
@@ -1886,6 +1897,21 @@ if (process.argv.includes("--team-agent-permissions")) {
   await api(b,"/agents",{...privateAgent,permission_mode:"public_to",invocation_targets:[{target_type:"workspace"}]},{denied:[403]});
   const created=await api(b,"/agents",{...privateAgent,permission_mode:"private"});
   const idle=await api(b,"/agents",{...privateAgent,name:"未参与协作 "+stamp,permission_mode:"private"});
+  const configPath="/agents/"+created.id;
+  const skill=await api(a,"/skills",{name:"private-agent-skill-"+stamp,description:"配置隔离复验",content:"核对本任务的交付要求。"});
+  const library="/workspaces/"+ws+"/mcp-servers";
+  const tool=await api(a,library,{name:"private-agent-tool-"+stamp,config:{type:"http",url:"https://example.invalid/mcp"}});
+  await api(b,configPath+"/skills",{skill_ids:[skill.id]},{method:"PUT"});
+  await api(b,configPath+"/mcp-servers",{server_id:tool.id});
+  assert.ok((await api(b,configPath+"/skills")).some(row=>row.id===skill.id));
+  assert.ok((await api(b,configPath+"/mcp-servers")).some(row=>row.id===tool.id&&row.enabled));
+  for (const viewer of [a,c]) {
+    for (const suffix of ["/skills","/mcp-servers","/env"]) {
+      await api(viewer,configPath+suffix,undefined,{denied:[403,404]});
+    }
+    await api(viewer,configPath+"/mcp-servers/"+tool.id+"/enabled",{enabled:false},{method:"PUT",denied:[403,404]});
+  }
+  assert.ok((await api(b,configPath+"/mcp-servers")).some(row=>row.id===tool.id&&row.enabled));
   const issueIdentities="/agents?view=issue-identities";
   for (const viewer of [a,c]) {
     assert.ok(!(await api(viewer,"/agents")).some(row=>row.id===created.id||row.id===idle.id));
@@ -1918,7 +1944,7 @@ if (process.argv.includes("--team-agent-permissions")) {
   assert.equal(visible?.agent?.name,idle.name+"（私有智能体）");
   assert.ok(!(await api(c,issueIdentities)).some(row=>row.id===idle.id));
   await api(outsider,roomPath,undefined,{denied:[403,404]});
-  console.log("PASS 私有智能体仅作者可见于目录和候选、保留任务与群消息身份、禁止越权配置与调用、团队默认 Work 名称受保护");
+  console.log("PASS 私有智能体仅作者可见于目录和候选、技能/MCP/环境配置读写受限、保留任务与群消息身份、禁止越权调用、团队默认 Work 名称受保护");
   process.exit(0);
 }
 if (livePatrol) {

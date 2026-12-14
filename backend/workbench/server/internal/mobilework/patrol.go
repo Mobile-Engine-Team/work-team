@@ -57,6 +57,9 @@ func PreparePatrolCompletion(ctx context.Context, instructions, input, prompt st
 	}
 	request.Header.Set("Authorization", "Bearer "+key)
 	request.Header.Set("Content-Type", "application/json")
+	for name, value := range hostedModelHeaders(base) {
+		request.Header.Set(name, value)
+	}
 	const chatFramingAllowance = 512
 	return PatrolCompletion{request, len(instructions) + len(content) + chatFramingAllowance + patrolOutputTokens}, nil
 }

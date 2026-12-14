@@ -7,6 +7,18 @@ import (
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
+func (h *Handler) requireAgentConfigurationView(w http.ResponseWriter, r *http.Request, agent db.Agent) (actorType string, allowed bool) {
+	workspaceID := uuidToString(agent.WorkspaceID)
+	actorType, actorID := h.resolveActor(r, requestUserID(r), workspaceID)
+	if (actorType == "member" && agent.PermissionMode == "private" && agent.OwnerID.Valid && uuidToString(agent.OwnerID) != actorID) ||
+		!h.canAccessPrivateAgent(r.Context(), agent, actorType, actorID, workspaceID) {
+		writeError(w, http.StatusForbidden, "you do not have access to this agent")
+		return actorType, false
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	return actorType, true
+}
+
 // A team member can identify a private agent in a shared issue's history.
 // This view only returns identities with a reference in the team's issue data.
 func (h *Handler) listPrivateIssueAgentIdentities(w http.ResponseWriter, r *http.Request, workspaceID, userID pgtype.UUID) {

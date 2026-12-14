@@ -167,11 +167,11 @@ export function LibraryPage() {
       <strong>{user.name} 的个人能力库</strong> — 你在「个人办公」中启用的技能与个人账号授权仅限本人使用，团队助手与其他成员均无法读取或调用。
     </div></div>}
     <div className="v4-library-sections" role="tablist" aria-label="能力类别">
-      <button role="tab" aria-selected={section==="tools"} onClick={()=>{setSearch("");set("section","tools")}}><Plug size={16}/>{scope==="team" ? "共享工具与外部服务" : "工具与 MCP"} {scope==="team" && tools.data && <b>{tools.data.length}</b>}</button>
+      <button role="tab" aria-selected={section==="tools"} onClick={()=>{setSearch("");set("section","tools")}}><Plug size={16}/>{scope==="personal" ? "工具与 MCP" : "共享工具与外部服务"} {scope==="team" && tools.data && <b>{tools.data.length}</b>}</button>
       <button role="tab" aria-selected={section==="skills"} onClick={()=>{setSearch("");set("section","skills")}}><Zap size={16}/>专业技能 {scope==="team" && skills.data && <b>{skills.data.length}</b>}</button>
       <label className="v4-library-search"><Search size={16}/><input type="search"
         aria-label={section==="tools" ? "搜索工具或服务" : "搜索技能"}
-        placeholder={section==="tools" ? (scope==="team" ? "搜索团队共享工具或服务…" : "搜索工具或服务…") : "搜索技能名称或用途…"}
+        placeholder={section==="tools" ? (scope==="personal" ? "搜索工具或服务…" : "搜索团队共享工具或服务…") : "搜索技能名称或用途…"}
         value={search} onChange={event=>setSearch(event.target.value)}/></label>
     </div>
     {scope==="team" ? <div className="v4-library-catalog">

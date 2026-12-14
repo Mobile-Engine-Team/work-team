@@ -716,11 +716,11 @@ export function createPersonalWorkController({ getWindow, checkout: sourceChecko
     return origin
   }
 
-  function defaultBounds(railWidth = 64) {
+  function defaultBounds(railWidth = 68) {
     const win = getWindow()
     if (!win || win.isDestroyed()) return null
     const { width, height } = win.getContentBounds()
-    const rail = Math.max(0, Number(railWidth) || 64)
+    const rail = Math.max(0, Number(railWidth) || 68)
     return {
       x: rail,
       y: 0,
@@ -734,9 +734,9 @@ export function createPersonalWorkController({ getWindow, checkout: sourceChecko
     const win = getWindow()
     if (!win || win.isDestroyed()) return
     const content = win.getContentBounds()
-    // Host module rail is always 64px; never let BrowserView paint over it
+    // Host module rail is 68px; never let BrowserView paint over it
     // (bad first layout used to report left=0 and swallow 个人办公/团队协作).
-    const rail = Math.max(64, Number(bounds?.railWidth) || 64)
+    const rail = Math.max(68, Number(bounds?.railWidth) || 68)
     const fallback = defaultBounds(rail)
     let x = Number(bounds?.x ?? fallback?.x) || rail
     let y = Math.max(0, Number(bounds?.y ?? fallback?.y) || 0)

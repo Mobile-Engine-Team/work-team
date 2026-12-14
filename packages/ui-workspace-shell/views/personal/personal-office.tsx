@@ -10,7 +10,7 @@ import { rememberTeamRoute } from "../workbench/team-route";
 import { readLastWorkspaceSlug } from "../team/last-workspace";
 import "./personal-office.css";
 
-const RAIL_WIDTH = 64;
+const RAIL_WIDTH = 68;
 
 async function personalDesktop(action: string, payload: Record<string, unknown> = {}) {
   const response = await fetch("/api/workbench/desktop", {

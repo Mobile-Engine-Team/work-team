@@ -65,12 +65,20 @@ s=s.replace(needle,'''		if actorType == "member" {
 			}
 		}
 		resp := h.agentToResponse(a)''')
-needle='if !h.canAccessPrivateAgent(r.Context(), agent, actorType, actorID, workspaceID) {'
-assert s.count(needle)>=1
 start=s.index('func (h *Handler) GetAgent(')
-pos=s.index(needle,start)
-s=s[:pos]+s[pos:].replace(needle,'''if (actorType=="member" && agent.PermissionMode=="private" && agent.OwnerID.Valid && uuidToString(agent.OwnerID)!=actorID) ||
-		!h.canAccessPrivateAgent(r.Context(), agent, actorType, actorID, workspaceID) {''',1)
+stop=s.index('\nfunc ',start+1)
+detail=s[start:stop]
+gate='''	actorType, actorID := h.resolveActor(r, userID, workspaceID)
+	if !h.canAccessPrivateAgent(r.Context(), agent, actorType, actorID, workspaceID) {
+		writeError(w, http.StatusForbidden, "you do not have access to this agent")
+		return
+	}'''
+assert detail.count(gate)==1
+detail=detail.replace(gate,'''	actorType, canView := h.requireAgentConfigurationView(w, r, agent)
+	if !canView {
+		return
+	}''')
+s=s[:start]+detail+s[stop:]
 needle='''	if !canUseRuntimeForAgent(member, runtime) {
 		writeError(w, http.StatusForbidden, "this runtime is private; ask its owner to grant you access before creating agents")'''
 assert needle in s
@@ -107,6 +115,43 @@ s=s.replace(needle,'''			if perm.mode=="public_to" {
 					return
 				}
 			}
+'''+needle)
+p.write_text(s)
+
+# Bind resource reads to the same configuration visibility as the detail page.
+for filename, function, marker in (
+    ("skill.go", "ListAgentSkills", "skills, err := h.Queries.ListAgentSkillSummaries"),
+    ("workspace_mcp_api.go", "ListAgentMcpServers", "rows, err := h.Queries.ListAgentMcpServers"),
+):
+    p=server/'internal/handler'/filename
+    s=p.read_text()
+    start=s.index(f'func (h *Handler) {function}(')
+    pos=s.index('\t'+marker,start)
+    s=s[:pos]+'''	if _, canView := h.requireAgentConfigurationView(w, r, agent); !canView {
+		return
+	}
+'''+s[pos:]
+    p.write_text(s)
+
+p=server/'internal/handler/workspace_mcp_api.go'
+s=p.read_text()
+start=s.index('func (h *Handler) requireAgentMcpWriter(')
+stop=s.index('\n}',start)
+writer=s[start:stop]
+pos=writer.index('\tmember, ok := h.workspaceMember(')
+writer=writer[:pos]+'''	if !h.canManageAgent(w, r, agent) {
+		return db.Agent{}, false
+	}
+	return agent, true'''
+p.write_text(s[:start]+writer+s[stop:])
+
+p=server/'internal/handler/agent_env.go'
+s=p.read_text()
+needle='\tif !canManageAgentEnv(agent, member) {'
+assert s.count(needle)==1
+s=s.replace(needle,'''	if _, canView := h.requireAgentConfigurationView(w, r, agent); !canView {
+		return db.Agent{}, db.Member{}, false
+	}
 '''+needle)
 p.write_text(s)
 

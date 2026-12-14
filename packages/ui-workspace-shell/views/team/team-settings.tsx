@@ -18,6 +18,7 @@ import { AgentProbe } from "./agent-probe";
 import type { Agent, AgentRuntime } from "@multica/core/types";
 import { ModelPicker } from "./model-picker";
 import { useState } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { Cpu, Users, Bot, Plus } from "../icons";
 import { teamApi, text, useTeam, useTeamQuery, useTeamAction } from "./client";
 import {
@@ -121,6 +122,16 @@ export function TeamSettings({
     s.leader_id === agentId || (memberships.data?.[s.id] || s.member_preview)?.some(m => m.member_type === "agent" && m.member_id === agentId)
   );
   const squadCount = (agentId: string) => partial.length && !memberships.data ? undefined : squadsFor(agentId).length;
+  const directoryAgents = section === "agents" && !selected && !showArchived && workspace.kind !== "personal"
+    ? agents.filter(agent => !agent.system_key && (scope !== "我的" || agent.owner_id === user.id))
+    : [];
+  const directoryTools = useQueries({
+    queries: directoryAgents.map(agent => ({
+      queryKey: ["team", workspace.id, "agent-mcp", agent.id],
+      queryFn: () => teamApi.listAgentMcpServers(agent.id),
+    })),
+  });
+  const toolsByAgent = new Map(directoryAgents.map((agent, index) => [agent.id, directoryTools[index].data]));
   const entries: DirectoryItem[] = agents.map((a) => {
     const rt = runtimeOf(a),
       builtin = a.system_key === "mobilework";
@@ -133,7 +144,7 @@ export function TeamSettings({
           : (rt?.status || a.runtime_availability) === "online"
         : workReady
       : hosted ? readiness?.platformReady : (rt?.status || a.runtime_availability) === "online";
-    // Directory should read as "X的 Work 助手", not a raw system title.
+    const teamWork = builtin && !a.owner_id && workspace.kind !== "personal";
     const workOwner =
       builtin && a.owner_id
         ? a.owner_id === user.id
@@ -143,15 +154,21 @@ export function TeamSettings({
     return {
       id: a.id,
       squadCount:squadCount(a.id),
-      name: builtin ? (workOwner ? `${workOwner}的 Work 助手` : "Work") : a.name,
+      name: builtin ? (teamWork ? "团队助手" : workOwner ? `${workOwner}的 Work 助手` : a.name) : a.name,
       avatar: a.avatar_url,
-      description: a.description,
+      description: teamWork ? "" : a.description,
       owner: a.owner_id ? (a.owner_id === user.id ? "我" : ownerName(a.owner_id)) : builtin ? "系统" : ownerName(a.owner_id),
       mine: a.owner_id === user.id,
       first: builtin && a.runtime_id === a.id
         ? "Work 服务"
         : hosted ? "团队云端执行节点" : rt?.custom_name || rt?.name || "未绑定执行端",
-      second: a.model || text("modelDefault"),
+      second: teamWork || hosted ? "平台模型" : a.model || text("modelDefault"),
+      visibility: builtin || workspace.kind === "personal" ? undefined
+        : isWorkspaceShared(a) ? "团队共享" : a.permission_mode === "public_to" ? "指定成员" : "仅自己可用 · 私有",
+      capabilities: builtin || workspace.kind === "personal" ? undefined : [...new Set([
+        ...(a.skills ?? []).filter(skill => skill.enabled !== false).map(skill => skill.name),
+        ...(toolsByAgent.get(a.id) ?? []).filter(tool => tool.enabled === true).map(tool => tool.name),
+      ])],
       status: a.archived_at ? "已归档" : online === undefined ? "状态未知" : online ? "在线" : "离线",
       archived: !!a.archived_at,
       builtin,
@@ -414,6 +431,7 @@ export function TeamSettings({
           {!selected ? (
             <Directory
               kind="智能体"
+              teamAgents={workspace.kind !== "personal"}
               items={[...entries].sort((a,b)=>Number(!!a.builtin)-Number(!!b.builtin))}
               scope={scope}
               onScope={(v) => here(undefined, v)}

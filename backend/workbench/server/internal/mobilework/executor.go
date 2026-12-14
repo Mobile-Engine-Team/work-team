@@ -177,6 +177,20 @@ func privateModelConfigured() (model, base, key string, ok bool) {
 	return
 }
 
+// hostedModelHeaders adds OpenCode Go routing headers when the hosted model
+// points at an OpenCode endpoint. Go rejects chat traffic without a stable
+// x-opencode-session and prefers a non-generic User-Agent.
+func hostedModelHeaders(base string) map[string]string {
+	lower := strings.ToLower(base)
+	if !strings.Contains(lower, "opencode.ai") {
+		return nil
+	}
+	return map[string]string{
+		"x-opencode-session": "work-team-hosted",
+		"User-Agent":         "mobile-coder/work-team-hosted",
+	}
+}
+
 func usePrivateModel() bool {
 	return os.Getenv("WORKBENCH_WORK_USE_PRIVATE_MODEL") == "1"
 }
@@ -513,9 +527,13 @@ func run(ctx context.Context, instructions, input, prompt, model string, full bo
 		config["enabled_providers"] = []string{mobileWorkProvider}
 		config["model"] = mobileWorkProvider + "/" + model
 		config["small_model"] = mobileWorkProvider + "/" + model
+		providerOptions := map[string]any{"baseURL": base, "apiKey": key}
+		if headers := hostedModelHeaders(base); len(headers) > 0 {
+			providerOptions["headers"] = headers
+		}
 		config["provider"] = map[string]any{mobileWorkProvider: map[string]any{
 			"name": "Work", "npm": "@ai-sdk/openai-compatible",
-			"options": map[string]string{"baseURL": base, "apiKey": key},
+			"options": providerOptions,
 			"models":  map[string]any{model: map[string]string{"name": model}},
 		}}
 		execModel = mobileWorkProvider + "/" + model

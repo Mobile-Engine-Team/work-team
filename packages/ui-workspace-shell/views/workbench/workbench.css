@@ -8,7 +8,10 @@
 .mw-module-rail {
   --module-rail-inset: 6px;
   flex: none;
+  align-self: stretch;
   width: var(--module-rail, 68px);
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -48,13 +51,18 @@ html[data-mw-theme="dark"] .mw-module-rail {
   margin-top: auto;
   display: flex;
   justify-content: center;
-  flex-shrink: 0;
+  align-items: center;
+  align-self: stretch;
+  flex: 0 0 auto;
 }
 .mw-module-rail-account > button {
   width: 40px;
+  flex: none;
+  height: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
   gap: 4px;
   min-width: 0;
   padding: 4px 2px;
@@ -65,8 +73,10 @@ html[data-mw-theme="dark"] .mw-module-rail {
   background: var(--mw-row-active-bg);
 }
 .mw-module-rail-account > button > i {
+  flex: none;
   width: 32px;
   height: 32px;
+  aspect-ratio: 1;
   border-radius: 50%;
   display: grid;
   place-items: center;
