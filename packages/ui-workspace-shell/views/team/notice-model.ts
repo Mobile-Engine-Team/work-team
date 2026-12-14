@@ -9,6 +9,8 @@ export type NoticeKind =
   | "message"
   | "task"
   | "agent"
+  | "review"
+  | "blueprint"
   | "deadline"
   | "other";
 
@@ -43,7 +45,6 @@ const ASSIGNMENT_TYPES = new Set([
   "project_handoff",
   "assignee_changed",
   "unassigned",
-  "review_requested",
 ]);
 
 const STATUS_CHANGE_TYPES = new Set([
@@ -78,7 +79,10 @@ export function noticeRelativeTime(value: string) {
 }
 
 export function presentNotice(
-  item: InboxItem,
+  item: Pick<InboxItem,"title"> & {
+    details?: {invitation_id?:string; invitation_status?:string; mentioned?:string|boolean; room_id?:string; project_id?:string} | null;
+    body?:string|null; issue_id?:string|null; type:string; severity:string;
+  },
   room?: { actor: string; preview: string; source: string },
   actor?: string,
 ) {
@@ -95,7 +99,9 @@ export function presentNotice(
     INPUT_NEEDED_TYPES.has(type) ||
     item.severity === "action_required" ||
     /需要输入|等待输入|待确认/.test(`${item.title}${item.body || ""}`);
-  const kind: NoticeKind = invitation
+  const review = type === "review_requested" || type === "review_overdue" || type === "delivery_supplement";
+  const blueprint = type === "blueprint_delivery_missing" || type === "blueprint_cancellation" || type === "blueprint_ready" || type === "blueprint_start_overdue";
+  const kind: NoticeKind = type === "member_departure" && item.issue_id ? "assignment" : review ? "review" : blueprint ? "blueprint" : invitation
     ? "invitation"
     : agentAlert || inputNeeded
       ? "agent"
@@ -117,7 +123,7 @@ export function presentNotice(
         ? AtSign
         : kind === "agent"
           ? AlertTriangle
-          : kind === "assignment" || kind === "task" || kind === "deadline"
+          : ["assignment", "task", "deadline", "review", "blueprint"].includes(kind)
             ? ListTodo
             : kind === "other"
               ? Bell
@@ -136,6 +142,8 @@ export function presentNotice(
     task: "任务动态",
     agent: "执行异常",
     deadline: "截止提醒",
+    review: type === "delivery_supplement" ? "补件确认" : "任务验收",
+    blueprint: type === "blueprint_ready" ? "蓝图就绪待办" : "蓝图门禁",
     other: "团队动态",
   }[kind];
   const source =

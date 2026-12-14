@@ -266,7 +266,10 @@ export function Failure({
   return (
     <div role="alert" className="team-error">
       <strong>{text("failed")}</strong>
-      <span>{message || (error instanceof UserActionError ? error.message : text(hint))}</span>
+      <span>{message || (error instanceof UserActionError ||
+        (error instanceof ApiError && (
+          code === "team_private_agent_runtime_owner" || code === "team_agent_third_party_runtime"
+        )) ? error.message : text(hint))}</span>
       {retry && <Action onClick={retry}>{text("retry")}</Action>}
       <details>
         <summary>{text("diagnostics")}</summary>

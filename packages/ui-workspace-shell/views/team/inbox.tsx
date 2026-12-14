@@ -1,504 +1,193 @@
-import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import {
-  Archive,
-  Check,
-  CheckCheck,
-  Inbox,
-  Mail,
-  RotateCcw,
-} from "lucide-react";
-import type { InboxItem, Workspace } from "@multica/core/types";
-import { InboxItemListSchema } from "@multica/core/api/schemas";
-import { parseWithFallback } from "@multica/core/api/schema";
-import { teamApi, teamServer, text, useTeam, useTeamAction } from "./client";
+import { ArrowUpRight, Check, CheckCheck, Clock, Filter, Inbox, Users } from "lucide-react";
+import { z } from "zod";
+import { request } from "../workbench/api";
+import { actionInboxTarget, useActionInbox, type ActionInboxItem as InboxItem } from "./action-inbox";
+import { teamApi, teamServer, useTeam, useTeamAction } from "./client";
 import { teamFetch } from "./request-transport";
-import {
-  NOTICE_FILTERS,
-  matchesNoticeFilter,
-  noticeBadge,
-  noticeEmptyHint,
-  noticeRelativeTime,
-  presentNotice,
-  type NoticeFilter,
-} from "./notice-model";
+import { presentNotice } from "./notice-model";
+import { TeamMcpConfirmationCard } from "./team-mcp-confirmation";
+import { CollapsibleMessage } from "./collapsible-message";
 import { Failure } from "./ui";
 
-type TeamScope = "all" | string;
+const kinds = [
+  ["all", "全部事项类型"],
+  ["review", "AI 待验收"],
+  ["mcp", "外发审批"],
+  ["mention", "@ 提及与回复"],
+  ["blueprint", "蓝图待办"],
+  ["task", "任务待办"],
+  ["patrol", "Work 巡检提醒"],
+  ["invitation", "协作邀请"],
+] as const;
 
-async function fetchWorkspaceInbox(ws: Workspace, archived: boolean) {
-  const path = archived ? "/api/inbox/archived" : "/api/inbox";
-  const response = await teamFetch(`${teamServer}${path}`, {
-    headers: {
-      "X-Workspace-Slug": ws.slug,
-      "X-Workspace-ID": ws.id,
-      "Content-Type": "application/json",
-    },
-  });
-  if (!response.ok) throw new Error(`inbox ${response.status}`);
-  const items = parseWithFallback(
-    await response.json(),
-    InboxItemListSchema,
-    [] as InboxItem[],
-    { endpoint: `GET ${path}` },
-  );
-  return items.map((item) => ({
-    ...item,
-    workspace_id: item.workspace_id || ws.id,
-  }));
+function actionKind(item:InboxItem) {
+  const type = String(item.type);
+  if (type.startsWith("team_mcp_confirmation")) return "mcp";
+  if (type.startsWith("work_patrol_")) return "patrol";
+  if (item.details?.invitation_id) return "invitation";
+  if (type === "review_requested" || type === "delivery_supplement" || /待验收/.test(item.title)) return "review";
+  if (type.includes("blueprint") || /前置.*就绪/.test(item.title)) return "blueprint";
+  if (presentNotice(item).kind === "mention" || type.includes("reply")) return "mention";
+  return "task";
 }
 
-async function inboxMutation(
-  ws: Workspace,
-  id: string,
-  action: "read" | "unread" | "archive" | "unarchive",
-) {
-  const response = await teamFetch(
-    `${teamServer}/api/inbox/${encodeURIComponent(id)}/${action}`,
-    {
-      method: "POST",
-      headers: {
-        "X-Workspace-Slug": ws.slug,
-        "X-Workspace-ID": ws.id,
-        "Content-Type": "application/json",
-      },
-    },
-  );
-  if (!response.ok) throw new Error(`inbox ${action} ${response.status}`);
-  return response.json().catch(() => null);
-}
+const stamp = new Intl.DateTimeFormat("zh-CN", {
+  month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
+});
+const ok = z.object({ok:z.literal(true)});
 
-async function markWorkspaceAllRead(ws: Workspace) {
-  const response = await teamFetch(`${teamServer}/api/inbox/mark-all-read`, {
-    method: "POST",
-    headers: {
-      "X-Workspace-Slug": ws.slug,
-      "X-Workspace-ID": ws.id,
-      "Content-Type": "application/json",
-    },
-  });
-  if (!response.ok) throw new Error(`mark-all-read ${response.status}`);
-}
-
-function openTarget(item: InboxItem, slug: string) {
-  const d = item.details || {};
-  if (d.invitation_id && d.invitation_status === "pending")
-    return `/team/${slug}?invitation=${encodeURIComponent(d.invitation_id)}`;
-  if (d.invitation_id && d.invitation_status === "accepted")
-    return `/team/${slug}?view=settings&members=1`;
-  if (d.room_id)
-    return (
-      `/team/${slug}?` +
-      new URLSearchParams({
-        view: "rooms",
-        room: d.room_id,
-        ...(d.message_id ? { message: d.message_id } : {}),
-      })
-    );
-  if (item.issue_id)
-    return (
-      `/team/${slug}/issue/${item.issue_id}` +
-      (d.comment_id ? `?comment=${encodeURIComponent(d.comment_id)}` : "")
-    );
-  if (d.project_id)
-    return (
-      `/team/${slug}?` +
-      new URLSearchParams({ view: "projects", project: d.project_id })
-    );
-  return `/team/${slug}?view=inbox`;
-}
-
-export function TeamInbox({
-  onOpen,
-}: {
-  onOpen: (id: string, commentId?: string) => void;
-}) {
-  const { workspace, user } = useTeam();
+export function TeamInbox({onOpen}: {onOpen:(id:string,commentId?:string)=>void}) {
+  const {workspace,user} = useTeam();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [archived, setArchived] = useState(false);
-  const [showAll, setShowAll] = useState(false);
-  const [filter, setFilter] = useState<NoticeFilter>("important");
-  const [teamScope, setTeamScope] = useState<TeamScope>("all");
+  const [processed,setProcessed] = useState(false);
+  const [teamId,setTeamId] = useState("");
+  const [kind,setKind] = useState("all");
+  const [order,setOrder] = useState("newest");
 
   const spaces = useQuery({
-    queryKey: ["team", "workspaces"],
-    queryFn: () => teamApi.listWorkspaces(),
+    queryKey:["team","workspaces"],
+    queryFn:()=>teamApi.listWorkspaces(),
+    refetchInterval:5000,
   });
+  const teams = (spaces.data || []).filter(team=>team.kind!=="personal");
+  const teamById = new Map(teams.map(team=>[team.id,team]));
+  const active = useActionInbox(user.id,teams,false,true);
+  const history = useActionInbox(user.id,teams,true);
+  const selected = teamById.has(teamId) ? teamId : "";
+  const notices = (queries:typeof active) => Array.from(new Map(
+    queries.flatMap(query=>query.isError ? [] : query.data || [])
+      .filter(item=>teamById.has(item.workspace_id))
+      .map(item=>[`${item.workspace_id}:${item.id}`,item]),
+  ).values());
+  const pendingItems = notices(active);
+  const doneItems = notices(history);
+  const currentItems = processed ? doneItems : pendingItems;
+  const count = (items:InboxItem[], ws=selected) =>
+    items.filter(item=>!ws || item.workspace_id===ws).length;
+  const scoped = currentItems.filter(item=>!selected || item.workspace_id===selected);
+  const minDate = order==="day" ? Date.now()-86_400_000 : order==="week" ? Date.now()-604_800_000 : 0;
+  const rows = scoped.filter(item=>(kind==="all" || actionKind(item)===kind) && Date.parse(item.created_at)>=minDate)
+    .sort((a,b)=>order==="oldest" ? Date.parse(a.created_at)-Date.parse(b.created_at) : Date.parse(b.created_at)-Date.parse(a.created_at));
 
-  const teams = useMemo(
-    () => (spaces.data || []).filter((space) => space.kind !== "personal"),
-    [spaces.data],
-  );
-  const allSpaces = useMemo(() => spaces.data || [], [spaces.data]);
-  const spaceById = useMemo(
-    () => new Map(allSpaces.map((space) => [space.id, space])),
-    [allSpaces],
-  );
-
-  const inboxQueryKey = [
-    "team",
-    "inbox-board",
-    user.id,
-    archived,
-    allSpaces.map((space) => space.id).join(","),
-  ] as const;
-
-  const items = useQuery({
-    queryKey: inboxQueryKey,
-    enabled: allSpaces.length > 0,
-    refetchInterval: 5000,
-    queryFn: async () => {
-      const batches = await Promise.all(
-        allSpaces.map(async (space) => {
-          try {
-            return await fetchWorkspaceInbox(space, archived);
-          } catch {
-            return [] as InboxItem[];
-          }
-        }),
-      );
-      return batches
-        .flat()
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    },
-  });
-
-  const action = useTeamAction(
-    async ({
-      id,
-      mode,
-      workspaceId,
-    }: {
-      id: string;
-      mode: "read" | "unread" | "archive" | "restore";
-      workspaceId: string;
-    }) => {
-      const target = spaceById.get(workspaceId);
-      if (!target) throw new Error("workspace missing");
-      const mapped =
-        mode === "restore"
-          ? "unarchive"
-          : mode === "archive"
-            ? "archive"
-            : mode;
-      await inboxMutation(target, id, mapped);
-    },
-  );
-
-  const markAll = useTeamAction(async () => {
-    const targets =
-      teamScope === "all"
-        ? allSpaces
-        : allSpaces.filter((space) => space.id === teamScope);
-    await Promise.all(targets.map((space) => markWorkspaceAllRead(space)));
-  });
-
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["team", "inbox-board"] });
-    void queryClient.invalidateQueries({
-      queryKey: ["team", workspace.id, "inbox"],
-    });
-  };
-
-  const scoped = (items.data || []).filter(
-    (item) => teamScope === "all" || item.workspace_id === teamScope,
-  );
-  const unread = scoped.filter((item) => !item.read);
-  const pool = showAll ? scoped : unread;
-  const rows = pool.filter((item) => {
-    const view = presentNotice(item);
-    return matchesNoticeFilter(view.kind, filter, String(item.type), view.priority);
-  });
-  const filterCount = (id: NoticeFilter) =>
-    pool.filter((item) => {
-      const view = presentNotice(item);
-      return matchesNoticeFilter(view.kind, id, String(item.type), view.priority);
-    }).length;
-  const teamUnread = (id: string) =>
-    (items.data || []).filter((item) => item.workspace_id === id && !item.read)
-      .length;
-
-  const go = (item: InboxItem) => {
-    const target = spaceById.get(item.workspace_id) || workspace;
-    if (!item.read)
-      action.mutate(
-        { id: item.id, mode: "read", workspaceId: item.workspace_id },
-        { onSuccess: refresh },
-      );
-    if (item.issue_id && target.id === workspace.id) {
-      onOpen(item.issue_id, item.details?.comment_id);
-      return;
+  const action = useTeamAction(async ({items,value}: {items:InboxItem[]; value:boolean}) => {
+    const byTeam = new Map<string,string[]>();
+    for (const item of items) {
+      if (!teamById.has(item.workspace_id)) continue;
+      const ids = byTeam.get(item.workspace_id) || [];
+      ids.push(item.id);
+      byTeam.set(item.workspace_id,ids);
     }
-    navigate(openTarget(item, target.slug));
+    for (const [ws,ids] of byTeam) {
+      for (let start=0; start<ids.length; start+=200) {
+        await request(ws,"/inbox-actions",ok,{ids:ids.slice(start,start+200),processed:value},"PUT");
+      }
+    }
+  });
+  const markRead = useTeamAction(async (item:InboxItem) => {
+    const team = teamById.get(item.workspace_id);
+    if (!team) return;
+    const response = await teamFetch(`${teamServer}/api/inbox/${encodeURIComponent(item.id)}/read`, {
+      method:"POST",headers:{"X-Workspace-ID":team.id,"X-Workspace-Slug":team.slug},
+    });
+    if (!response.ok) throw new Error("未能标记为已读");
+  });
+  const go = (item:InboxItem) => {
+    const team = teamById.get(item.workspace_id);
+    if (!team) return;
+    const target = actionInboxTarget(item,team.slug);
+    if (!target) return;
+    if (!item.read) markRead.mutate(item);
+    if (item.type !== "blueprint_cancellation" && !item.details?.room_id && item.issue_id && team.id===workspace.id) {
+      onOpen(item.issue_id,item.details?.comment_id);
+    } else {
+      navigate(target);
+    }
   };
+  const queries = processed ? history : active;
+  const loading = spaces.isPending || queries.some(query=>query.isPending);
+  const error = spaces.error || queries.find(query=>query.error)?.error || action.error || markRead.error;
 
-  const emptyHint = archived
-    ? "暂无已归档消息"
-    : noticeEmptyHint(filter, showAll);
-
-  return (
-    <section className="mw-inbox-page" aria-label="收件箱">
-      <header className="mw-inbox-header">
-        <div>
-          <h1>{text("inbox")}</h1>
-          <p>
-            {unread.length
-              ? `跨团队汇总 · ${unread.length} 条未读待处理`
-              : "跨团队汇总 · 按分类查看全部协作消息"}
-          </p>
-        </div>
-        <div className="mw-inbox-header-actions">
-          <button
-            type="button"
-            className="mw-notice-read-all"
-            disabled={!unread.length || markAll.isPending}
-            onClick={() => markAll.mutate()}
-          >
-            <CheckCheck size={14} />
-            全部已读
-          </button>
-          <button
-            type="button"
-            className={"mw-inbox-archive-toggle" + (archived ? " is-active" : "")}
-            onClick={() => setArchived(!archived)}
-          >
-            {archived ? <RotateCcw size={14} /> : <Archive size={14} />}
-            {text(archived ? "current" : "archived")}
-          </button>
-        </div>
-      </header>
-
-      <div className="mw-inbox-teams" role="tablist" aria-label="团队筛选">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={teamScope === "all"}
-          className={
-            "mw-notice-filter" + (teamScope === "all" ? " is-active" : "")
-          }
-          onClick={() => setTeamScope("all")}
-        >
-          全部团队
-          {(items.data || []).some((item) => !item.read) &&
-            teamScope !== "all" && (
-              <span>
-                {noticeBadge(
-                  (items.data || []).filter((item) => !item.read).length,
-                )}
+  return <section className="mw-inbox-page" aria-label="待我处理">
+    <header className="mw-inbox-header">
+      <div>
+        <span className="mw-inbox-kicker"><Inbox size={14}/>跨团队统一行动收件箱 · 一键直达现场</span>
+        <h1>待我处理</h1>
+        <p>仅汇总 {user.name} 已加入的全部团队中需要你验收、拍板或回复的行动事项；日常进展请前往各团队「最近会话」查看。</p>
+      </div>
+      <button className="mw-inbox-frame-button" disabled={!count(pendingItems) || action.isPending}
+        onClick={()=>action.mutate({items:pendingItems.filter(item=>!selected || item.workspace_id===selected),value:true})}>
+        <CheckCheck size={15}/>全部标为已处理
+      </button>
+    </header>
+    <div className="mw-inbox-controls">
+      <div role="tablist" aria-label="处理状态">
+        <button role="tab" aria-selected={!processed} onClick={()=>setProcessed(false)}>待处理 <b>{count(pendingItems)}</b></button>
+        <button role="tab" aria-selected={processed} onClick={()=>setProcessed(true)}>已处理 <b>{count(doneItems)}</b></button>
+      </div>
+      <div className="mw-inbox-selects">
+        <label><Users size={14}/><select aria-label="团队" value={selected} onChange={event=>setTeamId(event.target.value)}>
+          <option value="">全部团队（{currentItems.length}）</option>
+          {teams.map(team=><option key={team.id} value={team.id}>{team.name}（{count(currentItems,team.id)}）</option>)}
+        </select></label>
+        <label><Filter size={14}/><select aria-label="事项类型" value={kind} onChange={event=>setKind(event.target.value)}>
+          {kinds.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <label><Clock size={14}/><select aria-label="排序和时间范围" value={order} onChange={event=>setOrder(event.target.value)}>
+          <option value="newest">最新优先</option><option value="oldest">最早优先</option>
+          <option value="day">最近 24 小时</option><option value="week">最近 7 天</option>
+        </select></label>
+      </div>
+    </div>
+    <Failure error={error} retry={()=>{
+      void spaces.refetch();
+      for (const query of queries) void query.refetch();
+    }}/>
+    <div className="mw-inbox-list" data-mw-module-scroll>
+      {rows.map(item=>{
+        const d = item.details;
+        const view = presentNotice(item, d?.room_title && d.sender_name ? {
+          source:d.room_title, actor:d.sender_name, preview:d.message_preview || "",
+        } : undefined);
+        const category = actionKind(item);
+        const target = actionInboxTarget(item,teamById.get(item.workspace_id)!.slug);
+        const digest = item.type === "work_patrol_digest";
+        return <article key={`${item.workspace_id}:${item.id}`} data-kind={category} data-digest={digest || undefined} data-unread={!item.read && !processed}>
+          <div className="mw-inbox-item-body">
+            <div className="mw-inbox-item-meta">
+              <b>{teamById.get(item.workspace_id)?.name}</b>
+              <span className="mw-inbox-item-kind"><view.Icon size={13}/>
+                {category==="mention" ? "提及" : category==="mcp" ? "外发审批" : category==="review" ? view.label : category==="patrol" ? "Work 巡检" : view.label}
               </span>
-            )}
-        </button>
-        {teams.map((space) => {
-          const count = teamUnread(space.id);
-          return (
-            <button
-              key={space.id}
-              type="button"
-              role="tab"
-              aria-selected={teamScope === space.id}
-              className={
-                "mw-notice-filter" +
-                (teamScope === space.id ? " is-active" : "")
-              }
-              onClick={() => setTeamScope(space.id)}
-            >
-              {space.name}
-              {count > 0 && teamScope !== space.id && (
-                <span>{noticeBadge(count)}</span>
-              )}
-            </button>
-          );
-        })}
-        {allSpaces
-          .filter((space) => space.kind === "personal")
-          .map((space) => {
-            const count = teamUnread(space.id);
-            return (
-              <button
-                key={space.id}
-                type="button"
-                role="tab"
-                aria-selected={teamScope === space.id}
-                className={
-                  "mw-notice-filter" +
-                  (teamScope === space.id ? " is-active" : "")
-                }
-                onClick={() => setTeamScope(space.id)}
-              >
-                个人办公
-                {count > 0 && teamScope !== space.id && (
-                  <span>{noticeBadge(count)}</span>
-                )}
-              </button>
-            );
-          })}
-      </div>
-
-      <div className="mw-notice-tools mw-inbox-tools">
-        <div role="tablist" aria-label="已读筛选">
-          <button
-            role="tab"
-            aria-selected={!showAll}
-            onClick={() => setShowAll(false)}
-          >
-            未读
-            {unread.length > 0 && <span>{noticeBadge(unread.length)}</span>}
-          </button>
-          <button
-            role="tab"
-            aria-selected={showAll}
-            onClick={() => setShowAll(true)}
-          >
-            全部
-          </button>
-        </div>
-      </div>
-
-      <div className="mw-notice-filters mw-inbox-filters" role="tablist" aria-label="消息分类">
-        {NOTICE_FILTERS.map((entry) => {
-          const count = filterCount(entry.id);
-          return (
-            <button
-              key={entry.id}
-              role="tab"
-              aria-selected={filter === entry.id}
-              className={
-                "mw-notice-filter" + (filter === entry.id ? " is-active" : "")
-              }
-              onClick={() => setFilter(entry.id)}
-            >
-              {entry.label}
-              {count > 0 && filter !== entry.id && (
-                <span>{noticeBadge(count)}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <Failure
-        error={spaces.error || items.error || action.error || markAll.error}
-        retry={() => {
-          void spaces.refetch();
-          void items.refetch();
-        }}
-      />
-
-      <div className="mw-inbox-list mw-notice-list">
-        {rows.map((item) => {
-          const view = presentNotice(item);
-          const team = spaceById.get(item.workspace_id);
-          return (
-            <article
-              key={item.workspace_id + ":" + item.id}
-              className={
-                "mw-notice-item" +
-                (!item.read ? " is-unread" : "") +
-                (view.priority ? " is-priority" : "")
-              }
-            >
-              <button
-                type="button"
-                className="mw-notice-open"
-                onClick={() => go(item)}
-              >
-                <span className={"mw-notice-icon kind-" + view.kind}>
-                  <view.Icon size={17} />
-                </span>
-                <div>
-                  <div className="mw-notice-item-heading">
-                    <strong>{view.title}</strong>
-                    <time
-                      dateTime={item.created_at}
-                      title={new Date(item.created_at).toLocaleString("zh-CN")}
-                    >
-                      {noticeRelativeTime(item.created_at)}
-                    </time>
-                  </div>
-                  {view.summary && <p>{view.summary}</p>}
-                  <small>
-                    {view.label}
-                    {view.source && (
-                      <>
-                        <i />
-                        <span>{view.source}</span>
-                      </>
-                    )}
-                    {team && (
-                      <>
-                        <i />
-                        <span>{team.name}</span>
-                      </>
-                    )}
-                  </small>
-                </div>
-              </button>
-              <div className="mw-inbox-item-actions">
-                <button
-                  type="button"
-                  title={text(item.read ? "markUnread" : "markRead")}
-                  aria-label={text(item.read ? "markUnread" : "markRead")}
-                  disabled={action.isPending}
-                  onClick={() =>
-                    action.mutate(
-                      {
-                        id: item.id,
-                        mode: item.read ? "unread" : "read",
-                        workspaceId: item.workspace_id,
-                      },
-                      { onSuccess: refresh },
-                    )
-                  }
-                >
-                  {item.read ? <Mail size={14} /> : <Check size={14} />}
-                </button>
-                <button
-                  type="button"
-                  title={text(archived ? "restore" : "archive")}
-                  aria-label={text(archived ? "restore" : "archive")}
-                  disabled={action.isPending}
-                  onClick={() =>
-                    action.mutate(
-                      {
-                        id: item.id,
-                        mode: archived ? "restore" : "archive",
-                        workspaceId: item.workspace_id,
-                      },
-                      { onSuccess: refresh },
-                    )
-                  }
-                >
-                  {archived ? <RotateCcw size={14} /> : <Archive size={14} />}
-                </button>
-              </div>
-            </article>
-          );
-        })}
-        {(items.isPending || spaces.isPending) && (
-          <p className="mw-notice-empty" role="status">
-            正在读取收件箱…
-          </p>
-        )}
-        {items.data && !rows.length && (
-          <div className="mw-notice-empty">
-            <span>
-              {showAll || archived ? (
-                <Inbox size={25} />
-              ) : (
-                <CheckCheck size={25} />
-              )}
-            </span>
-            <h3>{emptyHint}</h3>
-            <p>
-              {teamScope === "all"
-                ? "可切换团队或分类，查看其他来源的消息。"
-                : "当前团队在此分类下暂无内容，可切换到全部团队查看。"}
-            </p>
+              {view.source && <span>{view.source}</span>}
+              <time dateTime={item.created_at}>{stamp.format(new Date(item.created_at))}</time>
+              {!item.read && !processed && <i aria-label="未读"/>}
+            </div>
+            <h3>{view.title}</h3>
+            {view.summary && (digest
+              ? <CollapsibleMessage content={view.summary} previewHeight={100} images={false}/>
+              : <p>{view.summary}</p>)}
+            {item.type==="team_mcp_confirmation" && d?.confirmation_id &&
+              <TeamMcpConfirmationCard workspaceId={item.workspace_id} userId={user.id} confirmationId={d.confirmation_id}/>}
           </div>
-        )}
-      </div>
-    </section>
-  );
+          <div className="mw-inbox-item-actions">
+            {item.type!=="team_mcp_confirmation" && <button disabled={action.isPending} onClick={()=>action.mutate({items:[item],value:!processed})}>
+              <Check size={14}/>{processed ? "恢复待处理" : "标为已处理"}
+            </button>}
+            {target && <button className="mw-inbox-go" onClick={()=>go(item)}>直达现场 <ArrowUpRight size={14}/></button>}
+          </div>
+        </article>;
+      })}
+      {loading && !rows.length && <p className="mw-inbox-empty" role="status">正在读取待办事项…</p>}
+      {!loading && !error && !rows.length && <div className="mw-inbox-empty">
+        <Inbox size={30} aria-hidden="true"/>
+        <h3>{processed ? "暂无已处理记录" : "当前没有待处理的行动事项"}</h3>
+        <p>{processed
+          ? "当你完成验收、回复或手动标为已处理后，对应记录会归档在这里方便回看。"
+          : "当前筛选条件下没有匹配的待处理事项，可尝试切换筛选条件。"}</p>
+      </div>}
+    </div>
+  </section>;
 }

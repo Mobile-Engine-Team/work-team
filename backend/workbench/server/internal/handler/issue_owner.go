@@ -35,9 +35,10 @@ func (h *Handler) SetIssueOwner(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "负责人必须是当前空间的成员")
 		return
 	}
-	if _, err := h.DB.Exec(r.Context(),
-		`UPDATE issue SET owner_member_id=$2, updated_at=now() WHERE id=$1 AND workspace_id=$3`,
-		issue.ID, owner, m.WorkspaceID); err != nil {
+	if !h.canReassignIssueOwner(w, r, issue.WorkspaceID, issue.ID) {
+		return
+	}
+	if err := h.setIssueOwnerMemberID(r.Context(), issue.WorkspaceID, issue.ID, uuidToString(owner), m.UserID); err != nil {
 		roomError(w, err)
 		return
 	}
@@ -139,7 +140,7 @@ func (h *Handler) ensureIssueOwnerMemberID(ctx context.Context, workspaceID, iss
 }
 
 // setIssueOwnerMemberID updates owner during issue PATCH when the field is present.
-func (h *Handler) setIssueOwnerMemberID(ctx context.Context, workspaceID, issueID pgtype.UUID, ownerMemberID string) error {
+func (h *Handler) setIssueOwnerMemberID(ctx context.Context, workspaceID, issueID pgtype.UUID, ownerMemberID string, actor pgtype.UUID) error {
 	owner, err := parseUUIDStrict(ownerMemberID)
 	if err != nil {
 		return errBadOwner
@@ -148,8 +149,20 @@ func (h *Handler) setIssueOwnerMemberID(ctx context.Context, workspaceID, issueI
 		return errBadOwner
 	}
 	_, err = h.DB.Exec(ctx,
-		`UPDATE issue SET owner_member_id=$2, updated_at=now() WHERE id=$1 AND workspace_id=$3`,
-		issueID, owner, workspaceID)
+		`WITH old AS (SELECT owner_member_id, title FROM issue WHERE id=$1 AND workspace_id=$3 FOR UPDATE),
+		changed AS (
+			UPDATE issue SET owner_member_id=$2,updated_at=now()
+			FROM old WHERE id=$1 AND workspace_id=$3 AND old.owner_member_id IS DISTINCT FROM $2
+			RETURNING old.owner_member_id AS previous,old.title
+		), audit AS (
+			INSERT INTO comment(workspace_id,issue_id,author_type,author_id,type,content)
+			SELECT $3,$1,'member',$4,'system','任务负责人改派给 ' || coalesce(u.name,'成员')
+			FROM changed JOIN "user" u ON u.id=$2
+		)
+		INSERT INTO inbox_item(workspace_id,recipient_type,recipient_id,type,issue_id,title,body)
+		SELECT $3,'member',previous,'issue_owner_changed',$1,'任务负责人已改派',title
+		FROM changed WHERE previous IS NOT NULL`,
+		issueID, owner, workspaceID, actor)
 	return err
 }
 
@@ -158,3 +171,24 @@ var errBadOwner = errOwnerInvalid{}
 type errOwnerInvalid struct{}
 
 func (errOwnerInvalid) Error() string { return "负责人必须是当前空间的成员" }
+
+func (h *Handler) canReassignIssueOwner(w http.ResponseWriter, r *http.Request, workspaceID, issueID pgtype.UUID) bool {
+	userID := requestUserID(r)
+	actor, _ := h.resolveActor(r, userID, uuidToString(workspaceID))
+	var allowed bool
+	err := h.DB.QueryRow(r.Context(), `SELECT EXISTS(
+		SELECT 1 FROM member m JOIN issue i ON i.id=$2 AND i.workspace_id=m.workspace_id
+		LEFT JOIN project p ON p.workspace_id=m.workspace_id AND p.id=i.project_id
+		WHERE m.workspace_id=$1 AND m.user_id=$3 AND
+		(m.role IN ('owner','admin') OR (p.lead_type='member' AND p.lead_id=m.user_id))
+	)`, workspaceID, issueID, parseUUID(userID)).Scan(&allowed)
+	if err != nil {
+		roomError(w, err)
+		return false
+	}
+	if actor != "member" || !allowed {
+		writeError(w, http.StatusForbidden, "只有项目负责人、团队所有者或管理员可改派任务负责人")
+		return false
+	}
+	return true
+}

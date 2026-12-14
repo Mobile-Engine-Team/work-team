@@ -1,10 +1,12 @@
+import {useActionInbox} from "../team/action-inbox";
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
-  Bell,
+  Briefcase,
   ChevronRight,
-  LayoutGrid,
+  Inbox,
+  Layers,
   Settings,
   UserRound,
   UserRoundCog,
@@ -14,6 +16,7 @@ import { teamApi, useTeamSession } from "../team/client";
 import { rememberTeamRoute } from "./team-route";
 import { readLastWorkspaceSlug } from "../team/last-workspace";
 import type { Workspace } from "@multica/core/types";
+import brandMark from "../../../../desktop/renderer/assets/welcome-brand-mark.svg?inline";
 
 const LAST_TEAM_KEY = "mobilework.lastTeamWorkspaceSlug:";
 
@@ -87,6 +90,7 @@ export function ModuleRail({
     queryKey: ["team", "workspaces"],
     queryFn: () => teamApi.listWorkspaces(),
     enabled: !!uid,
+    refetchInterval: 5000,
   });
 
   useEffect(() => {
@@ -100,17 +104,8 @@ export function ModuleRail({
 
   const resourceBase = teamBase || spaces.data?.find(space => space.kind === "personal")?.slug || "";
 
-  const inbox = useQuery({
-    queryKey: ["team", "rail-inbox", teamTarget?.id || teamBase, uid],
-    queryFn: async () => {
-      if (!teamTarget) return [];
-      // listInbox uses current API workspace header from last TeamScope; prefer explicit fetch when possible
-      return teamApi.listInbox();
-    },
-    enabled: !!uid && mode !== "personal" && !!teamTarget,
-    refetchInterval: 5000,
-  });
-  const unread = inbox.data?.filter((item) => !item.read).length ?? 0;
+  const inbox = useActionInbox(uid, spaces.data || []);
+  const unread = inbox.reduce((total,query)=>total+(query.isError ? 0 : query.data?.length || 0),0);
 
   const active: ModuleId =
     mode === "personal" || view === "personal"
@@ -136,7 +131,7 @@ export function ModuleRail({
     {
       id: "personal",
       label: "个人办公",
-      Icon: UserRound,
+      Icon: Briefcase,
       onClick: () => open("/personal"),
     },
     {
@@ -150,8 +145,8 @@ export function ModuleRail({
     },
     {
       id: "inbox",
-      label: "收件箱",
-      Icon: Bell,
+      label: "待我处理",
+      Icon: Inbox,
       badge: unread,
       onClick: () => {
         if (!teamBase) return;
@@ -160,8 +155,8 @@ export function ModuleRail({
     },
     {
       id: "library",
-      label: "资源",
-      Icon: LayoutGrid,
+      label: "能力库",
+      Icon: Layers,
       onClick: () => {
         if (!resourceBase) return;
         // 先拆个人办公 BrowserView，再跳转；否则遮罩会盖住中间导航。
@@ -179,7 +174,7 @@ export function ModuleRail({
   return (
     <nav className="mw-module-rail" aria-label="产品分区">
       <div className="mw-module-rail-brand" aria-hidden="true">
-        <span>W</span>
+        <img src={brandMark} alt="" width={24} height={24}/>
       </div>
       <div className="mw-module-rail-list">
         {modules.map(({ id, label, Icon, badge, onClick }) => (
@@ -189,12 +184,12 @@ export function ModuleRail({
             className="mw-module-rail-item"
             aria-current={active === id ? "page" : undefined}
             title={label}
-            aria-label={badge ? `${label}，${badge} 条未读` : label}
+            aria-label={badge ? `${label}，${badge} 条待处理` : label}
             disabled={id === "library" ? !resourceBase : (id === "team" || id === "inbox") && !teamTarget}
             onClick={onClick}
           >
             <span className="mw-module-rail-icon">
-              <Icon size={20} strokeWidth={1.75} />
+              <Icon size={19} strokeWidth={1.75} />
               {!!badge && <b>{badge > 99 ? "99+" : badge}</b>}
             </span>
             <span className="mw-module-rail-label">{label}</span>
@@ -211,6 +206,7 @@ export function ModuleRail({
           onClick={() => account.setOpen(!account.open)}
         >
           <i>{account.label.slice(0, 1)}</i>
+          <span className="mw-module-rail-account-label" aria-hidden="true">{account.label}</span>
         </button>
         {account.open && (
           <div className="mw-account-menu">

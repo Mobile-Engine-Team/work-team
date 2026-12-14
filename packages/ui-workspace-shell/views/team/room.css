@@ -278,3 +278,10 @@ body:has(.directory-task-modal) [data-slot="dialog-overlay"]{background:light-da
 .room-mine .room-receipts{display:flex;justify-content:flex-end;width:100%;margin-right:2px}
 .room-mine .room-message-body{display:flex;flex-direction:column;align-items:stretch}
 .room-mine .room-message-payload,.room-mine .room-message-foot{align-self:flex-end}
+
+.room-task-summary-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}

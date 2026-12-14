@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronLeft, FilePenLine, FolderOpen, MessageSquareWarning, MoreVertical, PackageMinus, Play, Plus, Power, Send, Store, Trash2, Undo2 } from "lucide-react";
+import { Check, ChevronLeft, FilePenLine, FolderOpen, Globe2, MessageSquareWarning, MoreVertical, PackageMinus, Play, Plus, Power, Send, Store, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
 import {
@@ -668,12 +668,16 @@ function SkillAvatarTile({
 
 export function SkillsTabContent({
   query,
+  fixedView,
+  marketActions,
   registerCreate,
   openCreate,
   onCreateRequestHandled,
   onDetailOpenChange,
 }: {
   query: string;
+  fixedView?: SkillWorkspaceSubTab;
+  marketActions?: (assetId: string) => ReactNode;
   /** Lets the page header dispatch conversational creation or local upload. */
   registerCreate?: (
     open: (mode?: "create" | "upload") => void,
@@ -692,7 +696,8 @@ export function SkillsTabContent({
   const navigate = useNavigate();
   const workspaceRoot = useActiveWorkspaceRoot();
   const activeWorkspace = useOpenworkStore(selectActiveWorkspace);
-  const [sub, setSub] = useState<SkillWorkspaceSubTab>("market");
+  const [selectedSub, setSub] = useState<SkillWorkspaceSubTab>("market");
+  const sub = fixedView ?? selectedSub;
   const [tagFilter, setTagFilter] = useState("all");
   const [sortMode, setSortMode] = useState<CatalogSortMode>("comprehensive");
   const [createOpen, setCreateOpen] = useState(false);
@@ -772,7 +777,7 @@ export function SkillsTabContent({
     loadMore: loadMoreMarket,
     refetch: refetchMarket,
     error: marketError,
-  } = useSkillAssets();
+  } = useSkillAssets({ enabled: fixedView !== "installed", officialOnly: fixedView === "market" });
 
   useEffect(() => {
     void notifySkillRegistryChanged({ accountId });
@@ -911,23 +916,18 @@ export function SkillsTabContent({
     };
   }, [sub, updateKey]);
 
-  // 市场 tab 的接口错误：Message 提示 + 蓝色「重试」（不污染已安装列表）。
+  // 能力库首屏失败使用页面内重试。有数据时保留分页或刷新失败的提示。
+  const inlineMarketError = fixedView === "market" && skillAssetEntries.length === 0;
   useEffect(() => {
-    if (sub !== "market") {
-      toast.dismiss(MARKET_LOAD_ERROR_TOAST_ID);
-      return;
-    }
-    if (!marketError) {
-      toast.dismiss(MARKET_LOAD_ERROR_TOAST_ID);
-      return;
-    }
+    if (sub !== "market" || !marketError || inlineMarketError) return;
     showAssetLoadRetryToast({
       id: MARKET_LOAD_ERROR_TOAST_ID,
       actionLabel: "技能加载",
       error: marketError,
       onRetry: refetchMarket,
     });
-  }, [sub, marketError, refetchMarket]);
+    return () => toast.dismiss(MARKET_LOAD_ERROR_TOAST_ID);
+  }, [sub, marketError, inlineMarketError, refetchMarket]);
 
   const requiredSystemById = useMemo(
     () => new Map(requiredSystemSkills.map((skill) => [skill.id, skill])),
@@ -1612,8 +1612,8 @@ export function SkillsTabContent({
         </div>
       ) : null}
       {/* 稿：顶栏胶囊底到「技能市场」40px（顶栏已 pb-0）。 */}
-      <div className={`mw-module-px flex flex-1 flex-col pb-8 ${WORKSPACE_SUBHEAD_OFFSET_CLASS}`}>
-        <SubTabs
+      <div className={`mw-module-px flex flex-1 flex-col ${fixedView ? "" : `pb-8 ${WORKSPACE_SUBHEAD_OFFSET_CLASS}`}`}>
+        {!fixedView && <SubTabs
             tabs={[
               {
                 key: "market",
@@ -1633,12 +1633,12 @@ export function SkillsTabContent({
             value={sub}
             onChange={setSub}
             trailing={<CatalogSortToggle value={sortMode} onChange={setSortMode} />}
-          />
-        <div className="shrink-0 pt-6">
+          />}
+        {!fixedView && <div className="shrink-0 pt-6">
           <FilterPills collapsible options={tagOptions} value={tagFilter} onChange={setTagFilter} />
-        </div>
+        </div>}
 
-        <div className="mt-8 flex flex-1 flex-col">
+        <div className={`flex flex-1 flex-col ${fixedView ? "" : "mt-8"}`}>
             {sub === "installed" ? (
               <div className="flex flex-1 flex-col gap-4">
                 {query.trim() && installedFiltered.length > 0 ? (
@@ -1686,6 +1686,11 @@ export function SkillsTabContent({
               </div>
             ) : marketLoading && marketFiltered.length === 0 ? (
               <WorkspacePanelLoading />
+            ) : inlineMarketError && marketError ? (
+              <div className="lib-empty" role="alert">
+                <strong>技能市场加载失败</strong>
+                <button className="lib-primary" onClick={refetchMarket}>重新加载</button>
+              </div>
             ) : (
               <div className="flex flex-1 flex-col gap-4">
                 {query.trim() && marketFiltered.length > 0 ? (
@@ -1694,12 +1699,14 @@ export function SkillsTabContent({
                   </p>
                 ) : null}
                 <MarketGrid
+                  library={fixedView === "market"}
                   skills={marketFiltered}
                   installedIds={overrides}
                   installingId={installingId}
                   pendingSkillIds={pendingSkillIds}
                   onApplyPending={() => applyPendingSkillsNow()}
                   onInstall={installSkill}
+                  marketActions={marketActions}
                   onTry={tryOutMarketSkill}
                   onOpenDetail={openSkillDetail}
                   onError={showMarketError}
@@ -1818,12 +1825,14 @@ function SkillInstallButton({
   tryEnabled = true,
   tryDisabledReason,
   installProgress = null,
+  library = false,
 }: {
   installed: boolean;
   installing: boolean;
   requiredSystem: boolean;
   disabled?: boolean;
   onClick: () => void;
+  library?: boolean;
   /** 安装中的圆环进度，0–1；null 为未知总量。 */
   installProgress?: number | null;
   /** 已安装技能的「试一试」：跳转新建任务并预填技能胶囊。 */
@@ -1882,10 +1891,11 @@ function SkillInstallButton({
         <button
           type="button"
           onClick={() => setTryOpen((open) => !open)}
-          aria-label={t("skills.installed_status")}
-          className="flex size-8 items-center justify-center text-[var(--mw-gray-3)]"
+          aria-label={library ? "个人库已安装" : t("skills.installed_status")}
+          className={library ? "res-outline v4-library-personal-install is-installed" : "flex size-8 items-center justify-center text-[var(--mw-gray-3)]"}
         >
-          <Check className="size-4" strokeWidth={2.5} />
+          <Check className={library ? "size-3" : "size-4"} strokeWidth={2.5} />
+          {library && "个人库已安装"}
         </button>
         {tryOpen && tryPos
           ? createPortal(
@@ -1924,9 +1934,9 @@ function SkillInstallButton({
       type="button"
       disabled={disabled || showInstalled}
       onClick={onClick}
-      aria-label={installing ? t("skills.downloading") : installed ? t("skills.installed_status") : t("skills.install")}
+      aria-label={library ? (installing ? "正在安装" : "安装到个人库") : installing ? t("skills.downloading") : installed ? t("skills.installed_status") : t("skills.install")}
       className={
-        "flex size-8 shrink-0 items-center justify-center transition-colors disabled:cursor-default " +
+        library ? "res-outline v4-library-personal-install" : "flex size-8 shrink-0 items-center justify-center transition-colors disabled:cursor-default " +
         (showInstalled
           ? "text-[var(--mw-gray-3)] disabled:opacity-100"
           : "text-[var(--mw-gray-3)] disabled:opacity-60 hover:text-[var(--mw-brand)]")
@@ -1937,8 +1947,9 @@ function SkillInstallButton({
       ) : showInstalled ? (
         <Check className="size-4" strokeWidth={2.5} />
       ) : (
-        <Plus className="size-4" strokeWidth={2.5} />
+        <Plus className={library ? "size-3" : "size-4"} strokeWidth={2.5} />
       )}
+      {library && (installing ? "正在安装" : "安装到个人库")}
     </button>
   );
 }
@@ -2201,6 +2212,7 @@ function InstalledSkillCard({
 }
 
 function MarketSkillCard({
+  library,
   skill,
   installed,
   installing,
@@ -2210,10 +2222,12 @@ function MarketSkillCard({
   onApplyPending,
   tryEnabled,
   onInstall,
+  marketActions,
   onTry,
   onOpenDetail,
   onError,
 }: {
+  library: boolean;
   skill: SkillEntry;
   installed: boolean;
   installing: boolean;
@@ -2224,6 +2238,7 @@ function MarketSkillCard({
   onApplyPending?: () => void | Promise<void>;
   tryEnabled?: boolean;
   onInstall: (skill: SkillEntry) => void | Promise<void>;
+  marketActions?: (assetId: string) => ReactNode;
   onTry: (skill: SkillEntry) => void;
   /** 市场卡片点击进入详情页（仅资产平台条目有 assetId 时可用，已安装/未安装均可）。 */
   onOpenDetail?: (skill: SkillEntry) => void;
@@ -2232,6 +2247,21 @@ function MarketSkillCard({
   // 已安装/未安装的市场卡片都可以点开详情页（数据来自资产详情接口）。
   const clickable = Boolean(onOpenDetail && skill.assetId);
   const download = useAssetDownloadStore((state) => selectAssetDownload(state.downloads, skill.id));
+  const personalInstall = <SkillInstallButton
+    installed={installed}
+    installing={installing}
+    requiredSystem={requiredSystem}
+    disabled={busy && (!installed || requiredSystem)}
+    onClick={() => {
+      if (busy || (installed && !requiredSystem)) return;
+      runSkillAction(() => Promise.resolve(onInstall(skill)), onError);
+    }}
+    onTry={() => onTry(skill)}
+    tryEnabled={tryEnabled && !pending}
+    tryDisabledReason={pending ? t("skill.pending_hint") : undefined}
+    installProgress={installing ? skillCardInstallProgress(download ?? undefined) : null}
+    library={library}
+  />;
   return (
     <div
       {...(clickable
@@ -2240,7 +2270,7 @@ function MarketSkillCard({
             tabIndex: 0,
             onClick: () => onOpenDetail?.(skill),
             onKeyDown: (event: ReactKeyboardEvent) => {
-              if (event.key === "Enter" || event.key === " ") {
+              if (event.currentTarget === event.target && (event.key === "Enter" || event.key === " ")) {
                 event.preventDefault();
                 onOpenDetail?.(skill);
               }
@@ -2248,7 +2278,7 @@ function MarketSkillCard({
           }
         : {})}
       className={
-        `${MARKET_ASSET_CARD_FRAME_CLASS} bg-[var(--mw-workspace-card)]` +
+        (library ? "v4-library-market-skill" : `${MARKET_ASSET_CARD_FRAME_CLASS} bg-[var(--mw-workspace-card)]`) +
         (clickable ? ` cursor-pointer ${WORKSPACE_CATALOG_CARD_HOVER_CLASS}` : "")
       }
     >
@@ -2257,45 +2287,45 @@ function MarketSkillCard({
         actions={
           <div className="flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
             {pending ? <PendingConfigBadge kind="skill" onApplyNow={onApplyPending} /> : null}
-            <SkillInstallButton
-              installed={installed}
-              installing={installing}
-              requiredSystem={requiredSystem}
-              disabled={busy && (!installed || requiredSystem)}
-              onClick={() => {
-                if (busy || (installed && !requiredSystem)) return;
-                runSkillAction(() => Promise.resolve(onInstall(skill)), onError);
-              }}
-              onTry={() => onTry(skill)}
-              // 未生效的技能「试一试」会预填 `[skill x]` 胶囊，而它还没被引擎拾取 → 置灰禁用。
-              tryEnabled={tryEnabled && !pending}
-              tryDisabledReason={pending ? t("skill.pending_hint") : undefined}
-              installProgress={installing ? skillCardInstallProgress(download ?? undefined) : null}
-            />
+            {!library && personalInstall}
           </div>
         }
       />
-      <MarketAssetStatsFooter
+      {library ? <div className="v4-library-market-destinations">
+        <p><Globe2 size={13} aria-hidden/>标准技能模板 · 不包含任何账号密钥或团队私有数据</p>
+        <div onClick={event => event.stopPropagation()}>
+          {skill.assetId && marketActions && <div className="v4-library-market-destination">
+            <span>安装到当前团队</span>{marketActions(skill.assetId)}
+          </div>}
+          <div className="v4-library-market-destination"><span>安装到个人办公</span>{personalInstall}</div>
+        </div>
+      </div> : <MarketAssetStatsFooter
         businessTypeName={skill.businessTypeName}
         usageCount={skill.usageCount}
         downloadCount={skill.downloadCount}
         sourceChannel={skill.sourceChannel}
-      />
+      />}
+      {!library && skill.assetId && marketActions && <div className="v4-library-market-actions" onClick={event => event.stopPropagation()}>
+        {marketActions(skill.assetId)}
+      </div>}
     </div>
   );
 }
 
 function MarketGrid({
+  library,
   skills,
   installedIds,
   installingId,
   pendingSkillIds,
   onApplyPending,
   onInstall,
+  marketActions,
   onTry,
   onOpenDetail,
   onError,
 }: {
+  library: boolean;
   skills: SkillEntry[];
   installedIds: SkillOverrides;
   installingId: string | null;
@@ -2303,6 +2333,7 @@ function MarketGrid({
   pendingSkillIds: ReadonlySet<string>;
   onApplyPending: () => void | Promise<void>;
   onInstall: (skill: SkillEntry) => void | Promise<void>;
+  marketActions?: (assetId: string) => ReactNode;
   onTry: (skill: SkillEntry) => void;
   onOpenDetail?: (skill: SkillEntry) => void;
   onError: (message: string) => void;
@@ -2310,36 +2341,35 @@ function MarketGrid({
   if (skills.length === 0) {
     return <SkillsEmptyState text="当下分类没有匹配的技能" />;
   }
-  // 大列表（搜索清空后可能上千条）走虚拟化：只挂载视口±overscan 行，
-  // React 渲染量与每卡图标 IPC 都只发生在可见范围。
-  return (
-    <VirtualCardGrid
-      items={skills}
-      renderItem={(s) => {
-        const installed = isMarketplaceSkillInstalled(s, installedIds);
-        const installing = installingId === s.id;
-        const busy = installingId !== null;
-        const requiredSystem = s.requiredAtStartup === true;
-        const pending = isPendingSkill(s, pendingSkillIds);
-        return (
-          <MarketSkillCard
-            skill={s}
-            installed={installed}
-            installing={installing}
-            busy={busy}
-            requiredSystem={requiredSystem}
-            pending={pending}
-            onApplyPending={onApplyPending}
-            tryEnabled={isMarketplaceSkillTryEnabled(s, installedIds)}
-            onInstall={onInstall}
-            onTry={onTry}
-            onOpenDetail={onOpenDetail}
-            onError={onError}
-          />
-        );
-      }}
-    />
-  );
+  const renderItem = (s: SkillEntry) => {
+    const installed = isMarketplaceSkillInstalled(s, installedIds);
+    const installing = installingId === s.id;
+    const busy = installingId !== null;
+    const requiredSystem = s.requiredAtStartup === true;
+    const pending = isPendingSkill(s, pendingSkillIds);
+    return (
+      <MarketSkillCard
+        key={s.id}
+        library={library}
+        skill={s}
+        installed={installed}
+        installing={installing}
+        busy={busy}
+        requiredSystem={requiredSystem}
+        pending={pending}
+        onApplyPending={onApplyPending}
+        tryEnabled={isMarketplaceSkillTryEnabled(s, installedIds)}
+        onInstall={onInstall}
+        marketActions={marketActions}
+        onTry={onTry}
+        onOpenDetail={onOpenDetail}
+        onError={onError}
+      />
+    );
+  };
+  // 能力库卡片包含双安装入口，随内容和窗口宽度自然增高。
+  if (library) return <CardGrid>{skills.map(renderItem)}</CardGrid>;
+  return <VirtualCardGrid items={skills} renderItem={renderItem} />;
 }
 
 /** 详情页字段行：5px 品牌点 + 字段名，值换行展示（高保真 161:12572：label/value 14px，行距 8/16）。 */

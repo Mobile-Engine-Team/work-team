@@ -710,6 +710,8 @@ export interface CreateAgentRequest {
   template?: string;
   /** Workspace skill IDs attached atomically with the agent row. */
   skill_ids?: string[];
+  /** Workspace MCP instances attached atomically when creating a hosted agent. */
+  mcp_server_ids?: string[];
 }
 
 export interface AgentBuilderSession {

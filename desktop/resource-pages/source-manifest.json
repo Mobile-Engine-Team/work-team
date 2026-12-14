@@ -50,5 +50,12 @@
     "experts/workspace-ui.tsx": "607e6f7b502a99331e8a83992f461e19e918dfa665f7d43b20ceb299c7184b2d",
     "skills/create-skill-modal.tsx": "50c252024b1c847bfd5d7ce11d938e8d304f81bef1c4ef9c1030355a51199897",
     "skills/edit-skill-modal.tsx": "35a9a9674d383c4a5b62eab95dad81e6da3fdd44375fa81aa0c38f7fac291101"
+  },
+  "desktopOverrides": {
+    "connectors/use-connector-assets.ts": "c3d968b682085553ca915238ded6ef21caf8d5654ffb1c62f1316306d5dba604",
+    "experts/tabs-connectors.tsx": "dac2c8c082093eb2f1ea0fcaca2fcd2663cc98ab1baf8dea66028b5b3ea290e3",
+    "experts/tabs-skills.tsx": "598f6f18c430981319a3a942324d64f2fad4d8045609a377f3fdd2e8f7af90b3",
+    "experts/workspace-ui.tsx": "d06899cbe56a2906e2203edb427ed530c0665e3562a782cb113c8ad3784b7b11",
+    "experts/use-skill-assets.ts": "9eb6850114e75ee6fbd722926efc71edbf1e1a7152115c18277b1e0286db6ae1"
   }
 }

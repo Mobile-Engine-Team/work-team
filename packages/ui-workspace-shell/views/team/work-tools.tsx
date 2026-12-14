@@ -4,8 +4,8 @@ import { ChevronDown, Plus, Sparkles, X, Send } from "../icons";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
-import { useMutation } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ArrowUpRight, Bot, ClipboardList, Folder, KeyRound, Layers, Lightbulb, ListTodo, Lock, MessageSquare, MessageSquareText, MessagesSquare, Paperclip, Search, ShieldAlert, Undo2, UserRound } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, ArrowUpRight, Bot, Cloud, CornerDownLeft, FileText, SlidersHorizontal, ClipboardList, Folder, KeyRound, Layers, Lightbulb, ListTodo, Lock, MessageSquare, MessageSquareText, MessagesSquare, Paperclip, Search, ShieldAlert, UserRound } from "lucide-react";
 import { readAttachment } from "../workbench/composer-files";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { AnswerMarkdown } from "../workbench/answer-markdown";
@@ -27,8 +27,14 @@ import {
   sidechatSuggestions,
   type SidechatAction,
   type SidechatActionId,
-  type SidechatKind,
-} from "./sidechat-demo";
+} from "./sidechat-actions";
+
+const sideSourceSchema = z.array(z.object({id:z.string(),title:z.string()})).nullish();
+const sourceRoomSchema = z.array(z.object({id:z.string(),title:z.string(),kind:z.string()}));
+const configPrompts = [
+  "帮我优化这个智能体的指令规范与验收边界",
+  "结合群聊对齐结论优化指令与验收边界",
+] as const;
 
 const SIDE_CHIP_ICONS = [MessageSquareText, ClipboardList, ListTodo, Lightbulb] as const;
 
@@ -40,6 +46,7 @@ type SideMessage = {
   result?: Result;
   draft?: string;
   actions?: SidechatAction[];
+  sources?: z.infer<typeof sideSourceSchema>;
 };
 
 export function SidePanel({
@@ -48,25 +55,29 @@ export function SidePanel({
   handoff,
   embedded=false,
   issue,
+  taskContext,
   context,
   kind,
   id,
   close,
-  onAction,
+  onDraftBlueprint,
+  configDraft,
 }: {
   ws: string;
   firstPrompt?:string;
   handoff?: { text: string };
   embedded?:boolean;
   issue?: { identifier: string; title: string };
+  taskContext?: { projectId?: string; projectTitle?: string; hasBackground: boolean };
   context?: { label?: string; title: string; detail?: string };
-  kind: SidechatKind | string;
+  kind: string;
   id: string;
   close: () => void;
-  onAction?: (action: SidechatActionId, payload?: { draft?: string }) => boolean | void;
+  onDraftBlueprint?: (prompt:string) => void;
+  configDraft?: (draft:string) => void;
 }) {
   const queryClient = useQueryClient();
-  const {workspace} = useTeam();
+  const {workspace,user} = useTeam();
   const navigate = useNavigate();
   const openEvidence=(e:Evidence)=>{
     const destination=evidenceDestination(e);
@@ -78,8 +89,17 @@ export function SidePanel({
   const [fileError,setFileError]=useState("");
   const [project,setProject]=useState(""), [permission,setPermission]=useState("default");
   const [toast,setToast]=useState("");
-  const projects=useTeamQuery(["projects"],()=>teamApi.listProjects());
-  const chatKind = (kind || "room") as SidechatKind;
+  const config = !!configDraft;
+  const blueprint = kind === "blueprint";
+  const focused = config || blueprint;
+  const task = !!issue && !!taskContext;
+  const showScope = !focused && !task;
+  const canCiteRoom = focused || kind === "issue" || kind === "archived-issue" || kind === "room";
+  const [chooseRoom, setChooseRoom] = useState(false);
+  const [roomId, setRoomId] = useState("");
+  const rooms = useTeamQuery(["side-work-source-rooms",user.id],()=>request(ws,"/rooms",sourceRoomSchema),canCiteRoom && chooseRoom);
+  const projects=useTeamQuery(["projects"],()=>teamApi.listProjects(),showScope);
+  const chatKind = kind || "room";
   const suggestions = sidechatSuggestions(chatKind);
   const pickFiles=(added: File[])=>{
     if(files.length+added.length>4) {setFileError("每条消息最多四个附件");return;}
@@ -93,15 +113,22 @@ export function SidePanel({
   };
   const [prompt, setPrompt] = useState(""),
     [messages, setMessages] = useState<SideMessage[]>([]);
+  const path = "/side-work?" + new URLSearchParams({kind,id});
+  const recordKey = ["team",ws,user.id,"side-work",kind,id];
+  const saved = useQuery({
+    queryKey:recordKey,
+    queryFn:()=>request(ws,path,z.array(z.object({question:z.string(),answer:z.string(),result:ResultSchema.nullish(),privateSources:sideSourceSchema}))),
+    gcTime:0,
+    refetchOnWindowFocus:false,
+  });
+  const [confirmation,setConfirmation] = useState<{action:SidechatActionId;draft:string;sources?:z.infer<typeof sideSourceSchema>}>();
   const workName = "Work";
   const activeRequest=useRef<AbortController | null>(null);
   useEffect(()=>()=>{activeRequest.current?.abort();},[]);
   useEffect(()=>{ if(!toast) return; const t=setTimeout(()=>setToast(""),3200); return ()=>clearTimeout(t); },[toast]);
   const runAction=(action: SidechatActionId, payload?: { draft?: string })=>{
-    if (onAction?.(action, payload) === true) {
-      if (action === "fill-comment" || action === "fill-reply") setToast(action === "fill-comment" ? "已填入左侧评论框，核对修改后再发送" : "已填入左侧输入框，核对修改后再发送");
-      if (action === "undo-blueprint") setToast("已撤销本次 AI 调整");
-      if (action === "publish-blueprint") setToast("已打开变更预览");
+    if (action === "fill-config" && payload?.draft) {
+      configDraft?.(payload.draft);
       return;
     }
     if (action === "fill-comment" && payload?.draft) {
@@ -114,9 +141,25 @@ export function SidePanel({
       setToast("已填入左侧输入框，核对修改后再发送");
     }
   };
-  // Sidechat is read-only to the server transcript; local write-back only goes through explicit actions.
+  const turnActions = (answer:string,result?:Result) => {
+    const draft = (result?.markdown || answer).trim();
+    const actions:SidechatAction[] = draft && config
+      ? [{id:"fill-config",label:"填入配置草稿"}]
+      : draft && (chatKind==="room" || chatKind==="agent-chat")
+      ? [{id:"fill-reply",label:"填入左侧输入框"}]
+      : draft && chatKind==="issue" ? [{id:"fill-comment",label:"填入左侧评论框"}] : [];
+    return {draft,actions};
+  };
+  useEffect(()=>{
+    if (!saved.data || messages.length) return;
+    setMessages(saved.data.map(turn=>({
+      q:turn.question,a:turn.answer,files:[],result:turn.result ?? undefined,sources:turn.privateSources,
+      ...turnActions(turn.answer,turn.result ?? undefined),
+    })));
+  },[saved.data]);
+
   const send = useMutation({mutationFn:async (seed?:string) => {
-    if(activeRequest.current)return;
+    if(activeRequest.current || !saved.isSuccess || (chooseRoom && !roomId))return;
     const controller=new AbortController();activeRequest.current=controller;
     const submitted=seed ?? prompt;
     const pendingFiles=[...files];
@@ -125,21 +168,20 @@ export function SidePanel({
       setMessages((previous) => [...previous, { q: question, a: "", files: pendingFiles, pending: true }]);
       const inputs=await Promise.all(pendingFiles.map(file=>readAttachment(file,file.name)));
       if(controller.signal.aborted)return;
-      const response = await request(ws,"/side-work",z.object({answer:z.string(),result:ResultSchema.optional()}),
-        {kind,id,prompt:submitted,project_id:project,permission,files:inputs,history:messages.slice(-128).map(({q,a})=>({question:q,answer:Array.from(a).slice(-64000).join("")}))},"POST",controller.signal);
+      const response = await request(ws,"/side-work",z.object({answer:z.string(),result:ResultSchema.optional(),privateSources:sideSourceSchema}),
+        {kind,id,prompt:submitted,project_id:taskContext?.projectId ?? project,permission,files:inputs,persist:true,source_room_id:roomId},"POST",controller.signal);
       const answer=response.answer;
       const result=response.result;
-      const draft=(result?.dynamic?.plan ? result.markdown || "" : result?.markdown || answer).trim();
-      const actions:SidechatAction[]=!draft ? [] : chatKind==="room" || chatKind==="agent-chat" ? [{id:"fill-reply",label:"填入左侧输入框"}] : chatKind==="issue" || chatKind==="archived-issue" ? [{id:"fill-comment",label:"填入左侧评论框"}] : [];
+      const {draft,actions} = turnActions(answer,result);
       void queryClient.invalidateQueries({predicate:query=>query.queryKey.includes(ws)});
 
       if(controller.signal.aborted)return;
-      setPrompt("");setFiles([]);setFileError("");
+      setPrompt("");setFiles([]);setFileError("");setRoomId("");setChooseRoom(false);
       setMessages((previous) => {
         const next = [...previous];
         let last = -1;
         for (let i = next.length - 1; i >= 0; i--) if (next[i].pending && next[i].q === question) { last = i; break; }
-        const row = { q: question, a: answer, files: pendingFiles, draft, actions, result };
+        const row = { q: question, a: answer, files: pendingFiles, draft, actions, result, sources:response.privateSources };
         if (last >= 0) next[last] = row;
         else next.push(row);
         return next;
@@ -156,23 +198,66 @@ export function SidePanel({
       throw error;
     } finally {if(activeRequest.current===controller)activeRequest.current=null;}
   }});
-  useEffect(()=>{if(firstPrompt && !seeded.current){seeded.current=true;send.mutate(firstPrompt)}},[firstPrompt,send.mutate]);
+  useEffect(()=>{if(saved.isSuccess && firstPrompt && !seeded.current){seeded.current=true;send.mutate(firstPrompt)}},[firstPrompt,send.mutate,saved.isSuccess]);
   useEffect(()=>{
-    if (!handoff || lastHandoff.current === handoff || send.isPending) return;
+    if (!saved.isSuccess || !handoff || lastHandoff.current === handoff || send.isPending) return;
     lastHandoff.current=handoff;
     if (handoff.text) {setPrompt(handoff.text);send.mutate(handoff.text);}
-  },[handoff,send.isPending,send.mutate]);
+  },[handoff,send.isPending,send.mutate,saved.isSuccess]);
   useEffect(()=>{history.current?.scrollTo({top:history.current.scrollHeight});},[messages.length, toast]);
   return (
-    <aside className={"v3-side-chat"+(embedded?" v3-side-chat-embedded":"")} role={embedded?undefined:"dialog"} aria-label="伴随助手" onKeyDown={e=>{if(e.key==="Escape" && !e.defaultPrevented){e.stopPropagation();close();}}}>
+    <aside className={"v3-side-chat"+(embedded?" v3-side-chat-embedded":"")+(focused || task?" v4-config-sidechat":"")+(task?" v4-task-sidechat":"")} role={embedded?undefined:"dialog"} aria-label="伴随助手" onKeyDown={e=>{if(e.key==="Escape" && !e.defaultPrevented){e.stopPropagation();close();}}}>
       <header className="v3-side-chat-header">
-        <h3><Sparkles size={15} aria-hidden="true"/>伴随助手</h3>
+        {focused || task ? <div className="v4-config-sidechat-title">
+          <span><Cloud size={13}/> AI 伴随助手 · 仅你可见</span>
+          <h3 title={task ? `${issue.identifier} ${issue.title}` : undefined}>
+            {task ? `${issue.identifier} ${issue.title}` : `${context?.title} · ${blueprint ? "蓝图规划" : "配置助手"}`}
+          </h3>
+          <p>仅对当前登录的你本人可见 · 关闭或刷新后记录自动保留 · 不混入左侧最近会话</p>
+        </div> : <h3><Sparkles size={15} aria-hidden="true"/>伴随助手</h3>}
         <div className="v3-side-chat-header-actions">
-          <button type="button" disabled={!messages.length || send.isPending} onClick={()=>{setMessages([]);setPrompt("");setToast("");}}>清空</button>
           <button type="button" aria-label="关闭伴随助手" onClick={close}><X size={17}/></button>
         </div>
       </header>
+      {task && <div className="v4-config-sidechat-focus v4-task-sidechat-focus">
+        <strong><FileText size={13}/>当前焦点：任务 {issue.identifier}</strong>
+        <span><Lock size={11}/>仅 {user.name} 可见</span>
+        <div>
+          <small>当前任务 {issue.identifier}</small>
+          {taskContext.hasBackground && <small>立项背景摘要</small>}
+          {taskContext.projectTitle && <small>项目：{taskContext.projectTitle}</small>}
+        </div>
+      </div>}
+      {focused && <div className="v4-config-sidechat-focus">
+        <strong><SlidersHorizontal size={13}/>当前焦点：{blueprint ? "施工蓝图" : "智能体配置"} · {context?.title}</strong>
+        <span><Lock size={11}/>仅 {user.name} 可见</span>
+        <small>{blueprint ? "项目" : "配置对象"}：{context?.title}</small>
+        {blueprint && context?.detail && <small>{context?.detail}</small>}
+      </div>}
       <div className="v3-side-messages" ref={history} aria-live="polite">
+        {saved.isPending && <p role="status">正在读取私人对话…</p>}
+        <Failure error={saved.error} retry={()=>void saved.refetch()}/>
+      {(focused || task) && saved.isSuccess && !messages.length && <div className="v4-config-sidechat-empty">
+        <Layers size={22}/>
+        <strong>已就绪，围绕当前对象随时提问</strong>
+        <p>你在本页与助手的交流仅自己可见。助手给出建议，由你确认回填。</p>
+        {task && suggestions.map(({label,prompt})=><button key={label} type="button"
+          disabled={send.isPending || (chooseRoom && !roomId)} onClick={()=>send.mutate(prompt)}>
+          {label}<CornerDownLeft size={14}/>
+        </button>)}
+        {blueprint && <>
+          {onDraftBlueprint && <button type="button" disabled={send.isPending} onClick={()=>onDraftBlueprint("补充一个验收与验证任务，并说明节点的交付要求。")}>
+            补充验收与验证节点<CornerDownLeft size={14}/></button>}
+          <button type="button" disabled={send.isPending} onClick={()=>send.mutate("检查当前蓝图依赖是否存在缺件风险。")}>
+            检查当前蓝图是否存在缺件风险<CornerDownLeft size={14}/></button>
+          {onDraftBlueprint && <button type="button" disabled={send.isPending} onClick={()=>onDraftBlueprint("优化并行依赖与角色分工，保留已开始的任务。")}>
+            优化并行依赖与角色分配<CornerDownLeft size={14}/></button>}
+        </>}
+        {config && configPrompts.map((value,index)=><button key={value} type="button" disabled={send.isPending} onClick={()=>{
+          if (index === 0) send.mutate(value);
+          else { setPrompt(value); setChooseRoom(true); }
+        }}>{value}<CornerDownLeft size={14}/></button>)}
+      </div>}
       {messages.map((m, i) => (
         <article key={i}>
           <div className="v3-side-turn v3-side-turn-user">
@@ -193,9 +278,8 @@ export function SidePanel({
 
                 {!!m.actions?.length && <div className="v3-side-action-row">
                   {m.actions.map(action=>(
-                    <button key={action.id} type="button" className={action.tone==="primary"?"v3-side-action primary":"v3-side-action"}
-                      onClick={()=>runAction(action.id,{draft:m.draft})}>
-                      {action.id==="undo-blueprint" && <Undo2 size={14}/>}
+                    <button key={action.id} type="button" className="v3-side-action"
+                      onClick={()=>{if (m.draft) setConfirmation({action:action.id,draft:m.draft,sources:m.sources});}}>
                       {action.label}
                     </button>
                   ))}
@@ -206,9 +290,34 @@ export function SidePanel({
         </article>
       ))}
       </div>
+      {confirmation && <Modal title="确认回填内容" onClose={()=>setConfirmation(undefined)}>
+        <p>来源为此对象的私密 Work 对话{config ? "。保存配置后，有权访问该配置的成员可以阅读。" : "。发送后，目标会话或任务的成员可以阅读。"}</p>
+        {!!confirmation.sources?.length && <p className="v4-config-private-source"><Lock size={14}/>
+          <strong>引用私密群聊：{confirmation.sources.map(source=>source.title).join("、")}</strong>
+          请核对并保留可公开的内容。
+        </p>}
+        <Textarea aria-label="可公开内容" value={confirmation.draft}
+          onChange={event=>setConfirmation({...confirmation,draft:event.target.value})}/>
+        <div className="team-actions">
+          <Action onClick={()=>setConfirmation(undefined)}>取消</Action>
+          <Action primary disabled={!confirmation.draft.trim()} onClick={()=>{
+            runAction(confirmation.action,{draft:confirmation.draft});
+            setConfirmation(undefined);
+          }}>确认填入草稿</Action>
+        </div>
+      </Modal>}
       {toast && <div className="v3-side-toast" role="status">{toast}</div>}
       <div className="v3-side-input">
-        {!messages.length && !!suggestions.length && (
+        {canCiteRoom && chooseRoom && <label className="v4-config-room-choice">引用群聊资料
+          <select aria-label="引用群聊资料" value={roomId} disabled={send.isPending} onChange={event=>setRoomId(event.target.value)}>
+            <option value="">选择本人已加入的群聊</option>
+            {rooms.data?.filter(room=>room.kind==="group").map(room=><option key={room.id} value={room.id}>{room.title}</option>)}
+          </select>
+          <button type="button" disabled={send.isPending} onClick={()=>{setRoomId("");setChooseRoom(false);}}>取消引用</button>
+        </label>}
+        {onDraftBlueprint && !chooseRoom && !!prompt.trim() && <button type="button" className="v3-side-action"
+          disabled={send.isPending} onClick={()=>onDraftBlueprint(prompt.trim())}>生成蓝图草案变更</button>}
+        {!focused && !task && !messages.length && !!suggestions.length && (
           <section className="mw-prompt-chips v3-side-prompt-chips" aria-label="示例指令">
             <div className="mw-prompt-chips-row" role="list">
               {suggestions.map((tip, index)=>{
@@ -235,8 +344,8 @@ export function SidePanel({
           {files.length>0 && <div className="v3-side-files">{files.map((file,index)=>
             <button key={index} className="v3-side-file" disabled={send.isPending} aria-label={"移除 "+file.name}
               onClick={()=>{setFiles(previous=>previous.filter((_,i)=>i!==index));setFileError("");}}><Paperclip size={13}/>{file.name}<X size={12}/></button>)}</div>}
-          <Textarea aria-label="伴随助手消息" value={prompt} disabled={send.isPending}
-            placeholder="围绕当前对象提问或下达调整指令" maxLength={8000}
+          <Textarea aria-label="伴随助手消息" value={prompt} disabled={send.isPending} rows={task ? 1 : undefined}
+            placeholder={focused || task ? "向团队助手提问（仅你可见）…" : "围绕当前对象提问或下达调整指令"} maxLength={8000}
             onChange={e=>setPrompt(e.target.value)}
             onKeyDown={e=>{
               if(e.key==="Enter" && !e.shiftKey && !e.nativeEvent.isComposing){
@@ -246,10 +355,12 @@ export function SidePanel({
           <ConversationTools className="v3-side-actions">
             <input type="file" ref={upload} multiple hidden aria-label="选择临时附件"
               onChange={e=>{pickFiles(Array.from(e.target.files||[]));e.target.value="";}}/>
-            <button aria-label="添加附件" disabled={send.isPending} onClick={()=>upload.current?.click()}><Plus size={18}/></button>
-            <button className="v3-side-send" aria-label="发送" disabled={(!prompt.trim()&&!files.length)||send.isPending} onClick={()=>send.mutate(undefined)}><Send size={16}/></button>
+            {!focused && <button aria-label="添加附件" disabled={send.isPending} onClick={()=>upload.current?.click()}><Plus size={18}/></button>}
+            {canCiteRoom && !chooseRoom && <button type="button" aria-label="引用群聊资料" title="引用群聊资料"
+              disabled={send.isPending} onClick={()=>setChooseRoom(true)}><MessageSquareText size={16}/></button>}
+            <button className="v3-side-send" aria-label="发送" disabled={(!prompt.trim()&&!files.length)||send.isPending||(chooseRoom&&!roomId)} onClick={()=>send.mutate(undefined)}><Send size={16}/></button>
           </ConversationTools>
-          <div className="v3-side-scope">
+          {showScope && <div className="v3-side-scope">
             <label><Folder size={14}/><span>{projects.data?.projects.find(p=>p.id===project)?.title || "当前协作空间"}</span><ChevronDown size={12}/>
               <select aria-label="工作空间" value={project} disabled={send.isPending} onChange={e=>setProject(e.target.value)}>
                 <option value="">当前协作空间</option>{projects.data?.projects.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}
@@ -258,11 +369,11 @@ export function SidePanel({
               <select aria-label="执行权限" value={permission} disabled={send.isPending} onChange={e=>setPermission(e.target.value)}>
                 <option value="default">默认权限</option><option value="full">完全访问</option>
               </select></label>
-          </div>
+          </div>}
         </ConversationComposer>
         {fileError && <p role="alert">{fileError}</p>}
-        <Failure error={send.error || projects.error} />
-        <small className="v3-side-privacy"><Lock size={12}/>仅自己可见 · 不会自动发到公共区</small>
+        <Failure error={send.error || rooms.error || (showScope && projects.error)} />
+        {showScope && <small className="v3-side-privacy"><Lock size={12}/>仅自己可见 · 不会自动发到公共区</small>}
       </div>
     </aside>
   );

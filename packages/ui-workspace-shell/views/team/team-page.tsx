@@ -155,6 +155,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
       {showInvitationNotifications && <Invitations key={session.user.data.id} />}
         <TeamConnectionNotice />
       <header className="team-header">
+        <span className="wb-team-sidebar-title">团队协作空间</span>
         <div className="team-heading" ref={switchRoot}>
           <button ref={switchTrigger} className="v3-switch" role="combobox" aria-haspopup="dialog" aria-label="工作区" aria-expanded={switching} onClick={()=>{setFilter("");setSwitching(!switching)}}><small>{workspace?.avatar_url?<img src={workspace.avatar_url} alt="" width={20} height={20}/>:workspace?.name.slice(0,1)}</small>{workspace?.name||"选择工作区"}<ChevronDown size={14}/></button>
           {switching&&<section className="v3-workspaces" role="dialog" aria-label="切换团队">
@@ -298,7 +299,7 @@ function WorkspaceScreen({ issueId,onLogout }: { issueId?: string;onLogout:()=>v
   }, [selected, tab, workspace.slug, navigate]);
   return <WorkbenchShell onLogout={onLogout} view={issueId ? view : tab} issueId={issueId}>
     <main className="team-content">
-      {tab === "library" ? <LibraryPage/> : tab === "files" ? <FilesPage/> : tab === "rooms" ? <RoomPage/> : tab === "projects" ? <ProjectsPage /> : entries.has(tab) && renderPage(tab, {
+      {tab === "library" ? <LibraryPage key={workspace.id}/> : tab === "files" ? <FilesPage/> : tab === "rooms" ? <RoomPage/> : tab === "projects" ? <ProjectsPage /> : entries.has(tab) && renderPage(tab, {
         issueId, onOpen: (id: string, commentId?: string) =>
           navigate(`/team/${workspace.slug}/issue/${id}${commentId ? `?comment=${encodeURIComponent(commentId)}` : ""}`),
       })}

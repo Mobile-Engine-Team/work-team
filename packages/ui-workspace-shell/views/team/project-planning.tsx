@@ -33,12 +33,14 @@ export function ProjectPlanning({
   project,
   draft,
   selectedNodes,
+  sidecarPrompt,
   onClose,
   onApplied,
 }: {
   project: Project;
   draft: BlueprintDraft;
   selectedNodes: string[];
+  sidecarPrompt?: string;
   onClose: () => void;
   onApplied: () => Promise<void>;
 }) {
@@ -54,8 +56,9 @@ export function ProjectPlanning({
         ? 3000
         : false,
   });
+  const fromSidecar = sidecarPrompt !== undefined;
   const [agent, setAgent] = useState("work"),
-    [instructions, setInstructions] = useState(""),
+    [instructions, setInstructions] = useState(sidecarPrompt ?? ""),
     [materials, setMaterials] = useState(""),
     [requestID, setRequestID] = useState(() => crypto.randomUUID());
   const [scope, setScope] = useState(selectedNodes.length ? "selected" : "add"),
@@ -71,6 +74,7 @@ export function ProjectPlanning({
     scope,
     context_confirmed: false,
     conclusion_revision: 0,
+    private: fromSidecar,
   };
   const signature = JSON.stringify(options);
   const [previewSignature, setPreviewSignature] = useState("");
@@ -79,7 +83,7 @@ export function ProjectPlanning({
   const request =
     requests.data?.requests.find(
       (r) => r.id === focused && r.purpose !== "conclusion",
-    ) || requests.data?.requests.find((r) => r.purpose !== "conclusion");
+    ) || requests.data?.requests.find((r) => r.purpose !== "conclusion" && !!r.private === fromSidecar);
   const [adoptionPreview, setAdoptionPreview] = useState<BlueprintGraph | null>(
     null,
   );
@@ -133,15 +137,15 @@ export function ProjectPlanning({
     <Modal wide title={text("project.aiPlanning")} onClose={onClose}>
       <div className="project-ai-layout">
         <section>
-          <Field label={text("project.planningAssistant")}>
+          {fromSidecar ? <p className="project-helper">团队助手 Work · 私密建议。确认采用后写入蓝图草案。</p> : <Field label={text("project.planningAssistant")}>
             <Picker
               label={text("project.chooseAssistant")}
               value={agent}
               onChange={setAgent}
               options={[{value:"work",label:"Work"},...(people.agents.data||[]).filter(a=>a.system_key!=="mobilework" && people.allowed(a)).map(a=>({value:a.id,label:a.name}))]}
             />
-          </Field>
-          <p className="project-helper">{text("project.planningSupport")}</p>
+          </Field>}
+          {!fromSidecar && <p className="project-helper">{text("project.planningSupport")}</p>}
           <Field label={text("project.planningInstructions")}>
             <Textarea
               rows={4}
@@ -407,7 +411,7 @@ export function ProjectPlanning({
             <details>
               <summary>{text("project.planningHistory")}</summary>
               {requests.data.requests
-                .filter((r) => r.purpose !== "conclusion")
+                .filter((r) => r.purpose !== "conclusion" && !!r.private === fromSidecar)
                 .map((r) => (
                   <button
                     className="project-request-row"
@@ -554,8 +558,10 @@ export function ProjectStart({
           </Action>
         </div>
       )}
-      <p>{text("project.startTasksHint")}</p>
-      <p className="mw-handoff-hint">确认后向成员投递站内通知，或向智能体提交执行请求。回执显示送达、入队或失败的结果。</p>
+      <p>{state.data.automatic
+        ? "已发布蓝图自动推进。前置满足时，人类执行者收到开工待办，智能体和小队自动排队。"
+        : text("project.startTasksHint")}</p>
+      {!state.data.automatic && <p className="mw-handoff-hint">确认后向成员投递站内通知，或向智能体提交执行请求。回执显示送达、入队或失败的结果。</p>}
       <Failure
         error={state.error || action.error}
         retry={() => void state.refetch()}

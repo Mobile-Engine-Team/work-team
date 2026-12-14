@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 import type { CreateIssueRequest } from "@multica/core/types";
-import { ArrowLeftRight, Plus } from "lucide-react";
+import { ArrowLeftRight, Plus, Sparkles } from "lucide-react";
+import { z } from "zod";
 import { IDSchema, request } from "../workbench/api";
 import { resolveTaskDraftAgentId, suppressRunForAssignee, waitForTaskDraft } from "./assignee-run";
 import { teamApi, useTeam, useTeamAction, useTeamQuery } from "./client";
 import { DraftSchema, type TeamDraft } from "./draft";
 import { ensureAgentAuth } from "./model-auth";
+import { TaskBlockReasonField } from "./task-block-reason";
 import { TaskDate } from "./task-date";
 import { UploadFiles } from "./task-files";
 import { useStatuses, useTeamPeople } from "./tasks";
@@ -39,6 +41,7 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
     status: "todo",
   });
   const [draft, setDraft] = useState(defaults);
+  const [background, setBackground] = useState("");
   const [more, setMore] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
   const [created, setCreated] = useState(false);
@@ -50,6 +53,7 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
   const saving = useRef(false);
   const update = (patch: Partial<TeamDraft>) => setDraft(current => ({ ...current, ...patch }));
   const agent = draft.mode === "agent";
+  const blocked = !agent && draft.status === "blocked";
   const options: { value: string; label: string; disabled?: boolean }[] = people.assigneeOptions.filter(option => /^(agent|squad):/.test(option.value));
   const executor = options.find(option => option.value === draft.draftAgentID) || options.find(option => !option.disabled);
   const save = useTeamAction(async () => {
@@ -97,6 +101,7 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
         title: taskTitle,
         description: details,
         status: agent ? "todo" : draft.status,
+        ...(blocked && { block_reason: draft.blockReason.trim() }),
         priority: agent ? "none" : draft.priority,
         owner_member_id: ownerId,
         ...(assignee_type && assignee_id && { assignee_type, assignee_id }),
@@ -105,19 +110,25 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
         attachment_ids: draft.files.map(file => file.id),
       };
       const result = message
-        ? await request(workspace.id, `/room-messages/${message}/task`, IDSchema, { ...input, request_id: requestID.current, project_id: draft.projectID || null })
+        ? await request(workspace.id, `/room-messages/${message}/task`, IDSchema, { ...input, request_id: requestID.current, project_id: draft.projectID || null, background_summary: background.trim() })
         : await teamApi.createIssue({ ...input, project_id: draft.projectID || undefined, suppress_run: suppressRunForAssignee(assignee_type) });
       onCreated(result.id, keepOpen);
       if (keepOpen) {
         requestID.current = null;
         setCreated(true);
         setDraft({ ...defaults(), mode: draft.mode, draftAgentID: draft.draftAgentID });
+        setBackground("");
         titleInput.current?.focus();
       }
     } finally { saving.current = false; }
   });
-  const busy = save.isPending || uploading;
-  const submitDisabled = busy || uploadFailed || (agent && (!draft.description.trim() || !executor || !!executor.disabled));
+  const generateBackground = useTeamAction(async () => {
+    const result = await request(workspace.id, `/room-messages/${message}/task-background`, z.object({summary:z.string()}), {});
+    setBackground(result.summary);
+  });
+  const busy = save.isPending || uploading || generateBackground.isPending;
+  const submitDisabled = busy || uploadFailed || (blocked && !draft.blockReason.trim()) ||
+    (agent && (!draft.description.trim() || !executor || !!executor.disabled));
   const submit = () => {
     if (submitDisabled) return;
     if (!agent && !draft.title.trim()) {
@@ -144,6 +155,15 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
         {agent ? <Field label="起草智能体或小队"><SearchPicker label="选择智能体或小队" value={executor?.value || ""} options={options} onChange={draftAgentID => update({ draftAgentID })} disabled={busy}/></Field>
           : <Input ref={titleInput} className="room-task-title" aria-label="任务标题" aria-invalid={!!validation} placeholder="任务标题" value={draft.title} maxLength={200} disabled={busy} onChange={e => { setValidation(""); update({ title: e.target.value }); }}/>}
         <Textarea className="room-task-description" rows={Math.min(10, Math.max(3, draft.description.split("\n").length))} aria-label={agent ? "任务需求" : "任务描述"} placeholder={agent ? "告诉智能体要做什么、期望怎样的结果…" : "添加描述…"} value={draft.description} maxLength={18000} disabled={busy} onChange={e => update({ description: e.target.value })}/>
+        {message && <Field label="立项背景摘要">
+          <Textarea aria-label="立项背景摘要" placeholder="填写可公开给团队的背景和结论" rows={3} maxLength={2000} value={background} disabled={busy} onChange={e => setBackground(e.target.value)}/>
+          <div className="room-task-summary-actions">
+            <Action type="button" disabled={busy} onClick={() => generateBackground.mutate()}>
+              <Sparkles size={14}/>{generateBackground.isPending ? "Work 正在起草…" : background.trim() ? "重新起草摘要" : "让 Work 起草"}
+            </Action>
+            <small>摘要可编辑，创建后对任务可见成员公开。原讨论及附件仍需群聊权限。</small>
+          </div>
+        </Field>}
         {agent ? <>{project}<p className="room-task-hint">只需描述需求，先保存为待规划任务，不会立即执行。</p></> : <>
           <div className="room-task-properties"><Picker label="任务状态" value={draft.status} options={statuses.options} onChange={status => update({ status })} disabled={busy}/>
           <Picker label="任务优先级" value={draft.priority} options={priorities} onChange={priority => update({ priority: priority as TeamDraft["priority"] })} disabled={busy}/>
@@ -151,6 +171,7 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
           <SearchPicker label="任务执行人" searchLabel="搜索执行人（人或智能体）" value={draft.executor} options={people.executorOptions} onChange={executor => update({ executor })} disabled={busy}/>
           {project}
           <button type="button" className="room-task-more" aria-label="更多任务属性" aria-expanded={more} onClick={() => setMore(value => !value)}><Plus size={13}/>更多</button></div>
+          {blocked && <TaskBlockReasonField value={draft.blockReason} onChange={blockReason => update({ blockReason })} disabled={busy}/>}
           {more && <div className="room-task-extra">
             <Field label="开始日期"><TaskDate label="开始日期" max={draft.dueDate || undefined} value={draft.startDate} onChange={startDate => update({ startDate })}/></Field>
             <Field label="截止日期"><TaskDate label="截止日期" min={draft.startDate || undefined} value={draft.dueDate} onChange={dueDate => update({ dueDate })}/></Field>
@@ -159,7 +180,7 @@ export function RoomTaskComposer({ message, title, description, projectID, direc
         </>}
         {direct && <p className="room-task-hint">任务标题和描述对工作区成员可见。</p>}
         {validation && <p className="room-task-error" role="alert">{validation}</p>}
-        <Failure error={save.error || projects.error || statuses.catalog.error || people.agents.error || people.members.error || people.squads.error}/>
+        <Failure error={save.error || generateBackground.error || projects.error || statuses.catalog.error || people.agents.error || people.members.error || people.squads.error}/>
       </div>
       <footer className="room-task-footer">
         {(agent || draft.files.length > 0) && <UploadFiles presentation="task-composer" buttonLabel="添加附件" maxFiles={12} disabled={save.isPending} files={draft.files} onChange={files => update({ files })} onPendingChange={setUploading} onFailureChange={setUploadFailed}/>}

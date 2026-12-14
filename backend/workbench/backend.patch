@@ -167,7 +167,7 @@ index e38bd66..836d80f 100644
  	if err := agent.ValidateCustomArgs(runtime.Provider, req.CustomArgs); err != nil {
  		writeError(w, http.StatusBadRequest, err.Error())
  		return
-@@ -2801,24 +2805,56 @@ func (h *Handler) ArchiveAgent(w http.ResponseWriter, r *http.Request) {
+@@ -2801,24 +2805,68 @@ func (h *Handler) ArchiveAgent(w http.ResponseWriter, r *http.Request) {
  	}
  
  	userID := requestUserID(r)
@@ -217,9 +217,19 @@ index e38bd66..836d80f 100644
 +		writeError(w, http.StatusConflict, "请先更换小队队长")
 +		return
 +	}
-+	archived, err := qtx.ArchiveAgent(ctx, db.ArchiveAgentParams{ID: locked.ID, ArchivedBy: parseUUID(userID)})
++	actor := parseUUID(userID)
++	issues, wakeups, err := h.cancelAgentArchiveIssues(ctx, tx, locked, actor)
 +	if err != nil {
-+		writeError(w, http.StatusInternalServerError, "failed to archive agent and assigned issues")
++		if !writeAgentArchiveConflict(w, err) {
++			roomError(w, err)
++		}
++		return
++	}
++	archived, err := qtx.ArchiveAgent(ctx, db.ArchiveAgentParams{ID: locked.ID, ArchivedBy: actor})
++	if err != nil {
++		if !writeAgentArchiveConflict(w, err) {
++			roomError(w, err)
++		}
 +		return
 +	}
 +	cancelled, err := qtx.CancelAgentTasksByAgent(ctx, locked.ID)
@@ -235,6 +245,8 @@ index e38bd66..836d80f 100644
 +		return
  	}
 +	h.TaskService.NotifyArchivedAgentCancellations(ctx, cancelled)
++	h.broadcastCancelledWakeups(ctx, locked.WorkspaceID, wakeups)
++	h.publishCancelledIssues(ctx, locked.WorkspaceID, actor, issues, true)
  
  	wsID := uuidToString(archived.WorkspaceID)
  	slog.Info("agent archived", append(logger.RequestAttrs(r), "agent_id", id, "workspace_id", wsID)...)
@@ -1314,7 +1326,7 @@ index aa2f21a..cb44aa2 100644
  			return
  		}
  		// A non-admin creator may only promote an agent they can @-trigger.
-@@ -501,35 +532,45 @@ func (h *Handler) DeleteSquad(w http.ResponseWriter, r *http.Request) {
+@@ -501,35 +532,48 @@ func (h *Handler) DeleteSquad(w http.ResponseWriter, r *http.Request) {
  		return
  	}
  
@@ -1371,6 +1383,9 @@ index aa2f21a..cb44aa2 100644
 +	if err != nil {
 +		if unavailableAssignment(err) {
 +			writeError(w, http.StatusConflict, "小队队长不可用，请先更换队长再交接未完成任务")
++			return
++		}
++		if writeIssueReviewGuardError(w, err) {
 +			return
 +		}
 +		writeError(w, http.StatusInternalServerError, "failed to archive squad and transfer issues")
@@ -2287,7 +2302,13 @@ index 5338958..95ad525 100644
 diff --git a/server/internal/handler/issue_table_rows.go b/server/internal/handler/issue_table_rows.go
 --- a/server/internal/handler/issue_table_rows.go
 +++ b/server/internal/handler/issue_table_rows.go
-@@ -244,6 +244,17 @@
+@@ -18,4 +18,5 @@
+ type issueTableRowResponse struct {
+ 	Issue            IssueResponse `json:"issue"`
+ 	DirectChildCount int64         `json:"direct_child_count"`
++	TaskSignals      *taskBoardSignals `json:"task_signals,omitempty"`
+ }
+@@ -244,6 +245,17 @@
  }
  
  func (h *Handler) ListIssueTableRows(w http.ResponseWriter, r *http.Request) {
@@ -2305,7 +2326,7 @@ diff --git a/server/internal/handler/issue_table_rows.go b/server/internal/handl
  	if h.DB == nil {
  		writeError(w, http.StatusInternalServerError, "database is unavailable")
  		return
-@@ -252,7 +263,11 @@
+@@ -252,7 +264,11 @@
  	if !decodeIssueTableJSON(w, r, &request) {
  		return
  	}
@@ -2318,7 +2339,7 @@ diff --git a/server/internal/handler/issue_table_rows.go b/server/internal/handl
  	if !ok {
  		return
  	}
-@@ -261,7 +276,7 @@
+@@ -261,7 +277,7 @@
  
  // queryIssueTableRows runs one table rows request. On failure it has already
  // written the error response and returns ok=false.
@@ -2639,3 +2660,16 @@ diff --git a/server/internal/handler/workbench_test.go b/server/internal/handler
  	msg := f.Insert(t, "workbench_message", testutil.Cols{"conversation_id": conv, "workspace_id": testWorkspaceID, "owner_id": testUserID, "id": uuid.NewString(), "prompt": "same", "status": "completed", "result": benchJSON(result)})
  	testutil.Call(t, testHandler.WorkbenchSend, newRequest("POST", "/", map[string]string{"requestId": msg, "conversationId": conv, "prompt": "same"})).Want(200)
  	testutil.Call(t, testHandler.WorkbenchSend, newRequest("POST", "/", map[string]string{"requestId": msg, "conversationId": conv, "prompt": "different"})).Want(409)
+diff --git a/server/cmd/server/activity_listeners.go b/server/cmd/server/activity_listeners.go
+--- a/server/cmd/server/activity_listeners.go
++++ b/server/cmd/server/activity_listeners.go
+@@ -64,6 +64,9 @@ func registerActivityListeners(
+ 		}
+ 
+ 		statusChanged, _ := payload["status_changed"].(bool)
++		if activityRecorded, _ := payload["status_activity_recorded"].(bool); activityRecorded {
++			statusChanged = false
++		}
+ 		// A duplicate mark change is a status change with a better name: the
+ 		// duplicate row names the other issue and where the status went, so
+ 		// the generic status row would only repeat it (MUL-7349). Only a row

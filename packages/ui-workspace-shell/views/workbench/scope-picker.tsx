@@ -9,13 +9,14 @@ const permissions = [
   { value: "full", label: "完全访问" },
 ] as const;
 
-export function WorkScopePicker({ value, onChange, projects, loading, error, unavailable }: {
+export function WorkScopePicker({ value, onChange, projects, loading, error, unavailable, teamHome }: {
   value: ComposerScope;
   onChange: (value: ComposerScope) => void;
   projects: readonly { id: string; title: string }[];
   loading: boolean;
   error: Error | null;
   unavailable: boolean;
+  teamHome?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
@@ -26,7 +27,8 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
   const workdir = useProjectWorkdir(value.projectId || undefined);
   const path = workdir.data?.path || "";
   const keyword = query.trim().toLocaleLowerCase();
-  const rows = [{ id: "", title: "当前协作空间" }, ...projects].filter(p => p.title.toLocaleLowerCase().includes(keyword));
+  const defaultTitle = teamHome ? "全部项目" : "当前协作空间";
+  const rows = [{ id: "", title: defaultTitle }, ...projects].filter(p => p.title.toLocaleLowerCase().includes(keyword));
   const handleKeys = (event: React.KeyboardEvent) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const buttons = Array.from(list.current?.querySelectorAll("button") ?? []);
@@ -39,7 +41,7 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
   return <div className="wb-composer-scope">
     <Popover open={open} onOpenChange={next => { setOpen(next); if (next) setQuery(""); }}>
       <PopoverTrigger type="button" aria-label="工作空间" title={path || selected?.title} data-unavailable={unavailable || undefined} data-guide-target="scope-project">
-        <Folder size={14}/><span>{selected?.title || (unavailable ? "范围不可用" : value.projectId ? "正在加载项目…" : "当前协作空间")}</span><ChevronDown size={12}/>
+        <Folder size={14}/><span>{selected?.title || (unavailable ? "范围不可用" : value.projectId ? "正在加载项目…" : defaultTitle)}</span><ChevronDown size={12}/>
       </PopoverTrigger>
       <PopoverContent className="wb-scope-popup" side="top" align="start" sideOffset={8} initialFocus={search}
         aria-label="选择工作空间" onKeyDown={handleKeys}>
@@ -54,7 +56,7 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
         </div>
       </PopoverContent>
     </Popover>
-    <Popover open={permissionOpen} onOpenChange={setPermissionOpen}>
+    {!teamHome && <Popover open={permissionOpen} onOpenChange={setPermissionOpen}>
       <PopoverTrigger type="button" aria-label="执行权限" data-guide-target="scope-permission"><UserRoundCheck size={14}/><span>{permissions.find(p => p.value === value.permission)?.label}</span><ChevronDown size={12}/></PopoverTrigger>
       <PopoverContent className="wb-scope-popup wb-permission-popup" side="top" align="start" sideOffset={8} aria-label="选择执行权限">
         <div className="wb-scope-options">{permissions.map(p => <button type="button" key={p.value}
@@ -64,8 +66,8 @@ export function WorkScopePicker({ value, onChange, projects, loading, error, una
         </button>)}</div>
         <p>仅保存 Work 请求的选项，不授予额外的团队、工具或设备权限。</p>
       </PopoverContent>
-    </Popover>
-    {value.projectId ? <span className="wb-composer-workdir" title={path || "未设置本机工作目录"}>
+    </Popover>}
+    {!teamHome && value.projectId ? <span className="wb-composer-workdir" title={path || "未设置本机工作目录"}>
       {path || "临时目录"}
     </span> : null}
   </div>;

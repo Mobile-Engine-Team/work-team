@@ -6,6 +6,7 @@ import { teamApi, useTeam, useTeamAction, useTeamQuery } from "../team/client";
 import { DraftSchema, type TeamDraft } from "../team/draft";
 import { ensureAgentAuth } from "../team/model-auth";
 import { UploadFiles } from "../team/task-files";
+import { TaskBlockReasonField } from "../team/task-block-reason";
 import { useStatuses, useTeamPeople } from "../team/tasks";
 import { Avatar, Failure, Picker, SearchPicker } from "../team/ui";
 
@@ -88,6 +89,7 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
   const description = useRef<HTMLTextAreaElement>(null);
   const requirements = useId();
   const agentMode = draft.mode === "agent";
+  const blocked = !agentMode && draft.status === "blocked";
   const executors: { value: string; label: string; disabled?: boolean }[] = people.assigneeOptions.filter(option => /^(agent|squad):/.test(option.value));
   const executor = executors.find(option => option.value === draft.draftAgentID) || executors.find(option => !option.disabled);
   const saving = useRef(false);
@@ -138,6 +140,7 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
         title: draft.title.trim(),
         description: draft.description.trim(),
         status: draft.status,
+        ...(blocked && { block_reason: draft.blockReason.trim() }),
         priority: draft.priority,
         project_id: draft.projectID || undefined,
         attachment_ids: draft.files.map((f) => f.id),
@@ -154,7 +157,7 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
   const promptReady = !!(draft.draftPrompt || draft.description).trim();
   const canSubmit = !busy && !uploadFailed && (agentMode
     ? promptReady && !!executor && !executor.disabled
-    : !!draft.title.trim());
+    : !!draft.title.trim() && (!blocked || !!draft.blockReason.trim()));
   useEffect(() => { (agentMode ? description.current : title.current)?.focus(); }, [agentMode]);
   const switchMode = () => {
     const mode = agentMode ? "manual" : "agent";
@@ -204,6 +207,9 @@ export function WorkbenchTaskComposer({ onClose, onCreated }: { onClose: () => v
           ...(projects.data?.projects || []).map(p => ({ value: p.id, label: p.title })),
         ]} onChange={projectID => update({ projectID })} disabled={busy} />
       </div>
+      {blocked && <div className="wb-task-block-reason">
+        <TaskBlockReasonField value={draft.blockReason} onChange={blockReason => update({ blockReason })} disabled={busy}/>
+      </div>}
       <Failure error={create.error || projects.error || statuses.catalog.error || people.members.error || people.agents.error || people.squads.error} />
       <footer className="wb-task-footer">
         <span><Check size={13} />{footerHint}</span>

@@ -1,4 +1,4 @@
-# 在线部署：服务端只保存和转发，执行在桌面电脑
+# 在线部署
 
 ## 服务端
 
@@ -9,13 +9,19 @@ docker compose --env-file /path/to/private.env -p workteam-online -f deploy/dock
 docker compose --env-file /path/to/private.env -p workteam-online -f deploy/docker/compose.yaml ps
 ```
 
-只有 `db`、`api` 两个服务。API 默认发布到服务器的 `127.0.0.1:8080`，数据库不发布端口。跨机器连接时，在主机反向代理配置 HTTPS（包括 WebSocket Upgrade、长连接和附件上传），并将 `MULTICA_PUBLIC_URL` 设为客户端实际访问的 HTTPS 根地址。远程电脑上的 `127.0.0.1` 不是服务器。备份 PostgreSQL 和 uploads 卷；重启勿使用 `down -v`。API 不挂载宿主机项目、Docker socket、模型密钥或执行器。
+只有 `db`、`api` 两个服务。API 默认发布到服务器的 `127.0.0.1:8080`，数据库不发布端口。跨机器连接时，在主机反向代理配置 HTTPS（包括 WebSocket Upgrade、长连接和附件上传），并将 `MULTICA_PUBLIC_URL` 设为客户端实际访问的 HTTPS 根地址。远程电脑上的 `127.0.0.1` 不是服务器。备份 PostgreSQL 和 uploads 卷；重启勿使用 `down -v`。
+
+团队内置 Work 固定部署在服务端。将与容器架构匹配的 Linux Mobile Coder 执行器以 `mobile-coder` 文件名放入独立的执行器目录，赋予容器用户读取和执行权限。私有环境文件设置 `WORKTEAM_HOSTED_RUNNER_DIR`、`MULTICA_LLM_BASE_URL`、`MULTICA_LLM_DEFAULT_MODEL` 和 `MULTICA_LLM_API_KEY`。挂载范围仅为执行器目录，并设为只读。配置缺失时团队 Work 显示离线。
+
+```sh
+docker compose --env-file /path/to/private.env -p workteam-online -f deploy/docker/compose.yaml -f deploy/docker/team-work.compose.yaml up -d --build --wait
+```
 
 ## 桌面电脑
 
 1. 在本机运行本分支的桌面端；原 macOS 入口仍是 `scripts/deploy desktop`。从菜单「服务器地址」设置 HTTPS 根地址（单机验收允许显式端口的 `http://127.0.0.1`），在原登录界面登录。macOS 留空仍可使用原有本地模式。
-2. 在执行电脑安装并配置 Mobile Coder。本机执行端登录后按设备偏好自动连接，也可在运行时页面手动启用。工作区的默认 Work 初始不绑定任何机器；在「智能体 → Work → 设置」选本机 Mobile Coder 和模型。如果执行端还是私有的，执行端所有者可以明确勾选「保存时将此执行端共享给整个工作区」，再保存。重新打开设置，点击「测试模型调用」验证已保存的模型。不要把私人执行器分享给不受信任的工作区。执行电脑离线不会改在服务器执行。
-3. 看板可以直接使用本机已登录的 MC 模型。MC 只对当前可见数据发起只读查询，并经过与 Pi 相同的 A2UI 数据绑定和格式校验。若显式配置了本机 Pi 的兼容接口，则改由 Pi 生成；服务端不配置模型。Windows 源码启动方式如下（需要 Node、pnpm、Git Bash、Python、Go 1.26.9、Windows Electron 35.7.5 和原生 Mobile Coder）。在 Git Bash 运行：
+2. 在执行电脑安装并配置 Mobile Coder。本机执行端登录后按设备偏好自动连接，也可在运行时页面手动启用。个人工作区的 Work 可绑定本人在线的 Mobile Coder。重新打开设置，点击「测试模型调用」验证已保存的模型。
+3. 团队看板由服务端模型对当前可见数据发起只读查询，并校验 A2UI 数据绑定和格式。Windows 源码启动方式如下（需要 Node、pnpm、Git Bash、Python、Go 1.26.9、Windows Electron 35.7.5 和原生 Mobile Coder）。在 Git Bash 运行：
 
 ```sh
 pnpm install --frozen-lockfile && pnpm build

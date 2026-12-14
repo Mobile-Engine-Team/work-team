@@ -168,7 +168,7 @@ export function connectorPackageToPreset(
  * 定义与密钥声明都取自安装包；详情接口只用于拿版本号（决定下载缓存与版本锚点）。
  */
 export async function fetchConnectorAssetPreset(
-  entry: Pick<ConnectorAssetEntry, "assetId" | "assetName" | "description" | "latestVersion">,
+  entry: Pick<ConnectorAssetEntry, "assetId" | "assetName" | "description" | "latestVersion" | "preset">,
 ): Promise<ConnectorPreset> {
   const version = entry.latestVersion?.trim();
   const detail = await getAssetDetail(entry.assetId, version ? { version } : undefined);
@@ -177,7 +177,7 @@ export async function fetchConnectorAssetPreset(
     entry.assetId,
     packageVersion ? { version: packageVersion } : undefined,
   );
-  return connectorPackageToPreset(entry, pkg);
+  return { ...connectorPackageToPreset(entry, pkg), id: entry.preset.id };
 }
 
 export function mapConnectorRecord(record: AssetRecord): ConnectorAssetEntry {
@@ -196,14 +196,16 @@ export function mapConnectorRecord(record: AssetRecord): ConnectorAssetEntry {
 /**
  * 工具（连接器）目录走资产列表接口（无限分页）。
  */
-export function useConnectorAssets(): AssetInfiniteListResult<ConnectorAssetEntry> {
+export function useConnectorAssets(options?: { enabled?: boolean; officialOnly?: boolean }): AssetInfiniteListResult<ConnectorAssetEntry> {
   const result = useAssetInfiniteList({
     queryKey: ["assets-connector-list"],
     query: {
       keyword: "",
       assetType: "connector",
+      ...(options?.officialOnly && { ownershipType: "official", assetStatus: "on_shelf" }),
       terminalType: "MobileWork",
     },
+    enabled: options?.enabled ?? true,
     mapRecord: mapConnectorRecord,
   });
 

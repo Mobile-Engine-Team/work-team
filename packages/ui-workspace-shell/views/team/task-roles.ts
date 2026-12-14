@@ -30,5 +30,7 @@ export const TASK_NOTICE_TYPES = new Set([
   "agent_blocked",
   "agent_completed",
   "review_requested",
+  "delivery_supplement",
+  "blueprint_delivery_missing",
   "children_done",
 ]);

@@ -229,10 +229,6 @@ export function SpacePage() {
         edit={() => openSettings("profile")}
         members={() => openSettings("members")}
         daemon={() => openSettings("daemon")}
-        invite={() => {
-          openSettings("members");
-          openInvite();
-        }}
       />
       <Failure error={members.error} />
       {panel && (

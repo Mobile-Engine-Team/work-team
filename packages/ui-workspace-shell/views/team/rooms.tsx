@@ -8,13 +8,13 @@ import {
 } from "./collapsible-answer";
 import { ConversationComposer, ConversationTools, ConversationSendGlyph } from "./conversation-composer";
 import { ComposerPromptCards, resolvePromptPhase } from "./composer-prompt-cards";
-import {Download, MessageCircle, MessageSquare, Network, ListTodo, Radar, Users as MemberIcon, ZoomIn, ZoomOut} from "lucide-react";
+import {Download, MessageCircle, MessageSquare, Network, ListTodo, Users as MemberIcon, ZoomIn, ZoomOut} from "lucide-react";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { ArrowLeft, ArrowUpRight, AtSign, Bot, ChevronRight, Copy, CornerDownRight, FileText, Folder, Link2, Pencil, Plus, Search, Settings, Users, X } from "../icons";
 import {RoomTaskComposer} from "./room-task";
 import {RoomSearch} from "./room-search";
 import {ConversationHeader} from "./conversation-header";
-import { ActiveModeToggle, activeModeHint, useActiveMode } from "./active-mode";
+import { useWorkPatrolScope, WorkHelpFinding, WorkSyncFinding } from "./work-patrol";
 import {prepareMentionAgents} from "./mention-runtime";
 import {executionErrorMessage} from "./execution-error";
 import {useRoomRead} from "./room-read";
@@ -23,7 +23,7 @@ import {ComposerEmojiButton, isEmojiStickerMessage} from "./emoji-picker";
 import {locate, messageExcerpt} from "./relations";
 import {readAttachment} from "../workbench/composer-files";
 import { SidePanel } from "./work-tools";
-import { SIDECHAT_FILL_COMPOSER } from "./sidechat-demo";
+import { SIDECHAT_FILL_COMPOSER } from "./sidechat-actions";
 import { Component, Fragment, useEffect, useRef, useState, type ErrorInfo, type KeyboardEvent as ReactKeyEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -107,30 +107,6 @@ class RoomBoundary extends Component<
 }
 
 type RoomStickyAgent = {id: string; name: string; builtin: boolean; label?: string; nickname?: string; online?: boolean; host_id?: string};
-
-/** Continue the latest agent/Work turn this user started, until another person speaks. */
-function stickyRoomAgent(
-  messages: {sender_id: string; agent?: {id?: string; name: string; status?: string; answer?: string} | null; work?: {status?: string; answer?: string} | null}[],
-  userId: string,
-  agents: RoomStickyAgent[],
-  work: RoomStickyAgent | undefined,
-): RoomStickyAgent | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i];
-    if (message.sender_id !== userId) break;
-    if (message.agent?.id) {
-      return agents.find(agent => agent.id === message.agent!.id) || {
-        id: message.agent.id,
-        name: message.agent.name,
-        builtin: false,
-      };
-    }
-    if (message.work && (message.work.answer || message.work.status)) {
-      return work || agents.find(agent => agent.builtin) || null;
-    }
-  }
-  return null;
-}
 
 /** Mirror room_names_agent: @name after start/whitespace, then end/space/punct. */
 function contentNamesAgent(body: string, name: string) {
@@ -325,12 +301,13 @@ export function useIssueSource(id:string, enabled:boolean) {
   const { workspace, user } = useTeam();
   const query = useQuery({
     queryKey:["team",workspace.id,"source",user.id,id],
-    queryFn:()=>request(workspace.id, "/issue-source/"+id+"?include=conversations", z.object({conversations:z.array(issueConversation)})),
+    queryFn:()=>request(workspace.id, "/issue-source/"+id+"?include=conversations", z.object({conversations:z.array(issueConversation),background_summary:z.string().optional()})),
     enabled, staleTime:0, refetchOnMount:"always", refetchOnWindowFocus:"always", refetchInterval:2500,
   });
-  return { conversations: enabled && query.isFetchedAfterMount && !query.isError ? query.data?.conversations : undefined, error: query.error };
+  const result = enabled && query.isFetchedAfterMount && !query.isError ? query.data : undefined;
+  return { conversations: result?.conversations, backgroundSummary: result?.background_summary, error: query.error };
 }
-export function IssueSource({ data, mode = "inspector" }: { data: ReturnType<typeof useIssueSource>; mode?:"inspector" | "list" | "activity" }) {
+export function IssueSource({ data, mode = "inspector" }: { data: ReturnType<typeof useIssueSource>; mode?:"inspector" | "list" | "activity" | "summary" }) {
   const { workspace } = useTeam();
   const navigate = useNavigate();
   const {conversations,error} = data;
@@ -339,6 +316,12 @@ export function IssueSource({ data, mode = "inspector" }: { data: ReturnType<typ
     if (source.message_id) params.set("message",source.message_id);
     navigate(`/team/${workspace.slug}?${params}`);
   };
+  if (mode === "summary") {
+    const origin = conversations?.find(conversation => conversation.origin);
+    return origin ? <button type="button" onClick={() => open(origin)} title={origin.title}>
+      <MessageCircle size={13}/><span>来源：{origin.title}</span><ChevronRight size={12}/>
+    </button> : null;
+  }
   return <section className={mode === "inspector" ? "v3-issue-source" : "v3-task-conversation-list"} data-mode={mode} aria-label={mode === "inspector" ? "任务来源" : "关联会话列表"}>
     {mode === "inspector" && <h3>任务来源</h3>}
     <Failure error={error}/>
@@ -671,22 +654,8 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     await agents.refetch();
   });
   const [replyTo,setReplyTo]=useState<{id:string;content:string;label:string;agent?:z.infer<typeof agentTargetSchema>}|null>(null);
-  const [stickyMuted,setStickyMuted]=useState(false);
-  useEffect(()=>{setStickyMuted(false);},[id]);
-  // Keep before loading/error returns — same hooks-order trap as useActiveMode below.
-  useEffect(()=>{
-    if(!stickyMuted) return;
-    const sticky=stickyRoomAgent(
-      room.data?.messages || [],
-      user.id,
-      agents.data || [],
-      (agents.data || []).find(agent=>agent.builtin),
-    );
-    if(!sticky) setStickyMuted(false);
-  },[stickyMuted,room.data?.messages,user.id,agents.data]);
   const [nickEdit,setNickEdit]=useState<{id:string;name:string;value:string}|null>(null);
   function beginReply(next:NonNullable<typeof replyTo>){
-    setStickyMuted(false);
     setReplyTo(next);
     selectTarget(next.agent || null);
     requestAnimationFrame(()=>input.current?.focus());
@@ -708,7 +677,6 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     try{return agentTargetSchema.nullable().parse(JSON.parse(sessionStorage.getItem(targetKey)||"null"))}catch{return null}
   });
   function selectTarget(t:typeof target){
-    if(t) setStickyMuted(false);
     setTarget(t);
     if(t) sessionStorage.setItem(targetKey,JSON.stringify(t));else sessionStorage.removeItem(targetKey);
   }
@@ -753,15 +721,11 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const [outgoing, setOutgoing] = useState<{ id: string; content: string } | null>(null);
   const send = useTeamAction(async () => {
     if (composerOverLimit(content, composerMax)) throw Error(`消息超过 ${composerMax} 字上限，请删减后再发送`);
-    const sticky = stickyMuted ? null : stickyRoomAgent(room.data?.messages || [], user.id, agents.data || [], (agents.data || []).find(a=>a.builtin));
-    // Plain follow-ups after an agent reply should keep calling that agent.
-    // Any @ in the draft means the user is addressing someone explicitly.
-    const hasAt=/(?:^|[\s\u3000])@/u.test(content);
-    const trigger=replyTo?.agent || target || (!hasAt ? sticky : null);
+    const trigger = replyTo?.agent || target;
     await prepareMentionAgents(workspace.id,user.id,[...(trigger ? [{kind:"agent",id:trigger.id}] : []),...invites.filter(i=>i.kind==="squad")]);
     const attachments = await Promise.all(files.map(file=>readAttachment(file,file.name)));
     const key=draftKey+":pending";
-    // agent_id alone is rejected unless content names that agent; sticky/reply inject @ silently.
+    // An explicitly selected agent or reply also carries the mention in the message.
     const body = trigger ? withAgentMention(content, trigger) : content;
     const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([body,attachments,trigger?.id||"",replyTo?.id||"",...invites.map(i=>[i.kind,i.id])])))),b=>b.toString(16).padStart(2,"0")).join("");
     const [priorFingerprint,priorId]=(sessionStorage.getItem(key)||"").split(":");
@@ -823,9 +787,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     );
     await room.refetch();
   });
-  // Must run unconditionally — was previously after the loading/error returns and
-  // crashed every room once the transcript finished fetching (hooks order change).
-  const [activeMode, toggleActiveMode] = useActiveMode(`room:${id}`);
+  const patrol = useWorkPatrolScope("room", id, room.data?.kind === "group");
   if(room.error instanceof WorkbenchAccessError)return <section className="v3-room-unavailable" aria-label="会话详情">
     <div role="alert"><h3>无法访问此会话</h3><p>你不是该会话的参与者，请联系会话成员。</p></div>
     <Action onClick={back}><ArrowLeft size={14}/>返回会话</Action>
@@ -864,9 +826,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const memberSummary=room.data.members.length+joinedAgents.length+workParticipants.length;
   const placeholder=isDirect
     ? `发送消息给 ${memberPrimary(directPeer) || "对方"}…`
-    : activeMode
-      ? "发送消息，智能体将自行判断是否回复；也可 @成员 / @智能体"
-      : "发送消息，@成员或@全体成员协作，@智能体或任务";
+    : "发送消息，@成员或@全体成员协作，@智能体或任务";
   const ownWorkHosted=workHosts.some(host=>host.user_id===user.id);
   const ownWork=!!workAgent && !ownWorkHosted ? workAgent : undefined;
   const memberAgentName=(agent:typeof availableAgents[number])=>{
@@ -891,13 +851,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const togglePanel=(next:typeof panel)=>{setManagement("");setMention("");setPanel(current=>current===next ? "" : next);};
   const summarizeDiscussion=()=>{
     if(!lastMessage) return;
-    // Direct conversations are private; don't prefill their content into a team task.
-    const description = room.data.kind === "group" ? room.data.messages
-      .filter(message=>message.content.trim())
-      .slice(-8)
-      .map(message=>`${participantName(message.sender_id)}：${message.content.trim()}`)
-      .join("\n\n").slice(0,18000) : "";
-    setTask({msg:lastMessage,description});
+    setTask({msg:lastMessage,description:""});
   };
   const copyLink=async()=>{try{await navigator.clipboard.writeText(location.href);setCopied("已复制")}catch{setCopied("请从地址栏复制")}};
   const people=members.data || [];
@@ -1000,14 +954,14 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     <section className={"v3-room"+(panel || management ? " room-with-panel" : "")}>
       <div className="room-main">
       <ConversationHeader title={room.data.title} badge={isDirect ? "私聊" : "群聊"} panel={panel} onPanel={togglePanel}
-        mode={!isDirect ? <ActiveModeToggle active={activeMode} onToggle={toggleActiveMode} /> : undefined}
+        mode={patrol.control}
         actions={<>
         <button aria-label="查看参与成员" className="room-people" aria-expanded={management === "members"} onClick={()=>openSettings("members")}>
           <span>{visibleMembers.slice(0,3).map(m=>{const label=memberPrimary(m)||m.name||"";return <i key={m.id} data-tone={avatarTone(label)}>{label.slice(0,1)}</i>;})}{[...workParticipants,...joinedAgents].slice(0,Math.max(0,3-visibleMembers.length)).map(agent=><i key={"hostId" in agent ? agent.hostId : agent.id}><img src={workAvatar} alt=""/></i>)}</span>{memberSummary}
         </button>
         <button aria-label="会话设置" aria-expanded={settings} onClick={()=>openSettings("settings")}><Settings size={17}/></button>
       </>}/>
-      {!isDirect && activeMode && <div className="mw-active-mode-banner" role="status"><Radar size={14}/><span><strong>主动模式</strong>{activeModeHint(true)}</span></div>}
+      <Failure error={patrol.error}/>
       {!!room.data.linked_tasks.length && <nav className="room-linked" aria-label="关联任务"><span>关联任务</span>{room.data.linked_tasks.map(t=><button key={t.id} onClick={()=>openIssue(t.id)}><ListTodo size={14}/>{t.title}<ChevronRight size={12}/></button>)}</nav>}
       <div className="room-history" ref={history} onScroll={e=>{const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<90;}}>
       {!room.data.messages.length&&!outgoing&&<Empty>暂无消息</Empty>}
@@ -1054,12 +1008,16 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               {!!m.content && <button type="button" className="room-message-action" title="复制消息" aria-label="复制消息"
                 onClick={()=>void copyText(m.content)}><Copy size={14}/></button>}
               <button type="button" className="room-message-action" title="将此消息整理为任务" aria-label="将此消息整理为任务"
-                onClick={() => setTask({msg:m.id,description:room.data.kind==="group" ? m.content.slice(0,18000) : ""})}><ListTodo size={14}/></button>
+                onClick={() => setTask({msg:m.id,description:""})}><ListTodo size={14}/></button>
             </div>
+            {patrol.findings?.[m.id] && <WorkHelpFinding analysis={patrol.findings[m.id]} onDismiss={() => patrol.dismiss.mutate(m.id)}/>}
+            {patrol.sync?.filter(finding => finding.sourceId === m.id).map(finding => <WorkSyncFinding key={finding.id} roomId={id} finding={finding}
+              inviteEmail={members.data?.find(member=>member.user_id===finding.ownerId)?.email}
+              onInvited={()=>room.refetch()}/>)}
             {m.sender_id===user.id && <MessageReceipts roomId={id} messageId={m.id} direct={isDirect}
               readCount={m.read_count} recipientCount={m.recipient_count}/>}
             {m.tasks.map((issue) => (
-              <button type="button" className="room-task-link" key={issue} onClick={() => openIssue(issue)}><ListTodo size={14}/><span>查看任务</span><ChevronRight size={12}/></button>
+              <button type="button" className="room-task-link" key={issue} onClick={() => openIssue(issue)}><ListTodo size={14}/><span>{room.data.linked_tasks.find(task => task.id === issue)?.title || "查看任务"}</span><ChevronRight size={12}/></button>
             ))}
           </div></article>}
             {m.agent && (
@@ -1188,14 +1146,6 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           <span><strong>回复 {replyTo.label}{replyTo.agent?" · 将继续调用":""}</strong>{replyTo.content || "附件"}</span>
           <button type="button" aria-label="取消回复" onClick={clearReply}><X size={14}/></button>
         </div>}
-        {!replyTo && !target && !stickyMuted && !/(?:^|[\s\u3000])@/u.test(content) && (()=>{
-          const sticky=stickyRoomAgent(room.data.messages,user.id,availableAgents,workAgent);
-          return sticky ? <div className="room-reply-draft" role="status">
-            <i><Bot size={14}/></i>
-            <span><strong>将继续调用 {mentionAgentLabel(sticky)}</strong>直接发送即可；点 × 退出，或 @其他人改派</span>
-            <button type="button" aria-label="退出继续调用" onClick={()=>setStickyMuted(true)}><X size={14}/></button>
-          </div> : null;
-        })()}
         {!!files.length && <div className="room-file-queue">{files.map((f,i)=><button type="button" key={i} disabled={send.isPending} aria-label={"移除附件 "+f.name} onClick={()=>{setFiles(files.filter((_,index)=>index!==i));}}><FileText size={14}/>{f.name}<X size={12}/></button>)}</div>}
         {fileError && <small role="alert">{fileError}</small>}
         <Textarea
@@ -1271,7 +1221,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         </div><Failure error={agents.error || members.error || squads.error || mentionTasks.error}/>
         <footer>发送后邀请加入 · 其他成员的 Work 助手需由本人邀请</footer>
       </div>}
-      </ConversationComposer>{!!invites.length && <div className="room-invite-summary" role="status">发送后邀请 {invites.map(i=>i.name).join("、")} 加入当前会话。新成员可以查看历史消息和附件。</div>}<div className="room-caption"><span>{isDirect ? "仅参与者可见" : activeMode ? activeModeHint(true) : "@成员 / @全体成员协作，@智能体或任务 · 关闭主动模式后仅 @ / 回复触发"}</span><span className="room-caption-meta"><ComposerCharHint value={content} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div></div>
+      </ConversationComposer>{!!invites.length && <div className="room-invite-summary" role="status">发送后邀请 {invites.map(i=>i.name).join("、")} 加入当前会话。新成员可以查看历史消息和附件。</div>}<div className="room-caption"><span>{isDirect ? "仅参与者可见" : "@成员 / @全体成员协作，@智能体或任务"}</span><span className="room-caption-meta"><ComposerCharHint value={content} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div></div>
       <Failure error={send.error || download.error || retryWork.error || confirmProposal.error} /></div>
       {panel==="search" && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}/>}
       {panel==="work" && <SidePanel key={id} ws={workspace.id} kind="room" id={id}

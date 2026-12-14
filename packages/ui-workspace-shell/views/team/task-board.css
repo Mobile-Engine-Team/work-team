@@ -142,14 +142,6 @@
   padding: 0 6px;
   color: var(--mw-gray-3);
 }
-.v3-columns h3 .v3-column-fold {
-  margin-left: 0;
-  opacity: 1;
-  color: var(--mw-gray-3);
-}
-.v3-columns h3 .v3-column-fold[aria-expanded=false] > svg {
-  transform: rotate(-90deg);
-}
 .v3-column-menu {
   display: grid;
   justify-items: start;
@@ -198,12 +190,14 @@
   padding: 0 24px;
   border-bottom: 1px solid var(--mw-divider);
 }
-.v3-tasks > header h1 {
+.team-root .v3-tasks > header h1 {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 16px;
   font-weight: 650;
+  line-height: 22px;
+  letter-spacing: normal;
   margin: 0;
 }
 .v3-tasks > header h1 svg {
@@ -212,14 +206,16 @@
 .v3-board-filters {
   margin: 0;
   padding: 10px 24px;
-  gap: 8px;
+  gap: 7px;
   border-bottom: 1px solid var(--mw-divider);
 }
 .v3-board-filters .pd-search {
-  width: 222px;
+  width: 250px;
 }
 .v3-facet > button {
   height: 34px;
+  font-size: 12px;
+  border-color: var(--mw-gray-8, var(--mw-divider));
   background: var(--mw-surface);
   border-radius: 8px;
 }
@@ -242,14 +238,14 @@
   margin: 10px 0;
 }
 .v3-columns {
-  gap: 20px;
-  padding: 20px;
-  background: color-mix(in srgb, var(--mw-gray-9) 28%, var(--mw-surface));
+  gap: 10px;
+  padding: 10px 14px 0;
+  background: color-mix(in srgb, var(--mw-gray-9) 20%, var(--mw-surface));
 }
 .v3-columns > section {
-  flex-basis: 308px;
-  min-width: 308px;
-  padding: 0 10px 12px;
+  flex-basis: 200px;
+  min-width: 200px;
+  padding: 0 8px 12px;
   border: 1px solid transparent;
   transition: background .15s, border-color .15s;
   background: color-mix(in srgb, var(--mw-gray-9) 55%, var(--mw-home-pane));
@@ -259,16 +255,16 @@
   background: var(--mw-row-active-bg);
   box-shadow: 0 0 0 2px #1890ff15;
 }
-.v3-columns h3 {
-  height: 48px;
-  gap: 8px;
+.team-root .v3-columns h3 {
+  height: 41px;
+  gap: 6px;
   color: var(--mw-gray-2);
   margin: 0;
-  padding: 0 6px;
+  padding: 0 4px;
   font-size: 14px;
   font-weight: 500;
 }
-.v3-columns h3 strong { font-weight: 500; }
+.v3-columns h3 strong { font-weight: 500; white-space: nowrap; }
 .v3-columns h3 > svg { flex: none; }
 .v3-columns h3 button {
   display: grid;
@@ -277,6 +273,7 @@
   height: 23px;
   padding: 0;
   opacity: .55;
+  flex: none;
   border-radius: 4px;
 }
 .v3-columns > section:is(:hover, :focus-within) h3 button { opacity: 1; }
@@ -480,6 +477,64 @@
 .v3-board-filters .pd-search kbd {display:grid;place-items:center;width:17px;height:24px;border:1px solid var(--mw-divider);border-radius:4px;font-size:12px}
 .v3-board-filters .v3-clear-filters {height:32px;padding:0 4px;border:0;box-shadow:none;background:transparent;color:var(--mw-gray-3);font-size:13px}
 .v3-board-filters .v3-clear-filters:disabled {color:var(--mw-gray-4);opacity:1}
+
+.v3-task-views {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 0 20px 9px;
+}
+.v3-task-views button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--mw-gray-7);
+  border-radius: 99px;
+  color: var(--mw-gray-2);
+  font-size: 14px;
+}
+.v3-task-views small {
+  min-width: 18px;
+  padding: 2px 4px;
+  border-radius: 99px;
+  background: var(--mw-gray-9);
+  color: var(--mw-gray-3);
+  text-align: center;
+  font-size: 11px;
+}
+.v3-task-views button:hover,
+.v3-task-views button[aria-pressed="true"] {
+  border-color: var(--mw-brand);
+  color: var(--mw-brand);
+}
+.v3-task-views button[aria-pressed="true"] { background: var(--mw-brand-bg); }
+.v3-task-views button[aria-pressed="true"] small { color: var(--mw-brand); background: var(--mw-home-pane); }
+.v3-extra-filters { color: var(--mw-gray-3); }
+.v3-extra-filter-items { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px; }
+.v3-columns .v3-task-card { padding: 10px 11px; }
+.v3-columns .v3-card-title { font-weight: 500; }
+.v3-columns .v3-task-card > footer { flex-wrap: wrap; margin-top: 12px; }
+.v3-columns .v3-card-person {
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--mw-gray-7);
+  border-radius: 6px;
+  background: var(--mw-gray-9);
+  font-size: 11px;
+}
+.v3-columns .v3-card-person i { display: none; }
+.v3-columns .v3-card-person:is([data-executor="agent"], [data-executor="squad"]) {
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--mw-brand) 20%, var(--mw-home-pane));
+  border-radius: 6px;
+  background: var(--mw-brand-50);
+  color: var(--mw-brand);
+}
+.v3-card-owner { color: var(--mw-gray-3); font-size: 11px; overflow-wrap: anywhere; }
+.v3-card-person:has(~ .v3-card-owner) + .v3-card-owner { flex: 1 0 55%; }
 .v3-table-tools {width:clamp(160px,calc(100vw - 530px),100%)}
 .v3-table-wrap td {min-width:132px}
 .v3-table-wrap td:last-child {min-width:36px}
@@ -524,3 +579,44 @@
 .v3-display-options > footer { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--mw-gray-7); margin-top:16px; padding-top:12px; color:var(--mw-gray-3); font-size:12px; }
 .v3-display-options > footer button { padding:0; line-height:22px; }
 @media(max-width:640px) { .v3-display-options {right:8px;width:min(300px,calc(100vw - 16px))} }
+
+.team-root .v3-tasks > header .team-primary {
+  min-width: 110px;
+  height: 36px;
+  border-radius: 6px;
+  font-weight: 400;
+}
+.v3-board-filters .v3-clear-filters {
+  border-radius: 0;
+  font-size: 14px;
+}
+.v3-board-filters .v3-clear-filters:disabled { color: var(--mw-gray-4); }
+.v3-extra-filters { display: grid; place-items: center; width: 24px; height: 34px; }
+.v3-task-card .v3-card-blocked-reason {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border: 1px solid #ff9c9d;
+  border-radius: 5px;
+  background: #fff1f0;
+  color: #d32029;
+  font-size: 11px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.v3-card-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.v3-card-signals > span {
+  padding: 2px 6px;
+  border: 1px solid #d3adf7;
+  border-radius: 5px;
+  background: #f9f0ff;
+  color: #722ed1;
+  font-size: 11px;
+  line-height: 20px;
+}

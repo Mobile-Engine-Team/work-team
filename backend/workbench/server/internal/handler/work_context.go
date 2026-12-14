@@ -15,6 +15,7 @@ func (h *Handler) workConversationContext(ctx context.Context, m db.Member, conv
 	 SELECT msg.id,msg.prompt,msg.result,msg.created_at
 	 FROM workbench_message msg
 	 WHERE msg.conversation_id=$1 AND msg.workspace_id=$2 AND msg.owner_id=$3
+	 AND cardinality(msg.source_room_ids)=0
 	 AND msg.status='completed' AND msg.scope_project_id IS NOT DISTINCT FROM nullif($4,'')::uuid
 	 AND (msg.created_at,msg.id)<(SELECT created_at,id FROM workbench_message WHERE id=$5)
 	) SELECT prompt,result,coalesce((SELECT jsonb_agg(jsonb_build_object('filename',filename,'bytes',encode(substring(content FROM 1 FOR 4096),'base64')) ORDER BY position) FROM workbench_input_file WHERE message_id=c.id),'[]')

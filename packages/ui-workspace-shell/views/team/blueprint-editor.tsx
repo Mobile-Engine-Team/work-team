@@ -12,6 +12,7 @@ import { allProjectIssues } from "./project-issues";
 import { ProjectChangeDetails } from "./project-change-details";
 import { ProjectPlanning, ProjectStart } from "./project-planning";
 import { SidePanel } from "./work-tools";
+import { BlueprintCancellations } from "./blueprint-cancellation";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, Play, Plus, Undo2, Redo2, Maximize, LayoutGrid, Link2, History, Trash2, GitBranch, Save, Check, ZoomIn, ZoomOut } from "lucide-react";
 import { ApiError } from "@multica/core/api";
@@ -78,11 +79,13 @@ export function BlueprintEditor({
   issues,
   canPublish,
   onOpen,
+  focusIssue,
 }: {
   project: Project;
   issues: Issue[];
   canPublish: boolean;
   onOpen: (id: string) => void;
+  focusIssue?: string | null;
 }) {
   const { user, workspace } = useTeam();
   const people = useTeamPeople();
@@ -137,10 +140,9 @@ export function BlueprintEditor({
   const [remotePublished, setRemotePublished] = useState<BlueprintDraft | null>(
     null,
   );
-  const [planning, setPlanning] = useState(false),
+  const [planning, setPlanning] = useState<{prompt:string}>(),
     [sidechat, setSidechat] = useState(false),
     [starting, setStarting] = useState(false);
-  const sidechatMark = useRef<string[]>([]);
   const [showHistory, setShowHistory] = useState(false),
     [viewVersion, setViewVersion] = useState<BlueprintVersion | null>(null);
   const [zoom, setZoom] = useState(1),
@@ -156,7 +158,7 @@ export function BlueprintEditor({
     setNodePreview(null);
     setSelectionBox(null);
   }
-  const canEditDraft = draft?.status === "active" && !!people.role;
+  const canEditDraft = draft?.status === "active" && canPublish;
   const editable = canEditDraft && !viewVersion;
   const displayedAuthor = viewVersion?.published_by ?? (canEditDraft ? draft.updated_by : current?.published_by || project.lead_id);
   const unpublished =
@@ -173,6 +175,20 @@ export function BlueprintEditor({
   } : visiblePlan;
   const node = displayed.nodes.find((n) => n.id === selected),
     edge = displayed.edges.find((e) => e.id === edgeID);
+  const focusedIssue = useRef<string | null>(null);
+  const targetNode = focusIssue && displayed.nodes.find(n => n.issue_id === focusIssue);
+  useEffect(() => {
+    if (!focusIssue) {
+      focusedIssue.current = null;
+      return;
+    }
+    if (!targetNode || !canvas.current || focusedIssue.current === focusIssue) return;
+    focusedIssue.current = focusIssue;
+    setMultiSelected([]);
+    setEdgeID("");
+    setSelected(targetNode.id);
+    setPan({x:40 - targetNode.position.x * zoom, y:40 - targetNode.position.y * zoom});
+  }, [focusIssue, targetNode, zoom]);
   const synced = (d: BlueprintDraft) => {
     baseRef.current = d;
     setDraft(d);
@@ -466,45 +482,12 @@ export function BlueprintEditor({
     if (back) {
       setHistory((h) => h.slice(0, -1));
       setRedo((h) => [...h, step]);
-      sidechatMark.current = [];
     } else {
       setRedo((h) => h.slice(0, -1));
       setHistory((h) => [...h, step]);
     }
     if (merged.conflicts.length)
       setError(new Error(text("project.undoConflict")));
-  }
-  function applySidechatBlueprintDemo() {
-    if (!editable) return false;
-    const latest = graphRef.current;
-    if (!latest.nodes.length) return false;
-    const prefer = (keys: string[]) =>
-      latest.nodes.find((n) => keys.some((key) => n.title.includes(key) || (issues.find((i) => i.id === n.issue_id)?.identifier || "").includes(key)));
-    const target =
-      prefer(["核心通信", "重连", "ENG-105", "自测"]) ||
-      latest.nodes[Math.min(1, latest.nodes.length - 1)] ||
-      latest.nodes[0];
-    const upstream =
-      latest.edges.find((e) => e.to === target.id) ||
-      latest.edges[0];
-    const nextDue = "2025-12-14";
-    const nextHandoff = "完成即可";
-    const next: BlueprintGraph = {
-      ...latest,
-      nodes: latest.nodes.map((n) =>
-        n.id === target.id ? { ...n, due_date: nextDue } : n,
-      ),
-      edges: upstream
-        ? latest.edges.map((e) =>
-            e.id === upstream.id ? { ...e, handoff: nextHandoff } : e,
-          )
-        : latest.edges,
-    };
-    if (graphEqual(latest, next)) return false;
-    change(next);
-    selectNode(target.id);
-    sidechatMark.current = [target.id, upstream?.id || ""].filter(Boolean);
-    return true;
   }
   function addEdge(from: string, to: string) {
     if (!editable) return;
@@ -537,7 +520,7 @@ export function BlueprintEditor({
     );
     setPan({ x: 20, y: 20 });
   }
-  const action = useTeamAction(async (mode: string) => {
+  const action = useTeamAction(async (mode: string | {prompt:string}) => {
     if (mode === "rebase") {
       const base = baseRef.current;
       if (!base) return;
@@ -559,9 +542,13 @@ export function BlueprintEditor({
       }
       setRemotePublished(null);
     }
-    if (mode === "planning") {
-      const saved = await save();
-      if (saved && graphEqual(graphRef.current, saved.graph)) setPlanning(true);
+    if (typeof mode === "object") {
+      if (!canPublish || viewVersion || project.workflow_id) return;
+      const saved = editable ? await save() : (await teamApi.getBlueprintDraft(project.id, true)).draft;
+      if (!saved || (editable && !graphEqual(graphRef.current, saved.graph))) return;
+      if (!editable) synced(saved);
+      setPlanning(mode);
+      return;
     }
     if (mode === "refresh") {
       if (!window.confirm(text("project.refreshConfirm"))) return;
@@ -703,7 +690,7 @@ export function BlueprintEditor({
                 </Action>
               )}
             </>
-          ) : !!people.role && !project.workflow_id ? (
+          ) : canPublish && !project.workflow_id ? (
             <Action primary onClick={() => action.mutate("edit")}>
               {text("project.editDraft")}
             </Action>
@@ -713,6 +700,7 @@ export function BlueprintEditor({
       <PlanFailure
         error={error || action.error || draftQuery.error || versionsQuery.error}
       />
+      {!viewVersion && current && <BlueprintCancellations projectId={project.id} focusIssue={focusIssue}/>}
       {project.workflow_id && <Empty>{text("project.customWorkflow")}</Empty>}
       {remotePublished && (
         <div className="project-notice">
@@ -774,13 +762,13 @@ export function BlueprintEditor({
             {text("project.refreshContracts")}
           </Action>
         )}
-        {editable && (
+        {!viewVersion && !project.workflow_id && (
           <Action
             onClick={() => setSidechat(true)}
             disabled={saving || !!conflict}
           >
             <Sparkles size={15} />
-            AI 调整
+            团队助手拆解蓝图
           </Action>
         )}
         <Action
@@ -1199,6 +1187,19 @@ export function BlueprintEditor({
                 {displayed.nodes.find((n) => n.id === edge.from)?.title} →{" "}
                 {displayed.nodes.find((n) => n.id === edge.to)?.title}
               </p>
+              <Field label="放行条件">
+                <Picker
+                  label="放行条件"
+                  disabled={!editable}
+                  value={edge.requires_delivery ? "file" : "done"}
+                  options={[{value:"done",label:"完成即可"},{value:"file",label:"完成并提交交付文件"}]}
+                  onChange={value => {
+                    const latest = graphRef.current;
+                    change({...latest, edges:latest.edges.map(current =>
+                      current.id === edge.id ? {...current, requires_delivery:value === "file" || undefined} : current)});
+                  }}
+                />
+              </Field>
               <Field label={text("project.handoff")}>
                 <Textarea
                   disabled={!editable}
@@ -1245,35 +1246,20 @@ export function BlueprintEditor({
           ws={workspace.id}
           kind="blueprint"
           id={project.id}
-          context={{ title: project.title, detail: text("project.blueprint") }}
+          context={{ title: project.title, detail: `蓝图节点 ${visiblePlan.nodes.length} 个` }}
           close={() => setSidechat(false)}
-          onAction={(sideAction) => {
-            if (sideAction === "apply-blueprint-demo") return applySidechatBlueprintDemo();
-            if (sideAction === "undo-blueprint") {
-              if (history.length) undoChange(true);
-              return true;
-            }
-            if (sideAction === "publish-blueprint") {
-              void action.mutate("preview");
-              return true;
-            }
-            if (sideAction === "open-planning") {
-              void action.mutate("planning");
-              setSidechat(false);
-              return true;
-            }
-            return false;
-          }}
+          onDraftBlueprint={canPublish && !saving && !conflict && !action.isPending ? prompt => action.mutate({prompt}) : undefined}
         />
       )}
       {planning && draft && (
         <ProjectPlanning
           project={project}
           draft={draft}
+          sidecarPrompt={planning.prompt}
           selectedNodes={
             multiSelected.length ? multiSelected : selected ? [selected] : []
           }
-          onClose={() => setPlanning(false)}
+          onClose={() => setPlanning(undefined)}
           onApplied={async () => {
             const response = await teamApi.getBlueprintDraft(project.id);
             if (response.draft) {
@@ -1346,6 +1332,7 @@ export function BlueprintEditor({
         >
           <div className="mw-blueprint-dialog-body">
             <p>{text("project.publishHint")}</p>
+            {preview.automatic_agent_count !== undefined && <p>发布后将自动请求 {preview.automatic_agent_count} 项已就绪的智能体或小队任务开始执行。</p>}
             <div className="project-change-list">
               {preview.changes.map((c, i) => (
                 <div key={`${c.node_id}-${i}`}>

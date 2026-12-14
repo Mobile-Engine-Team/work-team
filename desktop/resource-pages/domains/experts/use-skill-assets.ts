@@ -128,12 +128,13 @@ export function skillEntryFromAsset(
 /**
  * 技能市场目录走资产列表接口（无限分页；已安装技能不走此接口）。
  */
-export function useSkillAssets(options?: { enabled?: boolean }): AssetInfiniteListResult<SkillAssetEntry> {
+export function useSkillAssets(options?: { enabled?: boolean; officialOnly?: boolean }): AssetInfiniteListResult<SkillAssetEntry> {
   return useAssetInfiniteList({
     queryKey: ["assets-skill-list"],
     query: {
       keyword: "",
       assetType: "skill",
+      ...(options?.officialOnly && { ownershipType: "official", assetStatus: "on_shelf" }),
       terminalType: "MobileWork",
     },
     enabled: options?.enabled ?? true,

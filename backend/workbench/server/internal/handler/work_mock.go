@@ -23,17 +23,30 @@ func (h *Handler) WorkModelReadiness(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if onlineWork() {
+	body := map[string]any{"runtimeStatus": h.workRuntimeStatus(), "modelReady": h.workModelAccepting()}
+	if h.teamWorkWorkspace(r.Context(), m.WorkspaceID) {
+		body["modelReady"] = teamPlatformReady()
+		body["runtimeStatus"] = "offline"
+		if teamPlatformReady() {
+			body["runtimeStatus"] = "ready"
+		}
+	} else if onlineWork() {
 		ready := h.ensureOnlineWork(r.Context(), uuidToString(m.WorkspaceID), uuidToString(m.UserID))
 		status := "offline"
 		if ready {
 			status = "ready"
 		}
-		writeJSON(w, 200, map[string]any{"modelReady": ready, "runtimeStatus": status})
-		return
+		body["modelReady"], body["runtimeStatus"] = ready, status
 	}
-	status := h.workRuntimeStatus()
-	writeJSON(w, http.StatusOK, map[string]any{"runtimeStatus": status, "modelReady": h.workModelAccepting()})
+	node, err := h.teamPlatformRuntime(r.Context(), m.WorkspaceID)
+	if err == nil {
+		agentID := uuidToString(node)
+		body["platformNode"] = map[string]any{
+			"agentId": agentID, "maxConcurrentTasks": h.workAgentConcurrency(r.Context(), agentID),
+		}
+		body["platformReady"] = teamPlatformReady()
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (h *Handler) readyWorkModel(w http.ResponseWriter) (string, bool) {

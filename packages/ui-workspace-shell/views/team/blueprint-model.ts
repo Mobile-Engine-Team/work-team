@@ -205,7 +205,7 @@ export function planEqual(a: BlueprintGraph, b: BlueprintGraph): boolean {
       }))
       .sort((x, y) => x.id.localeCompare(y.id)),
     edges: g.edges
-      .map((e) => ({ from: e.from, to: e.to, handoff: e.handoff }))
+      .map((e) => ({ from: e.from, to: e.to, handoff: e.handoff, requires_delivery: !!e.requires_delivery }))
       .sort((x, y) => `${x.from}:${x.to}`.localeCompare(`${y.from}:${y.to}`)),
   });
   return graphEqual(semantic(a), semantic(b));

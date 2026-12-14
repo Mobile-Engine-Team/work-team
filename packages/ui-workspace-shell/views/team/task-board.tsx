@@ -1,3 +1,4 @@
+import { TaskBlockReasonDialog, taskBlockReason } from "./task-block-reason";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { UpdateIssueRequest } from "@multica/core/types";
@@ -6,6 +7,7 @@ import { IssueTableRowsResponseSchema } from "@multica/core/api/schemas";
 import { MoreHorizontal, Pin, Pencil, Copy, Trash2, Columns3, List, Download, ListTodo, Table2, Ban, Circle, CircleCheck, CircleDot, Flag, Folder, Layers, Check, ChevronDown, ChevronRight, Plus, Search, ArrowUpDown, X } from "../icons";
 import { ClipboardCheck, ListFilter, UserRound, Waves } from "lucide-react";
 import { suppressRunForAssignee } from "./assignee-run";
+import { memberSearchText } from "./member-display";
 import {
   teamApi,
   teamServer,
@@ -19,6 +21,7 @@ import { useTeamPeople, useStatuses } from "./tasks";
 import { Action, Empty, Failure, Field, Input, Modal, Picker } from "./ui";
 import type { TeamDraft } from "./draft";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { copyIssue } from "./task-properties";
 import { splitProjectRequirements } from "./project-requirements";
 import { TaskDate } from "./task-date";
@@ -28,11 +31,11 @@ import { archivedTaskPins, setArchivedTaskPreference, archivedTaskLabels, isArch
 import "./task-board.css";
 
 const statusColors: Record<string, string> = {
-  backlog:"#929ba8", todo:"#73829b", in_progress:"#e4a128", in_review:"#8b6bd5",
-  blocked:"#e2686b", done:"#35a780", cancelled:"#a0a7b2",
+  backlog:"#929ba8", todo:"#73829b", in_progress:"#1890ff", in_review:"#f59e0b",
+  blocked:"#e2686b", done:"#22ce76", cancelled:"#a0a7b2",
 };
 function BoardStatusMark({status}: {status: string}) {
-  const Mark = status === "blocked" ? Ban : status === "done" ? CircleCheck : status === "in_progress" ? CircleDot : Circle;
+  const Mark = status === "blocked" ? Ban : status === "done" ? CircleCheck : status === "in_progress" ? CircleDot : status === "in_review" ? ClipboardCheck : Circle;
   return <Mark className="v3-status-mark" data-status={status} size={14} aria-hidden="true" color={statusColors[status] || "#8390a2"}/>;
 }
 
@@ -51,6 +54,15 @@ const cardProperties = [
   ["due_date", "截止日期"], ["project", "项目"], ["labels", "标签"],
 ] as const;
 const taskLabelNames = z.array(z.object({ name: z.string() }));
+const taskPageSchema = IssueTableRowsResponseSchema.extend({
+  supports_task_owner:z.boolean().optional(),
+  rows: IssueTableRowsResponseSchema.shape.rows.unwrap().element.extend({
+    task_signals: z.object({
+      prerequisite_review: z.boolean().optional(),
+      latest_run_failed: z.boolean().optional(),
+    }).optional(),
+  }).array().default([]),
+});
 type Column = (typeof columns)[number][0];
 type Option = { value: string; label: string; disabled?: boolean };
 const priorities = [
@@ -82,7 +94,15 @@ const facets = [
   "priority",
   "due",
   "label",
+  "responsible",
 ] as const;
+const taskViews = [
+  { id: "", label: "全部任务" },
+  { id: "responsible", label: "我负责的" },
+  { id: "executing", label: "我执行的" },
+  { id: "review", label: "待我验收" },
+] as const;
+type TaskView = (typeof taskViews)[number]["id"];
 function MultiFilter({
   label,
   options,
@@ -165,6 +185,7 @@ export function TaskBoard({
   const mine = params.get("scope") === "mine",
     layout = params.get("layout") || "board",
     search = params.get("q") || "";
+  const taskView = taskViews.find(view=>view.id===params.get("task_view"))?.id || "";
   const DisplayIcon = layouts.find(([id]) => id === layout)?.[2] ?? Columns3;
   const sort =
       [...columns.map(([key]) => key), "created_at", "updated_at", "position"].find(key => key === params.get("sort")) ||
@@ -199,7 +220,7 @@ export function TaskBoard({
   const [selection, setSelection] = useState<string[]>([]),
     [deleteMode, setDeleteMode] = useState(false);
   const keyValues = (key: string) => params.getAll(key);
-  const [project, status, owner, priority, due, label] = facets.map(keyValues);
+  const [project, status, executor, priority, due, label, responsible] = facets.map(keyValues);
   const changes = (values: Record<string, string | string[]>) => {
     const next = new URLSearchParams(params);
     next.delete("cursor");
@@ -240,54 +261,117 @@ export function TaskBoard({
     project_ids: project.filter((p) => p !== "none"),
     include_no_project: project.includes("none"),
     statuses: status,
-    assignees: !owner.length
+    owner_member_ids: responsible.length ? responsible : undefined,
+    assignees: !executor.length
       ? undefined
-      : owner
+      : executor
           .filter((o) => o !== "none")
           .map((o) => {
             const [type, id] = o.split(":");
             return { type, id };
           }),
-    include_no_assignee: owner.includes("none"),
+    include_no_assignee: executor.includes("none"),
     priorities: priority,
     due_dates: due,
     today: new Date().toLocaleDateString("en-CA"),
     label_ids: label,
     include_sub_issues: true,
   };
-  const query = { scope, filters, search, sort: { field: sort, direction } };
-  async function fetchRows(cursor: string | null) {
-    const res = await teamFetch(teamServer + (mine ? "/api/issues/table/rows" : "/api/workbench/task-table/rows"), {
+  type TaskFilters = Partial<typeof filters>;
+  const applyView = (base: TaskFilters, view: TaskView): TaskFilters => {
+    const self = {type:"member", id:user.id};
+    if (view === "executing") return {
+      ...base,
+      assignees: base.assignees?.length || base.include_no_assignee
+        ? base.assignees?.filter(actor=>actor.type===self.type && actor.id===self.id) || [] : [self],
+      include_no_assignee: false,
+    };
+    if (view === "responsible" || view === "review") {
+      return {
+        ...base,
+        owner_member_ids: [user.id],
+        ...(view === "review" ? {statuses:["in_review"]} : {}),
+      };
+    }
+    return base;
+  };
+  const viewConflict = !mine && (
+    ((taskView === "responsible" || taskView === "review") && responsible.length > 0 && !responsible.includes(user.id))
+    || (taskView === "review" && status.length > 0 && !status.includes("in_review"))
+  );
+  const keyword = search.trim().toLocaleLowerCase();
+  const matchingCollaborators = keyword && !mine ? [
+    ...(people.members.data || []).filter(member=>memberSearchText(member).includes(keyword))
+      .map(member=>({type:"member", id:member.user_id})),
+    ...(people.agents.data || []).filter(agent=>people.name(agent.id).toLocaleLowerCase().includes(keyword))
+      .map(agent=>({type:"agent", id:agent.id})),
+    ...(people.issueAgentIdentities.data || []).filter(agent=>agent.name.toLocaleLowerCase().includes(keyword))
+      .map(agent=>({type:"agent", id:agent.id})),
+    ...(people.squads.data || []).filter(squad=>squad.name.toLocaleLowerCase().includes(keyword))
+      .map(squad=>({type:"squad", id:squad.id})),
+  ].sort((a,b)=>a.id.localeCompare(b.id)) : [];
+  const query = {
+    scope,
+    filters: mine ? filters : applyView(filters, taskView),
+    search,
+    search_actors: matchingCollaborators.length ? matchingCollaborators : undefined,
+    sort: { field: sort, direction },
+  };
+  async function fetchPage(input: typeof query, cursor: string | null, limit: number, legacy: boolean) {
+    const path = legacy ? "/api/issues/table/rows" : "/api/workbench/task-table/rows";
+    const res = await teamFetch(teamServer + path + (!legacy && limit !== 1 ? "?signals=1" : ""), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Workspace-ID": workspace.id,
       },
       body: JSON.stringify({
-        query,
-        prioritize_pins: true,
+        query: input,
+        prioritize_pins: limit !== 1,
         group: { kind: "none" },
         group_key: null,
         parent_id: null,
         hierarchy: { enabled: false },
-        page: { limit: 100, cursor },
+        page: { limit, cursor },
       }),
     });
     if (!res.ok) throw Error("任务查询失败（" + res.status + "）");
-    const page = IssueTableRowsResponseSchema.parse(await res.json());
+    const page = taskPageSchema.parse(await res.json());
+    if (input.filters.owner_member_ids?.length && !page.supports_task_owner) {
+      throw Error("当前服务端尚未支持负责人筛选");
+    }
+    return page;
+  }
+  async function fetchRows(cursor: string | null) {
+    if (viewConflict) return {rows:[], total:0, next_cursor:null};
+    const page = await fetchPage(query, cursor, 100, mine);
     return { ...page, rows: page.rows.map(row => ({
-      ...row, issue: { ...row.issue, labels: taskLabelNames.parse(row.issue.labels || []),
+      ...row, issue: { ...row.issue, taskSignals: row.task_signals, labels: taskLabelNames.parse(row.issue.labels || []),
         preview: splitProjectRequirements(row.issue.description || "").description.replace(/[#*_`>\[\]]/g, "").replace(/\s+/g, " ").trim(),
       },
     })) };
   }
   const cursor = params.get("cursor"),
-    issues = useTeamQuery(["issues", "table", query, cursor, user.id], () =>
+    issues = useTeamQuery(["issues", "table", query, viewConflict, cursor, user.id], () =>
       fetchRows(cursor),
     );
+  const viewCounts = useTeamQuery(["issues", "view-counts", user.id], async () => {
+    const totals = await Promise.allSettled(taskViews.map(async view => {
+      const page = await fetchPage({
+        scope: {kind:"workspace"},
+        filters: applyView({include_sub_issues:true}, view.id),
+        search: "",
+        search_actors: undefined,
+        sort: {field:"updated_at", direction:"desc"},
+      }, null, 1, false);
+      return [view.id, page.total] as const;
+    }));
+    return Object.fromEntries(totals.flatMap(result => result.status === "fulfilled" ? [result.value] : []));
+  }, !mine && params.get("directory") !== "1");
   const rows = issues.data?.rows.map(r => r.issue) || [];
   type Row = (typeof rows)[number];
   const archivedSelections = useRef(new Map<string, number | undefined>());
+  const [blockChange, setBlockChange] = useState<{ scope: string; save: (reason: string) => Promise<unknown> }>();
   const selectionScope = JSON.stringify([workspace.id, user.id, query]);
   useEffect(() => {
     setSelection([]);
@@ -377,12 +461,12 @@ export function TaskBoard({
     await issues.refetch();
     if (failed.length) throw Error(failed.length + " 项指派失败");
   });
-  const bulk = useTeamAction(async (status: string) => {
+  const bulk = useTeamAction(async ({ status, block_reason }: { status: string; block_reason?: string }) => {
     const results = await Promise.allSettled(
       selection.map((id) =>
         status === "delete"
           ? deleteRow(id)
-          : patchRow(id, { status }, false),
+          : patchRow(id, { status, block_reason }, false),
       ),
     );
     const failed = selection.filter((_, i) => results[i].status === "rejected");
@@ -484,10 +568,11 @@ export function TaskBoard({
       })),
     ],
     statuses.options,
-    people.options,
+    people.executorOptions.map(option=>({...option, disabled:false})),
     pairs(priorities),
     pairs(dates),
     (labels.data?.labels || []).map((l) => ({ value: l.id, label: l.name })),
+    (people.members.data || []).map(member=>({value:member.user_id,label:people.name(member.user_id)})),
   ];
   const visibleStatuses = statuses.options.filter(s => !hidden.includes(s.value));
   const optionsForGroup = (key: string): Option[] => {
@@ -512,6 +597,9 @@ export function TaskBoard({
     return { status: target };
   };
   const groups = grouping === "status" ? visibleStatuses : optionsForGroup(grouping);
+  const boardGroups = !mine && !activeView && grouping === "status"
+    ? [...groups.filter(group => group.value !== "backlog"), ...groups.filter(group => group.value === "backlog")]
+    : groups;
   const tableGroup = params.get("table_group") || "none";
   const laneGroup = params.get("lane_group") === "project" ? "project" : "assignee";
   const groupedRows = (key: string, opts: Option[]) => opts.map(option => ({
@@ -569,6 +657,14 @@ export function TaskBoard({
       patch: UpdateIssueRequest;
     }) => patchRow(id, patch),
   );
+  const saveCard = (row: Row, patch: UpdateIssueRequest) => {
+    if (patch.status === "blocked" && row.status !== "blocked") {
+      setBlockChange({ scope: selectionScope, save: block_reason =>
+        patchCard.mutateAsync({ id: row.id, patch: { ...patch, block_reason } }) });
+      return;
+    }
+    patchCard.mutate({ id: row.id, patch });
+  };
   const dateField = (row: Row, column: "start_date" | "due_date", className: string) =>
     <TaskDate label={row.identifier + (column === "start_date" ? " 开始日期" : " 截止日期")}
       value={row[column] || ""} className={className} placeholder="—"
@@ -577,8 +673,7 @@ export function TaskBoard({
       onChange={day => patchCard.mutate({ id: row.id, patch: { [column]: day || null } })} />;
   const tableField = (row: Row, column: Exclude<Column, "title">, label: string) => {
     const name = row.identifier + " " + label;
-    const save = (patch: UpdateIssueRequest) =>
-      patchCard.mutate({ id: row.id, patch });
+    const save = (patch: UpdateIssueRequest) => saveCard(row, patch);
     if (column === "start_date" || column === "due_date") {
       return dateField(row, column, "v3-table-field");
     }
@@ -698,6 +793,11 @@ export function TaskBoard({
       <button className="v3-card-title" onClick={() => open(r.id)}>
         {r.title}
       </button>
+      {taskBlockReason(r) && <span className="v3-card-blocked-reason">阻塞原因：{taskBlockReason(r)}</span>}
+      {(r.taskSignals?.latest_run_failed || r.taskSignals?.prerequisite_review) && <div className="v3-card-signals">
+        {r.taskSignals.prerequisite_review && <span>前置已变更待复核</span>}
+        {r.taskSignals.latest_run_failed && <span>最近执行失败</span>}
+      </div>}
       {!attrs.includes("description") && r.preview && <p className="v3-card-description">{r.preview}</p>}
       <div className="v3-card-tags">
       {!attrs.includes("project") && r.project_id && (
@@ -713,11 +813,12 @@ export function TaskBoard({
       </div>
       <footer>
         {!attrs.includes("assignee") && r.assignee_id && (
-          <label className="v3-card-person">
+          <label className="v3-card-person" data-executor={r.assignee_type}>
             <i>{value(r, "assignee").slice(0, 1)}</i>
+            {r.assignee_type==="member" && r.assignee_id===r.owner_member_id ? "负责/执行：" : "执行："}
             {value(r, "assignee")}
             <select
-              aria-label={r.identifier + " 负责人"}
+              aria-label={r.identifier + " 执行者"}
               value={r.assignee_type + ":" + r.assignee_id}
               onChange={(e) => {
                 const [type, id] = e.target.value.split(":");
@@ -732,7 +833,7 @@ export function TaskBoard({
                 });
               }}
             >
-              {people.options.map((o) => (
+              {people.executorOptions.map((o) => (
                 <option key={o.value} value={o.value} disabled={o.disabled}>
                   {o.label}
                 </option>
@@ -740,6 +841,8 @@ export function TaskBoard({
             </select>
           </label>
         )}
+        {!attrs.includes("assignee") && r.owner_member_id && (r.assignee_type!=="member" || r.assignee_id!==r.owner_member_id) &&
+          <span className="v3-card-owner">负责：{people.name(r.owner_member_id)}</span>}
         <span className="v3-card-spacer" />
         {!attrs.includes("start_date") && r.start_date && dateField(r, "start_date", "v3-card-date")}
         {!attrs.includes("due_date") && r.due_date && dateField(r, "due_date",
@@ -766,7 +869,7 @@ export function TaskBoard({
   const dropOn = (event: React.DragEvent, patch: UpdateIssueRequest) => {
     event.preventDefault();
     const row = rows.find(row => row.id === event.dataTransfer.getData("text/plain"));
-    if (row) patchCard.mutate({ id: row.id, patch });
+    if (row) saveCard(row, patch);
   };
   function openSavedView(id:string,route:string){
     const next=new URLSearchParams(route);
@@ -789,7 +892,7 @@ export function TaskBoard({
   }, []);
   const searchBox = <label className={mine ? "v3-mine-search" : "pd-search"}>
     <Search size={15}/><input ref={searchInput} aria-label="搜索任务" value={search}
-      placeholder={mine ? "搜索任务…" : "搜索任务标题或编号…"} onChange={e => changes({q:e.target.value})}/>
+      placeholder={mine ? "搜索任务…" : "搜索任务或协作者"} onChange={e => changes({q:e.target.value})}/>
     {search ? <button aria-label="清除任务搜索" onClick={() => changes({q:""})}><X size={13}/></button>
       : !mine && <kbd aria-hidden="true">/</kbd>}
   </label>;
@@ -933,6 +1036,12 @@ export function TaskBoard({
           </Action>
         </div>
       </header>
+      {!mine && <nav aria-label="任务视角" className="v3-task-views">
+        {taskViews.map(view=><button type="button" key={view.id} aria-pressed={taskView===view.id}
+          onClick={()=>changes({task_view:view.id})}>{view.label}
+          <small>{viewCounts.data?.[view.id] ?? "—"}</small>
+        </button>)}
+      </nav>}
       {display && (
         <div className="v3-display-options" data-task-display="" role="dialog" aria-label="显示选项">
           <div className="v3-layouts" role="group" aria-label="视图类型">
@@ -1002,11 +1111,11 @@ export function TaskBoard({
       {(!mine || filtersOpen) && (
         <div className="v3-board-filters">
           {!mine && searchBox}
-          {[1, 2, 3, 0, 4, 5].map(i => (
+          {[1, 6, 2, 3, 0].map(i => (
             <MultiFilter
               key={facets[i]}
               label={
-                ["项目", "状态", "负责人", "优先级", "截止日期", "标签"][i]
+                ["项目", "状态", "执行者", "优先级", "截止日期", "标签", "负责人"][i]
               }
               options={filterOptions[i]}
               values={keyValues(facets[i])}
@@ -1025,11 +1134,21 @@ export function TaskBoard({
               清除筛选
             </Action>
           }
+          <Popover>
+            <PopoverTrigger className="v3-extra-filters" aria-label="更多筛选" title="更多筛选"><MoreHorizontal size={16}/></PopoverTrigger>
+            <PopoverContent align="start">
+              <div className="v3-extra-filter-items">
+                <MultiFilter label="截止日期" options={filterOptions[4]} values={due} onChange={values=>changes({due:values})}/>
+                <MultiFilter label="标签" options={filterOptions[5]} values={label} onChange={values=>changes({label:values})}/>
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       )}
       <Failure
         error={
           issues.error ||
+          viewCounts.error ||
           projects.error ||
           labels.error ||
           patchCard.error ||
@@ -1045,7 +1164,12 @@ export function TaskBoard({
           <select
             aria-label="批量设置状态"
             value=""
-            onChange={(e) => bulk.mutate(e.target.value)}
+            onChange={event => {
+              const status = event.target.value;
+              if (status === "blocked") {
+                setBlockChange({ scope: selectionScope, save: block_reason => bulk.mutateAsync({ status, block_reason }) });
+              } else bulk.mutate({ status });
+            }}
           >
             <option value="">设置状态</option>
             {statuses.options.map((s) => (
@@ -1212,7 +1336,7 @@ export function TaskBoard({
         </section>)}</div>
       ) : (
         <div className="v3-columns">
-          {groups.map((s) => (
+          {boardGroups.map((s) => (
             <section
               key={s.value}
               onDragOver={(e) => {
@@ -1230,7 +1354,7 @@ export function TaskBoard({
                 const row = rows.find((r) => r.id === id);
                 if (!row) return;
                 if (groupValue(row) !== s.value)
-                  patchCard.mutate({ id, patch: groupPatch(grouping, s.value) });
+                  saveCard(row, groupPatch(grouping, s.value));
                 else
                   reorder.mutate({
                     id,
@@ -1243,27 +1367,6 @@ export function TaskBoard({
               }}
             >
               <h3>
-                {(() => {
-                  const columnKey = "board:" + grouping + ":" + s.value;
-                  const isFolded = folded.includes(columnKey);
-                  return (
-                    <button
-                      type="button"
-                      className="v3-column-fold"
-                      aria-label={(isFolded ? "展开" : "折叠") + s.label + "列"}
-                      aria-expanded={!isFolded}
-                      onClick={() =>
-                        setFolded((previous) =>
-                          isFolded
-                            ? previous.filter((key) => key !== columnKey)
-                            : [...previous, columnKey],
-                        )
-                      }
-                    >
-                      <ChevronDown size={14} />
-                    </button>
-                  );
-                })()}
                 {grouping === "status" ? <BoardStatusMark status={s.value} /> : grouping === "assignee" ?
                   <UserRound size={14} aria-hidden="true"/> : grouping === "project" ?
                   <Folder size={14} aria-hidden="true"/> : <Flag size={14} aria-hidden="true"/>}
@@ -1430,12 +1533,14 @@ export function TaskBoard({
           <Action onClick={() => setDeleteMode(false)}>取消</Action>
           <Action
             disabled={bulk.isPending}
-            onClick={() => bulk.mutate("delete")}
+            onClick={() => bulk.mutate({ status: "delete" })}
           >
             删除
           </Action>
         </Modal>
       )}
+      {blockChange?.scope === selectionScope && <TaskBlockReasonDialog
+        onClose={() => setBlockChange(undefined)} onSave={blockChange.save}/>}
       {viewEditor}
     </section>
   );

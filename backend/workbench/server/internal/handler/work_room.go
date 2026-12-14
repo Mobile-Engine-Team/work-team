@@ -2,6 +2,10 @@ package handler
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -16,36 +20,72 @@ type workHistoryTurn struct {
 	raw     []byte
 	status  string
 	at      pgtype.Timestamptz
+	sources []pgtype.UUID
 }
 
-// copyWorkHistoryToRoom replays personal Work turns into the collaboration room
-// so @ invites continue the same thread instead of opening a blank session.
-func (h *Handler) copyWorkHistoryToRoom(ctx context.Context, tx pgx.Tx, m db.Member, conversation, room pgtype.UUID) error {
-	rows, err := tx.Query(ctx, `SELECT id,prompt,coalesce(result,'null'::jsonb),status,created_at
+type workHistoryReader interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+func loadWorkHistory(ctx context.Context, reader workHistoryReader, m db.Member, conversation pgtype.UUID) ([]workHistoryTurn, error) {
+	rows, err := reader.Query(ctx, `SELECT id,prompt,coalesce(result,'null'::jsonb),status,created_at,source_room_ids
 		FROM workbench_message
 		WHERE conversation_id=$1 AND workspace_id=$2 AND owner_id=$3
 		ORDER BY created_at,id`, conversation, m.WorkspaceID, m.UserID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	turns, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (workHistoryTurn, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (workHistoryTurn, error) {
 		var turn workHistoryTurn
-		err := row.Scan(&turn.request, &turn.prompt, &turn.raw, &turn.status, &turn.at)
+		err := row.Scan(&turn.request, &turn.prompt, &turn.raw, &turn.status, &turn.at, &turn.sources)
 		return turn, err
 	})
-	if err != nil {
-		return err
+}
+
+func summarizeWorkHistory(conversation pgtype.UUID, turns []workHistoryTurn) (string, string, []pgtype.UUID) {
+	hasher := sha256.New()
+	enc := json.NewEncoder(hasher)
+	_ = enc.Encode(conversation)
+	var excerpt string
+	var sources []pgtype.UUID
+	for _, turn := range turns {
+		// Bind approval to precisely the turns, results and provenance copied.
+		_ = enc.Encode([]any{turn.request, turn.prompt, turn.raw, turn.status, turn.at.Time, turn.sources})
+		for _, source := range turn.sources {
+			if !slices.Contains(sources, source) {
+				sources = append(sources, source)
+			}
+		}
+		if turn.status == "completed" {
+			answer := strings.TrimSpace(workbench.ContextAnswer(benchDecodeResult(turn.raw)))
+			if answer != "" {
+				excerpt = answer
+			} else {
+				excerpt = turn.prompt
+			}
+		}
 	}
+	return hex.EncodeToString(hasher.Sum(nil)), truncateRunes(excerpt, 240), sources
+}
+
+// Replay the same snapshot that was checked before creating the room.
+func (h *Handler) copyWorkHistoryToRoom(ctx context.Context, tx pgx.Tx, m db.Member, room pgtype.UUID, turns []workHistoryTurn) error {
 	for _, turn := range turns {
 		prompt := strings.TrimSpace(turn.prompt)
 		if prompt == "" {
 			prompt = "（历史消息）"
 		}
 		var msg pgtype.UUID
-		err = tx.QueryRow(ctx, `INSERT INTO collaboration_message(room_id,sender_id,request_id,content,created_at)
+		err := tx.QueryRow(ctx, `INSERT INTO collaboration_message(room_id,sender_id,request_id,content,created_at)
 			VALUES($1,$2,$3,$4,$5)
 			ON CONFLICT (room_id,sender_id,request_id) DO UPDATE SET content=EXCLUDED.content
 			RETURNING id`, room, m.UserID, turn.request, prompt, turn.at).Scan(&msg)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO collaboration_message(room_id,sender_id,request_id,content,filename,file_bytes,created_at)
+			SELECT $1,$2,f.id,'',f.filename,f.content,$4 FROM workbench_input_file f WHERE f.message_id=$3
+			ON CONFLICT (room_id,sender_id,request_id) DO NOTHING`, room, m.UserID, turn.request, turn.at)
 		if err != nil {
 			return err
 		}

@@ -816,7 +816,7 @@ export function CardGrid({
       : columns === 2
         ? "grid-cols-1 lg:grid-cols-2"
         : "grid-cols-2 lg:grid-cols-3";
-  return <div className={cn("grid gap-4", cols, className)}>{children}</div>;
+  return <div className={cn("grid gap-4", cols, className)} data-resource-card-grid>{children}</div>;
 }
 
 

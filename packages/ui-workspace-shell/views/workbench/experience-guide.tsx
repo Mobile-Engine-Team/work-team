@@ -353,47 +353,33 @@ const THEMES: GuideTheme[] = [
   },
   {
     id: "proactive",
-    title: "主动模式与多想一步",
-    subtitle: "学会主动回复、后台巡检，以及右下角提醒。",
-    duration: "约 2 分钟 · 5 步",
+    title: "提醒与主动巡检",
+    subtitle: "管理基础提醒与 Work 的求助兜底。",
+    duration: "约 1 分钟 · 3 步",
     accent: "auto",
     icon: <Radar size={18} />,
     steps: [
       {
-        title: "主动模式在哪",
-        body: "群聊标题旁、任务详情工具栏可见「主动模式」开关。控制智能体要不要在没被 @ 时自行判断是否回复。",
-        tip: "私聊没有该开关；默认偏安静，需要时再打开。",
+        title: "在协作空间查看巡检设置",
+        body: "右下角「Work 主动巡检」直达协作空间。团队所有者和管理员可以管理总开关。",
+        tip: "指派、@ 提及与待验收等基础提醒独立投递。",
+        target: "work-suggestion",
+        enterAction: "go-home",
+        action: "open-suggestion",
+        actionLabel: "打开巡检设置",
+      },
+      {
+        title: "为单个群聊或任务静音",
+        body: "打开群聊或任务详情，点击标题旁的「巡检提醒」可切到静音。",
+        tip: "群聊中的专职智能体需要明确 @ 或针对该智能体回复。",
         target: "active-mode",
         enterAction: "open-recent-session",
       },
       {
-        title: "开与关的差别",
-        body: "开启后：智能体按消息内容自行判断是否回复，无需每次 @。关闭后：仅被 @，或回复该智能体消息时才会触发。",
-        tip: "热闹讨论、希望智能体盯着接话时打开；需要安静、少打扰时关闭。",
-        target: "active-mode",
-      },
-      {
-        title: "后台巡检在做什么",
-        body: "Work 会在你浏览工作台时周期性巡检：看未归档任务、你负责的事项、会话关注点等，找出阻塞、逾期、缺负责人等信号。",
-        tip: "你在连续输入、弹窗打开或页面隐藏时，巡检会暂缓，避免打断。",
+        title: "处理求助兜底",
+        body: "对无人响应的求助，Work 会给出折叠的初步分析。可以选择「非求助 / 忽略」。",
+        tip: "初步分析供参与者参考，任务变更由有权限的成员确认。",
         target: "work-suggestion",
-        enterAction: "go-home",
-      },
-      {
-        title: "右下角「多想一步」",
-        body: "巡检发现值得关注的事时，右下角会出现提醒。点开就是「Work · 多想一步」：说明原因，并可「一起看一下」。",
-        tip: "没有事项时展开也只是空态提示，不会乱编造。",
-        target: "work-suggestion",
-        action: "open-suggestion",
-        actionLabel: "展开提醒",
-      },
-      {
-        title: "跟进或稍后再说",
-        body: "点「一起看一下」会开启一次针对该信号的查询会话；「一小时后再说」则暂时静音。同一信号不会整天反复打扰。",
-        tip: "主动模式管「会话里谁先开口」；巡检与多想一步管「工作台外有没有该盯的事」。",
-        target: "work-suggestion",
-        action: "open-suggestion",
-        actionLabel: "展开提醒",
       },
     ],
   },
@@ -584,7 +570,7 @@ export function ExperienceGuideTrigger({
   return (
     <button type="button" className="wb-guide-entry" onClick={onOpen}>
       <Compass size={15} />
-      体验引导
+      新手引导
       {hasProgress ? <span className="wb-guide-entry-dot" aria-hidden /> : null}
       <ArrowRight size={13} />
     </button>

@@ -53,6 +53,20 @@ func (h *Handler) WorkConversationSettings(w http.ResponseWriter, r *http.Reques
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	out := map[string]any{"title": title, "tasks": tasks}
+	if r.URL.Query().Get("share_preview") == "true" && !room.Valid {
+		turns, err := loadWorkHistory(r.Context(), h.DB, m, id)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+		revision, excerpt, ids := summarizeWorkHistory(id, turns)
+		sources, err := h.sideWorkSourceRooms(r.Context(), m, ids)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+		out["share_preview"] = map[string]any{"revision": revision, "excerpt": excerpt, "sources": sources}
+	}
 	if room.Valid {
 		out["room_id"] = uuidToString(room)
 	}

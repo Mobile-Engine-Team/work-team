@@ -1,5 +1,5 @@
 .team-root .wb-main.wb-home { display:flex; align-items:center; justify-content:center; overflow:auto; padding:32px 0 50px; }
-.wb-home .wb-chat-content,.wb-home .wb-composer { width:min(862px,calc(100% - 80px)); flex:none; }
+.wb-home .wb-chat-content,.wb-home .wb-composer,.wb-home-prompts,.wb-home-task-wrap { width:min(862px,calc(100% - 80px)); flex:none; }
 .wb-home .wb-chat-content { padding:0; overflow:visible; }
 .wb-home .wb-welcome { padding:0; text-align:center; }
 .wb-home-title,.wb-home-guides,.wb-home-guides span,.wb-home-guides button,.wb-composer-actions,.wb-home-tabs,.wb-home-tabs button,.wb-composer-scope,.wb-input-files,.wb-input-files button,.wb-question button { display:flex;align-items:center; }
@@ -61,8 +61,6 @@
 @media (max-width:950px) { .wb-home .wb-chat-content,.wb-home .wb-composer{width:calc(100% - 38px)}.wb-home-robot{display:none;} }
 @media (max-width:600px) { .wb-home .wb-welcome h1{font-size:22px}.wb-home-guides{gap:8px;font-size:10px}.wb-home-title img{width:32px;height:32px;} }
 @media (max-height:600px) { .team-root .wb-main.wb-home{justify-content:flex-start}.wb-home .wb-welcome p{margin-bottom:14px}.wb-home-robot{display:none} }
-.wb-home:has(.wb-home-task-wrap) {justify-content:safe center;}
-.wb-home-task-wrap {width:min(862px,calc(100% - 48px));margin:auto;}
 .team-root .team-header {z-index:25;}
 .team-root .wb-main.wb-home {padding-bottom:70px;}
 .wb-home .wb-composer,.wb-home-tabs button[aria-selected=true] {background:var(--mw-home-pane);}
@@ -99,11 +97,11 @@ html:not([data-mw-theme="dark"]) .wb-home .wb-composer-scope,html:not([data-mw-t
 .team-task-extra-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:10px;margin-top:10px;}
 @media (min-width:761px) and (max-width:950px) {
   .team-root .wb-shell:has(.wb-home)>.wb-sidebar { width:258px; }
-  .wb-home .wb-chat-content,.wb-home .wb-composer { width:calc(100% - 48px); }
+  .wb-home .wb-chat-content,.wb-home .wb-composer,.wb-home-prompts,.wb-home-task-wrap { width:calc(100% - 48px); }
   .wb-home .wb-welcome h1 { font-size:27px; }
 }
 @media (max-width:760px) {
-  .wb-home .wb-chat-content,.wb-home .wb-composer { width:calc(100% - 36px); }
+  .wb-home .wb-chat-content,.wb-home .wb-composer,.wb-home-prompts,.wb-home-task-wrap { width:calc(100% - 36px); }
   .wb-home .wb-home-title { gap:8px; }
   .wb-home .wb-welcome h1 { font-size:23px; }
   .wb-home .wb-home-title img { width:31px;height:31px; }
@@ -141,6 +139,7 @@ html:not([data-mw-theme="dark"]) .wb-home .wb-composer-scope,html:not([data-mw-t
 .wb-task-file-error,.wb-home-task>form>.team-failure {color:var(--mw-danger);font-size:12px;}
 .wb-home-task>form>.team-failure {margin:0 25px 12px;}
 .wb-task-properties {display:flex;align-items:start;flex-wrap:wrap;gap:8px;padding:0 25px 21px;}
+.wb-task-block-reason {margin:0 25px 17px;}
 .wb-home-task .wb-task-properties .team-select-trigger {display:flex;align-items:center;gap:7px;width:auto;max-width:100%;height:auto;min-height:32px;padding:6px 10px;border:1px solid var(--mw-gray-7);border-radius:8px;background:var(--mw-home-pane);color:var(--mw-gray-2);font-size:12px;font-weight:400;line-height:18px;box-shadow:none;}
 .wb-task-properties .team-select-trigger>span {max-width:152px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .wb-task-properties .team-select-trigger>svg {flex:none;width:14px;height:14px;color:var(--mw-gray-3);}
@@ -215,151 +214,88 @@ html:not([data-mw-theme="dark"]) .wb-home .wb-composer-scope,html:not([data-mw-t
   .wb-home .wb-welcome>p {margin-bottom:25px;}
 }
 
-/* Home prompt marquee — below composer guides */
+.team-root .wb-main.wb-home {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.wb-home > .wb-workspace-layout > .wb-workspace-layout {
+  margin: 0;
+  transform: none;
+  padding: 40px 0 34px;
+  min-height: max-content;
+}
+.wb-home-task-wrap { margin-inline:auto; padding:40px 0 34px; }
+.wb-home-task-wrap > .wb-home-prompts { width:100%; }
+.team-root .wb-home .wb-welcome h1 {
+  color:var(--mw-gray-1); font-size:30px; font-weight:600; line-height:42px; letter-spacing:-.6px;
+}
+.team-root .wb-home .wb-welcome > p {
+  margin:12px 0 28px; color:var(--mw-gray-3); font-size:14px; line-height:21px;
+}
+.wb-home .wb-composer-scope { min-height: 44px; }
+.wb-home .wb-composer-actions { gap: 11px; }
+.wb-home .wb-home-guides { margin-top: 24px; min-height:19px; line-height:18px; }
+.wb-home .wb-home-guides img { width:19px; height:19px; }
 .wb-home-prompts {
-  width: min(862px, calc(100% - 80px));
-  margin: 22px auto 0;
-  display: grid;
-  gap: 10px;
+  margin-top: 18px;
 }
 .wb-home-prompts-head {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  justify-content: center;
-  color: var(--mw-gray-3);
-  font-size: 12px;
-  line-height: 18px;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 2px 10px;
+  font-size: 13px;
+  line-height: 19.5px;
+  color: var(--mw-gray-2);
 }
-.wb-home-prompts-head svg { color: var(--mw-brand); flex: none; }
-.wb-home-prompts-head em {
-  font-style: normal;
-  color: var(--mw-gray-4);
-  font-size: 11px;
-}
-.wb-home-prompts-head em::before {
-  content: "·";
-  margin-right: 6px;
-  color: var(--mw-gray-5, var(--mw-gray-4));
-}
-.wb-home-prompts-viewport {
-  position: relative;
-  overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
-}
-.wb-home-prompts-track {
-  display: flex;
-  width: max-content;
+.wb-home-prompts-head strong { font-weight:600; }
+.wb-home-prompts-head span { color: var(--mw-gray-4); font-size: 11.5px; line-height:17.25px; }
+.wb-home-prompts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  padding: 2px 4px 6px;
-  animation: wb-home-prompt-scroll 42s linear infinite;
-  will-change: transform;
-}
-.wb-home-prompts-viewport.is-paused .wb-home-prompts-track,
-.wb-home-prompts-viewport:focus-within .wb-home-prompts-track {
-  animation-play-state: paused;
-}
-@keyframes wb-home-prompt-scroll {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
 }
 .wb-home-prompt {
-  flex: none;
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  width: min(280px, 72vw);
-  padding: 10px 12px;
+  align-content:start;
+  justify-items: start;
+  gap: 6px;
+  padding: 13px 15px;
   text-align: left;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--mw-brand) 12%, var(--mw-gray-7));
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--mw-home-pane) 88%, #fff), var(--mw-home-pane));
-  box-shadow: 0 1px 2px #0b122008;
+  border-radius: 12px;
+  border: 1px solid var(--mw-gray-7);
+  background: var(--mw-home-pane);
   color: var(--mw-gray-1);
-  transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease, background .16s ease;
 }
-.wb-home-prompt:hover,
-.wb-home-prompt:focus-visible {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--mw-brand) 42%, var(--mw-gray-7));
-  box-shadow: 0 10px 24px #1890ff14;
-  outline: none;
-}
-.wb-home-prompt:focus-visible {
-  outline: 2px solid var(--mw-brand);
-  outline-offset: 2px;
-}
-.wb-home-prompt-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  color: var(--mw-brand);
-  background: var(--mw-brand-bg);
-}
-.wb-home-prompt-plan .wb-home-prompt-icon {
-  color: #b45309;
-  background: #fff7ed;
-}
-.wb-home-prompt-collab .wb-home-prompt-icon {
-  color: #0f766e;
-  background: #ecfdf5;
-}
-.wb-home-prompt-review .wb-home-prompt-icon {
-  color: #0369a1;
-  background: #e0f2fe;
-}
-.wb-home-prompt-copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.wb-home-prompt-copy strong {
-  font-size: 13px;
-  line-height: 18px;
+.wb-home-prompt:hover { border-color: var(--mw-brand); }
+.wb-home-prompt:focus-visible { outline: 2px solid var(--mw-brand); outline-offset: 2px; }
+.wb-home-prompt strong { font-size:13.5px; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
+.wb-home-prompt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--prompt-background);
+  color: var(--prompt-tone);
+  font-size: 11.5px;
+  line-height:17.25px;
   font-weight: 600;
-  color: var(--mw-gray-1);
 }
-.wb-home-prompt-copy small {
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--mw-gray-3);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-html[data-mw-theme="dark"] .wb-home-prompt {
-  background: color-mix(in srgb, var(--mw-home-pane) 92%, #000);
-  box-shadow: 0 1px 2px #00000040;
-}
-html[data-mw-theme="dark"] .wb-home-prompt-plan .wb-home-prompt-icon {
-  color: #fdba74;
-  background: #7c2d1244;
-}
-html[data-mw-theme="dark"] .wb-home-prompt-collab .wb-home-prompt-icon {
-  color: #5eead4;
-  background: #134e4a66;
-}
-html[data-mw-theme="dark"] .wb-home-prompt-review .wb-home-prompt-icon {
-  color: #7dd3fc;
-  background: #0c4a6e66;
-}
-@media (prefers-reduced-motion: reduce) {
-  .wb-home-prompts-track { animation: none; }
-  .wb-home-prompts-viewport { overflow-x: auto; mask-image: none; -webkit-mask-image: none; }
-}
-@media (max-width: 950px) {
-  .wb-home-prompts { width: calc(100% - 38px); }
-}
+.wb-home-prompt-arrow { position: absolute; right: 15px; top: 17px; color: var(--mw-gray-4); }
+.wb-home-prompt-ask { --prompt-tone:#1675cc; --prompt-background:#eaf4ff; }
+.wb-home-prompt-plan { --prompt-tone:#6d28d9; --prompt-background:#f3eefe; }
+.wb-home-prompt-collab { --prompt-tone:#15803d; --prompt-background:#e9f9f0; }
+.wb-home-prompt-review { --prompt-tone:#b45309; --prompt-background:#fff7e6; }
+.wb-home-prompt-example { min-height:36px; color: var(--mw-gray-3); font-size: 12px; line-height: 18px; overflow-wrap:anywhere; }
 @media (max-width: 760px) {
-  .wb-home-prompts { width: calc(100% - 36px); margin-top: 16px; }
-  .wb-home-prompt { width: min(240px, 78vw); padding: 9px 10px; }
-  .wb-home-prompts-head em { display: none; }
+  .wb-home > .wb-workspace-layout > .wb-workspace-layout,.wb-home-task-wrap { padding-top:26px; }
+  .team-root .wb-home .wb-welcome h1 { font-size:23px; line-height:34px; }
+  .team-root .wb-home .wb-welcome > p { margin-bottom:24px; font-size:13px; line-height:19.5px; }
 }
-@media (max-height: 700px) {
-  .wb-home-prompts { margin-top: 14px; }
+@media (max-width: 540px) {
+  .wb-home-prompts-grid { grid-template-columns: minmax(0, 1fr); }
 }

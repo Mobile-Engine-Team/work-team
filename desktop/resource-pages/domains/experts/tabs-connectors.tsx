@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, Plus, Settings2 } from "lucide-react";
 import { toast } from "@/components/ui/sonner";
 
@@ -86,19 +86,28 @@ export function hasMcpSettings(c: ConnectorPreset): boolean {
 export function ConnectorsTabContent({
   query,
   view = "market",
+  scope,
+  marketActions,
   onViewChange,
 }: {
   query: string;
   view?: ConnectorsView;
+  scope?: "market" | "personal";
+  marketActions?: (entry: ConnectorAssetEntry) => ReactNode;
   onViewChange?: (view: ConnectorsView) => void;
 }) {
   if (view === "my-tools") {
     return <MyToolsContent query={query} onBack={() => onViewChange?.("market")} />;
   }
-  return <ConnectorsMarketContent query={query} />;
+  return <ConnectorsMarketContent query={query} scope={scope} marketActions={marketActions} />;
 }
 
-function ConnectorsMarketContent({ query }: { query: string }) {
+function ConnectorsMarketContent({ query, scope, marketActions }: {
+  query: string;
+  scope?: "market" | "personal";
+  marketActions?: (entry: ConnectorAssetEntry) => ReactNode;
+}) {
+  const personal = scope === "personal";
   const activeWorkspace = useOpenworkStore(selectActiveWorkspace);
   const workspaceId = activeWorkspace?.id ?? "default";
   const { connectors, overrides, setKey } = useConnectorRegistry(workspaceId);
@@ -110,7 +119,7 @@ function ConnectorsMarketContent({ query }: { query: string }) {
     loadMore: loadMoreConnectors,
     refetch: refetchConnectors,
     error: connectorsError,
-  } = useConnectorAssets();
+  } = useConnectorAssets({ enabled: !personal, officialOnly: scope === "market" });
   const workspaceRoot = useActiveWorkspaceRoot();
   const engineClient = useEngineClient();
   const [keyEditor, setKeyEditor] = useState<ConnectorPreset | null>(null);
@@ -131,12 +140,10 @@ function ConnectorsMarketContent({ query }: { query: string }) {
     void seedConnectorToolMetas(connected);
   }, [connectors, workspaceRoot]);
 
-  // 列表接口错误：Message 提示 + 蓝色「重试」（错误码走统一错误码体系）。
+  // 能力库首屏失败使用页面内重试。有数据时保留分页或刷新失败的提示。
+  const inlineMarketError = scope === "market" && connectorEntries.length === 0;
   useEffect(() => {
-    if (!connectorsError) {
-      toast.dismiss(CONNECTORS_LOAD_ERROR_TOAST_ID);
-      return;
-    }
+    if (!connectorsError || inlineMarketError) return;
     showAssetLoadRetryToast({
       id: CONNECTORS_LOAD_ERROR_TOAST_ID,
       actionLabel: "工具加载",
@@ -144,7 +151,8 @@ function ConnectorsMarketContent({ query }: { query: string }) {
       errorCode: resolveMobileWorkConnectorError(connectorsError, "connectorNetworkFailed").code,
       onRetry: refetchConnectors,
     });
-  }, [connectorsError, refetchConnectors]);
+    return () => toast.dismiss(CONNECTORS_LOAD_ERROR_TOAST_ID);
+  }, [connectorsError, inlineMarketError, refetchConnectors]);
 
   // ── 连接 / 断开逻辑 ──────────────────────────────────────────────
 
@@ -254,14 +262,9 @@ function ConnectorsMarketContent({ query }: { query: string }) {
       let currentOverrides = overrides;
       if (!resolved?.mcp) {
         try {
-          // 带上列表条目的最新版本号：主进程按 assetId@version 缓存资产详情，重复连接免拉取。
-          const catalogVersion = connectorEntries.find((entry) => entry.preset.id === c.id)?.latestVersion;
-          resolved = await fetchConnectorAssetPreset({
-            assetId: c.id,
-            assetName: c.name,
-            description: c.description,
-            ...(catalogVersion ? { latestVersion: catalogVersion } : {}),
-          });
+          const entry = connectorEntries.find((candidate) => candidate.preset.id === c.id);
+          if (!entry) throw new Error("该工具没有可下载的市场模板");
+          resolved = await fetchConnectorAssetPreset(entry);
         } catch (error) {
           // 对齐专家召唤：Message「工具连接失败（错误码：XXX），您可以重试。」；错误码走统一错误码体系。
           showAssetLoadRetryToast({
@@ -356,22 +359,22 @@ function ConnectorsMarketContent({ query }: { query: string }) {
   const q = query.trim().toLowerCase();
   const matchesQuery = (name: string, description: string) =>
     !q || `${name}${description}`.toLowerCase().includes(q);
-  const externalConnectors = connectorEntries
+  const externalConnectors = (personal ? [] : connectorEntries)
     .filter((entry) => matchesQuery(entry.assetName, entry.description))
     .slice()
     .sort((a, b) => compareByDisplayOrder(a.preset, b.preset));
   // 自定义工具追加在当前已加载的接口数据之后。按 id 去重，接口继续独立分页；
   // 新一页接口返回后会自然插入自定义工具之前，不会重复追加“我的工具”。
-  const marketConnectorIds = new Set(connectorEntries.map((entry) => entry.preset.id));
-  const customConnectors = connectors.filter(
-    (connector) =>
-      connector.isCustom &&
-      !marketConnectorIds.has(connector.id) &&
-      matchesQuery(connector.name, connector.description),
-  );
-  // 用户自建工具追加在市场列表后；不带组织/发布人，卡片上不展示机构。
-  const customEntries: ConnectorAssetEntry[] = customConnectors.map((connector) => ({
-    assetId: `custom:${connector.id}`,
+  const marketConnectorIds = new Set((personal ? [] : connectorEntries).map((entry) => entry.preset.id));
+  const localConnectors = scope === "market" ? [] : connectors.filter((connector) => {
+    const config = overrides[connector.id];
+    const configured = connector.isCustom || connector.connected || config?.lifecycleState != null
+      || Object.values(config?.secrets ?? {}).some(Boolean);
+    const visible = personal ? configured : connector.isCustom;
+    return visible && !marketConnectorIds.has(connector.id) && matchesQuery(connector.name, connector.description);
+  });
+  const localEntries: ConnectorAssetEntry[] = localConnectors.map((connector) => ({
+    assetId: `local:${connector.id}`,
     assetName: connector.name,
     description: connector.description,
     isFeatured: false,
@@ -379,7 +382,7 @@ function ConnectorsMarketContent({ query }: { query: string }) {
   }));
   // 市场资产首次连接后，完整定义缓存在 overlay.custom；卡片改用它，
   // 以便展示密钥设置齿轮、并在连接/断开时解析真实 MCP 配置。
-  const displayedConnectors = [...externalConnectors, ...customEntries].map((entry) => {
+  const displayedConnectors = [...externalConnectors, ...localEntries].map((entry) => {
     const cached = overrides[entry.preset.id]?.custom;
     return cached ? { ...entry, preset: cached } : entry;
   });
@@ -394,7 +397,7 @@ function ConnectorsMarketContent({ query }: { query: string }) {
   const healAttemptedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!workspaceRoot) return;
-    for (const entry of displayedConnectors) {
+    for (const entry of connectorEntries) {
       const id = entry.preset.id;
       if (entry.preset.mcp) continue;
       const override = overrides[id];
@@ -403,12 +406,7 @@ function ConnectorsMarketContent({ query }: { query: string }) {
       healAttemptedRef.current.add(id);
       void (async () => {
         try {
-          const preset = await fetchConnectorAssetPreset({
-            assetId: id,
-            assetName: entry.assetName,
-            description: entry.description,
-            ...(entry.latestVersion ? { latestVersion: entry.latestVersion } : {}),
-          });
+          const preset = await fetchConnectorAssetPreset(entry);
           const nextOverride = { ...override, custom: preset };
           await setKey(id, nextOverride);
           const nextOverrides = { ...overrides, [id]: nextOverride };
@@ -423,14 +421,14 @@ function ConnectorsMarketContent({ query }: { query: string }) {
         }
       })();
     }
-  }, [displayedConnectors, overrides, workspaceRoot, setKey]);
+  }, [connectorEntries, overrides, workspaceRoot, setKey]);
 
   // 与技能列表一致：右侧内容区铺满白底，不要灰底套白卡片。
   return (
     <div className="flex min-h-full flex-1 flex-col">
       {/* 稿：顶栏胶囊底到「工具市场」40px（顶栏已 pb-0）。 */}
-      <div className={`mw-module-px flex flex-1 flex-col pb-8 ${WORKSPACE_SUBHEAD_OFFSET_CLASS}`}>
-          <CardSectionDivider>
+      <div className={`mw-module-px flex flex-1 flex-col ${scope ? "" : `pb-8 ${WORKSPACE_SUBHEAD_OFFSET_CLASS}`}`}>
+          {!scope && <CardSectionDivider>
             <div className="flex items-center gap-3">
               <img
                 src={`${ASSET_BASE}expert-workspace-icons/tool-m.svg`}
@@ -440,7 +438,7 @@ function ConnectorsMarketContent({ query }: { query: string }) {
               />
               <h3 className="text-[18px] leading-[26px] font-semibold [font-family:var(--mw-font-family-cn)] text-[var(--mw-gray-1)]">工具市场</h3>
             </div>
-          </CardSectionDivider>
+          </CardSectionDivider>}
 
           {!connectorsLoading && q && hasDisplayedTools ? (
             <p className="mb-4 text-[14px] leading-6 text-[var(--mw-gray-3)]">
@@ -450,6 +448,11 @@ function ConnectorsMarketContent({ query }: { query: string }) {
 
           {connectorsLoading ? (
             <WorkspacePanelLoading />
+          ) : inlineMarketError && connectorsError ? (
+            <div className="lib-empty" role="alert">
+              <strong>工具市场加载失败</strong>
+              <button className="lib-primary" onClick={refetchConnectors}>重新加载</button>
+            </div>
           ) : hasDisplayedTools ? (
             <CardGrid>
               {displayedConnectors.map((entry) => {
@@ -464,15 +467,17 @@ function ConnectorsMarketContent({ query }: { query: string }) {
                     onToggle={() => setDetail(entry)}
                     onEditKeys={hasMcpSettings(entry.preset) ? () => setKeyEditor(entry.preset) : undefined}
                     onOpenDetail={() => setDetail(entry)}
+                    market={scope === "market"}
+                    marketActions={scope === "market" ? marketActions?.(entry) : undefined}
                   />
                 );
               })}
             </CardGrid>
           ) : (
-            <ConnectorsEmptyState text="未匹配到工具" />
+            <ConnectorsEmptyState text={q ? "未匹配到工具" : personal ? "暂无已配置的个人工具" : "暂无上架的工具连接模板"} />
           )}
 
-          {!connectorsLoading && (connectorEntries.length > 0 || customEntries.length > 0) ? (
+          {!personal && !connectorsLoading && (connectorEntries.length > 0 || localEntries.length > 0) ? (
             <AssetListLoadMore
               hasMore={connectorsHasMore}
               loadingMore={connectorsLoadingMore}
@@ -589,6 +594,8 @@ function McpConnectorCard({
   onToggle,
   onEditKeys,
   onOpenDetail,
+  market,
+  marketActions,
 }: {
   entry: ConnectorAssetEntry;
   connected: boolean;
@@ -598,16 +605,18 @@ function McpConnectorCard({
   /** Present only when the MCP declares editable secrets. */
   onEditKeys?: () => void;
   onOpenDetail?: () => void;
+  market: boolean;
+  marketActions?: ReactNode;
 }) {
   const connector = entry.preset;
   const resolvedIconSrc = entry.iconDownloadUrl ?? connectorIconSrc(connector);
   return (
     <div
-      role={onOpenDetail && !connecting ? "button" : undefined}
-      tabIndex={onOpenDetail && !connecting ? 0 : undefined}
-      onClick={connecting ? undefined : onOpenDetail}
+      role={!market && onOpenDetail && !connecting ? "button" : undefined}
+      tabIndex={!market && onOpenDetail && !connecting ? 0 : undefined}
+      onClick={market || connecting ? undefined : onOpenDetail}
       onKeyDown={(event) => {
-        if (connecting || !onOpenDetail || event.currentTarget !== event.target) return;
+        if (market || connecting || !onOpenDetail || event.currentTarget !== event.target) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           onOpenDetail();
@@ -616,7 +625,7 @@ function McpConnectorCard({
       aria-busy={connecting || undefined}
       className={cn(
         `${MARKET_ASSET_CARD_FRAME_CLASS} bg-[var(--mw-workspace-card)] text-left`,
-        onOpenDetail && !connecting && `cursor-pointer ${WORKSPACE_CATALOG_CARD_HOVER_CLASS}`,
+        !market && onOpenDetail && !connecting && `cursor-pointer ${WORKSPACE_CATALOG_CARD_HOVER_CLASS}`,
         connecting && "cursor-default",
       )}
     >
@@ -634,7 +643,7 @@ function McpConnectorCard({
         avatar={
           <MarketAssetAvatar src={resolvedIconSrc} alt={entry.assetName} label={connector.icon || "🧩"} size={48} />
         }
-        actions={
+        actions={market ? undefined :
           <div className="flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
             {onEditKeys ? (
               <button
@@ -677,6 +686,12 @@ function McpConnectorCard({
         downloadCount={entry.downloadCount}
         sourceChannel={entry.sourceChannel}
       />
+      {market && <div className="v4-library-market-actions gap-2">
+        {marketActions}
+        <button type="button" className="res-outline" disabled={connecting} onClick={onOpenDetail}>
+          {connecting ? "连接中" : connected ? "管理个人连接" : "安装到个人库"}
+        </button>
+      </div>}
     </div>
   );
 }

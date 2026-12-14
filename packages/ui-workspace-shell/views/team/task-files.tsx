@@ -204,7 +204,8 @@ export function UploadFiles({
     </div>
   );
 }
-function Preview({ file, onClose }: { file: Attachment; onClose: () => void }) {
+type PreviewFile = Pick<Attachment, "id" | "filename"> & Partial<Pick<Attachment, "size_bytes">>;
+function Preview({ file, onClose }: { file: PreviewFile; onClose: () => void }) {
   const content = useTeamQuery(["preview", file.id], () =>
     teamApi.getAttachmentTextContent(file.id),
   );
@@ -220,7 +221,7 @@ function Preview({ file, onClose }: { file: Attachment; onClose: () => void }) {
   return (
     <Modal title={file.filename} onClose={onClose} wide>
       <div className="team-toolbar">
-        <small>{(file.size_bytes / 1024).toFixed(1)} KB</small>
+        <small>{file.size_bytes === undefined ? "" : `${(file.size_bytes / 1024).toFixed(1)} KB`}</small>
         <Action disabled={download.isPending} onClick={() => download.mutate()}>
           <Download size={15} />
           {text("download")}
@@ -246,7 +247,7 @@ function Preview({ file, onClose }: { file: Attachment; onClose: () => void }) {
     </Modal>
   );
 }
-export function FileButton({ file }: { file: Attachment }) {
+export function FileButton({ file }: { file: PreviewFile }) {
   const [open, setOpen] = useState(false);
   return (
     <>

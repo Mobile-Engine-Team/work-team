@@ -13,23 +13,22 @@ test('module rail opens library with skills section', async () => {
   assert.doesNotMatch(rail, /view=agents/)
 })
 
-test('resource page selects original work surfaces and local management pages', async () => {
+test('resource page selects separate personal and team capability sources', async () => {
   const page = await readFile(join(root, 'packages/ui-workspace-shell/views/library/library-page.tsx'), 'utf8')
   assert.match(page, /LibrarySkillsPage/)
   assert.match(page, /LibraryToolsPage/)
-  assert.match(page, /LibraryKnowledgePage/)
-  assert.match(page, /LibraryModelsPage/)
-  assert.match(page, /LibraryMemoryPage/)
+  assert.doesNotMatch(page, /LibraryKnowledgePage/)
+  assert.doesNotMatch(page, /LibraryModelsPage/)
+  assert.doesNotMatch(page, /LibraryMemoryPage/)
+  assert.match(page, /listWorkspaceMcpServers\(workspace.id\)/)
   assert.match(page, /team:personalHide/)
   assert.doesNotMatch(page, /LibraryEmbed/)
   assert.doesNotMatch(page, /libraryEmbedPath/)
 })
 
-test('library view keeps nav open and hides personal BrowserView', async () => {
+test('library view uses a single rail and hides personal BrowserView', async () => {
   const workbench = await readFile(join(root, 'packages/ui-workspace-shell/views/workbench/workbench.tsx'), 'utf8')
-  assert.match(workbench, /view!=="inbox"&&\(!collapsed\|\|isLibrary\)/)
-  assert.match(workbench, /setCollapsed\(false\)/)
-  assert.match(workbench, /view!=="library"/)
+  assert.match(workbench, /view!=="inbox"&&!isLibrary&&!collapsed&&<aside/)
   const rail = await readFile(join(root, 'packages/ui-workspace-shell/views/workbench/module-rail.tsx'), 'utf8')
   assert.match(rail, /team:personalHide/)
   assert.match(rail, /finally\(\(\) => open\(`\/team\/\$\{resourceBase\}\?view=library/)
@@ -43,7 +42,7 @@ test('library sections are local (no embedPath)', async () => {
   const sections = await readFile(join(root, 'packages/ui-workspace-shell/views/library/sections.ts'), 'utf8')
   assert.match(sections, /id: "skills"/)
   assert.match(sections, /id: "tools"/)
-  assert.match(sections, /id: "knowledge"/)
+  assert.doesNotMatch(sections, /id: "(knowledge|models|memory)"/)
   assert.doesNotMatch(sections, /embedPath/)
   assert.doesNotMatch(sections, /\/experts\/skills/)
   assert.doesNotMatch(sections, /\/knowledge/)

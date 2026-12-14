@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
-import { Search, Plus, Upload, AlertCircle } from "lucide-react";
+import { Plus, Upload, AlertCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { PlatformProvider, createDefaultPlatform } from "@/react-app/kernel/platform";
 import { MobileWorkAuthProvider, useAuth } from "@/react-app/domains/auth/auth-provider";
@@ -15,8 +15,15 @@ import { workspaceBootstrap } from "@/app/lib/desktop";
 import { useOpenworkStore } from "@/react-app/kernel/store";
 import { SkillsTabContent } from "./domains/experts/tabs-skills";
 import { ConnectorsTabContent, type ConnectorsView } from "./domains/experts/tabs-connectors";
+import {
+  downloadAssetInstallPackage,
+  downloadConnectorInstallPackage,
+  resolveAssetInstallPackageVersion,
+} from "@/react-app/domains/shared/assets-api";
+import type { ConnectorAssetEntry } from "./domains/connectors/use-connector-assets";
 import { resourceAssets } from "./adapters/assets";
 import { initLocale } from "@/i18n";
+import type { ResourcePageProps } from "./native-page.d.ts";
 
 initLocale();
 const platform = createDefaultPlatform();
@@ -36,7 +43,7 @@ function ResourceProviders({ children }: { children: ReactNode }) {
   return <PlatformProvider value={platform}><TooltipProvider><BootStateProvider><ServerProvider defaultUrl="http://127.0.0.1:4096"><MobileWorkAuthProvider prepareModels={noop}><LocalProvider><ReloadCoordinatorProvider>{children}<Toaster theme="light"/></ReloadCoordinatorProvider></LocalProvider></MobileWorkAuthProvider></ServerProvider></BootStateProvider></TooltipProvider></PlatformProvider>;
 }
 
-export function NativeResourcePage({ section }: { section: "skills" | "tools" }) {
+export function NativeResourcePage(props: ResourcePageProps) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -61,11 +68,32 @@ export function NativeResourcePage({ section }: { section: "skills" | "tools" })
   }, [attempt]);
   if (error) return <div className="lib-page"><div className="lib-empty"><AlertCircle size={28}/><strong>{error}</strong><button className="lib-primary" onClick={() => setAttempt(n => n + 1)}>重新加载</button></div></div>;
   if (!ready) return <div className="lib-page"><div className="lib-empty" role="status">正在读取资源…</div></div>;
-  return <ResourceProviders><ResourceContent key={section} section={section}/></ResourceProviders>;
+  return <ResourceProviders><ResourceContent key={props.scope + ":" + props.section} {...props}/></ResourceProviders>;
 }
 
-function ResourceContent({ section }: { section: "skills" | "tools" }) {
-  const [query, setQuery] = useState("");
+async function loadTeamSkill(assetId: string) {
+  const version = await resolveAssetInstallPackageVersion(assetId);
+  const asset = await downloadAssetInstallPackage(assetId, { version });
+  return new File([Uint8Array.from(asset.zipBytes)], asset.filename, { type: "application/zip" });
+}
+
+async function loadTeamTool(entry: ConnectorAssetEntry) {
+  const version = await resolveAssetInstallPackageVersion(entry.assetId);
+  const { server } = await downloadConnectorInstallPackage(entry.assetId, { version });
+  const transport = (server?.transport ?? server?.type)?.trim().toLowerCase();
+  if (!server?.url || server.command || transport === "sse" || /\/sse(?:[/?#]|$)/i.test(server.url)) {
+    throw new Error("此模板未提供团队支持的 HTTPS MCP 连接。");
+  }
+  // Only carry a literal service address into the team form. Team administrators
+  // supply all credentials and choose which operations they intend to allow.
+  const url = URL.canParse(server.url) ? new URL(server.url) : undefined;
+  const usableUrl = url?.protocol === "https:" && !url.username && !url.password
+    && !url.search && !url.hash && !/[{}]/.test(server.url);
+  return { name: /^[A-Za-z0-9_-]{1,80}$/.test(entry.preset.id) ? entry.preset.id : "", url: usableUrl ? server.url : "" };
+}
+
+function ResourceContent({ section, scope, query, teamInstall }: ResourcePageProps) {
+  const personal = scope === "personal";
   const [view, setView] = useState<ConnectorsView>("market");
   const [detailOpen, setDetailOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -91,16 +119,21 @@ function ResourceContent({ section }: { section: "skills" | "tools" }) {
     return () => observer.disconnect();
   }, []);
   return <div ref={surface} className="lib-page resource-native" data-resource-page={section}>
-    {!detailOpen && view !== "my-tools" && <header className="lib-page-header">
-      <div className="lib-page-tabs"><button type="button" aria-current="page">{section === "skills" ? "技能" : "工具"}</button></div>
-      <div className="lib-page-actions"><label className="lib-search"><Search size={15}/><input aria-label={section === "skills" ? "搜索技能" : "搜索工具"} placeholder="请输入关键词查询" value={query} onChange={e => setQuery(e.target.value)}/></label>
-        {section === "tools" ? <button className="lib-primary" onClick={() => setView("my-tools")}>我的工具</button> : <>
-          <button className="res-outline" disabled={busy} onClick={() => create.current?.("upload")}><Upload size={14}/>导入技能</button>
-          <button className="lib-primary" disabled={busy} onClick={() => create.current?.("create")}><Plus size={14}/>{busy ? "准备中…" : "添加技能"}</button>
-        </>}
-      </div>
-    </header>}
+    {personal && !detailOpen && view !== "my-tools" && <div className="v4-library-personal-actions">
+      {section === "tools" ? <button className="res-outline" onClick={() => setView("my-tools")}>管理自建工具</button> : <>
+        <button className="res-outline" disabled={busy} onClick={() => create.current?.("upload")}><Upload size={14}/>导入技能</button>
+        <button className="lib-primary" disabled={busy} onClick={() => create.current?.("create")}><Plus size={14}/>{busy ? "准备中…" : "添加技能"}</button>
+      </>}
+    </div>}
     {auth.status === "signed-out" && <div className="resource-auth-note">技能与工具和个人办公共用账号。<button onClick={() => navigate("/personal")}>前往个人办公登录</button></div>}
-    <div className="resource-native-body" data-mw-module-scroll>{section === "skills" ? <SkillsTabContent query={query} registerCreate={registerCreate} onDetailOpenChange={setDetailOpen}/> : <ConnectorsTabContent query={query} view={view} onViewChange={setView}/>}</div>
+    <div className="resource-native-body" data-mw-module-scroll>
+      {section === "skills" ? <SkillsTabContent query={query} fixedView={personal ? "installed" : "market"}
+        registerCreate={registerCreate} onDetailOpenChange={setDetailOpen}
+        marketActions={teamInstall && (assetId => <button type="button" className="res-outline"
+          disabled={teamInstall.pending} onClick={() => teamInstall.skill(() => loadTeamSkill(assetId))}>安装到本团队</button>)}/> :
+        <ConnectorsTabContent scope={scope} query={query} view={view} onViewChange={setView}
+          marketActions={teamInstall && (entry => <button type="button" className="res-outline"
+            disabled={teamInstall.pending} onClick={() => teamInstall.tool(() => loadTeamTool(entry))}>安装到本团队</button>)}/>}
+    </div>
   </div>;
 }

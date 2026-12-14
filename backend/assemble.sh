@@ -27,6 +27,7 @@ GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/bac
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/agent-reply-trigger.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/a2ui-view-fallback.patch"
 GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply --whitespace=nowarn "$root/backend/workbench/issue-owner.patch"
+GIT_CEILING_DIRECTORIES="$(dirname "$target")" git -C "$target" apply "$root/backend/workbench/issue-block-reason.patch"
 cp -R "$root/backend/workbench/server/." "$target/server/"
 # Default LISTEN_ADDR=127.0.0.1 keeps local scripts loopback-only; Docker sets 0.0.0.0.
 # Leave profiling and maintenance disabled for the assembled product binary.
@@ -337,3 +338,7 @@ if mika.is_file():
 PY
 python3 "$root/backend/online_hooks.py" "$target/server"
 python3 "$root/backend/workbench/install-agent-cooperation.py" "$target/server"
+python3 "$root/backend/workbench/install-team-mcp-gateway.py" "$target/server"
+python3 "$root/backend/workbench/install-member-machine-share.py" "$target/server"
+python3 "$root/backend/workbench/install-team-agent-runtime-binding.py" "$target/server"
+python3 "$root/backend/workbench/install-team-daemon-dispatch.py" "$target/server"

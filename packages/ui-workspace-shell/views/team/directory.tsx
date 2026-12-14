@@ -28,6 +28,7 @@ export function Directory({
   scope,
   onScope,
   onCreate,
+  onAssist,
   onOpen,
   loading,
 }: {
@@ -35,7 +36,8 @@ export function Directory({
   items: DirectoryItem[];
   scope: string;
   onScope: (scope: string) => void;
-  onCreate: (target: HTMLElement) => void;
+  onCreate?: (target: HTMLElement) => void;
+  onAssist?: () => void;
   onOpen: (id: string) => void;
   loading: boolean;
 }) {
@@ -72,10 +74,13 @@ export function Directory({
         <div>
           <h1>{squads ? "智能体小队" : kind}</h1>
         </div>
-        <Action primary onClick={(event) => onCreate(event.currentTarget)} data-guide-target={squads ? "squads-create" : "agents-create"}>
+        <div className="team-actions">
+        {onAssist && <Action onClick={onAssist}><Sparkles size={15}/>AI 辅助完善配置</Action>}
+        {onCreate && <Action primary onClick={(event) => onCreate(event.currentTarget)} data-guide-target={squads ? "squads-create" : "agents-create"}>
           <Plus size={16} />
           创建{kind}
-        </Action>
+        </Action>}
+        </div>
       </header>
       <div className="directory-toolbar">
         <div className="directory-scopes" role="group" aria-label="查看范围" data-guide-target={squads ? "squads-scopes" : "agents-scopes"}>
@@ -152,9 +157,9 @@ export function Directory({
                 ? "试试其他关键词，或清除筛选条件。"
                 : "创建你的协作者，开始组织工作。"}
             </p>
-            <Action onClick={(event: MouseEvent<HTMLButtonElement>) => filtered ? clear() : onCreate(event.currentTarget)}>
+            {(filtered || onCreate) && <Action onClick={(event: MouseEvent<HTMLButtonElement>) => filtered ? clear() : onCreate?.(event.currentTarget)}>
               {filtered ? "清除筛选" : "创建" + kind}
-            </Action>
+            </Action>}
           </div>
         ) : layout === "grid" ? (
           <div className="directory-grid">

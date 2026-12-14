@@ -32,6 +32,7 @@ export const DraftSchema = z.object({
   /** Executor may be member / agent / squad (`none` | `member:` | `agent:` | `squad:`). */
   executor: z.string().default("none"),
   status: z.string().default("backlog"),
+  blockReason: z.string().default(""),
   mode: z.enum(["manual", "agent"]).default("manual"),
   excerpts: z.array(z.string()).default([]),
   workspaceSlug: z.string().default(""),

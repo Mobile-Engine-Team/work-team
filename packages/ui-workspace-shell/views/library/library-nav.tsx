@@ -1,7 +1,4 @@
 import {
-  BookOpen,
-  Brain,
-  Boxes,
   Sparkles,
   Wrench,
   type LucideIcon,
@@ -17,9 +14,6 @@ import {
 
 const ICONS: Record<LibrarySectionId, LucideIcon> = {
   skills: Sparkles,
-  models: Boxes,
-  memory: Brain,
-  knowledge: BookOpen,
   tools: Wrench,
 };
 

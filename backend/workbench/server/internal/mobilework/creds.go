@@ -23,6 +23,13 @@ type Creds struct {
 }
 
 type credsKey struct{}
+type hostedRunKey struct{}
+
+// WithHostedRun keeps team execution state and model configuration separate
+// from the host user's Mobile Coder installation.
+func WithHostedRun(ctx context.Context) context.Context {
+	return context.WithValue(ctx, hostedRunKey{}, true)
+}
 
 func credsValue(ctx context.Context) (Creds, bool) {
 	creds, ok := ctx.Value(credsKey{}).(Creds)

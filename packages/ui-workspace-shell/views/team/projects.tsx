@@ -109,7 +109,7 @@ function ProjectDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const [params, setParams] = useSearchParams();
   const tab = params.get("section") || "overview";
   const setTab = (section: string) =>
-    setParams(prev => { const next = new URLSearchParams(prev); next.set("section",section); return next; });
+    setParams(prev => { const next = new URLSearchParams(prev); next.set("section",section); next.delete("focusIssue"); return next; });
   const query = useTeamQuery(["project", id], () => teamApi.getProject(id)),
     issuesQuery = useTeamQuery(["issues", "project", id], () =>
       allProjectIssues(id),
@@ -209,6 +209,7 @@ function ProjectDetail({ id, onBack }: { id: string; onBack: () => void }) {
           issues={issues}
           canPublish={canPublish}
           onOpen={open}
+          focusIssue={params.get("focusIssue")}
         />
 
       ) : tab === "tasks" ? (

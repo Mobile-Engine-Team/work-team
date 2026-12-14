@@ -1,0 +1,13 @@
+DROP TRIGGER mobilework_blueprint_supplement_cascade ON issue_delivery_supplement;
+DROP TRIGGER mobilework_blueprint_reopen_cascade ON issue;
+DROP TRIGGER mobilework_blueprint_prerequisite_guard ON issue;
+DROP FUNCTION cascade_delivery_supplement();
+DROP FUNCTION cascade_issue_reopen();
+DROP FUNCTION guard_blueprint_prerequisite_review();
+DROP FUNCTION mark_blueprint_prerequisites(uuid,uuid,uuid);
+DROP FUNCTION lock_blueprint_prerequisites(uuid,uuid,uuid);
+DROP FUNCTION blueprint_prerequisite_reason(uuid,uuid,uuid);
+DROP FUNCTION blueprint_issue_edges(uuid,uuid);
+DELETE FROM inbox_item WHERE type='blueprint_prerequisite_review';
+DROP TABLE blueprint_prerequisite_review;
+DROP TABLE blueprint_prerequisite_decision;

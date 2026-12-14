@@ -3,6 +3,7 @@ import type { TeamDraft } from "./draft";
 import { teamApi, text, useTeamQuery } from "./client";
 import { Field, Input, Textarea, Picker, SearchPicker, Failure } from "./ui";
 import { UploadFiles } from "./task-files";
+import { TaskBlockReasonField } from "./task-block-reason";
 import { Plus } from "lucide-react";
 
 type Option = { value: string; label: string; disabled?: boolean };
@@ -70,21 +71,22 @@ export function TaskFields({
       onChange={(owner) => update({ owner })}
     />
   );
-  const executorList = executors || owners;
+  const executorList = [{ value: "same-owner", label: "同负责人", disabled: !owners.some(option => option.value === ownerValue) }, ...(executors || owners)];
+  const selectExecutor = (executor: string) => update({ executor: executor === "same-owner" ? ownerValue : executor });
   const executor = compact ? (
     <SearchPicker
-      label="任务执行人"
-      searchLabel="搜索执行人（人或智能体）"
+      label="任务执行者"
+      searchLabel="搜索执行者"
       value={draft.executor}
       options={executorList}
-      onChange={(executor) => update({ executor })}
+      onChange={selectExecutor}
     />
   ) : (
     <Picker
-      label="执行人"
+      label="执行者"
       value={draft.executor}
       options={executorList}
-      onChange={(executor) => update({ executor })}
+      onChange={selectExecutor}
     />
   );
   const status = <Picker
@@ -105,6 +107,9 @@ export function TaskFields({
     ]}
     onChange={(priority) => update({ priority: priority as TeamDraft["priority"] })}
   />;
+  const blockReason = draft.status === "blocked" && statuses.some(option => option.value === "blocked") && (
+    <TaskBlockReasonField value={draft.blockReason} onChange={blockReason => update({ blockReason })}/>
+  );
   const projectPicker = project ? <Input readOnly aria-label={text("taskProject")} value={project.title} /> : (
     <TaskProjectPicker label={compact ? "任务项目" : undefined} value={draft.projectID} onChange={(projectID) => update({ projectID })} />
   );
@@ -132,18 +137,19 @@ export function TaskFields({
     {compact ? <>
       <div className="team-task-main-fields">{title}{description}</div>
       <div className="team-task-property-strip">{status}{priority}{owner}{executor}{projectPicker}{more}</div>
+      {blockReason}
     </> : <>
       <Field label={text("taskTitle")}>{title}</Field>
       <Field label={text("requirements")}>{description}</Field>
       <div className="team-two-fields">
         <Field label="负责人">{owner}</Field>
-        <Field label="执行人">{executor}</Field>
+        <Field label="执行者">{executor}</Field>
       </div>
-      <p className="team-role-hint">负责人必须是成员；执行人可为成员或智能体。智能体异常会告警给负责人。</p>
       <div className="team-two-fields">
         <Field label={text("state")}>{status}</Field>
         <Field label="优先级">{priority}</Field>
       </div>
+      {blockReason}
       <div className="team-two-fields">
         <Field label={text("taskProject")}>{projectPicker}</Field>
       </div>

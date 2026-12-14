@@ -1,0 +1,1 @@
+DROP TABLE work_patrol_sync_dismissal;

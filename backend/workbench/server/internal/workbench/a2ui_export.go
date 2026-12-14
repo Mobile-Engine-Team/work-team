@@ -26,12 +26,15 @@ func (d *Dynamic) WriteA2UIRecords(doc *strings.Builder) {
 		section := d.Sections[region.ID]
 		for _, node := range a2uiSurfaceNodes(section) {
 			switch node["component"] {
-			case "RecordList", "ComparisonTable", "ActivityList":
+			case "RecordList", "ComparisonTable", "ActivityList", "DataTable":
 			default:
 				continue
 			}
 			binding, _ := node["rows"].(map[string]any)
 			path, _ := binding["@path"].(string)
+			if path == "" {
+				path, _ = binding["path"].(string)
+			}
 			datasetID, ok := strings.CutPrefix(path, "/collections/")
 			if !ok || !contains(section.DataRefs, datasetID) {
 				continue
@@ -40,6 +43,21 @@ func (d *Dynamic) WriteA2UIRecords(doc *strings.Builder) {
 			fields := []string{"title", "status"}
 			if chosen, err := stringArray(node["fields"]); err == nil {
 				fields = chosen
+			}
+			if node["component"] == "DataTable" {
+				if columns, ok := node["columns"].([]any); ok {
+					fields = nil
+					for _, column := range columns {
+						switch value := column.(type) {
+						case string:
+							fields = append(fields, value)
+						case map[string]any:
+							if key, ok := value["key"].(string); ok {
+								fields = append(fields, key)
+							}
+						}
+					}
+				}
 			}
 			var lines []string
 			for _, row := range d.Datasets[datasetID].Rows {

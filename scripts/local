@@ -255,9 +255,14 @@ def start_api(fixture=False):
         raise SystemExit('Run scripts/local prepare first')
     start_db()
     env = settings() | model_settings(fixture) | {'WORKBENCH_WORK_MC_PATH': '' if fixture else mobile_coder_path()}
+    if os.environ.get('WORKBENCH_TEST_LAB') == '1':
+        for key in ('MULTICA_PLUGIN_DEV_ORIGINS', 'MULTICA_PLUGIN_DEV_CA', 'WORKBENCH_ONLINE'):
+            if key in os.environ:
+                env[key] = os.environ[key]
     # Built-in Work defaults to the signed-in user's Mobile Coder model.
     # Replay / fixture keeps the isolated private model slot.
-    if fixture:
+    if fixture or (os.environ.get('WORKBENCH_TEST_LAB') == '1' and
+                   os.environ.get('WORKBENCH_WORK_USE_PRIVATE_MODEL') == '1'):
         env['WORKBENCH_WORK_USE_PRIVATE_MODEL'] = '1'
     run([TOOLS / 'bin/migrate', 'up'], 'migrate', env, TOOLS)
     launch([TOOLS / 'bin/api'], 'api', env, STATE)

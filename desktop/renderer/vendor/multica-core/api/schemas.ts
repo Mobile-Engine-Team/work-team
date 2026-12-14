@@ -3723,6 +3723,10 @@ export const WorkspaceMcpServerSchema = z.object({
   // Older servers omit it; a malformed value drops to "unknown" rather than
   // failing the whole list.
   agent_count: z.number().int().nonnegative().optional().catch(undefined),
+  team_availability: z.object({
+    team_enabled: z.boolean(),
+    state: z.enum(["allowed", "restricted", "project", "unconfigured", "disabled"]),
+  }).optional().catch(undefined),
   created_at: z.string().default(""),
   updated_at: z.string().default(""),
 });

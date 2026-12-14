@@ -170,7 +170,10 @@ function FollowupRow({ kind, at, instruction, label, active, toggle, remove, pen
   </article>;
 }
 
-export function IssueFollowup({ issue, part, onAttach, activePanel, onPanelChange }: { issue: Issue; part: "links"|"actions"; onAttach?: () => void; activePanel?:string; onPanelChange?:(panel:string)=>void }) {
+export function IssueFollowup({ issue, part, onAttach, attaching, activePanel, onPanelChange }: {
+  issue: Issue; part: "links" | "actions"; onAttach?: () => void; attaching?: boolean;
+  activePanel?: string; onPanelChange?: (panel: string) => void;
+}) {
   const { workspace } = useTeam(), archived = isArchivedTask(issue), path = followupPath(issue.id, archived);
   const q = useIssueFollowup(issue.id, archived);
   const wakes = useTeamQuery(["issue-wakeups", issue.id], () =>
@@ -268,7 +271,8 @@ export function IssueFollowup({ issue, part, onAttach, activePanel, onPanelChang
     <section className={part === "links" ? "team-settings-section" : "v3-followup-actions"}>
       {part==="links" && <div className="v3-issue-links">
       <div className="v3-description-tools">
-        <button type="button" title="添加任务附件" aria-label="添加任务附件" onClick={onAttach}><Paperclip size={14}/></button>
+        {onAttach && <button type="button" title="添加任务附件" aria-label="添加任务附件"
+          disabled={attaching} onClick={onAttach}><Paperclip size={14}/></button>}
         <button type="button" title="添加任务链接" aria-label="添加任务链接" onClick={() => {act.reset();setUrl("");setLinkTitle("");setPanel("link");}}><Link size={14}/></button>
       </div>
       {q.data?.links.map((l) => (
