@@ -1125,8 +1125,14 @@ export function WorkbenchShell({
                       {m.result && (
                         <CollapsibleAnswer className="wb-collapsible-answer">
                           {canPreviewAnswer(m) && !selectedBoard && <button type="button" className="wb-view-open" onClick={() => openBoard(m.id)}><PanelRightOpen size={14}/>在侧栏查看</button>}
-                          {canPreviewAnswer(m) && selectedBoard ? <ConversationViewCard message={m}
-                            versions={boardVersions.filter(version => boardKey(version) === boardKey(m))} onOpen={() => openBoard(m.id)}/> : <View
+                          {canPreviewAnswer(m) && selectedBoard ? <>
+                            {/* Board lives in the right rail; keep the chat text here. */}
+                            {selectedBoard.id === m.id && !!m.result.markdown?.trim() && (
+                              <TeamMarkdown content={m.result.markdown} images={false} />
+                            )}
+                            <ConversationViewCard message={m}
+                              versions={boardVersions.filter(version => boardKey(version) === boardKey(m))} onOpen={() => openBoard(m.id)}/>
+                          </> : <View
                             key={`message:${m.id}`}
                             result={m.result}
                             generating={m.status === "running"}
@@ -1281,7 +1287,15 @@ export function WorkbenchShell({
                 setEditBoard({conversation, message:selectedBoard.id});
                 composerInput.current?.focus();
               }}>
-              <View key={selectedBoard.id} result={selectedBoard.result} generating={selectedBoard.status === "running"} onEvidence={setEvidence} onEntity={openEvidence} onFollowUp={prefill}/>
+              {/* Side rail is the board surface only — chat keeps the prose message. */}
+              <DynamicView
+                key={selectedBoard.id}
+                result={selectedBoard.result}
+                generating={selectedBoard.status === "running"}
+                onEvidence={setEvidence}
+                onEntity={openEvidence}
+                onFollowUp={prefill}
+              />
             </ConversationViewPreview>}
             {isPrivateWork && openConversationPanel === "search" && <RoomSearch key={conversation} ws={workspace.id} id={conversation}
               contextKind="workbench" close={() => setConversationPanel(null)}

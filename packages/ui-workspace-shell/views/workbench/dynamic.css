@@ -189,6 +189,16 @@
   font-size: 12px;
   margin-bottom: 10px;
 }
+.a2-node-fallback {
+  display: block;
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--mw-divider, #d0d5dd);
+  border-radius: 6px;
+  color: var(--mw-text-secondary, #667085);
+  font-size: 12px;
+  background: color-mix(in srgb, var(--mw-text-secondary, #667085) 4%, transparent);
+}
 .wb-model-picker {
   font-size: 12px;
   max-width: 220px;

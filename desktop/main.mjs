@@ -43,7 +43,7 @@ const runtime = checkout ? base : replay ? replayRoot || join(base, 'isolated-re
 const profileDir = join(runtime, profile)
 const data = join(profileDir, 'desktop')
 const serverFile = join(data, 'server.json')
-const FIXED_REMOTE_API = 'https://api.multica.xymtop.com'
+const FIXED_REMOTE_API = 'http://127.0.0.1:8080'
 const testLab = replay || Boolean(installation.testLab)
 const portOffset = installation.portOffset ?? Number(replayOffset || 0)
 const origin = 'http://127.0.0.1:' + ((testLab ? 19116 : 19016) + (profile === 'a' ? 0 : 1) + portOffset)
@@ -69,7 +69,7 @@ function reveal() {
 }
 
 async function readRemoteApi() {
-  // Always use the fixed collaboration API outside isolated test/replay.
+  // Always use the fixed collaboration API outside isolated test/replay (local Docker by default).
   if (!(testLab || replay)) return FIXED_REMOTE_API
   try {
     const value = JSON.parse(await readFile(serverFile, 'utf8')).apiUrl

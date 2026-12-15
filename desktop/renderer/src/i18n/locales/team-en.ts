@@ -37,6 +37,8 @@ export default {
   "team.wb.noRows": "No matching records",
   "team.wb.partialDataset": "Current query page, not all records",
   "team.wb.layoutFallback": "Layout unavailable; verified content is preserved",
+  "team.wb.layoutPartial": "Part of this layout couldn't be shown; the rest is kept",
+  "team.wb.componentFallback": "Couldn't display this part",
   "team.wb.stale": "Sources changed; this is the previous snapshot",
   "team.wb.claim.fact": "Fact",
   "team.wb.claim.statement": "Statement",

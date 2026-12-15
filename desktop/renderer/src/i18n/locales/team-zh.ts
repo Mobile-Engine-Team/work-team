@@ -37,6 +37,8 @@ export default {
   "team.wb.noRows": "当前范围没有匹配记录",
   "team.wb.partialDataset": "当前查询页范围，非全量",
   "team.wb.layoutFallback": "布局未能显示，已保留核对后的内容和依据",
+  "team.wb.layoutPartial": "部分布局未能显示，其余内容已尽量保留",
+  "team.wb.componentFallback": "此部分未能显示",
   "team.wb.stale": "生成后依据已有变化，此处为当时快照",
   "team.wb.claim.fact": "事实",
   "team.wb.claim.statement": "成员陈述",

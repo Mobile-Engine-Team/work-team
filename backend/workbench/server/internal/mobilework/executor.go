@@ -504,7 +504,7 @@ func run(ctx context.Context, instructions, input, prompt, model string, full bo
 			env[name] = filepath.Join(dir, "tmp")
 		}
 	}
-	if creds, ok := CredsFrom(ctx); ok && !hosted {
+	if creds, ok := CredsFrom(ctx); ok {
 		env["MULTICA_SERVER_URL"] = strings.TrimRight(strings.TrimSpace(creds.ServerURL), "/")
 		env["MULTICA_TOKEN"] = strings.TrimSpace(creds.Token)
 		if ws := strings.TrimSpace(creds.WorkspaceID); ws != "" {

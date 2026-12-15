@@ -20,6 +20,7 @@ import { domainRenderers } from "../../playground-a2ui/catalog/renderers/domain"
 import { BlueprintFrame } from "../../playground-a2ui/catalog/renderers/blueprint";
 import { DesignSystemProvider } from "../../playground-a2ui/design-systems/context";
 import type { RendererProps as A2RendererProps } from "./a2ui-ui";
+import { A2uiNodeBoundary } from "./a2ui-node-boundary";
 
 // Component schemas validate the dynamic props before this renderer dispatch boundary.
 const ownRenderers = {
@@ -203,20 +204,24 @@ function wrapOwn(
     const needsBox =
       name === "Chart" || name.endsWith("Chart") || name === "MapView";
     return createElement(
-      "div",
-      {
-        className: needsBox ? "a2-node a2-std-box" : "a2-node",
-        "data-a2-type": name,
-        ...(needsBox
-          ? { style: { display: "block", width: "100%", minWidth: 0 } }
-          : null),
-      },
+      A2uiNodeBoundary,
+      { name },
       createElement(
-        Render as ComponentType<{
-          props: Record<string, unknown>;
-          context: A2RendererProps["context"];
-        }>,
-        { props: resolved, context: input.context },
+        "div",
+        {
+          className: needsBox ? "a2-node a2-std-box" : "a2-node",
+          "data-a2-type": name,
+          ...(needsBox
+            ? { style: { display: "block", width: "100%", minWidth: 0 } }
+            : null),
+        },
+        createElement(
+          Render as ComponentType<{
+            props: Record<string, unknown>;
+            context: A2RendererProps["context"];
+          }>,
+          { props: resolved, context: input.context },
+        ),
       ),
     );
   };
@@ -237,15 +242,19 @@ function wrapStandard(name: string, Base: ComponentType<Record<string, unknown>>
     // Recharts ResponsiveContainer measure width as 0.
     const needsBox = name === "Chart" || name.endsWith("Chart") || name === "MapView";
     return createElement(
-      needsBox ? "div" : "span",
-      {
-        className: needsBox ? "a2-std a2-std-box" : "a2-std",
-        "data-a2-type": name,
-        ...(needsBox
-          ? { style: { display: "block", width: "100%", minWidth: 0 } }
-          : null),
-      },
-      createElement(Base, props),
+      A2uiNodeBoundary,
+      { name },
+      createElement(
+        needsBox ? "div" : "span",
+        {
+          className: needsBox ? "a2-std a2-std-box" : "a2-std",
+          "data-a2-type": name,
+          ...(needsBox
+            ? { style: { display: "block", width: "100%", minWidth: 0 } }
+            : null),
+        },
+        createElement(Base, props),
+      ),
     );
   };
 }

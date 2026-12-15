@@ -18,6 +18,7 @@ import {
 import { AnswerMarkdown } from "./answer-markdown";
 import { Records } from "./a2ui-records";
 import { DistributionView, KeyFacts, Stat } from "./a2ui-charts";
+import { A2uiNodeBoundary } from "./a2ui-node-boundary";
 
 const resolved = z.object({
   children: z.array(z.string()).optional(),
@@ -248,7 +249,9 @@ export const reactAnswerCatalog = new Catalog(
   "v1.0",
   [...a2uiCatalog.components.values()].map((api) =>
     createComponentImplementation(api, (props) => (
-      <Renderer {...props} name={api.name} />
+      <A2uiNodeBoundary name={api.name}>
+        <Renderer {...props} name={api.name} />
+      </A2uiNodeBoundary>
     )),
   ),
 );

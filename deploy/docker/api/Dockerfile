@@ -9,6 +9,7 @@ RUN mkdir -p /src/.local/downloads /out/bin \
   && cd /tmp/multica/server \
   && go build -trimpath -o /out/bin/api ./cmd/server \
   && go build -trimpath -o /out/bin/migrate ./cmd/migrate \
+  && go build -trimpath -o /out/bin/workteam ./cmd/multica \
   && cp -R /tmp/multica/server/migrations /out/migrations
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
@@ -16,11 +17,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
   && rm -rf /var/lib/apt/lists/* \
   && useradd --system --home /var/lib/workbench --create-home workbench
 WORKDIR /var/lib/workbench
-COPY --from=build /out/bin/api /out/bin/migrate /usr/local/bin/
+COPY --from=build /out/bin/api /out/bin/migrate /out/bin/workteam /usr/local/bin/
 COPY --from=build /out/migrations /var/lib/workbench/migrations
 COPY deploy/docker/api/676_online_work.up.sql /var/lib/workbench/migrations/676_online_work.up.sql
 COPY deploy/docker/api/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/api /usr/local/bin/migrate \
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/api /usr/local/bin/migrate /usr/local/bin/workteam \
   && mkdir -p /var/lib/workbench/uploads \
   && chown -R workbench:workbench /var/lib/workbench
 USER workbench

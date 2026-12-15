@@ -21,7 +21,12 @@ export function createAnswerSurface(
   const processor = new MessageProcessor<ReactCatalogComponent>(
     [reactAnswerCatalog, reactStandardCatalog],
     onAction,
-    { version: "v1.0", errorHandler: (error) => errors.push(error) },
+    {
+      version: "v1.0",
+      // CopilotKit-style: keep applying good ops; report bad ones without aborting.
+      reportErrorsOnly: true,
+      errorHandler: (error) => errors.push(error),
+    },
   );
   // Host MessageProcessor is UAX #31; section ids from CopilotKit often use hyphens.
   const surfaceId = `a${answer.attemptId}_${section.id}`.replace(/-/g, "_");
@@ -29,12 +34,15 @@ export function createAnswerSurface(
   let disposed = false;
   const attempt = answer.attemptId;
   let hash = "";
+  let warnings: string[] = [];
   const update = (next: DynamicAnswer, nextSection: DynamicSection) => {
     if (disposed || next.attemptId !== attempt || next.seq <= seq) return false;
     if (hash && hash !== nextSection.hash)
       throw Error("surface_version_changed");
+    const beforeErrors = errors.length;
     const data = a2uiData(next, nextSection);
     const definition = validateA2ui(nextSection.surface, data);
+    warnings = [...definition.warnings];
     const catalogId = isStandardCatalog(definition.catalogId)
       ? reactStandardCatalog.id
       : reactAnswerCatalog.id;
@@ -52,7 +60,9 @@ export function createAnswerSurface(
         version: "1.0",
         updateComponents: { surfaceId, components: definition.components },
       });
-    if (errors.length) throw Error("surface_processing_failed");
+    // Do not fail-closed: partial surfaces still paint. Soft-warn instead.
+    if (errors.length > beforeErrors)
+      warnings.push(`processor:${errors.length - beforeErrors}`);
     seq = next.seq;
     hash = nextSection.hash;
     return true;
@@ -71,6 +81,9 @@ export function createAnswerSurface(
   return {
     surface,
     hash: section.hash,
+    get warnings() {
+      return warnings;
+    },
     update,
     dispose() {
       if (!disposed) {
@@ -95,14 +108,17 @@ function SurfaceContent({
     typeof createAnswerSurface
   > | null>(null);
   const [failed, setFailed] = useState(false);
+  const [partial, setPartial] = useState(false);
   const callback = useRef(onAction);
   callback.current = onAction;
   useEffect(() => {
     setFailed(false);
+    setPartial(false);
     let active: ReturnType<typeof createAnswerSurface> | undefined;
     try {
       active = createAnswerSurface(answer, section, (a) => callback.current(a));
       setRuntime(active);
+      setPartial(active.warnings.length > 0);
     } catch {
       setFailed(true);
     }
@@ -114,8 +130,10 @@ function SurfaceContent({
     if (runtime && runtime.hash === section.hash) {
       try {
         runtime.update(answer, section);
+        setPartial(runtime.warnings.length > 0);
       } catch {
-        setFailed(true);
+        // Keep the last good surface when a follow-up update fails.
+        setPartial(true);
       }
     }
   }, [runtime, answer, section]);
@@ -135,6 +153,11 @@ function SurfaceContent({
   );
   return (
     <div data-render={A2UI_SDK} data-region={section.id}>
+      {partial && (
+        <p className="wb-fallback" role="status">
+          {text("wb.layoutPartial")}
+        </p>
+      )}
       {standard ? <PlaygroundSurfaceHost>{body}</PlaygroundSurfaceHost> : body}
     </div>
   );

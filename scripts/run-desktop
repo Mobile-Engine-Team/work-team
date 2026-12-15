@@ -18,7 +18,7 @@ case "$profile" in
 esac
 
 export WORKBENCH_RUNTIME="${WORKBENCH_RUNTIME:-$root/.local/standalone}"
-export WORKBENCH_REMOTE_API="${WORKBENCH_REMOTE_API:-https://api.multica.xymtop.com}"
+export WORKBENCH_REMOTE_API="${WORKBENCH_REMOTE_API:-http://127.0.0.1:8080}"
 export WORKBENCH_DSH_BIN="$WORKBENCH_RUNTIME/tools/node_modules/.bin/dsh"
 if command -v brew >/dev/null 2>&1; then
   node="$(brew --prefix node@24 2>/dev/null || true)/bin"

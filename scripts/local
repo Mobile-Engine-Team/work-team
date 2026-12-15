@@ -143,12 +143,12 @@ def prepare_checkout():
     sp.run([ROOT/'scripts/prepare-multica.sh'],env=env,check=True)
     print('部署就绪。运行 scripts/deploy desktop 打开桌面端，或 scripts/deploy open 打开浏览器。')
 
-# Desktop/product Host always collaborates against this fixed remote API.
-# Isolated test lab may still opt into the local API by leaving WORKBENCH_REMOTE_API unset.
-FIXED_REMOTE_API = 'https://api.multica.xymtop.com'
+# Desktop/product Host defaults to the local Docker API.
+# Override with WORKBENCH_REMOTE_API when pointing at another server.
+FIXED_REMOTE_API = 'http://127.0.0.1:8080'
 
 def remote_api():
-    """Collaboration API root. Production defaults to FIXED_REMOTE_API."""
+    """Collaboration API root. Defaults to FIXED_REMOTE_API (local Docker)."""
     if os.environ.get('WORKBENCH_TEST_LAB') == '1' and 'WORKBENCH_REMOTE_API' not in os.environ:
         return ''
     value = os.environ.get('WORKBENCH_REMOTE_API', FIXED_REMOTE_API).strip().rstrip('/')
