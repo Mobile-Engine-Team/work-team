@@ -31,3 +31,21 @@ func TestWriteA2UIRecordsRespectsRenderedRows(t *testing.T) {
 		t.Fatalf("unexpected Markdown:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestWriteA2UIRecordsUsesStandardTableColumns(t *testing.T) {
+	d := NewDynamic()
+	d.Plan = &Plan{Sections: []Region{{ID: "main", Title: "进展"}}}
+	d.Datasets["issues"] = Dataset{Rows: []map[string]any{
+		{"id": "visible", "title": "准备交付", "status": "todo", "description": "internal"},
+	}}
+	d.Sections["main"] = Section{SDK: A2UISDK, DataRefs: []string{"issues"}, Surface: json.RawMessage(`{
+		"catalogId":"https://copilotkit.ai/a2ui/catalogs/playground/v1",
+		"components":[{"id":"root","component":"DataTable","rows":{"path":"/collections/issues"},
+			"columns":[{"key":"title","label":"任务"}]}]}`)}
+	var doc strings.Builder
+	d.WriteA2UIRecords(&doc)
+	want := "\n## 进展\n\n- 准备交付\n"
+	if got := doc.String(); got != want {
+		t.Fatalf("unexpected Markdown:\n%s\nwant:\n%s", got, want)
+	}
+}

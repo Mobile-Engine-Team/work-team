@@ -58,6 +58,8 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		ProjectID            string   `json:"project_id"`
 		SourceRoom           string   `json:"source_room_id,omitempty"`
 		SourceConversation   string   `json:"source_conversation_id,omitempty"`
+		ShareHistory         bool     `json:"share_history,omitempty"`
+		ShareHistoryRevision string   `json:"share_history_revision,omitempty"`
 		Squads               []string `json:"squad_ids,omitempty"`
 		FirstAgent           string   `json:"first_agent_id,omitempty"`
 	}
@@ -66,6 +68,10 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(body.Files) > 0 && body.RequestID == "" {
 		writeError(w, 422, "附件需要消息请求标识")
+		return
+	}
+	if body.SourceConversation != "" && !body.ShareHistory {
+		writeError(w, 422, "请确认新参与者可见完整会话历史")
 		return
 	}
 	body.Title = strings.TrimSpace(body.Title)
@@ -81,7 +87,9 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var key pgtype.UUID
+	var receiptInput []byte
 	if body.RequestID != "" {
+		receiptInput = receiptWithFiles(body, body.Files)
 		key, ok = parseUUIDOrBadRequest(w, body.RequestID, "request_id")
 		if !ok {
 			return
@@ -97,7 +105,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		var previous string
 		var matches bool
 		err = tx.QueryRow(ctx, `SELECT receipt.room_id,receipt.input=$3::jsonb FROM room_creation_receipt receipt
- JOIN collaboration_participant cp ON cp.room_id=receipt.room_id AND cp.member_id=receipt.member_id WHERE receipt.member_id=$1 AND receipt.request_id=$2`, m.ID, key, receiptWithFiles(body, body.Files)).Scan(&previous, &matches)
+ JOIN collaboration_participant cp ON cp.room_id=receipt.room_id AND cp.member_id=receipt.member_id WHERE receipt.member_id=$1 AND receipt.request_id=$2`, m.ID, key, receiptInput).Scan(&previous, &matches)
 		if err == nil {
 			if !matches {
 				writeError(w, 409, "同一请求不能更改会话")
@@ -124,6 +132,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var sourceConv pgtype.UUID
+	var history []workHistoryTurn
 	var existingRoom pgtype.UUID
 	openedExisting := false
 	if body.SourceConversation != "" {
@@ -147,12 +156,34 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		if roomID.Valid {
 			existingRoom = roomID
 			openedExisting = true
+		} else {
+			history, err = loadWorkHistory(ctx, tx, m, sourceConv)
+			if err != nil {
+				roomError(w, err)
+				return
+			}
+			revision, _, sources := summarizeWorkHistory(sourceConv, history)
+			if (len(sources) != 0 || body.ShareHistoryRevision != "") && body.ShareHistoryRevision != revision {
+				writeError(w, 409, "会话历史已变更，请重新查看后确认升级")
+				return
+			}
+			if _, err = h.sideWorkSourceRooms(ctx, m, sources); err != nil {
+				roomError(w, err)
+				return
+			}
 		}
 	}
 	var id pgtype.UUID
 	if openedExisting {
 		id = existingRoom
-		err = tx.QueryRow(ctx, "SELECT id"+visibleRoom+" AND r.id=$3 FOR UPDATE", m.WorkspaceID, m.UserID, id).Scan(&id)
+		err = tx.QueryRow(ctx, "SELECT r.id"+visibleRoom+" AND r.id=$3 FOR UPDATE OF r", m.WorkspaceID, m.UserID, id).Scan(&id)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+	} else if sourceConv.Valid {
+		err = tx.QueryRow(ctx, `INSERT INTO collaboration_room(id,workspace_id,owner_id,title,kind,project_id)
+			VALUES($1,$2,$3,$4,$5,$6) RETURNING id`, sourceConv, m.WorkspaceID, m.UserID, body.Title, body.Kind, project).Scan(&id)
 		if err != nil {
 			roomError(w, err)
 			return
@@ -308,7 +339,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 			roomError(w, err)
 			return
 		}
-		if err = h.copyWorkHistoryToRoom(ctx, tx, m, sourceConv, id); err != nil {
+		if err = h.copyWorkHistoryToRoom(ctx, tx, m, id, history); err != nil {
 			roomError(w, err)
 			return
 		}
@@ -323,7 +354,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if key.Valid {
-		_, err = tx.Exec(ctx, "INSERT INTO room_creation_receipt VALUES($1,$2,$3,$4)", m.ID, key, id, receiptWithFiles(body, body.Files))
+		_, err = tx.Exec(ctx, "INSERT INTO room_creation_receipt VALUES($1,$2,$3,$4)", m.ID, key, id, receiptInput)
 		if err == nil && strings.TrimSpace(body.Content) != "" {
 			var message pgtype.UUID
 			err = tx.QueryRow(ctx, `INSERT INTO collaboration_message(room_id,sender_id,request_id,content) VALUES($1,$2,$3,$4) RETURNING id`, id, m.UserID, key, body.Content).Scan(&message)
@@ -419,7 +450,9 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
                 parent.content
             ),240),
             'name',coalesce(
-                (SELECT coalesce(nullif(ra.nickname,''),a.name) FROM agent a
+                (SELECT coalesce(nullif(ra.nickname,''),a.name) ||
+                    CASE WHEN a.permission_mode='private' AND a.owner_id<>$2 AND coalesce(a.system_key,'')<>'mobilework'
+                        THEN '（私有智能体）' ELSE '' END FROM agent a
                     LEFT JOIN collaboration_room_agent ra ON ra.room_id=r.id AND ra.agent_id=a.id
                     WHERE a.id=msg.selected_agent_id),
                 CASE WHEN EXISTS(SELECT 1 FROM collaboration_work child_w WHERE child_w.message_id=msg.id)
@@ -434,7 +467,10 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
             )
         ) FROM collaboration_message parent WHERE parent.id=msg.reply_to AND parent.room_id=r.id),
         'files',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename) ORDER BY f.position),'[]') FROM collaboration_file f WHERE f.message_id=msg.id),
-        'agent',(SELECT jsonb_build_object('id',a.id,'name',coalesce(nullif(ra.nickname,''),a.name),'status',coalesce(t.status,turn.status),'error',turn.error,'answer',(SELECT coalesce(string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id),'') FROM chat_message cm WHERE cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant')) FROM room_agent_turn turn JOIN agent a ON a.id=turn.agent_id LEFT JOIN collaboration_room_agent ra ON ra.room_id=r.id AND ra.agent_id=a.id LEFT JOIN agent_task_queue t ON t.id=turn.task_id WHERE turn.message_id=msg.id),
+        'agent',(SELECT jsonb_build_object('id',a.id,'name',coalesce(nullif(ra.nickname,''),a.name) ||
+            CASE WHEN a.permission_mode='private' AND a.owner_id<>$2 AND coalesce(a.system_key,'')<>'mobilework'
+                THEN '（私有智能体）' ELSE '' END,
+            'status',coalesce(t.status,turn.status),'error',turn.error,'answer',(SELECT coalesce(string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id),'') FROM chat_message cm WHERE cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant')) FROM room_agent_turn turn JOIN agent a ON a.id=turn.agent_id LEFT JOIN collaboration_room_agent ra ON ra.room_id=r.id AND ra.agent_id=a.id LEFT JOIN agent_task_queue t ON t.id=turn.task_id WHERE turn.message_id=msg.id),
         'work',(SELECT jsonb_build_object('status',w.status,'answer',w.answer,'failure',w.failure) FROM collaboration_work w WHERE w.message_id=msg.id),
 		'tasks',(SELECT coalesce(jsonb_agg(i.id),'[]') FROM (SELECT issue_id FROM issue_message_source WHERE message_id=msg.id AND normalized_title IS NOT NULL UNION SELECT issue_id FROM room_task_receipt WHERE message_id=msg.id) s JOIN issue i ON i.id=s.issue_id WHERE true AND i.workspace_id=r.workspace_id),
 		'read_count',(SELECT count(*)::int FROM inbox_item n WHERE n.type='room_message' AND NOT n.archived AND n.details->>'message_id'=msg.id::text AND n.read),
@@ -758,10 +794,13 @@ func (h *Handler) TaskFromMessage(w http.ResponseWriter, r *http.Request) {
 		ProjectID                            json.RawMessage `json:"project_id"`
 		AssigneeType                         string          `json:"assignee_type"`
 		AssigneeID                           string          `json:"assignee_id"`
+		OwnerMemberID                        string          `json:"owner_member_id"`
 		StartDate                            string          `json:"start_date"`
 		DueDate                              string          `json:"due_date"`
 		LabelNames                           []string        `json:"label_names"`
 		Attachments                          []string        `json:"attachment_ids"`
+		BackgroundSummary                    string          `json:"background_summary"`
+		BlockReason                          *string         `json:"block_reason"`
 	}
 	if !decodePlan(w, r, &body) {
 		return
@@ -771,7 +810,8 @@ func (h *Handler) TaskFromMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Title = strings.TrimSpace(body.Title)
-	if body.Title == "" || len([]rune(body.Title)) > 200 || len(body.Description) > 64000 {
+	body.BackgroundSummary = strings.TrimSpace(body.BackgroundSummary)
+	if body.Title == "" || len([]rune(body.Title)) > 200 || len(body.Description) > 64000 || len([]rune(body.BackgroundSummary)) > 2000 {
 		writeError(w, 422, "请填写有效的任务标题与描述")
 		return
 	}
@@ -867,17 +907,38 @@ func (h *Handler) TaskFromMessage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, message)
 		return
 	}
+	reason, valid := readIssueBlockReason(w, body.Status, body.BlockReason, body.Status == "blocked")
+	if !valid {
+		return
+	}
 	result, err := h.IssueService.CreateInTransaction(ctx, tx, service.IssueCreateParams{
 		WorkspaceID: m.WorkspaceID, ProjectID: project, CreatorType: "member", CreatorID: m.UserID,
 		Title: body.Title, Description: pgtype.Text{String: body.Description, Valid: true},
 		Status: body.Status, Priority: body.Priority, AssigneeType: assigneeType, AssigneeID: assignee,
-		StartDate: start, DueDate: due, LabelNames: body.LabelNames, AllowDuplicate: true,
+		BlockReason: reason,
+		StartDate:   start, DueDate: due, LabelNames: body.LabelNames, AllowDuplicate: true,
 	})
 	if errors.Is(err, service.ErrProjectNotFound) || errors.Is(err, service.ErrIssueStatusUnavailable) {
 		writeError(w, 400, "项目或任务状态不可用")
 		return
 	}
 	if err != nil {
+		roomError(w, err)
+		return
+	}
+	owner := m.UserID
+	if body.OwnerMemberID != "" {
+		parsed, ok := parseUUIDOrBadRequest(w, body.OwnerMemberID, "owner_member_id")
+		if !ok {
+			return
+		}
+		if err := h.ensureUserInWorkspace(ctx, m.WorkspaceID, parsed); err != nil {
+			writeError(w, 422, "负责人必须是当前空间的成员")
+			return
+		}
+		owner = parsed
+	}
+	if _, err = tx.Exec(ctx, `UPDATE issue SET owner_member_id=$2 WHERE id=$1`, result.Issue.ID, owner); err != nil {
 		roomError(w, err)
 		return
 	}
@@ -896,7 +957,8 @@ func (h *Handler) TaskFromMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO issue_message_source(issue_id,message_id,creator_id,request_id,normalized_title) VALUES($1,$2,$3,$4,lower(trim($5)))`, result.Issue.ID, msg, m.UserID, key, body.Title)
+	_, err = tx.Exec(ctx, `INSERT INTO issue_message_source(issue_id,message_id,creator_id,request_id,normalized_title,background_summary)
+		VALUES($1,$2,$3,$4,lower(trim($5)),$6)`, result.Issue.ID, msg, m.UserID, key, body.Title, body.BackgroundSummary)
 	if err == nil {
 		err = tx.Commit(ctx)
 	}

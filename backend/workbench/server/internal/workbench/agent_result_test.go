@@ -23,3 +23,22 @@ func TestResultFromAgentOutputA2UIBlock(t *testing.T) {
 		t.Fatalf("markdown=%q", r.Markdown)
 	}
 }
+
+func TestResultFromAgentOutputUpdatesExistingBoardWithoutMutation(t *testing.T) {
+	original := ResultFromAgentOutput(`<a2ui-json>[{"version":"1.0","createSurface":{"surfaceId":"board-1"}},{"version":"1.0","updateComponents":{"surfaceId":"board-1","components":[{"id":"root","component":"DataTable","rows":{"@path":"/collections/d1"}}]}},{"version":"1.0","updateDataModel":{"surfaceId":"board-1","path":"/","value":{"collections":{"d1":[{"id":"issue:1","title":"before"}]}}}}]</a2ui-json>`, "new", Corpus{}, "m")
+	before := BoardContext(&original)
+	updated := ResultFromAgentOutput(`<a2ui-json>{"version":"1.0","updateDataModel":{"surfaceId":"board-1","path":"/","value":{"collections":{"d1":[{"id":"issue:1","title":"after"}]}}}}</a2ui-json>`, "update", Corpus{}, "m", &original)
+	if updated.Dynamic == nil || len(updated.ValidationErrors) > 0 || !updated.CanPinBoard() {
+		t.Fatalf("update failed: %+v", updated)
+	}
+	if before != BoardContext(&original) {
+		t.Fatal("mutated prior board")
+	}
+	if before == BoardContext(&updated) {
+		t.Fatal("board did not update")
+	}
+	plain := ResultFromAgentOutput("ordinary reply", "chat", Corpus{}, "m", &original)
+	if plain.Dynamic != nil {
+		t.Fatal("plain reply inherited a stale board")
+	}
+}

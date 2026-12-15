@@ -1,89 +1,91 @@
-import {useWorkModelAvailability} from "../workbench/model-availability";
+import {useWorkModelReadiness} from "../workbench/model-availability";
 import type { LucideIcon } from "lucide-react";
 import {
+  ArrowLeft,
   ArrowUpRight,
   Bot,
   Check,
   Copy,
-  FolderKanban,
   Info,
   MonitorCog,
   Pencil,
-  Server,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { teamApi, useTeam, useTeamQuery } from "./client";
 import { Failure } from "./ui";
 import { TeamSettings } from "./team-settings";
 import { useTeamPeople } from "./tasks";
 import { AvatarArtwork } from "./workspace-avatar";
 import { settingsRuntimeList } from "./settings-scope";
+import { WorkPatrolSettings } from "./work-patrol";
 import "./space-overview.css";
 function Metric({
   icon: Icon,
   label,
   value,
   hint,
+  action,
+  onClick,
 }: {
   icon: LucideIcon;
   label: string;
   value: number | string;
   hint: string;
+  action: string;
+  onClick: () => void;
 }) {
   return (
-    <div className="space-metric">
-      <span>
-        <Icon size={17} />
+    <button type="button" className="space-metric" onClick={onClick}>
+      <span className="space-metric-main">
+        <Icon size={18} className="space-metric-icon" />
+        <span>
+          <span className="space-metric-value"><strong>{value}</strong><small>{label}</small></span>
+          <span className="space-metric-hint">{hint}</span>
+        </span>
       </span>
-      <div>
-        <strong>{value}</strong>
-        <small>{label}</small>
-      </div>
-      <em>{hint}</em>
-    </div>
+      <span className="space-metric-action">{action}<ArrowUpRight size={13}/></span>
+    </button>
   );
 }
+
 export function SpaceOverview({
   edit,
   members,
-  invite,
+  daemon,
 }: {
   edit: () => void;
   members: () => void;
-  invite: () => void;
+  daemon: () => void;
 }) {
-  const workReady=useWorkModelAvailability();
+  const workModel = useWorkModelReadiness();
   const { workspace: team, user } = useTeam(),
     people = useTeamPeople();
   const runtimes = useTeamQuery(["runtimes"], () =>
     teamApi.listRuntimes({ workspace_id: team.id }),
   );
-  const projects = useTeamQuery(["projects"], () => teamApi.listProjects());
   // Trust ListAgents visibility for roster counts — same as the agents directory.
   const agents = (people.agents.data || []).filter(
     (a) =>
       !a.archived_at &&
-      !(a.system_key === "mobilework" && !a.owner_id),
+      (a.system_key !== "mobilework" || !a.owner_id),
   );
   const squads = (people.squads.data || []).filter((s) => !s.archived_at);
   const machines = new Map<string, boolean>();
   for (const runtime of settingsRuntimeList(runtimes.data || [], user.id)) {
+    if (runtime.provider === "qoder_cloud") continue;
+    if (runtime.id === workModel?.platformNode?.agentId) continue;
     const key = runtime.daemon_id || runtime.id;
     machines.set(key, machines.get(key) || runtime.status === "online");
   }
+  if (workModel?.platformNode) machines.set(workModel.platformNode.agentId, workModel.platformReady === true);
   const activeAgents = agents.filter(
     (a) =>
-      a.system_key === "mobilework"
-        ? a.owner_id === user.id
-          ? workReady === true ||
-            (runtimes.data?.find((r) => r.id === a.runtime_id)?.status ||
-              a.runtime_availability) === "online"
-          : (runtimes.data?.find((r) => r.id === a.runtime_id)?.status ||
-              a.runtime_availability) === "online"
-        : (runtimes.data?.find((r) => r.id === a.runtime_id)?.status ||
-            a.runtime_availability) === "online",
+      (a.system_key === "mobilework" && workModel?.modelReady === true) ||
+      (runtimes.data?.find((r) => r.id === a.runtime_id)?.status ||
+        a.runtime_availability) === "online",
   ).length;
   const onlineMachines = [...machines.values()].filter(Boolean).length;
   const manage = people.role === "owner" || people.role === "admin";
@@ -95,6 +97,12 @@ export function SpaceOverview({
         : "成员";
   const memberCount = people.members.data?.length ?? "—";
   const [copyState, setCopyState] = useState("");
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("section") === "work-patrol") {
+      document.getElementById("work-patrol-settings")?.scrollIntoView({block:"nearest"});
+    }
+  }, [params]);
   useEffect(() => {
     if (copyState !== "已复制") return;
     const timer = window.setTimeout(() => setCopyState(""), 1600);
@@ -108,17 +116,35 @@ export function SpaceOverview({
       setCopyState("复制失败，可选择空间标识手动复制");
     }
   }
+  if (params.get("section") === "runtime" || params.has("machine")) {
+    return (
+      <div className="space-page space-machine-page">
+        <button type="button" className="space-secondary-action space-machine-back" onClick={() => {
+          setParams({view: "settings"});
+        }}>
+          <ArrowLeft size={14} />返回协作空间
+        </button>
+        <header className="space-machine-heading">
+          <div>
+            <h1>运行机器与运行时</h1>
+            <p>管理当前团队接入的本机、远程机器及其承载的执行引擎与运行时状态。</p>
+          </div>
+          {runtimes.data && <span className="space-runtime-status"><i />{onlineMachines} / {machines.size} 台机器在线</span>}
+        </header>
+        <div className="space-runtime-frame">
+          <TeamSettings section="runtime" embedded />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="space-page">
       <header className="design-module-header space-module-header">
         <div>
           <h1>协作空间</h1>
-          <p>查看当前空间的成员、共享资料与运行环境。</p>
+          <p>查看当前团队的协作资源入口、空间背景资料与运行状态。</p>
         </div>
-        <span className="space-role">
-          <ShieldCheck size={14} />
-          {role}
-        </span>
+        <span className="space-role"><ShieldCheck size={14} />{role}</span>
       </header>
       <div className="space-body">
         <Failure
@@ -126,8 +152,7 @@ export function SpaceOverview({
             people.members.error ||
             people.agents.error ||
             people.squads.error ||
-            runtimes.error ||
-            projects.error
+            runtimes.error
           }
         />
         <section className="space-identity">
@@ -137,11 +162,10 @@ export function SpaceOverview({
           <div className="space-identity-copy">
             <div>
               <h2>{team.name}</h2>
-              <span>{role}</span>
             </div>
             <p>
               {team.description ||
-                "让伙伴与智能体共享目标、上下文与执行环境，一起把事情向前推进。"}
+                "尚未填写团队简介。"}
             </p>
           </div>
           <button className="space-secondary-action" onClick={edit}>
@@ -155,27 +179,34 @@ export function SpaceOverview({
             label="协作成员"
             value={memberCount}
             hint={user.name + " 当前在线"}
+            action={manage ? "管理成员" : "查看成员"}
+            onClick={members}
           />
           <Metric
             icon={Bot}
             label="智能体"
             value={people.agents.data ? agents.length : "—"}
-            hint={activeAgents + " 个在线"}
+            hint={activeAgents + " 个在线（含云端 Work）"}
+            action="查看智能体"
+            onClick={() => setParams({view:"agents"})}
           />
           <Metric
             icon={Users}
             label="小队"
             value={people.squads.data ? squads.length : "—"}
             hint="按目标组织协作"
+            action="查看小队"
+            onClick={() => setParams({view:"squads"})}
           />
           <Metric
             icon={MonitorCog}
             label="运行机器"
             value={runtimes.data ? machines.size : "—"}
             hint={onlineMachines + " 台在线"}
+            action="管理机器与运行时"
+            onClick={() => setParams({view: "settings", section: "runtime"})}
           />
         </div>
-        <div className="space-info-grid">
           <section className="space-panel">
             <header>
               <span className="space-panel-icon">
@@ -183,7 +214,7 @@ export function SpaceOverview({
               </span>
               <div>
                 <h3>空间资料</h3>
-                <p>智能体和成员共同使用的协作背景。</p>
+                <p>成员与智能体共享的团队背景与协作默认约定{manage ? "（点击右上角「编辑空间资料」维护）" : ""}。</p>
               </div>
             </header>
             <dl className="space-facts">
@@ -216,82 +247,9 @@ export function SpaceOverview({
                     "尚未设置。可补充业务背景、目标用户与团队协作约定。"}
                 </dd>
               </div>
+              <WorkPatrolSettings manage={manage}/>
             </dl>
-            <button className="space-text-action" onClick={edit}>
-              管理空间资料
-              <ArrowUpRight size={14} />
-            </button>
           </section>
-          <section className="space-panel">
-            <header>
-              <span className="space-panel-icon space-panel-icon-green">
-                <Users size={17} />
-              </span>
-              <div>
-                <h3>协作构成</h3>
-                <p>人和智能体在同一空间内共享任务与会话。</p>
-              </div>
-            </header>
-            <div className="space-composition">
-              <div>
-                <span>
-                  <Users size={15} />
-                </span>
-                <strong>{memberCount} 位成员</strong>
-                <small>可参与会话、任务与项目</small>
-              </div>
-              <div>
-                <span>
-                  <Bot size={15} />
-                </span>
-                <strong>{agents.length} 个智能体</strong>
-                <small>其中 {activeAgents} 个当前在线</small>
-              </div>
-              <div>
-                <span>
-                  <FolderKanban size={15} />
-                </span>
-                <strong>{projects.data?.total ?? "—"} 个项目</strong>
-                <small>承载协作成果与执行记录</small>
-              </div>
-            </div>
-            <div className="space-panel-actions">
-              <button className="space-text-action" onClick={members}>
-                {manage ? "管理成员" : "查看成员"}
-                <ArrowUpRight size={14} />
-              </button>
-              {manage && (
-                <button className="space-text-action" onClick={invite}>
-                  邀请成员
-                  <ArrowUpRight size={14} />
-                </button>
-              )}
-            </div>
-          </section>
-        </div>
-        <section
-          className="space-runtime"
-          aria-labelledby="space-runtime-title"
-        >
-          <header>
-            <div className="space-runtime-title">
-              <span>
-                <Server size={18} />
-              </span>
-              <div>
-                <h2 id="space-runtime-title">运行时</h2>
-                <p>配置本机、远程机器与云端执行环境，查看连接状态与负载。</p>
-              </div>
-            </div>
-            <span className="space-runtime-status">
-              <i />
-              {onlineMachines} 台机器在线
-            </span>
-          </header>
-          <div className="space-runtime-frame">
-            <TeamSettings section="runtime" embedded />
-          </div>
-        </section>
       </div>
     </div>
   );

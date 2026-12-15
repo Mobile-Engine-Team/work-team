@@ -69,6 +69,7 @@ func init() {
 	sessionCmd.AddCommand(sessionUpdateCmd)
 	sessionCmd.AddCommand(sessionMessagesCmd)
 
+	sessionCmd.PersistentFlags().String("kind", "room", "Session source: room, agent-chat, workbench or all (list only)")
 	sessionListCmd.Flags().String("q", "", "Search title or message text")
 	sessionListCmd.Flags().String("output", "table", "Output format: table or json")
 	sessionListCmd.Flags().Bool("full-id", false, "Show full UUIDs in table output")
@@ -102,9 +103,17 @@ func runSessionList(cmd *cobra.Command, _ []string) error {
 	ctx, cancel := cli.APIContext(context.Background())
 	defer cancel()
 
+	kind, _ := cmd.Flags().GetString("kind")
 	path := "/api/workbench/rooms"
+	if kind != "room" {
+		path = "/api/workbench/sessions?kind=" + url.QueryEscape(kind)
+	}
 	if q, _ := cmd.Flags().GetString("q"); strings.TrimSpace(q) != "" {
-		path += "?q=" + url.QueryEscape(strings.TrimSpace(q))
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		path += sep + "q=" + url.QueryEscape(strings.TrimSpace(q))
 	}
 	var rooms []map[string]any
 	if err := client.GetJSON(ctx, path, &rooms); err != nil {
@@ -130,6 +139,10 @@ func runSessionList(cmd *cobra.Command, _ []string) error {
 }
 
 func runSessionGet(cmd *cobra.Command, args []string) error {
+	kind, _ := cmd.Flags().GetString("kind")
+	if kind != "room" {
+		return printPrivateSession(cmd, args[0], kind)
+	}
 	client, err := newAPIClient(cmd)
 	if err != nil {
 		return err
@@ -231,6 +244,10 @@ func runSessionUpdate(cmd *cobra.Command, args []string) error {
 }
 
 func runSessionMessages(cmd *cobra.Command, args []string) error {
+	kind, _ := cmd.Flags().GetString("kind")
+	if kind != "room" {
+		return printPrivateSession(cmd, args[0], kind)
+	}
 	client, err := newAPIClient(cmd)
 	if err != nil {
 		return err
@@ -311,4 +328,21 @@ func printSessionResult(cmd *cobra.Command, result map[string]any) error {
 		fmt.Fprintf(os.Stdout, "TITLE\t%s\n", title)
 	}
 	return nil
+}
+
+func printPrivateSession(cmd *cobra.Command, id, kind string) error {
+	if kind != "agent-chat" && kind != "workbench" {
+		return fmt.Errorf("--kind must be room, agent-chat or workbench")
+	}
+	client, err := newAPIClient(cmd)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := cli.APIContext(context.Background())
+	defer cancel()
+	var result map[string]any
+	if err = client.GetJSON(ctx, "/api/workbench/sessions/"+url.PathEscape(id)+"?kind="+url.QueryEscape(kind), &result); err != nil {
+		return err
+	}
+	return cli.PrintJSON(os.Stdout, result)
 }

@@ -5,6 +5,7 @@ import type { Project, ProjectStatus } from "./project";
 
 // Issue API
 export interface CreateIssueRequest {
+  block_reason?: string;
   suppress_run?: boolean;
   title: string;
   description?: string;
@@ -12,6 +13,8 @@ export interface CreateIssueRequest {
   priority?: IssuePriority;
   assignee_type?: IssueAssigneeType;
   assignee_id?: string;
+  /** Human accountable owner (负责人). Defaults to creating member. */
+  owner_member_id?: string;
   parent_issue_id?: string;
   project_id?: string;
   /** Ordered stage (>= 1) grouping this sub-issue under its parent. */
@@ -52,6 +55,7 @@ export type CreateCommentSubIssueRequest =
   | CreateCommentSubIssueAgentRequest;
 
 export interface UpdateIssueRequest {
+  block_reason?: string;
   /** Legacy aggregate compare-and-swap token. New text editors use field
    * baselines so unrelated issue activity does not reject their edits. */
   expected_revision?: number;
@@ -66,6 +70,8 @@ export interface UpdateIssueRequest {
   priority?: IssuePriority;
   assignee_type?: IssueAssigneeType | null;
   assignee_id?: string | null;
+  /** Human accountable owner (负责人). Must be a workspace member. */
+  owner_member_id?: string | null;
   position?: number;
   start_date?: string | null;
   due_date?: string | null;

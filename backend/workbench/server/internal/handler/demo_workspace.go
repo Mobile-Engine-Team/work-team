@@ -137,6 +137,13 @@ func (h *Handler) seedDemoWorkspace(ctx context.Context, tx pgx.Tx, ws, owner pg
 		if priority == "" {
 			priority = "medium"
 		}
+		if s.status == "cancelled" {
+			// This historical issue has no blueprint dependants. Authorize the
+			// same single-issue transition used by direct cancellation.
+			if _, err := tx.Exec(ctx, `SELECT set_config('mobilework.cancel_issue',$1,true)`, uuidToString(issue.ID)); err != nil {
+				return err
+			}
+		}
 		err = tx.QueryRow(ctx, `UPDATE issue SET status=$2,assignee_type=NULLIF($3,''),assignee_id=$4,priority=$5,position=$8::integer,
         created_at=now()-interval '1 day',updated_at=now()-($8::integer*interval '1 minute'),
         due_date=CASE WHEN $6 THEN current_date+$7::integer END WHERE id=$1 RETURNING coalesce(to_char(due_date,'YYYY-MM-DD'),'')`, issue.ID, s.status, kind, s.who, priority, dated, offset, i).Scan(&due)

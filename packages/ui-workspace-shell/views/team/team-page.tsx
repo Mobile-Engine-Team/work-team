@@ -27,6 +27,7 @@ import { RoomPage } from "./rooms";
 import { ProjectsPage } from "./projects";
 import { Invitations, useAcceptWorkspaceInvitation } from "./invitations";
 import { readLastWorkspaceSlug } from "./last-workspace";
+import { LibraryPage } from "../library/library-page";
 import "./team.css";
 export default function TeamPage({ showInvitationNotifications = false }: { showInvitationNotifications?: boolean }) {
   return (
@@ -107,17 +108,15 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
     if (slug || !spaces.data?.length || !session.user.data?.id) return;
     // Invite / join links keep the generic /team entry; otherwise reopen the last space.
     if (inviteQuery) {
-      const fallback = spaces.data.find(w => w.kind === "personal") || spaces.data[0];
+      const fallback = spaces.data[0];
       navigate(`/team/${fallback.slug}`+inviteQuery, {replace:true});
       return;
     }
     const remembered = readLastWorkspaceSlug(session.user.data.id);
-    const initial =
-      (remembered && spaces.data.find(w => w.slug === remembered)) ||
-      spaces.data.find(w => w.kind === "personal") ||
-      spaces.data[0];
-    navigate(`/team/${initial.slug}`, {replace:true});
-  }, [slug, spaces.data, navigate, inviteQuery, session.user.data?.id]);
+    const initial = spaces.data.find(w => w.slug === remembered) || spaces.data[0];
+    const search = routeParams.get("view") === "library" ? "?"+routeParams.toString() : "";
+    navigate(`/team/${initial.slug}${search}`, {replace:true});
+  }, [slug, spaces.data, navigate, inviteQuery, routeParams, session.user.data?.id]);
   const matchingSpaces=(spaces.data||[]).filter(w=>(w.name+" "+(w.description||"")).toLowerCase().includes(filter.trim().toLowerCase()));
   if (!session.signedIn)
     return (
@@ -144,6 +143,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
       {showInvitationNotifications && <Invitations key={session.user.data.id} />}
         <TeamConnectionNotice />
       <header className="team-header">
+        <span className="wb-team-sidebar-title">团队协作空间</span>
         <div className="team-heading" ref={switchRoot}>
           <button ref={switchTrigger} className="v3-switch" role="combobox" aria-haspopup="dialog" aria-label="工作区" aria-expanded={switching} onClick={()=>{setFilter("");setSwitching(!switching)}}><small>{workspace?.avatar_url?<img src={workspace.avatar_url} alt="" width={20} height={20}/>:workspace?.name.slice(0,1)}</small>{workspace?.name||"选择工作区"}<ChevronDown size={14}/></button>
           {switching&&<section className="v3-workspaces" role="dialog" aria-label="切换团队">
@@ -166,7 +166,13 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
       <Failure
         error={spaces.error || invites.error || action.error || accept.error || autoDaemon.error}
       />
-      {workspace ? (
+      {!workspace && spaces.data?.length === 0 && routeParams.get("view") === "library" ? (
+        <div className="team-content">
+          <Action onClick={() => navigate("/team")}>团队协作</Action>
+          <Action onClick={() => navigate("/personal")}>个人办公</Action>
+          <LibraryPage user={session.user.data} />
+        </div>
+      ) : workspace ? (
         <TeamScope
           key={workspace.id}
           workspace={workspace}
@@ -223,7 +229,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
                   </span>
                   <span className="team-workspace-info">
                     <strong>{w.name}</strong>
-                    <span>{w.description || text(w.kind === "personal" ? "wb.personal" : "workspaceTeam")}</span>
+                    <span>{w.description || text("workspaceTeam")}</span>
                   </span>
                   <ArrowRight size={18} className="team-workspace-arrow" />
                 </button>
@@ -274,20 +280,20 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   );
 }
 function WorkspaceScreen({ issueId,onLogout }: { issueId?: string;onLogout:()=>void }) {
-  const { workspace } = useTeam();
+  const { workspace, user } = useTeam();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { entries, renderPage } = usePageAssembly();
   const view = params.get("view") || "workbench";
   const selected = issueId ? "tasks" : view;
   const fallback = selected === "inbox" && entries.has("tasks") ? "tasks" : "workbench";
-  const tab = selected === "workbench" || selected === "projects" || selected === "rooms" || selected === "files" || entries.has(selected) ? selected : fallback;
+  const tab = selected === "workbench" || selected === "projects" || selected === "rooms" || selected === "files" || selected === "library" || entries.has(selected) ? selected : fallback;
   useEffect(() => {
     if (selected !== tab) navigate(`/team/${workspace.slug}?view=${tab}`, { replace: true });
   }, [selected, tab, workspace.slug, navigate]);
   return <WorkbenchShell onLogout={onLogout} view={issueId ? view : tab} issueId={issueId}>
     <main className="team-content">
-      {tab === "files" ? <FilesPage/> : tab === "rooms" ? <RoomPage/> : tab === "projects" ? <ProjectsPage /> : entries.has(tab) && renderPage(tab, {
+      {tab === "library" ? <LibraryPage key={workspace.id} workspace={workspace} user={user}/> : tab === "files" ? <FilesPage/> : tab === "rooms" ? <RoomPage/> : tab === "projects" ? <ProjectsPage /> : entries.has(tab) && renderPage(tab, {
         issueId, onOpen: (id: string, commentId?: string) =>
           navigate(`/team/${workspace.slug}/issue/${id}${commentId ? `?comment=${encodeURIComponent(commentId)}` : ""}`),
       })}

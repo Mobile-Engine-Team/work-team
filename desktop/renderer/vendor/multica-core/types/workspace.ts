@@ -42,6 +42,10 @@ export interface WorkspaceMcpServer {
    * carries it, and servers older than this field omit it.
    */
   agent_count?: number;
+  team_availability?: {
+    team_enabled: boolean;
+    state: "allowed" | "restricted" | "project" | "unconfigured" | "disabled";
+  };
   created_at: string;
   updated_at: string;
 }

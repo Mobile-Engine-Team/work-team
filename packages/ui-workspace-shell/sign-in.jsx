@@ -46,7 +46,7 @@ export function SignIn({ onLogin, initialError }) {
           <div className="wb-auth-brand">MobileWork</div>
           <p className="wb-auth-tagline">让每个员工会用AI，爱用AI，放心用AI</p>
           <h1 id="wb-auth-title">{register ? '注册账号' : '账号密码登录'}</h1>
-          <p className="wb-auth-intro">登录后进入个人工作区。无需手机或邮箱验证码。</p>
+          <p className="wb-auth-intro">登录后进入工作台。无需手机或邮箱验证码。</p>
           <form onSubmit={submit}>
             <label>账号<input autoFocus autoComplete="username" required minLength={2} maxLength={40}
               pattern={'[a-zA-Z0-9](?:[a-zA-Z0-9_.]|-){1,39}'} placeholder="请输入账号"

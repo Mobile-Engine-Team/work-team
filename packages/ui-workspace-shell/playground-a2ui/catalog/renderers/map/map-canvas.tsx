@@ -91,7 +91,7 @@ export default function MapCanvas({
   className,
 }: MapCanvasProps) {
   const theme = useTheme();
-  const style = basemap ?? (theme === "dark" ? "dark" : "streets");
+  const style = basemap ?? (theme.resolvedTheme === "dark" ? "dark" : "streets");
   const routeColors = ROUTE[style === "dark" ? "dark" : "light"];
   const ref = useRef<MapRef>(null);
   const box = useRef<HTMLDivElement>(null);

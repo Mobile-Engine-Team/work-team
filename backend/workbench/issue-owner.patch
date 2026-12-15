@@ -1,0 +1,259 @@
+diff --git a/server/cmd/server/notification_listeners.go b/server/cmd/server/notification_listeners.go
+--- a/server/cmd/server/notification_listeners.go
++++ b/server/cmd/server/notification_listeners.go
+@@ -1078,17 +1078,24 @@
+ 		if agentID != "" {
+ 			exclude[agentID] = true
+ 		}
+-
++		failEvent := events.Event{
++			Type:        e.Type,
++			WorkspaceID: e.WorkspaceID,
++			ActorType:   "agent",
++			ActorID:     agentID,
++		}
++		// Human owner (负责人) always receives agent-failure alerts for decision.
++		if owner, err := queries.GetIssueOwnerMemberID(ctx, parseUUID(issueID)); err == nil && owner.Valid {
++			ownerID := util.UUIDToString(owner)
++			notifyDirect(ctx, queries, bus, "member", ownerID, e.WorkspaceID, failEvent, issueID, issue.Status,
++				"task_failed", "action_required",
++				issue.Title, "智能体执行异常，请负责人决策",
++				emptyDetails)
++			exclude[ownerID] = true
++		}
+ 		notifySubscribers(ctx, queries, bus, issueID, issue.Status, e.WorkspaceID,
+-			events.Event{
+-				Type:        e.Type,
+-				WorkspaceID: e.WorkspaceID,
+-				ActorType:   "agent",
+-				ActorID:     agentID,
+-			},
+-			exclude, "task_failed", "action_required",
+-			issue.Title, "",
+-			emptyDetails)
++			failEvent, exclude, "task_failed", "action_required",
++			issue.Title, "", emptyDetails)
+ 	})
+ }
+ 
+diff --git a/server/cmd/server/router.go b/server/cmd/server/router.go
+--- a/server/cmd/server/router.go
++++ b/server/cmd/server/router.go
+@@ -2242,6 +2242,7 @@
+ 			r.Get("/api/workbench/issues/{id}/followup", h.IssueFollowup)
+ 			r.Post("/api/workbench/issues/{id}/followup", h.IssueFollowup)
+ 			r.Put("/api/workbench/issues/{id}/labels", h.ReplaceTaskLabels)
++			r.Put("/api/workbench/issues/{id}/owner", h.SetIssueOwner)
+ 			r.Get("/api/workbench/search", h.SearchWorkspace)
+ 			r.Post("/api/workbench/squad-room/{id}", h.SquadRoom)
+ 			r.Get("/api/workbench/relay/automations", h.RelayAutomations)
+diff --git a/server/internal/handler/issue.go b/server/internal/handler/issue.go
+--- a/server/internal/handler/issue.go
++++ b/server/internal/handler/issue.go
+@@ -67,6 +67,8 @@
+ 	Priority      string  `json:"priority"`
+ 	AssigneeType  *string `json:"assignee_type"`
+ 	AssigneeID    *string `json:"assignee_id"`
++	// OwnerMemberID is the human accountable owner (负责人). Executor remains assignee_*.
++	OwnerMemberID *string `json:"owner_member_id,omitempty"`
+ 	CreatorType   string  `json:"creator_type"`
+ 	CreatorID     string  `json:"creator_id"`
+ 	ParentIssueID *string `json:"parent_issue_id"`
+@@ -1853,6 +1855,7 @@
+ 	}
+ 	h.fillStatusCategories(ctx, wsUUID, resp)
+ 
++		h.fillIssueOwnerMemberIDs(r.Context(), resp)
+ 	writeJSON(w, http.StatusOK, map[string]any{
+ 		"issues": resp,
+ 		"total":  total,
+@@ -2536,6 +2539,7 @@
+ 		writeError(w, http.StatusInternalServerError, "failed to load issue source context")
+ 		return
+ 	}
++	h.fillIssueOwnerMemberID(r.Context(), &resp)
+ 
+ 	writeJSON(w, http.StatusOK, resp)
+ }
+@@ -3093,6 +3097,8 @@
+ 	// 400 (service.ErrIssueLabelNotFound) rather than silently dropped.
+ 	LabelIDs   []string `json:"label_ids,omitempty"`
+ 	LabelNames []string `json:"label_names,omitempty"`
++	// OwnerMemberID forces a human owner (负责人). Defaults to creating member.
++	OwnerMemberID *string `json:"owner_member_id,omitempty"`
+ 	// Properties is an ID-keyed bag whose values use the same typed wire shape
+ 	// as Issue.properties and the standalone property PUT endpoint.
+ 	Properties map[string]json.RawMessage `json:"properties,omitempty"`
+@@ -3608,9 +3614,14 @@
+ 
+ 	issue := res.Issue
+ 	slog.Info("issue created", append(logger.RequestAttrs(r), "issue_id", uuidToString(issue.ID), "title", issue.Title, "status", issue.Status, "workspace_id", workspaceID)...)
++	if err := h.ensureIssueOwnerMemberID(r.Context(), issue.WorkspaceID, issue.ID, req.OwnerMemberID, issue.CreatorType, issue.CreatorID); err != nil {
++		writeError(w, http.StatusUnprocessableEntity, err.Error())
++		return
++	}
+ 
+ 	resp := issueToResponse(issue, prefix)
+ 	fillCreated(&resp)
++	h.fillIssueOwnerMemberID(r.Context(), &resp)
+ 	resp.Attachments = buildAttachmentResponses(res.Attachments)
+ 	// Echo the authoritative labels attached in the create transaction. Always
+ 	// non-nil (empty slice when none) so a newer client can tell the backend
+@@ -3637,6 +3648,7 @@
+ 	Priority        *string  `json:"priority"`
+ 	AssigneeType    *string  `json:"assignee_type"`
+ 	AssigneeID      *string  `json:"assignee_id"`
++	OwnerMemberID   *string  `json:"owner_member_id,omitempty"`
+ 	Position        *float64 `json:"position"`
+ 	StartDate       *string  `json:"start_date"`
+ 	DueDate         *string  `json:"due_date"`
+@@ -4003,6 +4015,19 @@
+ 		writeError(w, http.StatusBadRequest, "截止日期不能早于开始日期")
+ 		return
+ 	}
++	if _, ok := rawFields["owner_member_id"]; ok {
++		if !h.canReassignIssueOwner(w, r, prevIssue.WorkspaceID, prevIssue.ID) {
++			return
++		}
++		if req.OwnerMemberID == nil || *req.OwnerMemberID == "" {
++			writeError(w, http.StatusUnprocessableEntity, "负责人必须是当前空间的成员")
++			return
++		}
++		if err := h.setIssueOwnerMemberID(r.Context(), prevIssue.WorkspaceID, prevIssue.ID, *req.OwnerMemberID, parseUUID(userID)); err != nil {
++			writeError(w, http.StatusUnprocessableEntity, err.Error())
++			return
++		}
++	}
+ 	if _, ok := rawFields["parent_issue_id"]; ok {
+ 		if req.ParentIssueID != nil {
+ 			newParentID, ok := parseUUIDOrBadRequest(w, *req.ParentIssueID, "parent_issue_id")
+@@ -4287,6 +4312,7 @@
+ 		h.processChildEvents(r.Context(), issue.ParentIssueID, prevIssue.ParentIssueID)
+ 	}
+ 
++		h.fillIssueOwnerMemberID(r.Context(), &resp)
+ 	writeJSON(w, http.StatusOK, resp)
+ }
+ 
+diff --git a/server/internal/handler/issue_table_query.go b/server/internal/handler/issue_table_query.go
+--- a/server/internal/handler/issue_table_query.go
++++ b/server/internal/handler/issue_table_query.go
+@@ -80,6 +80,7 @@
+ }
+ 
+ type issueTableFiltersRequest struct {
++	OwnerMemberIDs    []string             `json:"owner_member_ids,omitempty"`
+ 	Statuses          []string             `json:"statuses,omitempty"`
+ 	Priorities        []string             `json:"priorities,omitempty"`
+ 	Assignees         []issueTableActorRef `json:"assignees,omitempty"`
+@@ -124,6 +125,7 @@
+ 	Scope   issueTableScope          `json:"scope"`
+ 	Filters issueTableFiltersRequest `json:"filters"`
+ 	Search  string                   `json:"search,omitempty"`
++	SearchActors []issueTableActorRef `json:"search_actors,omitempty"`
+ 	Sort    issueTableSortRequest    `json:"sort"`
+ }
+ 
+@@ -274,6 +276,8 @@
+ 	normalized := spec
+ 	normalized.Search = strings.TrimSpace(normalized.Search)
+ 	normalized.Scope.AssigneeTypes = sortedUniqueStrings(normalized.Scope.AssigneeTypes)
++	normalized.SearchActors = sortedUniqueActors(normalized.SearchActors)
++	normalized.Filters.OwnerMemberIDs = sortedUniqueStrings(normalized.Filters.OwnerMemberIDs)
+ 	normalized.Filters.Statuses = sortedUniqueStrings(normalized.Filters.Statuses)
+ 	normalized.Filters.Priorities = sortedUniqueStrings(normalized.Filters.Priorities)
+ 	normalized.Filters.ProjectIDs = sortedUniqueStrings(normalized.Filters.ProjectIDs)
+@@ -620,6 +622,16 @@
+ 		return issueTableSQL{}, false
+ 	}
+ 
++	if len(spec.Filters.OwnerMemberIDs) > 0 {
++		owners, ok := parseIssueTableUUIDList(w, spec.Filters.OwnerMemberIDs, "filters.owner_member_ids")
++		if !ok {
++			return issueTableSQL{}, false
++		}
++		where = append(where, fmt.Sprintf(
++			"i.id IN (SELECT owned.id FROM issue owned WHERE owned.workspace_id = i.workspace_id AND owned.owner_member_id = ANY(%s::uuid[]))",
++			addArg(owners)))
++	}
++
+ 	if spec.Filters.Assignees != nil || spec.Filters.IncludeNoAssignee {
+ 		ors := make([]string, 0, len(spec.Filters.Assignees)+1)
+ 		for _, value := range spec.Filters.Assignees {
+@@ -836,7 +850,31 @@
+ 	if spec.Filters.IncludeSubIssues != nil && !*spec.Filters.IncludeSubIssues {
+ 		where = append(where, "i.parent_issue_id IS NULL")
+ 	}
+-	where = appendIssueTableSearchFilter(where, addArg, spec.Search)
++	if strings.TrimSpace(spec.Search) == "" || len(spec.SearchActors) == 0 {
++		where = appendIssueTableSearchFilter(where, addArg, spec.Search)
++	} else {
++		matches := appendIssueTableSearchFilter(nil, addArg, spec.Search)
++		people := map[string][]pgtype.UUID{}
++		for _, candidate := range sortedUniqueActors(spec.SearchActors) {
++			actor, ok := parseIssueTableActor(w, candidate, "search_actors")
++			if !ok {
++				return issueTableSQL{}, false
++			}
++			people[actor.actorType] = append(people[actor.actorType], actor.actorID)
++		}
++		for _, actorType := range []string{"member", "agent", "squad"} {
++			if len(people[actorType]) == 0 {
++				continue
++			}
++			ref := addArg(people[actorType])
++			matches = append(matches, fmt.Sprintf("(i.assignee_type = '%s' AND i.assignee_id = ANY(%s::uuid[]))", actorType, ref))
++			if actorType == "member" {
++				matches = append(matches, fmt.Sprintf(
++					"i.id IN (SELECT owned.id FROM issue owned WHERE owned.workspace_id = i.workspace_id AND owned.owner_member_id = ANY(%s::uuid[]))", ref))
++			}
++		}
++		where = append(where, "("+strings.Join(matches, " OR ")+")")
++	}
+ 
+ 	return issueTableSQL{
+ 		where:       strings.Join(where, " AND "),
+diff --git a/server/internal/handler/issue_table_rows.go b/server/internal/handler/issue_table_rows.go
+--- a/server/internal/handler/issue_table_rows.go
++++ b/server/internal/handler/issue_table_rows.go
+@@ -26,6 +26,7 @@
+ 	ParentID         *string                 `json:"parent_id"`
+ 	Total            int64                   `json:"total"`
+ 	Rows             []issueTableRowResponse `json:"rows"`
++	SupportsTaskOwner bool                   `json:"supports_task_owner"`
+ 	BranchTotal      int64                   `json:"branch_total"` // Current page size; retained for response compatibility.
+ 	NextCursor       *string                 `json:"next_cursor"`
+ }
+@@ -580,6 +580,7 @@
+ 	// newStatusCategoryFiller. (MUL-6243, MUL-7349)
+ 	fillTableRow := baseHandler.newStatusCategoryFiller(r.Context(), compiled.workspaceID, originals...)
+ 	responseRows := make([]issueTableRowResponse, len(scanned))
++	ownerTargets := make([]IssueResponse, len(scanned))
+ 	for index, row := range scanned {
+ 		issue := issueListRowToResponse(row.issue, prefix)
+ 		fillTableRow(&issue)
+@@ -591,6 +592,16 @@
+ 			Issue:            issue,
+ 			DirectChildCount: row.childCount,
+ 		}
++		ownerTargets[index].ID = issue.ID
++	}
++	baseHandler.fillIssueOwnerMemberIDs(r.Context(), ownerTargets)
++	for index := range responseRows {
++		responseRows[index].Issue.OwnerMemberID = ownerTargets[index].OwnerMemberID
+ 	}
++	if collection == "workbench_task_collection" && r.URL.Query().Get("signals") == "1" {
++		if err := baseHandler.fillTaskBoardSignals(r.Context(), compiled.workspaceID, responseRows); err != nil {
++			slog.Warn("ListIssueTableRows signal enrichment failed", append(logger.RequestAttrs(r), "error", err)...)
++		}
++	}
+ 
+ 	response := issueTableRowsResponse{
+@@ -601,6 +607,7 @@
+ 		Total:            total,
+ 		Rows:             responseRows,
++		SupportsTaskOwner: true,
+ 		BranchTotal:      int64(len(responseRows)),
+ 		NextCursor:       nextCursor,
+ 	}
+ 	return response, true

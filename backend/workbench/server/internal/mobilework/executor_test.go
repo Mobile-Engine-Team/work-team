@@ -94,6 +94,17 @@ func TestMain(m *testing.M) {
 				os.Exit(7)
 			}
 		}
+		if strings.Contains(string(prompt), "验证托管运行目录") {
+			for key, part := range map[string]string{
+				"XDG_CONFIG_HOME": "config", "XDG_DATA_HOME": "data",
+				"XDG_STATE_HOME": "state", "XDG_CACHE_HOME": "cache",
+			} {
+				if os.Getenv(key) != filepath.Join(home, part) {
+					os.Exit(8)
+				}
+			}
+			reply = home
+		}
 		turn, _ := json.Marshal(Turn{Kind: "chat", Markdown: reply})
 		json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "text", "sessionID": "test", "part": map[string]string{"text": string(turn)}})
 		fmt.Println(`{"type":"step_finish","part":{"reason":"stop"}}`)
@@ -131,6 +142,49 @@ func TestBoardAnswerRemainsReadonly(t *testing.T) {
 	answer, err := BoardAnswer(context.Background(), "只读看板", "本地测试材料", "测试问题", "")
 	if err != nil || !strings.Contains(answer, "测试回复") {
 		t.Fatalf("readonly board execution: %q %v", answer, err)
+	}
+}
+
+func TestHostedRunKeepsWorkAndModelStateOffHostHome(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	configureMobileWorkTest(t, binary, "http://127.0.0.1:1")
+	t.Setenv("WORKBENCH_WORK_USE_PRIVATE_MODEL", "0")
+	home := t.TempDir()
+	t.Setenv("WORKBENCH_PRODUCT_HOME", home)
+	config := filepath.Join(home, ".config", "mobile-coder")
+	if err := os.MkdirAll(config, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(config, "mobile-coder.json"), []byte(`{"model":"host/private"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sessions := t.TempDir()
+	t.Setenv("WORKBENCH_WORK_SESSIONS", sessions)
+	ctx := WithHostedRun(WithWorkDir(WithSessionKey(context.Background(), "hosted-conversation"), t.TempDir()))
+	var previous string
+	for range 2 {
+		turn, err := Conversation(ctx, "团队材料", "验证托管运行目录", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := turn.Markdown
+		if dir == previous || !filepath.IsAbs(dir) {
+			t.Fatalf("expected a fresh temporary directory, got %q", dir)
+		}
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("expected removed execution directory, err=%v", err)
+		}
+		previous = dir
+	}
+	if entries, err := os.ReadDir(sessions); err != nil || len(entries) != 0 {
+		t.Fatalf("expected no durable session directories, got %v, %v", entries, err)
+	}
+	t.Setenv("MULTICA_LLM_API_KEY", "")
+	if _, err := Conversation(ctx, "团队材料", "验证托管运行目录", ""); err == nil {
+		t.Fatal("host model must not be used without the service model")
 	}
 }
 

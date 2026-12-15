@@ -48,6 +48,7 @@ export interface SquadActivityLog {
 export interface CreateSquadRequest {
   name: string;
   description?: string;
+  instructions?: string;
   leader_id: string;
   avatar_url?: string;
 }

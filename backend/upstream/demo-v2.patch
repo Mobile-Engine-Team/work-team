@@ -6856,56 +6856,17 @@ new file mode 100644
 index 000000000..6c3bd5278
 --- /dev/null
 +++ b/server/internal/handler/workbench_workspace.go
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,14 @@
 +package handler
 +
 +import (
-+	"context"
-+	"github.com/multica-ai/multica/server/internal/issuestatus"
-+	db "github.com/multica-ai/multica/server/pkg/db/generated"
 +	"net/http"
 +)
 +
-+func (h *Handler) ensurePersonalWorkspace(ctx context.Context, userID string) error {
-+	tx, err := h.TxStarter.Begin(ctx)
-+	if err != nil {
-+		return err
-+	}
-+	defer tx.Rollback(ctx)
-+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "personal:"+userID); err != nil {
-+		return err
-+	}
-+	var exists bool
-+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM workspace WHERE kind='personal' AND personal_owner_id=$1)`, userID).Scan(&exists); err != nil {
-+		return err
-+	}
-+	if exists {
-+		return tx.Commit(ctx)
-+	}
-+	q := h.Queries.WithTx(tx)
-+	ws, err := q.CreateWorkspace(ctx, db.CreateWorkspaceParams{Name: "我的工作区", Slug: "personal-" + userID, IssuePrefix: "MY"})
-+	if err != nil {
-+		return err
-+	}
-+	if _, err = tx.Exec(ctx, `UPDATE workspace SET kind='personal',personal_owner_id=$2 WHERE id=$1`, ws.ID, parseUUID(userID)); err != nil {
-+		return err
-+	}
-+	if _, err = q.CreateMember(ctx, db.CreateMemberParams{WorkspaceID: ws.ID, UserID: parseUUID(userID), Role: "owner"}); err != nil {
-+		return err
-+	}
-+	if err = issuestatus.Ensure(ctx, q, ws.ID); err != nil {
-+		return err
-+	}
-+	return tx.Commit(ctx)
-+}
 +func (h *Handler) requireTeamWorkspace(w http.ResponseWriter, r *http.Request, workspaceID string) bool {
-+	ws, err := h.Queries.GetWorkspace(r.Context(), parseUUID(workspaceID))
++	_, err := h.Queries.GetWorkspace(r.Context(), parseUUID(workspaceID))
 +	if err != nil {
 +		writeError(w, 404, "工作区不存在")
-+		return false
-+	}
-+	if ws.Kind == "personal" {
-+		writeError(w, 403, "个人工作区不能邀请或加入其他成员")
 +		return false
 +	}
 +	return true
@@ -6930,18 +6891,7 @@ index 123aa6edd..62edc4008 100644
  		ID:          uuidToString(w.ID),
  		Name:        w.Name,
  		Slug:        w.Slug,
-@@ -163,6 +165,10 @@ func (h *Handler) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
- 		return
- 	}
- 
-+	if err := h.ensurePersonalWorkspace(r.Context(), userID); err != nil {
-+		planWriteError(w, err)
-+		return
-+	}
- 	workspaces, err := h.Queries.ListWorkspaces(r.Context(), parseUUID(userID))
- 	if err != nil {
- 		writeError(w, http.StatusInternalServerError, "failed to list workspaces")
-@@ -1235,6 +1241,13 @@ func (h *Handler) DeleteWorkspace(w http.ResponseWriter, r *http.Request) {
+@@ -1235,6 +1237,13 @@ func (h *Handler) DeleteWorkspace(w http.ResponseWriter, r *http.Request) {
  				return qtx.PrepareSeatCapacityMemberReleasesForWorkspaceDeletion(ctx, requester.WorkspaceID)
  			},
  		},

@@ -1,0 +1,14 @@
+services:
+  api:
+    environment:
+      WORKBENCH_WORK_MC_PATH: /opt/team-work-runner/mobile-coder
+      MULTICA_LLM_BASE_URL: ${MULTICA_LLM_BASE_URL:?set the hosted model API origin}
+      MULTICA_LLM_DEFAULT_MODEL: ${MULTICA_LLM_DEFAULT_MODEL:?set the hosted model}
+      MULTICA_LLM_API_KEY: ${MULTICA_LLM_API_KEY:?set the hosted model credential}
+    volumes:
+      - type: bind
+        source: ${WORKTEAM_HOSTED_RUNNER_DIR:?set the Linux execution bundle directory}
+        target: /opt/team-work-runner
+        read_only: true
+        bind:
+          create_host_path: false

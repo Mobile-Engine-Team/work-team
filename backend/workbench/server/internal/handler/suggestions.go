@@ -92,13 +92,21 @@ func loadWorkInsights(ctx context.Context, tx pgx.Tx, m db.Member) ([]workInsigh
 			})
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	patrol, err := loadPatrolInsights(ctx, tx, m)
+	if err != nil {
+		return nil, err
+	}
+	choices = append(choices, patrol...)
 	sort.Slice(choices, func(i, j int) bool {
 		if choices[i].score == choices[j].score {
 			return choices[i].key < choices[j].key
 		}
 		return choices[i].score > choices[j].score
 	})
-	return choices, rows.Err()
+	return choices, nil
 }
 
 func findWorkInsight(choices []workInsight, key string) *workInsight {

@@ -135,11 +135,11 @@ func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room 
 			// Inject recent visible turns like Sidechat / task proposals. Group
 			// @Work does not create room_agent_turn, so CLI self-fetch alone is
 			// less reliable than for custom room agents.
-			recent, recentErr := h.scopedWorkInput(run, m, "room", room)
+			recent, recentErr := h.roomRecentContext(run, m, room, msg)
 			if recentErr != nil {
 				err = recentErr
 			} else {
-				answer, err = h.workText(session, ws, "你是群聊中的 Work。根据可见群聊记录与当前消息回答；需要更多上下文时用 workteam CLI 自查。人对人普通消息不会自动召唤你。", roomWorkSeed(roomID, prompt, recent), prompt)
+				answer, err = h.workText(session, ws, "你是群聊中的 Work。根据可见群聊记录与当前消息回答。人对人普通消息不会自动召唤你。", "当前群聊的可见记录：\n"+recent, prompt)
 			}
 		}
 	} else {

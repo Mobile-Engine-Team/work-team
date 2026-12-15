@@ -1,0 +1,158 @@
+diff --git a/server/internal/handler/issue.go b/server/internal/handler/issue.go
+--- a/server/internal/handler/issue.go
++++ b/server/internal/handler/issue.go
+@@ -3088,6 +3088,7 @@
+ }
+ 
+ type CreateIssueRequest struct {
++	BlockReason *string `json:"block_reason,omitempty"`
+ 	SuppressRun   bool     `json:"suppress_run,omitempty"`
+ 	Title         string   `json:"title"`
+ 	Description   *string  `json:"description"`
+@@ -3283,6 +3284,10 @@
+ 	if !ok {
+ 		return
+ 	}
++	reason, validReason := readIssueBlockReason(w, status, req.BlockReason, status == "blocked")
++	if !validReason {
++		return
++	}
+ 	if !validateIssueEnum(w, "priority", priority, validIssuePriorities) {
+ 		return
+ 	}
+@@ -3540,6 +3545,7 @@
+ 		Title:          req.Title,
+ 		Description:    ptrToText(req.Description),
+ 		Status:         status,
++		BlockReason:    reason,
+ 		Priority:       priority,
+ 		AssigneeType:   assigneeType,
+ 		AssigneeID:     assigneeID,
+@@ -3642,6 +3648,7 @@
+ }
+ 
+ type UpdateIssueRequest struct {
++	BlockReason *string `json:"block_reason,omitempty"`
+ 	ExpectedRevision *int64  `json:"expected_revision,omitempty"`
+ 	Title            *string `json:"title"`
+ 	// TitleBase is the title adopted by the editor before producing Title. It
+@@ -4166,7 +4173,12 @@
+ 
+ 	// The agent this write hands the issue to gets the change as its own run,
+ 	// not also through its event wakeups.
+-	writeCtx := withWakeupHandedTo(r.Context(), h.handedToAgent(r.Context(), prevIssue, params, handoff != nil))
++	reason, validReason := readIssueBlockReason(w, statusKeyForGuard, req.BlockReason, prevIssue.Status != "blocked")
++	if !validReason {
++		return
++	}
++	writeCtx := withIssueBlockReason(r.Context(), reason)
++	writeCtx = withWakeupHandedTo(writeCtx, h.handedToAgent(r.Context(), prevIssue, params, handoff != nil))
+ 	var issue db.Issue
+ 	attachmentsChanged := false
+ 	if req.Description != nil || req.TitleBase != nil || req.DescriptionBase != nil || len(attachmentIDs) > 0 {
+@@ -4181,7 +4193,7 @@
+ 		issue, err = h.updateIssueWithStatusGuard(writeCtx, prevIssue.WorkspaceID, statusKeyForGuard, params)
+ 	}
+ 	if err != nil {
+-		if writeUnavailableAssignment(w, err) || writeIssueStatusRaceError(w, err) {
++		if writeUnavailableAssignment(w, err) || writeIssueBlockReasonError(w, err) || writeIssueStatusRaceError(w, err) {
+ 			return
+ 		}
+ 		if writeDuplicateMarkError(w, err) {
+@@ -4724,6 +4736,16 @@
+ 		writeError(w, http.StatusBadRequest, "invalid request body")
+ 		return
+ 	}
++
++	var targetStatus string
++	if req.Updates.Status != nil {
++		targetStatus = *req.Updates.Status
++	}
++	reason, validReason := readIssueBlockReason(w, targetStatus, req.Updates.BlockReason, targetStatus == "blocked")
++	if !validReason {
++		return
++	}
++	r = r.WithContext(withIssueBlockReason(r.Context(), reason))
+ 
+ 	if len(req.IssueIDs) == 0 {
+ 		writeError(w, http.StatusBadRequest, "issue_ids is required")
+diff --git a/server/internal/handler/wakeup_actor.go b/server/internal/handler/wakeup_actor.go
+--- a/server/internal/handler/wakeup_actor.go
++++ b/server/internal/handler/wakeup_actor.go
+@@ -56,6 +56,12 @@
+ 			return nil, err
+ 		}
+ 	}
++	if reason, ok := ctx.Value(issueBlockReasonKey{}).(string); ok {
++		if _, err = tx.Exec(ctx, `SELECT set_config('mobilework.issue_block_reason',$1,true)`, reason); err != nil {
++			_ = tx.Rollback(ctx)
++			return nil, err
++		}
++	}
+ 	return tx, nil
+ }
+ 
+diff --git a/server/internal/service/issue.go b/server/internal/service/issue.go
+--- a/server/internal/service/issue.go
++++ b/server/internal/service/issue.go
+@@ -62,6 +62,7 @@
+ // to IssueService.Create. The handler owns the parsing step that turns its
+ // request payload into this struct; the service stays transport-agnostic.
+ type IssueCreateParams struct {
++	BlockReason string
+ 	WorkspaceID   pgtype.UUID
+ 	Title         string
+ 	Description   pgtype.Text
+@@ -453,6 +454,11 @@
+ 		return IssueCreateResult{}, fmt.Errorf("next top position: %w", err)
+ 	}
+ 
++	if p.BlockReason != "" {
++		if _, err := tx.Exec(ctx, `SELECT set_config('mobilework.issue_block_reason',$1,true)`, p.BlockReason); err != nil {
++			return IssueCreateResult{}, err
++		}
++	}
+ 	var issue db.Issue
+ 	if p.OriginType.Valid {
+ 		issue, err = qtx.CreateIssueWithOrigin(ctx, db.CreateIssueWithOriginParams{
+diff --git a/server/internal/handler/project_conclusion.go b/server/internal/handler/project_conclusion.go
+--- a/server/internal/handler/project_conclusion.go
++++ b/server/internal/handler/project_conclusion.go
+@@ -122,6 +122,7 @@
+ 		Title         string   `json:"title"`
+ 		Description   string   `json:"description"`
+ 		Status        string   `json:"status"`
++		BlockReason   *string  `json:"block_reason"`
+ 		AssigneeType  string   `json:"assignee_type"`
+ 		AssigneeID    string   `json:"assignee_id"`
+ 		DueDate       string   `json:"due_date"`
+@@ -175,6 +176,10 @@
+ 		}
+ 		status, ok = h.resolveIssueStatusKey(w, r, p.WorkspaceID, status)
+ 		if !ok {
++			return
++		}
++		reason, valid := readIssueBlockReason(w, status, req.BlockReason, status == "blocked")
++		if !valid {
+ 			return
+ 		}
+ 		assigneeType := pgtype.Text{String: req.AssigneeType, Valid: req.AssigneeType != ""}
+@@ -220,7 +225,7 @@
+ 			}
+ 			attachments = append(attachments, aid)
+ 		}
+-		result, e := h.IssueService.CreateInTransaction(r.Context(), tx, service.IssueCreateParams{WorkspaceID: p.WorkspaceID, ProjectID: p.ID, Title: req.Title, Description: pgtype.Text{String: req.Description, Valid: true}, Status: status, AssigneeType: assigneeType, AssigneeID: assigneeID, DueDate: due, Priority: "none", CreatorType: "member", CreatorID: m.UserID, AllowDuplicate: true})
++		result, e := h.IssueService.CreateInTransaction(r.Context(), tx, service.IssueCreateParams{WorkspaceID: p.WorkspaceID, ProjectID: p.ID, Title: req.Title, Description: pgtype.Text{String: req.Description, Valid: true}, Status: status, BlockReason: reason, AssigneeType: assigneeType, AssigneeID: assigneeID, DueDate: due, Priority: "none", CreatorType: "member", CreatorID: m.UserID, AllowDuplicate: true})
+ 		if e != nil {
+ 			planWriteError(w, e)
+ 			return
+@@ -237,6 +242,9 @@
+ 				return
+ 			}
+ 		}
++	} else if req.BlockReason != nil {
++		writeError(w, http.StatusBadRequest, "只有新建已阻塞任务可以设置阻塞原因")
++		return
+ 	} else if req.Kind == "link" {
+ 		issueID, ok = parseUUIDOrBadRequest(w, req.IssueID, "issue_id")
+ 		if !ok {

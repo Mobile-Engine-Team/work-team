@@ -27,3 +27,9 @@ issues, projects, and members. Prefer `workteam` in this product.
 3. When the prompt gives only `session_id` / `task_id`, self-fetch with
    `session messages` or `issue get` before answering referential questions.
 4. Visibility follows your token: do not guess private DM content you cannot read.
+
+Unified Work capabilities: `workteam search <keyword>` searches visible business
+objects; `workteam blueprint get|update <project-id>` reads/edits a draft with
+revision checking. `session list --kind=all` includes your own agent-chat and
+workbench conversations; `session get|messages <id> --kind=agent-chat|workbench`
+reads their owner-scoped context. Task comments use `issue comment list|add|delete`.

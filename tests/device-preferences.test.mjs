@@ -51,7 +51,7 @@ test("新设备和旧默认配置自动启动，主动关闭后持久保留", as
   await writeFile(join(dir,"device-preferences.json"),JSON.stringify({version:3,theme:"dark",daemonAutoStart:false}));
   const migrated=await store.read();
   assert.equal(migrated.daemonAutoStart,true);
-  assert.equal(migrated.theme,"dark");
+  assert.equal(migrated.theme,"light");
   await store.save({...migrated,daemonAutoStart:false});
   assert.equal((await devicePreferences(dir).read()).daemonAutoStart,false);
 });
@@ -97,4 +97,60 @@ test("长回复折叠高度与输入字数上限有默认值，非法选项被�
     status: 422,
   });
   assert.deepEqual(await devicePreferences(dir).read(), saved);
+});
+
+test("模型目录与守护进程自动维护可持久保存，非法目录被拒绝", async (t) => {
+  const { store } = await profile(t);
+  const initial = await store.read();
+  assert.deepEqual(initial.modelCatalog, { providers: [], models: [] });
+  assert.equal(initial.daemonAutoMaintain, true);
+  const catalog = {
+    providers: [
+      {
+        id: "prov-1",
+        name: "OpenAI",
+        kind: "openai",
+        baseUrl: "https://api.openai.com/v1",
+        apiKey: "sk-test",
+      },
+    ],
+    models: [
+      {
+        id: "mdl-1",
+        name: "GPT-4o",
+        providerId: "prov-1",
+        modelId: "gpt-4o",
+        enabled: true,
+      },
+    ],
+  };
+  const saved = await store.save({
+    ...initial,
+    modelCatalog: catalog,
+    models: ["GPT-4o"],
+    daemonAutoMaintain: false,
+  });
+  assert.deepEqual(saved.modelCatalog, catalog);
+  assert.equal(saved.daemonAutoMaintain, false);
+  assert.deepEqual((await store.read()).modelCatalog, catalog);
+  await assert.rejects(
+    store.save({
+      ...saved,
+      modelCatalog: {
+        providers: catalog.providers,
+        models: [
+          ...catalog.models,
+          {
+            id: "mdl-2",
+            name: "Dup",
+            providerId: "missing",
+            modelId: "x",
+            enabled: true,
+          },
+        ],
+      },
+    }),
+    { status: 422 },
+  );
+  assert.deepEqual((await store.read()).modelCatalog, catalog);
 });

@@ -205,6 +205,8 @@ export interface Issue {
   priority: IssuePriority;
   assignee_type: IssueAssigneeType | null;
   assignee_id: string | null;
+  /** Human accountable owner (负责人). Executor remains assignee_*. */
+  owner_member_id?: string | null;
   creator_type: IssueAssigneeType;
   creator_id: string;
   parent_issue_id: string | null;

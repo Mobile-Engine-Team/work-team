@@ -6,34 +6,26 @@ import (
 	"github.com/multica-ai/multica/server/internal/workbench"
 )
 
-// The directory and workbench report the same adapter readiness without starting a model run.
-func (h *Handler) workRuntimeStatus() string {
-	if mockWork() {
-		return "ready"
-	}
-	return h.WorkbenchPi.Status()
-}
-
-func (h *Handler) workModelAccepting() bool {
-	return mockWork() || h.WorkbenchPi.CanAccept()
-}
-
 func (h *Handler) WorkModelReadiness(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.benchAccess(w, r)
 	if !ok {
 		return
 	}
-	if onlineWork() {
-		ready := h.ensureOnlineWork(r.Context(), uuidToString(m.WorkspaceID), uuidToString(m.UserID))
-		status := "offline"
-		if ready {
-			status = "ready"
-		}
-		writeJSON(w, 200, map[string]any{"modelReady": ready, "runtimeStatus": status})
-		return
+	ready := teamPlatformReady()
+	status := "offline"
+	if ready {
+		status = "ready"
 	}
-	status := h.workRuntimeStatus()
-	writeJSON(w, http.StatusOK, map[string]any{"runtimeStatus": status, "modelReady": h.workModelAccepting()})
+	body := map[string]any{"runtimeStatus": status, "modelReady": ready}
+	node, err := h.teamPlatformRuntime(r.Context(), m.WorkspaceID)
+	if err == nil {
+		agentID := uuidToString(node)
+		body["platformNode"] = map[string]any{
+			"agentId": agentID, "maxConcurrentTasks": h.workAgentConcurrency(r.Context(), agentID),
+		}
+		body["platformReady"] = teamPlatformReady()
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (h *Handler) readyWorkModel(w http.ResponseWriter) (string, bool) {

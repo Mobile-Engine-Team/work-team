@@ -1,6 +1,9 @@
 import React, { useSyncExternalStore } from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import TeamPage from './views/team/team-page'
+import PersonalOfficePage from './views/personal/personal-office'
+import personalOfficeStyles from './views/personal/personal-office.css?inline'
+import libraryStyles from './views/library/library.css?inline'
 import { Tasks } from './views/team/tasks-page'
 import { TeamInbox } from './views/team/inbox'
 import { SquadsPage } from './views/team/squads'
@@ -20,7 +23,9 @@ import xyflowStyles from '@xyflow/react/dist/style.css?inline'
 import spaceStyles from './views/team/space-overview.css?inline'
 import managementStyles from "./views/team/team-management.css?inline"
 import noticeStyles from "./views/team/notification-center.css?inline"
+import inboxStyles from "./views/team/inbox.css?inline"
 import homeStyles from './views/workbench/home.css?inline'
+import experienceGuideStyles from './views/workbench/experience-guide.css?inline'
 import agentChatStyles from './views/team/agent-chat.css?inline'
 import resizeStyles from './views/workbench/sidebar-resize.css?inline'
 import v3Shell from './views/team/v3-shell.css?inline'
@@ -39,6 +44,7 @@ import playgroundComponents from './views/workbench/playground/components.css?in
 import conversationComposerStyles from './views/team/conversation-composer.css?inline'
 import conversationPreviewStyles from './views/workbench/conversation-view-preview.css?inline'
 import emojiPickerStyles from './views/team/emoji-picker.css?inline'
+import activeModeStyles from './views/team/active-mode.css?inline'
 
 // Page plugins share the router, query cache and business context of this root.
 export { queryOptions, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -69,6 +75,8 @@ function Workbench({ renderSlot, pageStore }) {
     <div className="mw-mac-top-base titlebar-drag pointer-events-auto fixed inset-x-0 top-0 z-[24] h-8 bg-[var(--mw-home-page)]" />
     <div className="team-pilot-shell"><div className="team-pilot-main">
       <Routes>
+        <Route path="/personal" element={<PersonalOfficePage />} />
+        <Route path="/personal/*" element={<PersonalOfficePage />} />
         <Route path="/team" element={<TeamPage showInvitationNotifications />} />
         <Route path="/team/:slug" element={<TeamPage showInvitationNotifications />} />
         <Route path="/team/:slug/issue/:issueId" element={<TeamPage showInvitationNotifications />} />
@@ -85,12 +93,22 @@ export function apply(ctx) {
   const previousTitle = document.title
   const classes = ['openwork-electron', 'openwork-platform-mac'].filter(name => !root.classList.contains(name))
   root.classList.add(...classes)
+  const forceLight = () => {
+    if (root.classList.contains('dark')) root.classList.remove('dark')
+    if (root.dataset.theme !== 'light') root.dataset.theme = 'light'
+    if (root.dataset.mwTheme !== 'light') root.dataset.mwTheme = 'light'
+    root.style.colorScheme = 'light'
+  }
+  forceLight()
+  const themeObserver = new MutationObserver(forceLight)
+  themeObserver.observe(root, {attributes:true, attributeFilter:['class','data-theme','data-mw-theme']})
   root.lang = 'zh-CN'
   document.title = '团队工作台'
   const style = document.createElement('style')
-  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles,agentChatStyles, noticeStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles].join('\n')
+  style.textContent = [baseStyles, surfaceStyles, playgroundGlobals, playgroundDesignSystems, playgroundMotion, playgroundRenderers, playgroundComponents, dynamicStyles, workbenchStyles, projectStyles, teamStyles, sheet, projectDesk, board, v3Shell, directoryStyles, xyflowStyles, spaceStyles, resizeStyles, homeStyles, experienceGuideStyles, agentChatStyles, noticeStyles, inboxStyles, managementStyles, roomStyles, runtimeStyles, filesStyles, conversationComposerStyles, conversationPreviewStyles, emojiPickerStyles, activeModeStyles, personalOfficeStyles, libraryStyles].join('\n')
   document.head.append(style)
   ctx.effect(() => () => {
+    themeObserver.disconnect()
     style.remove()
     root.classList.remove(...classes)
     root.lang = previousLanguage

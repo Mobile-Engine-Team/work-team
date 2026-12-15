@@ -29,7 +29,7 @@ export function useConversationMentions(input:RefObject<HTMLTextAreaElement|null
     if(event.key==="Enter"){event.preventDefault();if(choices[index])select(choices[index]);return true;}return false;
   };
   const show=(next:typeof kind)=>{range.current=null;setTerm("");setIndex(0);setKind(next);setOpen(true);};
-  const menu=open&&<div className="room-mentions" role="dialog" aria-label="提及成员、智能体或小队">
+  const menu=open&&<div className="room-mentions" role="dialog" aria-label="提及成员、智能体或小队" data-guide-target="partner-list">
     <header><Search size={15}/><input aria-label="搜索协作者" placeholder="搜索成员、智能体与小队" value={term} onChange={e=>{setTerm(e.target.value);setIndex(0);}} onKeyDown={keyboard}/><button type="button" aria-label="关闭成员选择" onClick={()=>{setOpen(false);input.current?.focus();}}><X size={15}/></button></header>
     <nav aria-label="协作者类型">{([['all','全部'],['member','成员'],['agent','智能体']] as const).map(([value,label])=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>{setKind(value);setIndex(0);}}>{label}</button>)}</nav>
     <div className="room-mention-options" role="listbox" aria-label="选择伙伴">{choices.map((target,i)=>{

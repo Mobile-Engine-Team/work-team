@@ -9,7 +9,9 @@ import { useNavigate } from "react-router-dom";
 import type { Issue } from "@multica/core/types";
 import { teamApi, text, useTeam, useTeamQuery } from "./client";
 import { Action, Failure } from "./ui";
-import { Pencil } from "lucide-react";
+import { FileButton } from "./task-files";
+import { useBlueprintRunInput } from "./blueprint-run-input";
+import { GitBranch, Pencil } from "lucide-react";
 export function TaskProjectContext({ issue }: { issue: Issue }) {
   const [handoff, setHandoff] = useState(false);
   const people = useTeamPeople();
@@ -26,6 +28,8 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
     () => teamApi.listBlueprintVersions(issue.project_id!),
     !!issue.project_id,
   );
+  const runInput = useBlueprintRunInput(issue.id, !!issue.project_id);
+  const materials = runInput.data?.materials ?? [];
   const graph = versions.data?.versions[0]?.graph,
     node = graph?.nodes.find((n) => n.issue_id === issue.id),
     inputs = graph?.edges.filter((e) => e.to === node?.id) || [];
@@ -36,10 +40,11 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
     return {id:edge.from, title:task?.title || source?.title, task};
   });
   const waiting = upstream.filter(({task}) => task?.status !== "done");
-  if (!node) return <Failure error={versions.error}/>;
+  if (!node && !runInput.data?.runId) return <Failure error={versions.error || runInput.error}/>;
   const downstream = (state.data?.items || []).filter(i => i.predecessor_ids.includes(issue.id));
   return (
-    <div className="project-task-context" aria-label="项目交付关系">
+    <details className="v4-task-deliverables project-task-context" aria-label="项目交付关系">
+      <summary><GitBranch size={15}/>上下游依赖与输入材料 <small>{inputs.length} 个前置 · {materials.length} 份上游产出 · {downstream.length} 个下游等待</small></summary>
       {inputs.length>0 && <section className="project-task-handoff"><h3>前置交付</h3>
         <ul>{upstream.map(({id, title, task}) =>
           <li key={id}>{task ? <button type="button" onClick={()=>openTask(task.id)}>{title}</button> : <strong>{title}</strong>}
@@ -47,9 +52,22 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
           </li>)}</ul>
         {live.data && <p>{waiting.length ? "等待前置交付：" + waiting.map(i=>i.title).join("、") : "前置交付已完成"}</p>}
       </section>}
-      <Failure error={live.error}/>
+      {(materials.length > 0 || runInput.data?.runId) && <section className="project-task-handoff">
+        <h3>上游任务有效产出材料（含跨级前序任务）</h3>
+        {runInput.data?.runId && <p>
+          锁定版本{runInput.data.version && ` · 蓝图 V${runInput.data.version}`}
+          {runInput.data.projectSpecRevision && ` · 项目规范 ${new Date(runInput.data.projectSpecRevision).toLocaleString("zh-CN")}`}
+        </p>}
+        <ul>{materials.map(file => <li key={file.id}>
+          <FileButton file={{id: file.id, filename: file.name}}/>
+          <small>v{file.version} · 来自 <button type="button" onClick={() => openTask(file.issueId)}>
+            #{file.number} {file.title}
+          </button>（{file.depth === 1 ? "直接上游" : `${file.depth} 级前序`}）</small>
+        </li>)}</ul>
+      </section>}
+      <Failure error={live.error || runInput.error}/>
       <Failure error={state.error || versions.error} />
-      {issue.status === "done" && issue.project_id && (
+      {!!issue.project_id && (downstream.length > 0 || issue.status === "done") && (
         <section className="project-task-handoff">
           <h3>{text("project.directDownstream")}</h3>
           {downstream.length > 0 ? <>
@@ -59,7 +77,7 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
                 <small>{text("project.assignee")}：{people.name(i.assignee_id || null)} · {i.reason || text("project.downstreamReady")}</small>
               </li>
             ))}</ul>
-            <Action onClick={() => setHandoff(true)}>{text("project.viewHandoff")}</Action>
+            {issue.status === "done" && <Action onClick={() => setHandoff(true)}>{text("project.viewHandoff")}</Action>}
           </> : state.data && <p>{text("project.noDownstream")}</p>}
         </section>
       )}
@@ -70,7 +88,7 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
           onClose={() => setHandoff(false)}
         />
       )}
-    </div>
+    </details>
   );
 }
 

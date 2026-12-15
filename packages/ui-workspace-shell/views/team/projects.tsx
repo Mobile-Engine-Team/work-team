@@ -61,7 +61,7 @@ export function ProjectsPage() {
   return (
     <section className="pd-shell v3-project-catalog">
       <header className="pd-page-heading"><div><h1>全部项目</h1><p>在当前空间统一查看项目目标、蓝图与任务进度。</p></div>
-        <Action primary onClick={() => setCreate(true)}><Plus size={17}/>新建项目</Action>
+        <Action primary onClick={() => setCreate(true)} data-guide-target="projects-create"><Plus size={17}/>新建项目</Action>
       </header>
       <Failure error={projects.error}/>
       {!!projects.data?.projects.length && <div className="pd-catalog-tools">
@@ -109,7 +109,7 @@ function ProjectDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const [params, setParams] = useSearchParams();
   const tab = params.get("section") || "overview";
   const setTab = (section: string) =>
-    setParams(prev => { const next = new URLSearchParams(prev); next.set("section",section); return next; });
+    setParams(prev => { const next = new URLSearchParams(prev); next.set("section",section); next.delete("focusIssue"); return next; });
   const query = useTeamQuery(["project", id], () => teamApi.getProject(id)),
     issuesQuery = useTeamQuery(["issues", "project", id], () =>
       allProjectIssues(id),
@@ -209,6 +209,7 @@ function ProjectDetail({ id, onBack }: { id: string; onBack: () => void }) {
           issues={issues}
           canPublish={canPublish}
           onOpen={open}
+          focusIssue={params.get("focusIssue")}
         />
 
       ) : tab === "tasks" ? (

@@ -20,14 +20,10 @@ import { domainRenderers } from "../../playground-a2ui/catalog/renderers/domain"
 import { BlueprintFrame } from "../../playground-a2ui/catalog/renderers/blueprint";
 import { DesignSystemProvider } from "../../playground-a2ui/design-systems/context";
 import type { RendererProps as A2RendererProps } from "./a2ui-ui";
+import { A2uiNodeBoundary } from "./a2ui-node-boundary";
 
-const ownRenderers: Record<
-  string,
-  (p: {
-    props: Record<string, unknown>;
-    context: A2RendererProps["context"];
-  }) => ReactNode
-> = {
+// Component schemas validate the dynamic props before this renderer dispatch boundary.
+const ownRenderers = {
   ...layoutRenderers,
   ...contentRenderers,
   ...dataRenderers,
@@ -37,7 +33,19 @@ const ownRenderers: Record<
   ...feedbackRenderers,
   ...domainRenderers,
   Blueprint: BlueprintFrame as (p: { props: Record<string, unknown> }) => ReactNode,
-};
+} as unknown as Record<
+  string,
+  (p: {
+    props: Record<string, unknown>;
+    context: A2RendererProps["context"];
+  }) => ReactNode
+>;
+
+// A2UI receives unknown streamed props; render only string child references.
+function childIds(props: unknown): string[] | undefined {
+  if (!props || typeof props !== "object" || !("children" in props) || !Array.isArray(props.children)) return undefined;
+  return props.children.filter((id): id is string => typeof id === "string");
+}
 
 const CHILD_KEYS = new Set([
   "children",
@@ -121,9 +129,7 @@ function resolveDataBinding(
   }
   // Last resort: walk the model root (same shape a2uiData writes).
   try {
-    let cur: unknown =
-      context.dataContext.dataModel?.data ??
-      context.dataContext.dataModel?.get?.("/");
+    let cur: unknown = context.dataContext.dataModel?.get?.("/");
     if (!path.startsWith("/")) return value;
     for (const part of path.slice(1).split("/")) {
       if (cur == null || typeof cur !== "object") return value;
@@ -183,8 +189,9 @@ function wrapOwn(
       string,
       unknown
     >;
-    if (Array.isArray(input.props.children)) {
-      resolved.children = input.props.children.map((id: string) =>
+    const children = childIds(input.props);
+    if (children) {
+      resolved.children = children.map((id: string) =>
         input.buildChild(id),
       );
     }
@@ -197,20 +204,24 @@ function wrapOwn(
     const needsBox =
       name === "Chart" || name.endsWith("Chart") || name === "MapView";
     return createElement(
-      "div",
-      {
-        className: needsBox ? "a2-node a2-std-box" : "a2-node",
-        "data-a2-type": name,
-        ...(needsBox
-          ? { style: { display: "block", width: "100%", minWidth: 0 } }
-          : null),
-      },
+      A2uiNodeBoundary,
+      { name },
       createElement(
-        Render as ComponentType<{
-          props: Record<string, unknown>;
-          context: A2RendererProps["context"];
-        }>,
-        { props: resolved, context: input.context },
+        "div",
+        {
+          className: needsBox ? "a2-node a2-std-box" : "a2-node",
+          "data-a2-type": name,
+          ...(needsBox
+            ? { style: { display: "block", width: "100%", minWidth: 0 } }
+            : null),
+        },
+        createElement(
+          Render as ComponentType<{
+            props: Record<string, unknown>;
+            context: A2RendererProps["context"];
+          }>,
+          { props: resolved, context: input.context },
+        ),
       ),
     );
   };
@@ -221,8 +232,9 @@ function wrapStandard(name: string, Base: ComponentType<Record<string, unknown>>
     const props = {
       ...(resolveTree(input.props, input.buildChild) as Record<string, unknown>),
     };
-    if (Array.isArray(input.props.children)) {
-      props.children = input.props.children.map((id: string) =>
+    const children = childIds(input.props);
+    if (children) {
+      props.children = children.map((id: string) =>
         input.buildChild(id),
       );
     }
@@ -230,15 +242,19 @@ function wrapStandard(name: string, Base: ComponentType<Record<string, unknown>>
     // Recharts ResponsiveContainer measure width as 0.
     const needsBox = name === "Chart" || name.endsWith("Chart") || name === "MapView";
     return createElement(
-      needsBox ? "div" : "span",
-      {
-        className: needsBox ? "a2-std a2-std-box" : "a2-std",
-        "data-a2-type": name,
-        ...(needsBox
-          ? { style: { display: "block", width: "100%", minWidth: 0 } }
-          : null),
-      },
-      createElement(Base, props),
+      A2uiNodeBoundary,
+      { name },
+      createElement(
+        needsBox ? "div" : "span",
+        {
+          className: needsBox ? "a2-std a2-std-box" : "a2-std",
+          "data-a2-type": name,
+          ...(needsBox
+            ? { style: { display: "block", width: "100%", minWidth: 0 } }
+            : null),
+        },
+        createElement(Base, props),
+      ),
     );
   };
 }
@@ -262,9 +278,7 @@ const implementations = [...standardA2uiCatalog.components.values()].map((api) =
     createElement(
       "div",
       { className: "a2-node", "data-a2-type": api.name },
-      Array.isArray(input.props.children)
-        ? input.props.children.map((id: string) => input.buildChild(id))
-        : null,
+      childIds(input.props)?.map((id) => input.buildChild(id)) ?? null,
     ),
   );
 });

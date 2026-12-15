@@ -30,6 +30,7 @@ export const a2uiSurfaceSchema = z
   })
   .strict();
 export type SurfaceDefinition = z.infer<typeof a2uiSurfaceSchema>;
+export type ValidatedSurface = SurfaceDefinition & { warnings: string[] };
 export function isStandardCatalog(catalogId: string) {
   return catalogId === STANDARD_CATALOG_ID;
 }
@@ -44,19 +45,11 @@ export function a2uiData(answer: DynamicAnswer, section: DynamicSection) {
     section.dataRefs?.length
       ? section.dataRefs
       : Object.keys(answer.datasets || {});
-  const catalogId =
-    section.surface &&
-    typeof section.surface === "object" &&
-    "catalogId" in (section.surface as object)
-      ? String((section.surface as { catalogId?: unknown }).catalogId ?? "")
-      : "";
-  const progressive =
-    section.runtime === "a2ui@1.0/standard" || isStandardCatalog(catalogId);
   for (const id of refs) {
     const ds = answer.datasets[id];
-    // Standard boards may bind a collection before rows land; paint empty.
+    // Bindings may land before rows (or a ref may be stale); paint empty
+    // instead of blanking the whole surface.
     if (!ds) {
-      if (!progressive) throw Error("unknown_dataset");
       records[id] = {};
       collections[id] = [];
       continue;
@@ -66,19 +59,20 @@ export function a2uiData(answer: DynamicAnswer, section: DynamicSection) {
     );
     collections[id] = ds.rows;
   }
+  // Skip missing claims/facts so one stale ref does not blank the surface.
   const claims = Object.fromEntries(
-    (section.contentRefs || []).map((id) => {
-      if (!answer.claims[id]) throw Error("unknown_claim");
+    (section.contentRefs || []).flatMap((id) => {
+      const claim = answer.claims[id];
+      if (!claim) return [];
       // Go encodes empty reference slices as null. A2UI's dynamic list
       // bindings require arrays, including on restored historical answers.
-      const claim = answer.claims[id];
-      return [id, { ...claim, evidenceIds: claim.evidenceIds ?? [], factIds: claim.factIds ?? [] }];
+      return [[id, { ...claim, evidenceIds: claim.evidenceIds ?? [], factIds: claim.factIds ?? [] }]];
     }),
   );
   const facts = Object.fromEntries(
-    (answer.contents[section.id]?.facts || []).map((b) => {
-      if (!answer.facts[b.id]) throw Error("unknown_fact");
-      return [b.id, answer.facts[b.id]];
+    (answer.contents[section.id]?.facts || []).flatMap((b) => {
+      const fact = answer.facts[b.id];
+      return fact ? [[b.id, fact]] : [];
     }),
   );
   return { records, collections, claims, facts };
@@ -125,50 +119,94 @@ function hostSafeIds(components: SurfaceComp[]): SurfaceComp[] {
 }
 
 /**
- * Standard / playground path: CopilotKit's repair (upgradeBindings + Zod coerce),
- * not the workbench's hand-rolled binding rules. Keeps architecture
- * (DynamicAnswer → MessageProcessor) unchanged.
+ * Keep the root tree; drop bad/unreachable nodes instead of blanking the board.
+ * Returns null when root itself is missing (nothing left to paint).
  */
-function validateStandardA2ui(
-  definition: SurfaceDefinition,
-): SurfaceDefinition {
-  const repaired: SurfaceComp[] = [];
-  for (const raw of definition.components) {
-    const node = raw as SurfaceComp;
-    if (!standardA2uiCatalog.components.has(node.component))
-      throw Error("unknown_component");
-    const { component } = repairComponent(
-      node as { id: string; component: string } & Record<string, unknown>,
-    );
-    repaired.push(component as SurfaceComp);
+function pruneToRoot(
+  components: SurfaceComp[],
+  warnings: string[],
+): SurfaceComp[] | null {
+  const nodes = new Map<string, SurfaceComp>();
+  for (const node of components) {
+    if (nodes.has(node.id)) {
+      warnings.push(`duplicate:${node.id}`);
+      continue;
+    }
+    const next = { ...node } as SurfaceComp;
+    if (Array.isArray(next.children)) {
+      const kids = next.children.filter(
+        (id): id is string => typeof id === "string",
+      );
+      if (kids.length !== next.children.length)
+        warnings.push(`invalid_children:${node.id}`);
+      next.children = kids;
+    }
+    nodes.set(node.id, next);
   }
-  const components = hostSafeIds(repaired);
-  const nodes = new Map(components.map((n) => [n.id, n]));
-  if (nodes.size !== components.length) throw Error("duplicate_component");
+  if (!nodes.has("root")) return null;
+  for (const node of nodes.values()) {
+    const kids = node.children;
+    if (!Array.isArray(kids)) continue;
+    const before = kids.length;
+    const next = kids.filter(
+      (id): id is string => typeof id === "string" && nodes.has(id),
+    );
+    node.children = next;
+    if (next.length !== before) warnings.push(`dangling_children:${node.id}`);
+  }
   const seen = new Set<string>();
   const walk = (id: string, depth: number) => {
     const n = nodes.get(id);
-    if (!n || seen.has(id) || depth > 12) throw Error("invalid_graph");
+    if (!n || seen.has(id) || depth > 12) return;
     seen.add(id);
-    if (n.children !== undefined)
-      z.array(componentId)
-        .max(80)
-        .parse(n.children)
-        .forEach((c) => walk(c, depth + 1));
+    const kids = n.children;
+    if (Array.isArray(kids))
+      kids.forEach((c) => {
+        if (typeof c === "string") walk(c, depth + 1);
+      });
   };
   walk("root", 0);
-  if (seen.size !== nodes.size) throw Error("unreachable_components");
-  return { catalogId: definition.catalogId, components };
+  if (seen.size !== nodes.size)
+    warnings.push(`unreachable:${nodes.size - seen.size}`);
+  return [...seen].map((id) => nodes.get(id)!);
 }
 
-export function validateA2ui(raw: unknown, data: unknown) {
+/**
+ * Standard / playground path: CopilotKit's repair (upgradeBindings + Zod coerce),
+ * not the workbench's hand-rolled binding rules. Bad nodes are skipped so the
+ * rest of the surface still paints (same idea as CopilotKit per-part fallback).
+ */
+function validateStandardA2ui(
+  definition: SurfaceDefinition,
+): ValidatedSurface {
+  const warnings: string[] = [];
+  const repaired: SurfaceComp[] = [];
+  for (const raw of definition.components) {
+    const node = raw as SurfaceComp;
+    if (!standardA2uiCatalog.components.has(node.component)) {
+      warnings.push(`unknown_component:${node.component}`);
+      continue;
+    }
+    try {
+      const { component } = repairComponent(
+        node as { id: string; component: string } & Record<string, unknown>,
+      );
+      repaired.push(component as SurfaceComp);
+    } catch {
+      warnings.push(`repair_failed:${node.id}`);
+    }
+  }
+  const pruned = pruneToRoot(hostSafeIds(repaired), warnings);
+  if (!pruned?.length) throw Error("missing_root");
+  return { catalogId: definition.catalogId, components: pruned, warnings };
+}
+
+export function validateA2ui(raw: unknown, data: unknown): ValidatedSurface {
   const definition = a2uiSurfaceSchema.parse(raw);
   if (isStandardCatalog(definition.catalogId))
     return validateStandardA2ui(definition);
 
-  const nodes = new Map(definition.components.map((n) => [n.id, n]));
-  if (nodes.size !== definition.components.length)
-    throw Error("duplicate_component");
+  const warnings: string[] = [];
   const pointer = (path: string): unknown => {
     let value: unknown = data;
     if (!path.startsWith("/")) throw Error("absolute_path_required");
@@ -231,27 +269,27 @@ export function validateA2ui(raw: unknown, data: unknown) {
     else if (TRUSTED.includes(key)) throw Error("trusted_binding_required");
   };
   const catalog = a2uiCatalog;
+  const kept: SurfaceComp[] = [];
   for (const node of definition.components) {
     const api = catalog.components.get(node.component);
-    if (!api) throw Error("unknown_component");
-    const { id: _id, component: _component, ...props } = node;
-    api.schema.parse(props);
-    visitValue(props, "");
+    if (!api) {
+      warnings.push(`unknown_component:${node.component}`);
+      continue;
+    }
+    try {
+      const { id: _id, component: _component, ...props } = node;
+      api.schema.parse(props);
+      visitValue(props, "");
+      kept.push(node as SurfaceComp);
+    } catch (err) {
+      warnings.push(
+        `skip:${node.id}:${err instanceof Error ? err.message : "invalid"}`,
+      );
+    }
   }
-  const seen = new Set<string>();
-  const walk = (id: string, depth: number) => {
-    const n = nodes.get(id);
-    if (!n || seen.has(id) || depth > 12) throw Error("invalid_graph");
-    seen.add(id);
-    if (n.children !== undefined)
-      z.array(componentId)
-        .max(80)
-        .parse(n.children)
-        .forEach((c) => walk(c, depth + 1));
-  };
-  walk("root", 0);
-  if (seen.size !== nodes.size) throw Error("unreachable_components");
-  return definition;
+  const pruned = pruneToRoot(hostSafeIds(kept), warnings);
+  if (!pruned?.length) throw Error("missing_root");
+  return { catalogId: definition.catalogId, components: pruned, warnings };
 }
 
 // A2UI is also the transport for plain chat. Only content widgets make a board;
@@ -285,7 +323,7 @@ function sectionPresentation(answer: DynamicAnswer, id: string): "prose" | "boar
     if (components.some((node) => node.component === "Prose" || node.component === "Markdown" || node.component === "Text"))
       return "prose";
   } catch {
-    // The renderer shows a fallback for this surface, not a board.
+    // Unrecoverable surface (e.g. missing root) — chat keeps prose path.
   }
 }
 

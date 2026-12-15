@@ -4,8 +4,9 @@ import { MemberExecutions,CommentExecution } from "./member-executions";
 import { isRecoveryNotice, waitingAtEvaluation } from "./timeline-presentation";
 import { runFailureHint, failureForEntry } from "./model-auth";
 import { CollapsibleMessage } from "./collapsible-message";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AtSign, ArrowUp, Send, CornerDownRight, X } from "../icons";
+import { SIDECHAT_FILL_COMMENT } from "./sidechat-actions";
 import type {
   Issue,
   TimelineEntry,
@@ -21,6 +22,7 @@ import { Action, Avatar, Empty, Failure, Modal } from "./ui";
 import { archiveAgentRuns, archivedTaskFile, historyAttachment, isArchivedTask, postHistoryComment, retryHistoryCommentAgent } from "./task-history";
 import { UploadFiles, FileButton } from "./task-files";
 import type { useTeamPeople } from "./tasks";
+import { WorkHelpFinding, type useWorkPatrolScope } from "./work-patrol";
 const taskTimelineDate = new Intl.DateTimeFormat(undefined, {month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
 
 export function TimelineComposer({
@@ -28,7 +30,7 @@ export function TimelineComposer({
   entries,
   people,
   runs,
-  heading, children, subscription, fileInput, sections, activityContext, linkedActivityCount = 0, sectionId = "activity", onSectionChange,
+  heading, children, subscription, fileInput, sections, activityContext, linkedActivityCount = 0, sectionId = "activity", onSectionChange, patrol,
 }: {
   heading?: string;
   children?: ReactNode;
@@ -38,6 +40,7 @@ export function TimelineComposer({
   sections?: {id:string; title:string; count?:number; body:ReactNode}[];
   sectionId?: string;
   onSectionChange?: (id: string) => void;
+  patrol?: ReturnType<typeof useWorkPatrolScope>;
   fileInput?: RefObject<HTMLInputElement | null>;
   issue: Issue;
   entries: TimelineEntry[];
@@ -45,6 +48,7 @@ export function TimelineComposer({
   people: ReturnType<typeof useTeamPeople>;
 }) {
   const activityCount = entries.length + linkedActivityCount;
+  const detail = Boolean(children);
   const { workspace, user } = useTeam();
   const archived = isArchivedTask(issue);
   const commentRows = useTeamQuery(["issue-comments",issue.id],()=>teamApi.listComments(issue.id), !archived);
@@ -54,6 +58,15 @@ export function TimelineComposer({
   const postedComment = useRef<string | null>(null);
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState<TimelineEntry | null>(null);
+  const replyId = reply?.id;
+  useLayoutEffect(() => {
+    if (!detail || !replyId) return;
+    const scroll = timelineScroll.current;
+    const target = document.getElementById(`comment-${replyId}`);
+    if (scroll?.contains(target)) {
+      target?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [detail, replyId]);
   const [menu, setMenu] = useState(false);
   const [mentionQuery,setMentionQuery] = useState("");
   const [activeMention, setActiveMention] = useState(0);
@@ -100,6 +113,19 @@ export function TimelineComposer({
     if (timelineScroll.current) timelineScroll.current.scrollTop = timelineScroll.current.scrollHeight;
     postedComment.current = null;
   }, [entries, send.data]);
+  useEffect(() => {
+    const onFill = (event: Event) => {
+      const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+      if (!text || archived) return;
+      editor.current?.clear();
+      editor.current?.insertText(text);
+      setDraft(text);
+      editor.current?.focus();
+      document.querySelector(".v3-fixed-comment, .team-composer")?.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener(SIDECHAT_FILL_COMMENT, onFill);
+    return () => window.removeEventListener(SIDECHAT_FILL_COMMENT, onFill);
+  }, [archived]);
   const mention = (id: string, name: string, type = "agent") => {
     editor.current?.mention(id, name, type);
     setMenu(false);
@@ -188,13 +214,13 @@ export function TimelineComposer({
       ? text(runFailureHint(failure.error, failure.failure_reason))
       : excerpt(entry);
   };
-  const detail = Boolean(children);
   const activeSection=sections?.find(section=>section.id===sectionId);
   const canSend = !send.isPending && !uploading && Boolean(draft.trim() || files.length);
   const replying = reply ? entries.find((e) => e.id === reply.id) : null;
   return (
     <section
       className="team-timeline"
+      data-guide-target="task-timeline"
       onKeyDownCapture={(e) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (detail && !activeSection && !menu && e.key === "Enter" && (e.metaKey || e.ctrlKey) &&
@@ -344,6 +370,8 @@ export function TimelineComposer({
                 />
               )}
 
+              {!entry.deleted_at && patrol?.findings?.[entry.id] && <WorkHelpFinding
+                analysis={patrol.findings[entry.id]} onDismiss={() => patrol.dismiss.mutate(entry.id)}/>}
               {!!archiveRuns.length && <div className="archive-comment-agent-runs">
                 {archiveRuns.map(run=><p key={run.id} role={run.status==="failed"?"alert":"status"}>{run.name} · {run.status==="failed" ? run.failure : run.status==="running" ? "正在回复…" : "等待回复…"}{run.status==="failed" && run.can_retry && <Action disabled={retryAgent.isPending} onClick={()=>retryAgent.mutate(run.id)}>重试</Action>}</p>)}
                 <Failure error={retryAgent.error}/>

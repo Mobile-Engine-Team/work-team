@@ -1,3 +1,5 @@
+import { TaskBlockReasonDialog, taskBlockReason } from "./task-block-reason";
+import { IssueDeliveryActions, IssueDeliveryHistory, useIssueDelivery } from "./issue-delivery";
 import { TaskRunMetrics } from "./task-run-metrics";
 import { Progress } from "./progress";
 import { useQuery } from "@tanstack/react-query";
@@ -13,8 +15,11 @@ import { ensureAgentAuth, runFailureHint } from "./model-auth";
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { Search, Columns3, Bot, Plus, ChevronLeft, ChevronRight, FileText } from "../icons";
-import { LayoutList, Play } from "lucide-react";
+import { AlertTriangle, BookOpen, GitBranch, LayoutList, Play, Sparkles, UserRound } from "lucide-react";
+import { useWorkPatrolScope } from "./work-patrol";
+import { AGENT_ALERT_TYPES, readTaskOwnerId } from "./task-roles";
 import { canAssignAgentToIssue } from "@multica/core/permissions";
+import { collectDeliverableFiles } from "@multica/core/attachments/deliverables";
 import { BUILT_IN_STATUS_ORDER } from "@multica/core/issues/config/status";
 import type {
   Agent,
@@ -56,7 +61,7 @@ import { SidebarResize, useSidebarWidth } from "../workbench/sidebar-resize";
 import { SidePanel } from "./work-tools";
 import { IssueSource, useIssueSource } from "./rooms";
 import { TaskProjectContext, TaskRequirements } from "./project-task-context";
-import { TaskArtifacts, UploadFiles, RunList } from "./task-files";
+import { FileButton, TaskArtifacts, UploadFiles, RunList } from "./task-files";
 import { archivedTaskSubscribers, setArchivedTaskPreference, archivedTaskTimeline, readArchivedTask, updateArchivedTask } from "./task-history";
 import { memberOptionLabel, memberPrimary } from "./member-display";
 export function useTeamPeople() {
@@ -64,12 +69,16 @@ export function useTeamPeople() {
   const agents = useTeamQuery(["agents"], () =>
     teamApi.listAgents({ workspace_id: workspace.id }),
   );
+  const issueAgentIdentities = useTeamQuery(["agents", "issue-identities", user.id], () =>
+    teamApi.listPrivateIssueAgentIdentities(workspace.id),
+  );
   const members = useTeamQuery(["members"], () =>
     teamApi.listMembers(workspace.id),
   );
   const squads = useTeamQuery(["squads"], () => teamApi.listSquads());
   const role = members.data?.find((m) => m.user_id === user.id)?.role || null;
   const allowed = (agent: Agent) =>
+    (agent.system_key!=="mobilework" || !agent.owner_id) &&
     canAssignAgentToIssue(agent, { userId: user.id, role }).allowed;
   const allowedSquad = (squad: Squad) => {
     const leader = agents.data?.find((agent) => agent.id === squad.leader_id);
@@ -84,10 +93,12 @@ export function useTeamPeople() {
     return `${owner}的 Work 助手`;
   };
   const agentLabel = (a: Agent) =>
-    a.system_key === "mobilework" ? workHelperName(a.owner_id) : a.name;
+    a.system_key === "mobilework" ? (a.owner_id ? workHelperName(a.owner_id) : "Work") : a.name;
   const name = (id: string | null) => {
     const agent = agents.data?.find((a) => a.id === id);
     if (agent) return agentLabel(agent);
+    const privateAgent = issueAgentIdentities.data?.find((a) => a.id === id);
+    if (privateAgent) return `${privateAgent.name}（私有智能体）`;
     const member = members.data?.find((m) => m.user_id === id);
     if (member) return memberPrimary(member) || member.email;
     return (
@@ -116,17 +127,28 @@ export function useTeamPeople() {
         disabled: !allowedSquad(s),
       })),
   );
-  const assigneeOptions = [
-    { value: "none", label: "无负责人" },
+  const memberOptions = [
     ...(members.data || []).map((m) => ({ value: `member:${m.user_id}`, label: memberOptionLabel(m) })),
+  ];
+  const executorOptions: typeof options = [
+    { value: "none", label: "无执行人" },
+    ...memberOptions,
     ...(agents.data || []).map((a) => ({ value: `agent:${a.id}`, label: agentLabel(a), disabled: !allowed(a) })),
     ...(squads.data || []).filter((s) => !s.archived_at).map((s) => ({
       value: `squad:${s.id}`, label: s.name, disabled: !allowedSquad(s),
     })),
   ];
+  /** @deprecated Prefer memberOptions (负责人) + executorOptions (执行人). */
+  const assigneeOptions = [
+    { value: "none", label: "无负责人" },
+    ...executorOptions.filter((o) => o.value !== "none"),
+  ];
   return {
     assigneeOptions,
+    memberOptions,
+    executorOptions,
     agents,
+    issueAgentIdentities,
     members,
     squads,
     role,
@@ -187,8 +209,14 @@ export function NewTask({
   const { workspace, user } = useTeam();
   const people = useTeamPeople();
   const { options } = useStatuses();
+  const defaultOwner = `member:${user.id}`;
   const [localDraft, setLocalDraft] = useState(() =>
-    DraftSchema.parse({ projectID: followup?.project.id,owner:initialOwner, ...initialFields }),
+    DraftSchema.parse({
+      projectID: followup?.project.id,
+      owner: initialOwner?.startsWith("member:") ? initialOwner : defaultOwner,
+      executor: initialOwner || "none",
+      ...initialFields,
+    }),
   );
   const [continueCreating, setContinueCreating] = useState(false);
   const [requestID] = useState(() => crypto.randomUUID());
@@ -197,10 +225,11 @@ export function NewTask({
     onDraftChange
       ? onDraftChange(patch)
       : setLocalDraft((d) => ({ ...d, ...patch }));
-  const { title, description, owner, status, mode, excerpts, files } = draft;
+  const { title, description, owner, executor, status, mode, excerpts, files } = draft;
   const [uploading, setUploading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
-  const [type, agentId] = owner.split(":");
+  const assigneeChoice = executor !== "none" ? executor : owner.startsWith("member:") ? owner : "none";
+  const [type, agentId] = assigneeChoice.split(":");
   const artifacts = useQuery({
     queryKey: ["personalArtifacts", source?.workspaceId, source?.sessionId],
     queryFn: () =>
@@ -274,7 +303,7 @@ export function NewTask({
     ]
       .filter(Boolean)
       .join("\n\n");
-    const workAgentId = people.agents.data?.find((a) => a.system_key === "mobilework")?.id;
+    const workAgentId = people.agents.data?.find((a) => a.system_key === "mobilework" && !a.owner_id)?.id;
     const [assignee_type, assignee_id] = choice.startsWith("squad:")
       ? (["squad", choice.slice(6)] as const)
       : choice.startsWith("agent:")
@@ -308,12 +337,20 @@ export function NewTask({
       priority: "none",
       ...(generated.draft.due_date && { due_date: generated.draft.due_date }),
       project_id: draft.projectID || undefined,
+      owner_member_id: user.id,
       ...((assignee_type === "agent" || assignee_type === "squad") && assignee_id
         ? { assignee_type, assignee_id }
         : {}),
     });
     if (continueCreating && !source && !followup) {
-      setLocalDraft(DraftSchema.parse({ projectID: draft.projectID, owner: initialOwner, ...initialFields, mode: "agent", draftAgentID: choice }));
+      setLocalDraft(DraftSchema.parse({
+        projectID: draft.projectID,
+        owner: defaultOwner,
+        executor: choice.startsWith("agent:") || choice.startsWith("squad:") ? choice : "none",
+        ...initialFields,
+        mode: "agent",
+        draftAgentID: choice,
+      }));
       return;
     }
     update({ created: { id: issue.id, title: issue.title } });
@@ -410,6 +447,7 @@ export function NewTask({
         title: title.trim(),
         description: context,
         status,
+        ...(status === "blocked" && { block_reason: draft.blockReason.trim() }),
         due_date: draft.dueDate,
         assignee_type: type === "none" ? "" : type,
         assignee_id: agentId || "",
@@ -418,24 +456,32 @@ export function NewTask({
       await onCreated("", title.trim());
       return;
     }
+    const ownerId = owner.startsWith("member:") ? owner.slice(7) : user.id;
     const issue = await teamApi.createIssue({
       suppress_run: suppressRunForAssignee(type === "none" ? "" : type),
       parent_issue_id: parentIssue,
       title: title.trim(),
       description: context,
       status,
+      ...(status === "blocked" && { block_reason: draft.blockReason.trim() }),
       attachment_ids,
       priority: draft.priority,
       start_date: draft.startDate || undefined,
       ...{label_names: draft.labels.split(/[,，]/).map(s=>s.trim()).filter(Boolean)},
       due_date: draft.dueDate || undefined,
       project_id: draft.projectID || undefined,
+      owner_member_id: ownerId,
       ...(type === "agent" || type === "member" || type === "squad"
         ? { assignee_type: type, assignee_id: agentId }
         : {}),
     });
     if (continueCreating && !source && !followup) {
-      setLocalDraft(DraftSchema.parse({projectID:draft.projectID,owner:initialOwner,...initialFields}));
+      setLocalDraft(DraftSchema.parse({
+        projectID: draft.projectID,
+        owner: initialOwner?.startsWith("member:") ? initialOwner : defaultOwner,
+        executor: initialOwner || "none",
+        ...initialFields,
+      }));
       return;
     }
     update({ created: { id: issue.id, title: issue.title } });
@@ -444,7 +490,8 @@ export function NewTask({
   const busy =
     action.isPending || link.isPending || generate.isPending || uploading;
   const canCreate = !busy && !uploadFailed && !(draft.dueDate && draft.startDate > draft.dueDate) &&
-    !!title.trim() &&
+    !!title.trim() && (status !== "blocked" || !!draft.blockReason.trim()) &&
+    owner.startsWith("member:") &&
     (!source || (!artifacts.isPending && !artifacts.error));
   const canGenerate = !busy && !!draft.draftPrompt.trim() && (!source || (!artifacts.isPending && !artifacts.error));
   const submitOnShortcut = (e: KeyboardEvent<HTMLElement>) => {
@@ -626,7 +673,8 @@ export function NewTask({
                   draft={draft}
                   update={update}
                   compact={inline}
-                  owners={inline ? people.assigneeOptions : people.options}
+                  owners={people.memberOptions}
+                  executors={people.executorOptions}
                   statuses={options}
                   project={followup?.project}
                   onUploading={setUploading}
@@ -760,7 +808,7 @@ export function TaskDetail({ id }: { id: string }) {
   const subscribers = useTeamQuery<{ user_type: string; user_id: string }[]>([archived ? "archived-subscribers" : "subscribers", id], () =>
     archived ? archivedTaskSubscribers(workspace.id, id) : teamApi.listIssueSubscribers(id),
   );
-  const commentFile = useRef<HTMLInputElement>(null);
+  const taskFile = useRef<HTMLInputElement>(null);
   const source = useIssueSource(id,!archived);
   const [chatIssueId, setChatIssueId] = useState("");
   const chatOpen = chatIssueId === id;
@@ -768,6 +816,7 @@ export function TaskDetail({ id }: { id: string }) {
   useEffect(() => { setChatIssueId(""); }, [id]);
   const [followupPanel, setFollowupPanel] = useState("");
   const [showSubscribers, setShowSubscribers] = useState(false);
+  const patrol = useWorkPatrolScope("issue", id, !archived);
   const changeSubscriber = useTeamAction(async ({id: memberId, add}: {id: string; add: boolean}) => {
     if (archived) await setArchivedTaskPreference(workspace.id, id, "subscription", add, memberId);
     else if (add) await teamApi.subscribeToIssue(id, memberId, "member");
@@ -801,6 +850,15 @@ export function TaskDetail({ id }: { id: string }) {
   const attachments = useTeamQuery(["attachments", id], () =>
     teamApi.listAttachments(id), !archived,
   );
+  const uploadTaskFiles = useTeamAction(async (files: File[]) => {
+    try {
+      for (const file of files) await teamApi.uploadFile(file, {issueId: id, workspaceId: workspace.id});
+    } finally {
+      await attachments.refetch();
+    }
+  });
+  const {data: delivery, error: deliveryError} = useIssueDelivery(id, !archived);
+  const receipts = archived ? [] : delivery?.manualReceipts ?? [];
   const runs = useTeamQuery(["runs", id], () => teamApi.listTasksByIssue(id), !archived);
   const notices = useTeamQuery(["inbox", false], () => teamApi.listInbox(), !archived);
   const notice = notices.data?.find(
@@ -822,6 +880,7 @@ export function TaskDetail({ id }: { id: string }) {
     }
   }, [highlightCommentId, issue.data?.id, timeline.data]);
   const [edit, setEdit] = useState(false);
+  const [blockIssueId, setBlockIssueId] = useState<string>();
   const [editingTitle,setEditingTitle] = useState(false);
   const [editingRevision,setEditingRevision] = useState<number>();
   const discardTitle=useRef(false);
@@ -914,6 +973,22 @@ export function TaskDetail({ id }: { id: string }) {
   const runAgent = item.assignee_type === "agent" ? item.assignee_id : item.assignee_type === "squad"
     ? people.squads.data?.find(s => s.id === item.assignee_id && !s.archived_at)?.leader_id : null;
   const canRun = !archived && !!runAgent && !!people.agents.data?.some(a => a.id === runAgent && !a.archived_at && people.allowed(a));
+  const ownerMemberId = readTaskOwnerId(item, user.id);
+  const ownerValue = ownerMemberId ? `member:${ownerMemberId}` : "";
+  const executorValue = item.assignee_id ? `${item.assignee_type}:${item.assignee_id}` : "none";
+  const executorLocked = update.isPending || archived || item.status === "in_review";
+  const changeExecutor = (value: string) => {
+    const [type, executorId] = value.split(":");
+    update.mutate({
+      patch: {
+        assignee_type: type === "agent" || type === "member" || type === "squad" ? type : null,
+        assignee_id: executorId || null,
+      },
+    });
+  };
+  const agentAlerts = (notices.data || []).filter(
+    (n) => n.issue_id === id && !n.read && AGENT_ALERT_TYPES.has(String(n.type)),
+  );
   return (
     <section className="v3-issue-detail" aria-label="任务详情" data-project-document={fromProject}>
       <nav className="v3-issue-toolbar">
@@ -921,17 +996,35 @@ export function TaskDetail({ id }: { id: string }) {
         <span className="v3-issue-breadcrumb">{sourceProject.data?.title || "任务"}<ChevronRight size={12}/><strong>{item.identifier} {item.title}</strong></span>
         {sourceRoute && <button onClick={()=>navigate(sourceRoute)}>{text("backToPersonal")}</button>}
         {fromProject && <button onClick={()=>navigate(listUrl)}>{text("backToTasks")}</button>}
-        {fromProject && <button onClick={()=>navigate(projectUrl+"&section=blueprint")}>查看项目计划</button>}
+        {!!item.project_id && <button className="v4-task-blueprint" title="在蓝图中定位" onClick={()=>navigate(projectUrl+"&section=blueprint&focusIssue="+item.id)}>
+          <GitBranch size={14}/><span>在蓝图中定位</span>
+        </button>}
+        <button type="button" className="v4-task-companion" title="伴随助手" aria-expanded={chatOpen} onClick={() => setChatIssueId(chatOpen ? "" : id)}>
+          <Sparkles size={15}/><span>{chatOpen ? "收起伴随助手" : "伴随助手"}</span>
+        </button>
         {[-1,1].map(offset=>{
           const index=taskIds.indexOf(id),adjacent=index>=0?taskIds[index+offset]:null;
           return <button key={offset} aria-label={offset<0?"上一个任务":"下一个任务"} disabled={!adjacent} onClick={()=>{if (adjacent) openAdjacent(adjacent);}}>
             {offset<0?<ChevronLeft size={15}/>:<ChevronRight size={15}/>}</button>
         })}
-        <button className="v3-mobile-side-chat" aria-label="发起会话" onClick={() => setChatIssueId(id)}><Bot size={17}/></button>
+        {patrol.control}
+        <button className="v3-mobile-side-chat" aria-label="打开伴随助手" onClick={() => setChatIssueId(id)}><Bot size={17}/></button>
         <TaskDetailMenu issue={item} onEdit={editIssue} onWake={()=>setFollowupPanel("schedule")}
           onCopy={copy=>navigate(`/team/${workspace.slug}/issue/${copy}`)}
         onDelete={()=>navigate(backUrl)}/>
       </nav>
+      <Failure error={patrol.error}/>
+      {agentAlerts.length > 0 && (
+        <div className="v3-task-agent-alert" role="alert">
+          <AlertTriangle size={16}/>
+          <div>
+            <strong>智能体执行异常</strong>
+            <p>{agentAlerts[0].title || agentAlerts[0].body || "执行失败，请负责人决策后重试或改派。"}</p>
+          </div>
+          <button type="button" onClick={() => readNotice.mutate(agentAlerts[0].id)}>已知晓</button>
+          {canRun && <button type="button" className="is-primary" onClick={() => setFollowupPanel("run")}>重新执行</button>}
+        </div>
+      )}
       <Failure
         error={
           update.error ||
@@ -943,7 +1036,8 @@ export function TaskDetail({ id }: { id: string }) {
         }
       />
       <div className="v3-issue-columns" data-inspector-open={true} data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
-        <div className="v3-issue-main"><TimelineComposer key={item.id} heading="动态" runs={visibleRuns} issue={item} entries={visibleEntries} people={people} fileInput={commentFile}
+        <div className="v3-issue-main"><TimelineComposer key={item.id} heading="动态" runs={visibleRuns} issue={item} entries={visibleEntries} people={people}
+          patrol={patrol}
           subscription={<div className="v3-subscribers">
             {notice && <button className="v3-reply-indicator" onClick={() => {
               const commentID = notice.details?.comment_id;
@@ -960,7 +1054,11 @@ export function TaskDetail({ id }: { id: string }) {
               <button onClick={()=>setShowSubscribers(false)}>关闭</button>
             </fieldset>}
           </div>}>
-          <div className="v3-issue-id"><FileText size={13}/>任务 <small>{item.identifier}</small></div>
+          <div className="v3-issue-id">
+            <FileText size={13}/>任务 <small>{item.identifier}</small>
+            <Status value={item.status} label={options.find(option => option.value === item.status)?.label}/>
+          </div>
+          {!archived && <IssueDeliveryActions key={item.id} id={item.id} status={item.status} hasProject={!!item.project_id}/>}
           {editingTitle ? <Input className="v3-issue-inline-title" aria-label="编辑任务标题" autoFocus value={title} onChange={e=>setTitle(e.target.value)}
             onKeyDown={e=>{
               if(e.nativeEvent.isComposing)return;
@@ -969,6 +1067,16 @@ export function TaskDetail({ id }: { id: string }) {
             }}
             onBlur={()=>{if(discardTitle.current)return;const next=title.trim();if(next && next!==item.title)update.mutate({patch:{title:next,title_base:item.title,expected_revision:editingRevision}});else setEditingTitle(false);}}/>
             : <h1 aria-label={item.title}><button aria-label="编辑任务标题" onClick={()=>{discardTitle.current=false;setEditingRevision(item.revision);setTitle(item.title);setEditingTitle(true);}}>{item.title}</button></h1>}
+          <div className="v4-task-summary" aria-label="任务分工与来源">
+            <span><UserRound size={13}/>负责人 <strong>{ownerMemberId ? people.name(ownerMemberId) : "未分配"}</strong></span>
+            <span><UserRound size={13}/>执行者 <strong>{item.assignee_id ? people.name(item.assignee_id) : "未分配"}</strong></span>
+            <span><FileText size={13}/>交付物 <strong>{timeline.isSuccess ? `${collectDeliverableFiles(visibleEntries).length} 份` : "—"}</strong></span>
+            {!archived && <IssueSource data={source} mode="summary" />}
+          </div>
+          {source.backgroundSummary && <details className="v4-task-deliverables v4-task-background" open>
+            <summary><BookOpen size={15}/>立项背景摘要</summary>
+            <p>{source.backgroundSummary}</p>
+          </details>}
           <section className="v3-issue-brief">
             {editingBody ? <textarea className="v3-issue-description-editor" autoFocus aria-label="编辑任务描述"
               value={description} readOnly={update.isPending} onChange={e=>setDescription(e.target.value)} onBlur={saveBody}
@@ -982,65 +1090,103 @@ export function TaskDetail({ id }: { id: string }) {
               {attachments.data
                 ?.filter((a) => !a.comment_id)
                 .map((a) => (
-                  <span key={a.id}>
-                    <FileText size={14} />
-                    {a.filename}
-                  </span>
+                  <FileButton key={a.id} file={a}/>
                 ))}
             </div>
           </section>
-          <IssueFollowup key={item.id} issue={item} part="links" onAttach={() => commentFile.current?.click()}/>
-          {fromProject && <TaskProjectContext issue={item}/>}
+          {!archived && <>
+            <input type="file" hidden multiple ref={taskFile} onChange={event => {
+              const files = Array.from(event.currentTarget.files || []);
+              event.currentTarget.value = "";
+              if (files.length) uploadTaskFiles.mutate(files);
+            }}/>
+            <Failure error={uploadTaskFiles.error}/>
+          </>}
+          <IssueFollowup issue={item} part="links"
+            onAttach={archived ? undefined : () => taskFile.current?.click()} attaching={uploadTaskFiles.isPending}/>
+          {!archived && item.project_id && <TaskProjectContext issue={item}/>}
+          <details className="v4-task-deliverables">
+            <summary><FileText size={15}/>交付物与输入材料</summary>
+            <TaskArtifacts
+              runs={visibleRuns}
+              entries={visibleEntries}
+              inputs={attachments.data?.filter((a) => !a.comment_id && !receipts.some(receipt => receipt.attachmentId === a.id)) || []}
+            />
+            {!archived && <Failure error={deliveryError}/>}
+            {receipts.length > 0 && <section className="team-artifacts">
+              <h3><FileText size={17}/>外发凭证</h3>
+              {receipts.map(receipt => <article className="team-output" key={receipt.id}>
+                {receipt.url?.startsWith("https://") && <a href={receipt.url} target="_blank" rel="noreferrer">打开外发凭证</a>}
+                {receipt.attachmentId && receipt.filename && <FileButton file={{id:receipt.attachmentId,filename:receipt.filename}}/>}
+                {!receipt.attachmentId && !receipt.url && <span>截图已移除</span>}
+                <span>{receipt.senderName || "任务负责人"} · {new Date(receipt.sentAt).toLocaleString("zh-CN")}</span>
+              </article>)}
+            </section>}
+          </details>
+          {!archived && <IssueDeliveryHistory data={delivery} pending={item.status==="in_review"} memberName={people.name}/>}
           </TimelineComposer>
         </div>
         <aside id="v3-task-detail-rail" className="v3-issue-inspector">
           {chatOpen && <>
             <SidebarResize side="right" controls="v3-task-detail-rail" label="调整任务聊天宽度" setWidth={chatWidth.setWidth} save={chatWidth.save}/>
-            <SidePanel key={id} ws={workspace.id} kind={archived ? "archived-issue" : "issue"} issue={item} id={id} close={() => setChatIssueId("")}/>
+            <SidePanel key={id} ws={workspace.id} kind={archived ? "archived-issue" : "issue"} issue={item} id={id}
+              taskContext={{
+                projectId: sourceProject.data?.id,
+                projectTitle: sourceProject.data?.title,
+                hasBackground: !!source.backgroundSummary,
+              }}
+              close={() => setChatIssueId("")}/>
           </>}
-          <Action aria-label="发起会话" onClick={() => setChatIssueId(id)}>
-            <Bot size={18}/><span>发起会话<small>与 Work 临时讨论，关闭后清空</small></span><Plus size={15}/>
+          <Action className="v4-task-companion-card" aria-label="打开伴随助手" data-guide-target="task-companion" onClick={() => setChatIssueId(id)}>
+            <Sparkles size={18}/><span>伴随助手 · AI 梳理进展<small>结合当前任务资料随时提问 · 对话仅你可见、自动保存</small></span><ChevronRight size={15}/>
           </Action>
           {archived ? <section className="v3-issue-source"><h3>任务来源</h3><p>没有来源会话</p></section> : <IssueSource data={source}/>}
-          <section className="v3-issue-fields"><h2>属性</h2>
+          <section className="v3-issue-fields"><h2>任务属性与分工</h2>
           <Field label="状态">
             <Picker
               label={text("state")}
               value={item.status}
-              options={options}
-              onChange={(v) => update.mutate({ patch: { status: v } })}
+              options={options.filter(option => option.value === item.status ||
+                (option.value !== "cancelled" && (!archived || option.value !== "blocked")))}
+              onChange={(status) => status === "blocked" && status !== item.status
+                ? setBlockIssueId(item.id)
+                : update.mutate({ patch: { status } })}
               disabled={update.isPending}
             />
+            {taskBlockReason(item) && <p role="status">阻塞原因：{taskBlockReason(item)}</p>}
+            {blockIssueId === item.id && <TaskBlockReasonDialog onClose={() => setBlockIssueId(undefined)}
+              onSave={block_reason => update.mutateAsync({ patch: { status: "blocked", block_reason } })}/>}
           </Field>
-          <Field label={text("owner")}>
+          <Field label="负责人">
             <Picker
-              label={text("owner")}
-              value={
-                item.assignee_id
-                  ? `${item.assignee_type}:${item.assignee_id}`
-                  : "none"
-              }
-              options={people.options}
-              selectedLabel={item.assignee_id ? people.name(item.assignee_id) : "无负责人"}
+              label="负责人"
+              value={ownerValue}
+              options={people.memberOptions}
+              selectedLabel={people.name(ownerMemberId)}
               onChange={(v) => {
-                const [type, ownerId] = v.split(":");
-                update.mutate({
-                  patch: {
-                    assignee_type:
-                      type === "agent"
-                        ? "agent"
-                        : type === "member"
-                          ? "member"
-                          : type === "squad"
-                            ? "squad"
-                            : null,
-                    assignee_id: ownerId || null,
-                  },
-                });
+                const memberId = v.startsWith("member:") ? v.slice(7) : v;
+                if (!memberId) return;
+                update.mutate({ patch: { owner_member_id: memberId } });
               }}
-              disabled={update.isPending}
+              disabled={update.isPending || archived}
             />
           </Field>
+          <div className="v3-issue-executor">
+            <span>执行者</span>
+            <div className="v3-issue-executor-controls">
+              <Picker
+                label="执行者"
+                value={executorValue}
+                options={people.executorOptions}
+                selectedLabel={item.assignee_id ? people.name(item.assignee_id) : "无执行人"}
+                onChange={changeExecutor}
+                disabled={executorLocked}
+              />
+              <button type="button" className="v3-issue-same-owner"
+                disabled={executorLocked || executorValue === ownerValue || !people.memberOptions.some(option => option.value === ownerValue)}
+                onClick={() => changeExecutor(ownerValue)}>同负责人</button>
+            </div>
+          </div>
           <TaskProperties issue={item}/>
           {!archived && <details className="v3-inspector-section"><summary>唤醒与提醒</summary><IssueFollowup key={item.id} issue={item} part="actions" activePanel={followupPanel} onPanelChange={setFollowupPanel}/></details>}
           <details className="v3-inspector-section v3-inspector-log"><summary>执行日志</summary>
@@ -1062,13 +1208,6 @@ export function TaskDetail({ id }: { id: string }) {
             entries={visibleEntries}
           />
           </>}
-          </section>
-          <section className="v3-inspector-materials" aria-label="任务产物与输入材料">
-          <TaskArtifacts
-            runs={visibleRuns}
-            entries={visibleEntries}
-            inputs={attachments.data?.filter((a) => !a.comment_id) || []}
-          />
           </section>
           </details>
           </section>

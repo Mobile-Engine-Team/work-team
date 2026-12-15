@@ -14,8 +14,14 @@ import {
   staleTimeFor,
 } from "@multica/core/runtimes/models";
 import { Action, Input, Failure } from "./ui";
-import { text, useTeam } from "./client";
+import { text, useTeam, useTeamQuery } from "./client";
 import { ModelAuthPanel, useCodexModelAuth } from "./model-auth";
+import {
+  enabledConfiguredModels,
+  emptyModelCatalog,
+  providerLabel,
+} from "./configured-models";
+import { readModelCatalog } from "./model-catalog-api";
 
 export function ModelPicker({
   runtimeId,
@@ -36,6 +42,11 @@ export function ModelPicker({
 }) {
   const { workspace } = useTeam();
   const client = useQueryClient();
+  const catalogQuery = useTeamQuery(["model-catalog"], () =>
+    readModelCatalog(workspace.id),
+  );
+  const configured = catalogQuery.data ?? emptyModelCatalog;
+  const configuredModels = enabledConfiguredModels(configured);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [showAuth, setShowAuth] = useState(false);
@@ -60,16 +71,28 @@ export function ModelPicker({
   const query = useQuery(catalogOptions);
   const supported = query.data?.supported !== false;
   const models = query.data?.models ?? [];
+  const selectedConfigured = configuredModels.find((model) => model.modelId === value);
   const selectedModel = value ? models.find((model) => model.id === value) : models.find((model) => model.default);
   useEffect(() => { onResolvedModel?.(selectedModel); }, [onResolvedModel, selectedModel]);
+  const needle = search.toLowerCase();
+  const filteredConfigured = configuredModels.filter((model) =>
+    `${model.name} ${model.modelId} ${providerLabel(configured.providers, model.providerId)}`
+      .toLowerCase()
+      .includes(needle),
+  );
   const filtered = models.filter((model) =>
-    `${model.id} ${model.label}`.toLowerCase().includes(search.toLowerCase()),
+    `${model.id} ${model.label}`.toLowerCase().includes(needle),
   );
   const select = (id: string) => {
     onChange(id);
     setOpen(false);
     setSearch("");
   };
+  const triggerLabel =
+    selectedConfigured?.name ||
+    models.find((model) => model.id === value)?.label ||
+    value ||
+    text("modelDefault");
   return (
     <div className="team-model-picker">
       <Popover
@@ -87,11 +110,7 @@ export function ModelPicker({
           className="team-model-trigger"
           aria-label={text("model")}
         >
-          <span>
-            {models.find((model) => model.id === value)?.label ||
-              value ||
-              text("modelDefault")}
-          </span>
+          <span>{triggerLabel}</span>
           <ChevronDown size={16} />
         </PopoverTrigger>
         <PopoverContent className="team-model-popup" align="start">
@@ -141,29 +160,53 @@ export function ModelPicker({
           {query.data && query.isError
             ? <small role="alert">{text("modelCatalogRefreshFailed")}</small>
             : <Failure error={query.error} />}
+          <Input
+            autoFocus
+            aria-label={text("searchModels")}
+            placeholder={text("searchModels")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div
+            className="team-model-options"
+            role="group"
+            aria-label="已配置模型"
+          >
+            <small className="team-model-group-label">设置中的模型</small>
+            <button
+              type="button"
+              aria-pressed={!value}
+              onClick={() => select("")}
+            >
+              {text("modelDefault")}
+            </button>
+            {filteredConfigured.map((model) => (
+              <button
+                type="button"
+                key={model.id}
+                aria-pressed={value === model.modelId}
+                onClick={() => select(model.modelId)}
+              >
+                <strong>{model.name}</strong>
+                <small>
+                  {providerLabel(configured.providers, model.providerId)} · {model.modelId}
+                </small>
+              </button>
+            ))}
+            {!filteredConfigured.length && (
+              <small>暂无已启用的配置模型，可在设置 → 模型中添加</small>
+            )}
+          </div>
           {!supported ? (
             <p>{text("modelManaged")}</p>
           ) : (
             <>
-              <Input
-                autoFocus
-                aria-label={text("searchModels")}
-                placeholder={text("searchModels")}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
               <div
                 className="team-model-options"
                 role="group"
-                aria-label={text("model")}
+                aria-label="运行时模型"
               >
-                <button
-                  type="button"
-                  aria-pressed={!value}
-                  onClick={() => select("")}
-                >
-                  {text("modelDefault")}
-                </button>
+                <small className="team-model-group-label">运行时发现</small>
                 {filtered.map((model) => (
                   <button
                     type="button"
@@ -180,7 +223,8 @@ export function ModelPicker({
                 )}
               </div>
               {search.trim() &&
-                !models.some((model) => model.id === search.trim()) && (
+                !models.some((model) => model.id === search.trim()) &&
+                !configuredModels.some((model) => model.modelId === search.trim()) && (
                   <Action onClick={() => select(search.trim())}>
                     {text("useModelId")} · {search.trim()}
                   </Action>

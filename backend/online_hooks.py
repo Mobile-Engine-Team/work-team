@@ -31,16 +31,29 @@ edit(p,'taskCtx = execenv.ApplyPreparedSkillNames(taskCtx, env.PreparedSkillName
 p='internal/handler/workbench.go'
 edit(p,'ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)','ctx, cancel := context.WithTimeout(context.Background(), mobilework.TurnTimeout())')
 edit(p,'runtimeStatus := h.workRuntimeStatus()', '''runtimeStatus := "offline"
-    var assistantReady, modelReady bool
-    if onlineWork() { assistantReady=h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID));modelReady=assistantReady;runtimeStatus="offline";if assistantReady{runtimeStatus="ready"} } else { runtimeStatus=h.workRuntimeStatus(); assistantReady, modelReady=workAssistantAccepting(), h.workModelAccepting() }''')
+    assistantReady := teamPlatformReady()
+    modelReady := assistantReady
+    if assistantReady { runtimeStatus = "ready" }''')
 edit(p,'"modelReady": h.workModelAccepting(), "assistantReady": workAssistantAccepting()', '"modelReady": modelReady, "assistantReady": assistantReady')
-edit(p,'if req.SourceViewID != "" || req.SourcePinID != "" {\n\t\t\t\tmodel', '''if onlineWork() {if !h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID)){err=fmt.Errorf("Work 未绑定在线执行端")} } else if req.SourceViewID != "" || req.SourcePinID != "" {
-                model''')
+edit(p, """if req.SourceViewID != "" || req.SourcePinID != "" {
+				model, err = h.WorkbenchPi.Select("")
+				if err == nil {
+					err = h.WorkbenchPi.RequireReady()
+				}
+			} else {
+				model, err = mobilework.ResolveModel(h.workspaceWorkModel(r.Context(), uuidToString(m.WorkspaceID)))
+			}""", "model, err = mobilework.HostedModel()")
 edit('cmd/server/main.go','go h.WorkbenchPi.Warmup(sweepCtx)','if os.Getenv("WORKBENCH_ONLINE")!="1" { go h.WorkbenchPi.Warmup(sweepCtx) }')
 
 edit('internal/handler/daemon.go','h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)','''if onlineWork() && strings.HasPrefix(req.Summary,"work-partial:") { tag,err:=h.DB.Exec(r.Context(),`UPDATE work_daemon_input SET partial=$2,seq=$3 WHERE task_id=$1 AND body->>'Kind'='view' AND seq<$3`, taskID,strings.TrimPrefix(req.Summary,"work-partial:"),req.Step);if err!=nil || tag.RowsAffected()!=1{writeError(w,409,"stale progress");return};writeJSON(w,200,map[string]string{"status":"ok"});return }
  h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)''')
-edit(p,'model, ready := h.readyWorkModel(w)','model, ready := "MobileWork",true; if onlineWork(){ready=h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID));if !ready{writeError(w,503,"Work 执行端离线")}}else{model,ready=h.readyWorkModel(w)}')
+edit(p,'model, ready := h.readyWorkModel(w)','''model, ready := "explicit-mock", true
+    if !mockWork() {
+        var modelErr error
+        model, modelErr = mobilework.HostedModel()
+        ready = modelErr == nil
+        if !ready { writeError(w,503,modelErr.Error()) }
+    }''')
 
 edit('internal/service/task.go','// Quick-create tasks have no issue / chat / autopilot link — workspace','''if !task.IssueID.Valid && !task.ChatSessionID.Valid && !task.AutopilotRunID.Valid && len(task.Context)>0 {var marker struct{Type string `json:"type"`};if json.Unmarshal(task.Context,&marker)==nil && marker.Type=="workbench_turn"{a,e:=s.Queries.GetAgent(ctx,task.AgentID);if e!=nil{return TaskScope{},e};if a.SystemKey.String=="mobilework" {return TaskScope{WorkspaceID:util.UUIDToString(a.WorkspaceID)},nil}}}
     // Quick-create tasks have no issue / chat / autopilot link — workspace''')
@@ -48,8 +61,13 @@ edit('internal/service/task.go','// Quick-create tasks have no issue / chat / au
 edit("pkg/agent/mc.go", '\t\tcase "error":\n\t\t\tresult.Error = "Mobile Coder reported a session error"', '\t\tcase "error":\n\t\t\t// MC 1.3.6 can emit an abort during shutdown after a productive\n\t\t\t// terminal stop. A real process cancellation is checked after Wait.\n\t\t\tif finished && stepProducedText && event.SessionID == result.SessionID && event.Error != nil && event.Error.Name == "MessageAbortedError" { continue }\n\t\t\tresult.Error = "Mobile Coder reported a session error"')
 
 edit_if('internal/handler/workbench.go','fallbackErr := mockWorkbench(corpus, prompt, base)','fallbackErr := h.viewFallback(ctx,m,corpus,prompt,base)')
-edit('internal/handler/agent.go','targetProvider = runtime.Provider','''if onlineWork() && existing.SystemKey.String == "mobilework" && (runtime.Provider != "mc" || runtime.RuntimeMode != "local") {writeError(w,400,"Work 需要绑定本机 mc 执行端");return}
-        targetProvider = runtime.Provider''')
+edit('internal/handler/agent.go','targetRuntimeID := existing.RuntimeID\n\ttargetProvider := ""\n\tif req.RuntimeID != nil {','''targetRuntimeID := existing.RuntimeID
+    targetProvider := ""
+    if req.RuntimeID != nil && existing.SystemKey.String == "mobilework" {
+        writeError(w,403,"内置团队助手固定在团队云端执行节点。")
+        return
+    }
+    if req.RuntimeID != nil {''')
 # Built-in Work has no personal owner. Binding the caller's own private
 # endpoint shares it for workspace Work by default.
 edit('internal/handler/agent.go',
@@ -87,7 +105,7 @@ else:
         raise SystemExit('unify-loop: end marker not found')
     # Close the nests that previously wrapped the turn router (preferences / mock-else).
     replacement = '''\t\t\tif err == nil {
-\t\t\t\tresult, err = h.runPersonalWorkLoop(ctx, m, conversation, projectID, prompt, chatHistory+"\\n"+input, corpus, model, progress)
+\t\t\t\tresult, err = h.runPersonalWorkLoop(ctx, m, conversation, projectID, prompt, chatHistory+"\\n"+input, corpus, model, progress, base)
 \t\t\t\tif err != nil || (strings.TrimSpace(result.Markdown) == "" && (result.Dynamic == nil || !result.CanPinBoard())) {
 \t\t\t\t\tif fallback, fallbackErr := h.viewFallback(ctx, m, corpus, prompt, base); fallbackErr == nil {
 \t\t\t\t\t\tif err != nil || strings.TrimSpace(result.Markdown) == "" {
@@ -101,6 +119,34 @@ else:
 '''
     wb.write_text(text[:start] + replacement + text[end:])
     print('unified personal Work onto runPersonalWorkLoop')
+
+# Keep private room material in read-only, owner-bound Work turns.
+p = 'internal/handler/workbench.go'
+edit(p, 'var result workbench.Result\n\taction, _ := workAction(prompt)', '''var result workbench.Result
+    privateAnswer := false
+    action, _ := workAction(prompt)''')
+edit(p, 'if err == nil && action != "" && pinID == "" {\n\t\tresult = workActionResult', '''if err == nil && action == "" && pinID == "" && projectID == "" && conversation != "" && (len(bases) == 0 || bases[0] == nil) {
+        result, privateAnswer, err = h.privateWorkbenchAnswer(ctx, m, id, conversation, prompt, input, chatHistory, model, corpus)
+    }
+    if privateAnswer {
+        if err == nil { err = h.validateWorkbenchPrivateSources(ctx, id) }
+    } else if err == nil && action != "" && pinID == "" {
+        result = workActionResult''')
+edit(p, 'msg.Result = benchDecodeResult(raw)\n\treturn msg, err', '''if err == nil && raw != nil {
+        var e = h.validateWorkbenchPrivateSources(ctx, id)
+        if e != nil {
+            msg.Status, msg.Error = "unavailable", "私密群聊来源已不可访问"
+            raw = nil
+        }
+    }
+    msg.Result = benchDecodeResult(raw)
+    return msg, err''')
+edit(p, "FROM workbench_message WHERE conversation_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed' AND scope_project_id",
+     "FROM workbench_message WHERE conversation_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed' AND cardinality(source_room_ids)=0 AND scope_project_id")
+edit(p, 'if status == "completed" && result.Action == "" {', 'if status == "completed" && result.Action == "" && !privateAnswer {')
+edit(p, "result=COALESCE($3,result),error=$4,progress='',updated_at=now() WHERE id=$1 AND status='running'",
+     """result=CASE WHEN work_history_sources_visible(workspace_id,owner_id,source_room_ids) THEN COALESCE($3,result) ELSE NULL END,
+        error=$4,progress='',updated_at=now() WHERE id=$1 AND status='running'""")
 
 # ListAgents / ListAllAgents / GetAgent hide kind=system. Per-member Work used
 # to be created as kind=system, so the directory never showed Work. Include
@@ -129,3 +175,29 @@ for rel, old, new in [
     ),
 ]:
     edit_if(rel, old, new)
+
+# Read-only unified session directory for CLI and all chat entry points.
+edit('cmd/server/router.go', 'r.Get("/api/workbench/search", h.SearchWorkspace)', 'r.Get("/api/workbench/search", h.SearchWorkspace)\n            r.Get("/api/workbench/sessions", h.UnifiedSessions)\n            r.Get("/api/workbench/sessions/{id}", h.UnifiedSession)')
+
+# A running, owner-bound managed Work turn inherits its invoking member's
+# business-object permissions on a closed route list. All other task tokens
+# keep normal agent identity; workspace binding is checked before delegation.
+edit('internal/middleware/auth.go',
+     'r.Header.Set("X-Actor-Source", "task_token")\n\t\t\t\tnext.ServeHTTP(w, r)',
+     '''r.Header.Set("X-Actor-Source", "task_token")
+                if managedWorkHostPath(r) {
+                    managed, allowed := queries.ManagedWorkHostAccess(r.Context(), tt)
+                    if managed && !allowed { http.Error(w, `{"error":"Work host permission expired or revoked"}`, http.StatusForbidden); return }
+                    if allowed {
+                    r.Header.Del("X-Agent-ID")
+                    r.Header.Del("X-Task-ID")
+                    r.Header.Set("X-Actor-Source", "work_host")
+                    }
+                }
+                next.ServeHTTP(w, r)''')
+
+# Ordinary task-token selector fixtures now also answer the managed delegation
+# lookup. They represent ordinary agents, so delegation must remain false.
+edit('internal/middleware/task_token_workspace_test.go',
+     'switch {\n\tcase strings.Contains(sql, "name: GetTaskTokenByHash"):',
+     'switch {\n case strings.Contains(sql,"FROM agent_task_queue t JOIN agent a"):\n  return fakeRow{scan:func(dest ...any){*dest[0].(*bool)=false;*dest[1].(*bool)=false}}\n case strings.Contains(sql, "name: GetTaskTokenByHash"):')

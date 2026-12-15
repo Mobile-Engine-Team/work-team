@@ -1,0 +1,77 @@
+.team-agent-resources {
+  display: grid;
+  gap: 12px;
+  padding-block: 12px;
+}
+.team-agent-resources > h3,
+.team-agent-resources > p {
+  margin: 0;
+}
+.team-agent-resources > p {
+  color: var(--mw-gray-3, #7c8085);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.team-agent-settings-fields .team-agent-resources fieldset,
+.team-agent-resources fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--mw-gray-7, #e7ebf0);
+  border-radius: 10px;
+  padding: 10px 12px 12px;
+  background: var(--mw-home-page, #f8faff);
+}
+.team-agent-settings-fields .team-agent-resources fieldset legend,
+.team-agent-resources legend {
+  float: none;
+  width: auto;
+  margin: 0;
+  padding-inline: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mw-gray-2, #383c40);
+}
+.team-agent-resources fieldset > p {
+  margin: 4px 2px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mw-gray-3, #7c8085);
+}
+.team-agent-settings-fields .team-agent-resources label.team-setting-row,
+.team-agent-resources label.team-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin: 0;
+  border: 1px solid var(--mw-divider, #f1f2f3);
+  border-radius: 8px;
+  background: var(--mw-surface, #fff);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mw-gray-1, #121314);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.team-agent-resources label.team-setting-row:hover {
+  border-color: color-mix(in srgb, var(--mw-brand, #1890ff) 30%, transparent);
+  background: var(--mw-brand-50, #f5faff);
+}
+.team-agent-resources label.team-setting-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-agent-resources input[type=checkbox] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--mw-brand, #1890ff);
+  flex-shrink: 0;
+}

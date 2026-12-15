@@ -32,7 +32,7 @@ func (h *Handler) withWorkCLICreds(ctx context.Context, m db.Member, sessionKey 
 	}
 	ctx = mobilework.WithUserID(ctx, uuidToString(m.UserID))
 	if onlineWork() {
-		return context.WithValue(ctx, workMemberKey{}, m)
+		ctx = context.WithValue(ctx, workMemberKey{}, m)
 	}
 	user, err := h.Queries.GetUser(ctx, m.UserID)
 	if err != nil {

@@ -1478,6 +1478,8 @@ export const IssueSchema = z.object({
   priority: z.string(),
   assignee_type: z.string().nullable(),
   assignee_id: z.string().nullable(),
+  // Human owner (负责人); older backends omit it — fall back in the UI.
+  owner_member_id: z.string().nullable().optional().catch(undefined),
   creator_type: z.string(),
   creator_id: z.string(),
   parent_issue_id: z.string().nullable(),
@@ -3721,6 +3723,10 @@ export const WorkspaceMcpServerSchema = z.object({
   // Older servers omit it; a malformed value drops to "unknown" rather than
   // failing the whole list.
   agent_count: z.number().int().nonnegative().optional().catch(undefined),
+  team_availability: z.object({
+    team_enabled: z.boolean(),
+    state: z.enum(["allowed", "restricted", "project", "unconfigured", "disabled"]),
+  }).optional().catch(undefined),
   created_at: z.string().default(""),
   updated_at: z.string().default(""),
 });

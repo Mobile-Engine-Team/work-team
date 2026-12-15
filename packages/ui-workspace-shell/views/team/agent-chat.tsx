@@ -31,6 +31,7 @@ import { SidePanel } from "./work-tools";
 import {executionErrorMessage} from "./execution-error";
 import { RoomSearch } from "./room-search";
 import { Action, Failure, Field, Input, Modal, Textarea } from "./ui";
+import { ComposerPromptCards, resolvePromptPhase, startersToPrompts } from "./composer-prompt-cards";
 
 export function ChatEntry({ agent, title, compact }: { agent: string; title: string; compact?: boolean }) {
   const { workspace } = useTeam(), [, setParams] = useSearchParams();
@@ -208,8 +209,17 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
       </div>
       <div className="agent-chat-composer-wrap">
         {jump && <button className="agent-chat-jump" onClick={()=>{if(target)setParams({view:"agent-chat",chat:id},{replace:true});scrollToLatest();}}>回到底部</button>}
+          {current && (
+            <ComposerPromptCards
+              variant="agent"
+              phase={resolvePromptPhase(rows.length > 0, !!draft.trim())}
+              draft={draft}
+              disabled={disabled}
+              prompts={startersToPrompts(agent.data?.conversation_starters)}
+              onPick={(prompt)=>{saveDraft(prompt);key.current=crypto.randomUUID();input.current?.focus();}}
+            />
+          )}
           <ConversationComposer className="agent-chat-input">
-            {rows.length===0 && !!agent.data?.conversation_starters?.length && <div className="agent-chat-prompts">{agent.data.conversation_starters.map((starter,i)=><Action key={i} disabled={disabled} onClick={()=>{saveDraft(starter.prompt);key.current=crypto.randomUUID();input.current?.focus();}}>{starter.label}</Action>)}</div>}
             <textarea ref={input} aria-label="会话消息" placeholder={current?.status==="archived" ? "会话已归档" : `向 ${agentName} 发送消息…`} disabled={disabled} value={draft}
               onChange={event=>{saveDraft(event.target.value);key.current=crypto.randomUUID();mentions.read(event.currentTarget);}}
               onPaste={event=>{
@@ -232,7 +242,9 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
         <div className="agent-chat-caption"><span>正在与 {agentName} 对话</span><span className="agent-chat-caption-meta"><ComposerCharHint value={draft} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div>
       </div>
     </div>
-    {panel==="work" && current && <SidePanel key={delegate} ws={workspace.id} kind="agent-chat" id={id} firstPrompt={delegate} close={()=>openPanel("")}/>}
+    {panel==="work" && current && <SidePanel key={delegate} ws={workspace.id} kind="agent-chat" id={id} firstPrompt={delegate}
+      context={{ title: agentName || current.title || "智能体会话" }}
+      close={()=>openPanel("")}/>}
     {panel==="search" && current && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}
       privateMessages={rows.filter(m=>m.content).map(m=>({id:m.id,title:m.content,kind:"message" as const})).reverse()}
       onMessage={message=>{tail.current=false;setParams({view:"agent-chat",chat:id,message},{replace:true});}}/>}

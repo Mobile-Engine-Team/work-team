@@ -4,12 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   Archive, Bot, ChevronDown, ChevronRight,
-  Folder, LayoutGrid, List, MessageSquare, MoreHorizontal, Network, PanelsTopLeft, Pencil, Pin, Users, Workflow,
+  Folder, LayoutGrid, List, MessageSquare, MoreHorizontal, Network, PanelsTopLeft, Pencil, Pin, Sparkles, Users, Workflow,
 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTeam } from "../team/client";
 import { Action, Failure, Input, Modal } from "../team/ui";
+import { useTeamPeople } from "../team/tasks";
 import { request, StatusSchema } from "./api";
+import { rememberTeamRoute } from "./team-route";
 
 const itemSchema = z.object({
   id: z.string(), title: z.string(), kind: z.enum(["issue", "room", "agent", "work"]),
@@ -36,11 +38,21 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
   pins:{id:string;name:string}[];
 }) {
   const {workspace,user}=useTeam();
+  const people=useTeamPeople();
+  const counts={
+    agents:people.agents.data?.filter(agent=>!agent.archived_at && (agent.system_key!=="mobilework" || !agent.owner_id)).length,
+    squads:people.squads.data?.filter(squad=>!squad.archived_at).length,
+  };
   const [params,setParams]=useSearchParams();
   const navigate=useNavigate();
   const queryClient=useQueryClient();
-  const openPage=(route:Record<string,string>)=>navigate("/team/"+workspace.slug+"?"+new URLSearchParams(route));
+  const openPage=(route:Record<string,string>)=>{
+    const path="/team/"+workspace.slug+"?"+new URLSearchParams(route);
+    rememberTeamRoute(path);
+    navigate(path);
+  };
   const [allRecent,setAllRecent]=useState(false),[allPins,setAllPins]=useState(false);
+  const [showRelated,setShowRelated]=useState(false);
   const [closed,setClosed]=useState<Record<string,boolean>>({});
   const [more,setMore]=useState<Record<string,boolean>>({});
   const [rename,setRename]=useState<Item|null>(null);
@@ -73,7 +85,7 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
   const recent=(items.data||[]).filter(i=>i.kind!=="issue");
   const groups=new Map<string,Item[]>();
   for(const row of items.data||[]){
-    if(!row.related) continue;
+    if(!row.related || row.kind!=="issue") continue;
     const key=row.project_id||"";
     if(!groups.has(key)) groups.set(key,[]);
     groups.get(key)!.push(row);
@@ -100,12 +112,27 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
     const label=item.title+(item.unread?"，"+item.unread+" 条未读":"")+(item.pinned?"，已置顶":"");
     const allowMenu=options?.allowMenu!==false && item.kind!=="issue";
     const busy=pinAction.isPending||renameAction.isPending||archiveAction.isPending;
+    const kindLabel=item.kind==="room"?"群聊":item.kind==="work"?"团队助手":item.kind==="agent"?"智能体":"";
     return <div key={item.kind+item.id} className={"mw-nav-item"+(item.pinned?" is-pinned":"")}>
-      <button type="button" className="mw-nav-row" title={label} aria-label={label}
+      <button type="button" className="mw-nav-row" data-kind={item.kind} title={label}
+        aria-label={kindLabel?label+"，"+kindLabel:label}
         aria-current={active(item)?"page":undefined} onClick={()=>open(item)}>
-        {item.kind==="issue"?statusIcon(item.status):item.pinned?<Pin size={14}/>:<MessageSquare size={14}/>}
-        <span>{item.title}</span>{item.tag&&<em>{item.tag}</em>}
-        {item.unread>0&&<b>{item.unread>99?"99+":item.unread}</b>}
+        {kindLabel ? <span className="mw-nav-session">
+          <span className="mw-nav-session-title">
+            {item.pinned && <Pin size={11} className="mw-nav-session-pin"/>}
+            {item.kind==="work"?<Sparkles size={13}/>:<MessageSquare size={13}/>}
+            <span>{item.title}</span>
+            {item.unread>0&&<b>{item.unread>99?"99+":item.unread}</b>}
+          </span>
+          <span className="mw-nav-session-meta">
+            <em className="mw-nav-session-kind">{kindLabel}</em>
+            {item.tag&&item.tag!==kindLabel&&item.tag!=="Work"&&<em>{item.tag}</em>}
+          </span>
+        </span> : <>
+          {statusIcon(item.status)}
+          <span>{item.title}</span>{item.tag&&<em>{item.tag}</em>}
+          {item.unread>0&&<b>{item.unread>99?"99+":item.unread}</b>}
+        </>}
       </button>
       {allowMenu&&<DropdownMenu>
         <DropdownMenuTrigger render={<button type="button" className="mw-nav-row-menu" aria-label={item.title+" 会话操作"}/>}>
@@ -127,26 +154,35 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
   }
   const actionError=pinAction.error||renameAction.error||archiveAction.error;
   return <>
-    <nav aria-label="空间导航" className="mw-space-links">
-      {[{id:"settings",label:"协作空间",Icon:Users},{id:"agents",label:"智能体",Icon:Bot},{id:"squads",label:"智能体小队",Icon:Network},{id:"auto-tasks",label:"自动任务",Icon:Workflow}]
-        .filter(item=>show(item.id)).map(({id,label,Icon})=><button key={id} aria-current={view===id?"page":undefined}
-        onClick={()=>openPage({view:id})}><Icon size={16}/><span>{label}</span></button>)}
+    <nav aria-label="空间导航" className="mw-space-links" data-guide-target="nav-space-links">
+      {([{id:"settings",label:"协作空间",Icon:Users,count:undefined},{id:"agents",label:"智能体",Icon:Bot,count:counts.agents},{id:"squads",label:"智能体小队",Icon:Network,count:counts.squads}])
+        .filter(item=>show(item.id)).map(({id,label,Icon,count})=><button key={id} aria-current={view===id?"page":undefined}
+        data-guide-target={"nav-"+id}
+        onClick={()=>openPage({view:id})}><Icon size={16}/><span>{label}</span>{count!==undefined&&<small>{count}</small>}</button>)}
     </nav>
     <div className="wb-sidebar-scroll mw-sidebar-regions">
-      <section aria-label="最近会话">
-        <header><span>最近会话</span></header>
+      <section aria-label="看板视图" data-guide-target="nav-boards"><header><span>看板视图</span>{showTasks&&<button aria-label="浏览全部视图" title="浏览全部视图" onClick={()=>openPage({view:"tasks",directory:"1"})}><List size={14}/></button>}</header>
+        {showTasks&&<button className="mw-nav-row" data-guide-target="nav-tasks" aria-current={view==="tasks"&&!params.has("scope")&&!params.has("directory")?"page":undefined} onClick={()=>openPage({view:"tasks"})}><LayoutGrid size={15}/><span>全部任务</span></button>}
+        <button className="mw-nav-row" data-guide-target="nav-projects" aria-current={view==="projects" || (!!issueId && params.has("project"))?"page":undefined} onClick={()=>openPage({view:"projects"})}><Folder size={15}/><span>全部项目</span></button>
+        {(allPins?pins:pins.slice(0,3)).map(p=><button className="mw-nav-row" key={p.id} aria-current={params.get("pin")===p.id?"page":undefined} onClick={()=>openPage({view:"workbench",pin:p.id})}><PanelsTopLeft size={15}/><span>{p.name}</span></button>)}
+        {pins.length>3&&<button className="mw-nav-more" onClick={()=>setAllPins(!allPins)}>{allPins?"收起":"显示更多（"+(pins.length-3)+"）"}</button>}
+      </section>
+      <section aria-label="最近会话" data-guide-target="nav-recents">
+        <header><span>最近会话</span>
+          {(show("auto-tasks") || groups.size>0) && <DropdownMenu>
+            <DropdownMenuTrigger nativeButton={false} render={<button type="button" className="mw-room-browser" aria-label="更多侧栏入口"><MoreHorizontal size={16}/></button>}/>
+            <DropdownMenuContent align="end">
+              {groups.size>0 && <DropdownMenuItem onClick={()=>setShowRelated(value=>!value)}>{showRelated ? "隐藏与我有关的任务" : "显示与我有关的任务"}</DropdownMenuItem>}
+              {show("auto-tasks") && <DropdownMenuItem data-guide-target="nav-auto-tasks" onClick={()=>openPage({view:"auto-tasks"})}><Workflow size={15}/>自动任务</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>}
+        </header>
         {visible(recent,5,allRecent).map(item=>row(item,{allowMenu:true}))}
         {recent.length>5&&<button className="mw-nav-more" onClick={()=>setAllRecent(!allRecent)}>{allRecent?"收起":"查看全部会话"}<ChevronDown size={12}/></button>}
         {items.data&&!recent.length&&<p>没有匹配的会话</p>}
         <Failure error={items.error||actionError} retry={()=>{pinAction.reset();renameAction.reset();archiveAction.reset();void items.refetch();}}/>
       </section>
-      <section aria-label="看板视图"><header><span>看板视图</span>{showTasks&&<button aria-label="浏览全部视图" title="浏览全部视图" onClick={()=>openPage({view:"tasks",directory:"1"})}><List size={14}/></button>}</header>
-        {showTasks&&<button className="mw-nav-row" aria-current={view==="tasks"&&!params.has("scope")&&!params.has("directory")?"page":undefined} onClick={()=>openPage({view:"tasks"})}><LayoutGrid size={15}/><span>全部任务</span></button>}
-        <button className="mw-nav-row" aria-current={view==="projects" || (!!issueId && params.has("project"))?"page":undefined} onClick={()=>openPage({view:"projects"})}><Folder size={15}/><span>全部项目</span></button>
-        {(allPins?pins:pins.slice(0,3)).map(p=><button className="mw-nav-row" key={p.id} aria-current={params.get("pin")===p.id?"page":undefined} onClick={()=>openPage({view:"workbench",pin:p.id})}><PanelsTopLeft size={15}/><span>{p.name}</span></button>)}
-        {pins.length>3&&<button className="mw-nav-more" onClick={()=>setAllPins(!allPins)}>{allPins?"收起":"显示更多（"+(pins.length-3)+"）"}</button>}
-      </section>
-      <section aria-label="与我有关"><header>与我有关</header>
+      {showRelated && groups.size>0 && <section aria-label="与我有关"><header>与我有关</header>
         {[...groups.entries()].map(([id,rows])=>{
           const title=rows[0].project_title||"未关联项目", unread=rows.reduce((sum,i)=>sum+i.unread,0);
           const sorted=[...rows].sort((a,b)=>Number(a.kind==="issue")-Number(b.kind==="issue"));
@@ -159,8 +195,7 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
             </div>}
           </div>;
         })}
-        {items.data&&!groups.size&&<p>与你有关的会话会按项目收纳在这里</p>}
-      </section>
+      </section>}
     </div>
     {rename&&<Modal title="重命名会话" onClose={()=>!renameAction.isPending&&setRename(null)}>
       <p>为「{rename.title}」设置新的显示名称。</p>

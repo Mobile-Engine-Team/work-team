@@ -3,6 +3,7 @@ import type { TeamDraft } from "./draft";
 import { teamApi, text, useTeamQuery } from "./client";
 import { Field, Input, Textarea, Picker, SearchPicker, Failure } from "./ui";
 import { UploadFiles } from "./task-files";
+import { TaskBlockReasonField } from "./task-block-reason";
 import { Plus } from "lucide-react";
 
 type Option = { value: string; label: string; disabled?: boolean };
@@ -34,6 +35,7 @@ export function TaskFields({
   draft,
   update,
   owners,
+  executors,
   statuses,
   project,
   compact = false,
@@ -42,27 +44,49 @@ export function TaskFields({
 }: {
   draft: TeamDraft;
   update: (patch: Partial<TeamDraft>) => void;
+  /** Human-only options for 负责人. */
   owners: Option[];
+  /** Member / agent / squad options for 执行人. */
+  executors?: Option[];
   statuses: Option[];
   project?: Pick<Project, "id" | "title">;
   compact?: boolean;
   onUploading: (value: boolean) => void;
   onUploadFailure: (value: boolean) => void;
 }) {
+  const ownerValue = draft.owner.startsWith("member:") ? draft.owner : (owners[0]?.value || "none");
   const owner = compact ? (
     <SearchPicker
       label="任务负责人"
-      searchLabel="搜索负责人"
-      value={draft.owner}
+      searchLabel="搜索负责人（仅成员）"
+      value={ownerValue}
       options={owners}
       onChange={(owner) => update({ owner })}
     />
   ) : (
     <Picker
-      label={text("owner")}
-      value={draft.owner}
+      label="负责人"
+      value={ownerValue}
       options={owners}
       onChange={(owner) => update({ owner })}
+    />
+  );
+  const executorList = [{ value: "same-owner", label: "同负责人", disabled: !owners.some(option => option.value === ownerValue) }, ...(executors || owners)];
+  const selectExecutor = (executor: string) => update({ executor: executor === "same-owner" ? ownerValue : executor });
+  const executor = compact ? (
+    <SearchPicker
+      label="任务执行者"
+      searchLabel="搜索执行者"
+      value={draft.executor}
+      options={executorList}
+      onChange={selectExecutor}
+    />
+  ) : (
+    <Picker
+      label="执行者"
+      value={draft.executor}
+      options={executorList}
+      onChange={selectExecutor}
     />
   );
   const status = <Picker
@@ -83,6 +107,9 @@ export function TaskFields({
     ]}
     onChange={(priority) => update({ priority: priority as TeamDraft["priority"] })}
   />;
+  const blockReason = draft.status === "blocked" && statuses.some(option => option.value === "blocked") && (
+    <TaskBlockReasonField value={draft.blockReason} onChange={blockReason => update({ blockReason })}/>
+  );
   const projectPicker = project ? <Input readOnly aria-label={text("taskProject")} value={project.title} /> : (
     <TaskProjectPicker label={compact ? "任务项目" : undefined} value={draft.projectID} onChange={(projectID) => update({ projectID })} />
   );
@@ -109,16 +136,21 @@ export function TaskFields({
   return <>
     {compact ? <>
       <div className="team-task-main-fields">{title}{description}</div>
-      <div className="team-task-property-strip">{status}{priority}{owner}{projectPicker}{more}</div>
+      <div className="team-task-property-strip">{status}{priority}{owner}{executor}{projectPicker}{more}</div>
+      {blockReason}
     </> : <>
       <Field label={text("taskTitle")}>{title}</Field>
       <Field label={text("requirements")}>{description}</Field>
       <div className="team-two-fields">
-        <Field label={text("owner")}>{owner}</Field>
-        <Field label={text("state")}>{status}</Field>
+        <Field label="负责人">{owner}</Field>
+        <Field label="执行者">{executor}</Field>
       </div>
       <div className="team-two-fields">
+        <Field label={text("state")}>{status}</Field>
         <Field label="优先级">{priority}</Field>
+      </div>
+      {blockReason}
+      <div className="team-two-fields">
         <Field label={text("taskProject")}>{projectPicker}</Field>
       </div>
       {more}

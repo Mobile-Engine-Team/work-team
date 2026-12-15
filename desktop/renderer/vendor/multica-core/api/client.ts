@@ -1868,6 +1868,16 @@ export class ApiClient {
     return this.fetch(`/api/agents?${search}`);
   }
 
+  async listPrivateIssueAgentIdentities(workspaceId: string): Promise<{
+    id: string;
+    name: string;
+    avatar_url: string | null;
+    owner_id: string;
+  }[]> {
+    const search = new URLSearchParams({ workspace_id: workspaceId, view: "issue-identities" });
+    return this.fetch(`/api/agents?${search}`);
+  }
+
   async getAgent(id: string): Promise<Agent> {
     return this.fetch(`/api/agents/${id}`);
   }
@@ -3627,6 +3637,7 @@ export class ApiClient {
   async importSkillArchive(
     file: File,
     onConflict?: "fail" | "overwrite" | "rename" | "skip",
+    workspaceSlug?: string,
   ): Promise<Skill> {
     const formData = new FormData();
     formData.append("file", file, file.name || "skill.zip");
@@ -3636,6 +3647,7 @@ export class ApiClient {
     try {
       res = await this.fetchRaw("/api/skills/import", {
         method: "POST",
+        headers: workspaceHeader(workspaceSlug),
         body: formData,
       });
     } catch (err) {
@@ -3721,7 +3733,7 @@ export class ApiClient {
   // File Upload & Attachments
   async uploadFile(
     file: File,
-    opts?: { issueId?: string; commentId?: string; chatSessionId?: string },
+    opts?: { issueId?: string; commentId?: string; chatSessionId?: string; workspaceId?: string },
     // Optional abort signal so a module-level upload coordinator (MUL-5181)
     // can cancel an in-flight upload on logout. When aborted, `fetch` rejects
     // with an AbortError, which the coordinator distinguishes from a real
@@ -3739,9 +3751,14 @@ export class ApiClient {
     this.logger.info("→ POST /api/upload-file", { rid });
 
     const credentialUsed = this.getToken();
+    const headers = this.authHeaders();
+    if (opts?.workspaceId) {
+      delete headers["X-Workspace-Slug"];
+      headers["X-Workspace-ID"] = opts.workspaceId;
+    }
     const res = await (this.options.fetchTransport ?? fetch)(`${this.baseUrl}/api/upload-file`, {
       method: "POST",
-      headers: this.authHeaders(),
+      headers,
       body: formData,
       credentials: "include",
       signal,
@@ -4211,7 +4228,7 @@ export class ApiClient {
     const raw=await this.fetch<unknown>(`/api/projects/${id}/topics/${topic}/followups`);
     return parseWithFallback<{items:import("../types/project-blueprint").TopicFollowup[]}>(raw,z.object({items:z.array(topicFollowupSchema)}),{items:[]},{endpoint:"topic/followups"});
   }
-  async createTopicFollowup(id:string,topic:string,input:{request_id:string;revision:number;kind:string;issue_id?:string;title?:string;description?:string;status?:string;assignee_type?:string;assignee_id?:string;due_date?:string;attachment_ids?:string[]}) {
+  async createTopicFollowup(id:string,topic:string,input:{request_id:string;revision:number;kind:string;issue_id?:string;title?:string;description?:string;status?:string;block_reason?:string;assignee_type?:string;assignee_id?:string;due_date?:string;attachment_ids?:string[]}) {
     return this.fetch(`/api/projects/${id}/topics/${topic}/followups`,{method:"POST",body:JSON.stringify(input)});
   }
   async previewProjectPlanning(id:string,input:PlanningOptions) {
@@ -4240,7 +4257,7 @@ export class ApiClient {
   }
   async getProjectStartState(id: string) {
     const raw = await this.fetch<unknown>(`/api/projects/${id}/start-tasks`);
-    return parseWithFallback<{ version: number; items: import("../types/project-blueprint").ProjectStartItem[] }>(raw, z.object({ version: z.number(), items: z.array(projectStartItemSchema) }), { version: 0, items: [] }, { endpoint: "project/start-state" });
+    return parseWithFallback<{ version: number; automatic: boolean; items: import("../types/project-blueprint").ProjectStartItem[] }>(raw, z.object({ version: z.number(), automatic: z.boolean().default(false), items: z.array(projectStartItemSchema) }), { version: 0, automatic: false, items: [] }, { endpoint: "project/start-state" });
   }
   async startProjectTasks(id: string, version: number, request_id: string, items: import("../types/project-blueprint").ProjectStartItem[]) {
     const raw = await this.fetch<unknown>(`/api/projects/${id}/start-tasks`, { method: "POST", body: JSON.stringify({ version, request_id, items }) });
@@ -4879,7 +4896,7 @@ export class ApiClient {
     }) as Squad;
   }
 
-  async createSquad(data: { name: string; description?: string; leader_id: string; avatar_url?: string }): Promise<Squad> {
+  async createSquad(data: { name: string; description?: string; instructions?: string; leader_id: string; avatar_url?: string }): Promise<Squad> {
     const raw = await this.fetch<unknown>("/api/squads", { method: "POST", body: JSON.stringify(data) });
     return parseWithFallback(raw, SquadSchema, EMPTY_SQUAD, {
       endpoint: "POST /api/squads",

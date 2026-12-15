@@ -143,12 +143,12 @@ def prepare_checkout():
     sp.run([ROOT/'scripts/prepare-multica.sh'],env=env,check=True)
     print('部署就绪。运行 scripts/deploy desktop 打开桌面端，或 scripts/deploy open 打开浏览器。')
 
-# Desktop/product Host always collaborates against this fixed remote API.
-# Isolated test lab may still opt into the local API by leaving WORKBENCH_REMOTE_API unset.
-FIXED_REMOTE_API = 'https://api.multica.xymtop.com'
+# Desktop/product Host defaults to the local Docker API.
+# Override with WORKBENCH_REMOTE_API when pointing at another server.
+FIXED_REMOTE_API = 'http://127.0.0.1:8080'
 
 def remote_api():
-    """Collaboration API root. Production defaults to FIXED_REMOTE_API."""
+    """Collaboration API root. Defaults to FIXED_REMOTE_API (local Docker)."""
     if os.environ.get('WORKBENCH_TEST_LAB') == '1' and 'WORKBENCH_REMOTE_API' not in os.environ:
         return ''
     value = os.environ.get('WORKBENCH_REMOTE_API', FIXED_REMOTE_API).strip().rstrip('/')
@@ -255,9 +255,14 @@ def start_api(fixture=False):
         raise SystemExit('Run scripts/local prepare first')
     start_db()
     env = settings() | model_settings(fixture) | {'WORKBENCH_WORK_MC_PATH': '' if fixture else mobile_coder_path()}
+    if os.environ.get('WORKBENCH_TEST_LAB') == '1':
+        for key in ('MULTICA_PLUGIN_DEV_ORIGINS', 'MULTICA_PLUGIN_DEV_CA', 'WORKBENCH_ONLINE'):
+            if key in os.environ:
+                env[key] = os.environ[key]
     # Built-in Work defaults to the signed-in user's Mobile Coder model.
     # Replay / fixture keeps the isolated private model slot.
-    if fixture:
+    if fixture or (os.environ.get('WORKBENCH_TEST_LAB') == '1' and
+                   os.environ.get('WORKBENCH_WORK_USE_PRIVATE_MODEL') == '1'):
         env['WORKBENCH_WORK_USE_PRIVATE_MODEL'] = '1'
     run([TOOLS / 'bin/migrate', 'up'], 'migrate', env, TOOLS)
     launch([TOOLS / 'bin/api'], 'api', env, STATE)

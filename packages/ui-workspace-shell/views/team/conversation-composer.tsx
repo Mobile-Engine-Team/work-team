@@ -24,5 +24,11 @@ export function ConversationTools({className, ...props}: ComponentPropsWithoutRe
 }
 
 export function HomeComposerBody({home, children}: {home: boolean; children: ReactNode}) {
-  return home ? <div className="wb-home-composer-inner">{children}</div> : <>{children}</>;
+  return home ? (
+    <div className="wb-home-composer-inner" data-guide-target="composer">
+      {children}
+    </div>
+  ) : (
+    <>{children}</>
+  );
 }

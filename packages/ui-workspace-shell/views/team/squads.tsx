@@ -1,4 +1,5 @@
 import { AssignedWork } from "./assigned-work";
+import { SidePanel } from "./work-tools";
 import { Directory } from "./directory";
 import { IDSchema, request } from "../workbench/api";
 import { useRef, useState, type ReactNode } from "react";
@@ -19,8 +20,10 @@ import {
   Copy,
   Bot,
   Search,
+  Sparkles,
 } from "lucide-react";
 import type { Squad, SquadMember } from "@multica/core/types";
+import { ApiError } from "@multica/core/api";
 import { teamApi, text, useTeam, useTeamQuery, useTeamAction } from "./client";
 import { useTeamPeople } from "./tasks";
 import { RoomTaskComposer } from "./room-task";
@@ -41,11 +44,15 @@ export function SquadsPage() {
   const [params, setParams] = useSearchParams();
   const selected = params.get("squad");
   const people = useTeamPeople();
-  const { user } = useTeam();
+  const { user, workspace } = useTeam();
   const [scope, setScope] = useState("全部小队");
-  const [create, setCreate] = useState(false);
-  const open = (id?: string) =>
+  const [create, setCreate] = useState<{instructions?:string}>();
+  const [assistant, setAssistant] = useState(false);
+  const manage = people.role === "owner" || people.role === "admin";
+  const open = (id?: string) => {
+    setAssistant(false);
     setParams({ view: "squads", ...(id ? { squad: id } : {}) });
+  };
   const squads = (people.squads.data || []).filter((s) => !s.archived_at);
   return (
     <>
@@ -69,7 +76,8 @@ export function SquadsPage() {
             scope={scope}
             onScope={setScope}
             onOpen={open}
-            onCreate={() => setCreate(true)}
+            onCreate={manage ? ()=>setCreate({}) : undefined}
+            onAssist={manage ? ()=>setAssistant(true) : undefined}
             items={squads.map((s) => ({
               id: s.id,
               name: s.name,
@@ -85,12 +93,17 @@ export function SquadsPage() {
           />
         </>
       )}
+      {!selected && assistant && manage && <SidePanel
+        ws={workspace.id} kind="squad-directory" id={workspace.id} context={{title:"智能体小队配置"}}
+        close={()=>setAssistant(false)}
+        configDraft={instructions=>{setAssistant(false);setCreate({instructions});}}/>}
       {create && (
         <SquadEditor
           people={people}
-          onClose={() => setCreate(false)}
+          initialInstructions={create.instructions}
+          onClose={() => setCreate(undefined)}
           onSaved={(s) => {
-            setCreate(false);
+            setCreate(undefined);
             open(s.id);
           }}
         />
@@ -173,15 +186,17 @@ function toggleChoice(previous: ReadonlySet<string>, key: string, checked: boole
   return next;
 }
 
-function SquadEditor({ squad, members = [], people, onClose, onSaved }: {
+function SquadEditor({ squad, members = [], people, initialInstructions, onClose, onSaved }: {
   squad?: Squad;
   members?: SquadMember[];
   people: People;
+  initialInstructions?: string;
   onClose: () => void;
   onSaved: (s: Squad) => void;
 }) {
   const [name, setName] = useState(squad?.name || "");
   const [description, setDescription] = useState(squad?.description || "");
+  const [instructions, setInstructions] = useState(initialInstructions ?? "");
   const [leader, setLeader] = useState(squad?.leader_id || "");
   const [color, setColor] = useState<number | undefined>(squad?.avatar_url ? undefined : 0);
   const [search, setSearch] = useState("");
@@ -199,7 +214,7 @@ function SquadEditor({ squad, members = [], people, onClose, onSaved }: {
     if (!result || squad) {
       result = squad
         ? await teamApi.updateSquad(squad.id, { ...fields, leader_id: leader === squad.leader_id ? undefined : leader })
-        : await teamApi.createSquad(fields);
+        : await teamApi.createSquad({...fields,...(instructions.trim() ? {instructions:instructions.trim()} : {})});
       setPersisted(result);
     }
     if (options.some((o) => initial.has(memberKey(o)) !== selected.has(memberKey(o)))) {
@@ -228,6 +243,8 @@ function SquadEditor({ squad, members = [], people, onClose, onSaved }: {
       <Field label="小队名称"><Input aria-label="小队名称" autoFocus required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} placeholder="为协作者取一个名字"/></Field>
       <Field label="描述"><Textarea rows={3} maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="描述职责与工作目标"/></Field>
       <div className="mw-agent-description-count">{description.length} / 255</div>
+      {initialInstructions !== undefined && <Field label="指令"><Textarea rows={6} value={instructions}
+        onChange={event=>setInstructions(event.target.value)}/></Field>}
       <Field label="队长智能体"><select aria-label="队长智能体" value={leader} required onChange={(e) => setLeader(e.target.value)}>
         <option value="">选择队长</option>
         {squad && !leaders.some((a) => a.id === squad.leader_id) && <option value={squad.leader_id}>{people.name(squad.leader_id)}</option>}
@@ -264,7 +281,8 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const [hideProperties, setHideProperties] = useState(false);
   const clipboard = useTeamAction((value: string) => navigator.clipboard.writeText(value));
   const leaderUpdate = useTeamAction((leader_id: string) => teamApi.updateSquad(id, { leader_id }));
-  const [editInstructions, setEditInstructions] = useState(false);
+  const [editInstructions, setEditInstructions] = useState<{draft?:string}>();
+  const [assistant, setAssistant] = useState(false);
   const [archive, setArchive] = useState(false);
   const [memberEditor, setMemberEditor] = useState<SquadMember | "new" | null>(
     null,
@@ -283,9 +301,7 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const canManage =
     !!s &&
     !s.archived_at &&
-    (people.role === "owner" ||
-      people.role === "admin" ||
-      s.creator_id === user.id);
+    (people.role === "owner" || people.role === "admin");
   const [assign, setAssign] = useState(false);
   const assignWork = () => setAssign(true);
   const memberRoster = members.data ?? [];
@@ -305,14 +321,18 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
         {s && <div className="team-actions">
           {!s.archived_at && <Action size="sm" aria-label="用小队开聊" disabled={openRoom.isPending} onClick={() => openRoom.mutate()}><MessageCircle size={15}/>对话</Action>}
-          {canManage && <button type="button" className="team-squad-icon" aria-label="编辑小队" title="设置" disabled={!members.data} onClick={() => setEdit(true)}><SlidersHorizontal size={16}/></button>}
+          {canManage && <Action size="sm" onClick={()=>setAssistant(true)}><Sparkles size={15}/>AI 辅助完善配置</Action>}
+          {canManage && <Action size="sm" aria-label="编辑小队" title="编辑小队" disabled={!members.data} onClick={() => setEdit(true)}><SlidersHorizontal size={15}/>编辑小队</Action>}
           {!s.archived_at && <Action size="sm" primary onClick={assignWork}><Plus size={16}/>分配工作</Action>}
           <DropdownMenu>
             <DropdownMenuTrigger render={<button type="button" className="team-squad-icon" aria-label="更多操作"/>}><MoreHorizontal size={17}/></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => clipboard.mutate(location.href)}><Link2 size={15}/>复制链接</DropdownMenuItem>
               <DropdownMenuItem onClick={() => clipboard.mutate(s.id)}><Copy size={15}/>复制 ID</DropdownMenuItem>
-              {canManage && <DropdownMenuItem onClick={() => setArchive(true)}><Archive size={15}/>归档小队</DropdownMenuItem>}
+              {canManage && <DropdownMenuItem onClick={() => {
+                action.reset();
+                setArchive(true);
+              }}><Archive size={15}/>归档小队</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
           <button type="button" className="team-squad-icon" aria-label={hideProperties ? "显示属性" : "收起属性"} aria-pressed={!hideProperties} onClick={() => setHideProperties((v) => !v)}><PanelRight size={16}/></button>
@@ -372,7 +392,7 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
             </section>
             <section className="team-squad-section">
               <div className="team-squad-section-title"><h2>指引</h2>
-                {canManage && <Action size="sm" aria-label="编辑小队指引" onClick={() => setEditInstructions(true)}><Pencil size={15}/>编辑</Action>}
+                {canManage && <Action size="sm" aria-label="编辑小队指引" onClick={() => setEditInstructions({})}><Pencil size={15}/>编辑</Action>}
               </div>
               <p className="team-squad-guide">{s.instructions || text("squadInstructionsHint")}</p>
             </section>
@@ -398,7 +418,11 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
           {assign && <RoomTaskComposer initialOwner={"squad:" + id} onClose={() => setAssign(false)} onCreated={(_id, keepOpen) => { if (!keepOpen) setAssign(false); }}/>}
           {edit === true && <SquadEditor squad={s} members={members.data} people={people} onClose={() => setEdit(false)} onSaved={() => setEdit(false)}/>}
         {typeof edit === "string" && <SquadIdentityEditor squad={s} field={edit} onClose={() => setEdit(false)}/>}
-          {editInstructions && <SquadInstructions squad={s} onClose={() => setEditInstructions(false)}/>}
+          {canManage && assistant && <SidePanel
+            ws={workspace.id} kind="squad-config" id={s.id} context={{title:s.name}}
+            close={()=>setAssistant(false)}
+            configDraft={draft=>{setAssistant(false);setEditInstructions({draft});}}/>}
+          {editInstructions && <SquadInstructions squad={s} draft={editInstructions.draft} onClose={() => setEditInstructions(undefined)}/>}
           {memberEditor === "new" && <AddMembers squad={s} members={members.data || []} people={people} onClose={() => setMemberEditor(null)}/>}
           {memberEditor && memberEditor !== "new" && <MemberRoleEditor squad={s} member={memberEditor} onClose={() => setMemberEditor(null)}/>}
           {(archive || remove) && (
@@ -417,7 +441,11 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
                   <p>{text("confirmArchiveName").replace("{name}", s.name)}</p>
                   <p className="directory-archive-help">{text("archiveSquadHint")}</p>
                 </> : <p>{text("removeSquadMemberHint")} {remove ? people.name(remove.member_id) : ""}</p>}
-                <Failure error={action.error} />
+                <Failure error={action.error} message={
+                  archive && action.error instanceof ApiError && action.error.status === 409
+                    ? action.error.message
+                    : undefined
+                } />
               </div>
               <div className={archive ? "directory-archive-footer" : "team-modal-actions"}>
                 <Action
@@ -495,8 +523,8 @@ function MemberRoleEditor({ squad, member, onClose }: { squad: Squad; member: Sq
   </SquadForm>;
 }
 
-function SquadInstructions({ squad, onClose }: { squad: Squad; onClose: () => void }) {
-  const [instructions, setInstructions] = useState(squad.instructions ?? "");
+function SquadInstructions({ squad, draft, onClose }: { squad: Squad; draft?:string; onClose: () => void }) {
+  const [instructions, setInstructions] = useState(draft ?? squad.instructions ?? "");
   const save = useTeamAction(() => teamApi.updateSquad(squad.id, { instructions }));
   return <SquadForm title="编辑小队指引" submit="保存指令" pending={save.isPending} close={onClose}
     onSubmit={() => save.mutate(undefined, { onSuccess: onClose })}>

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, nativeImage, session, shell, Tray } from 'electron'
+import { app, nativeTheme, BrowserWindow, dialog, Menu, nativeImage, session, shell, Tray } from 'electron'
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -9,7 +9,19 @@ import { windowsHost } from './windows-host.mjs'
 import { promisify } from 'node:util'
 import { installMenu } from './menu.mjs'
 import { shouldKeepWindow } from './window-close.mjs'
+import { createPersonalWorkController } from './personal-work.mjs'
 
+// Personal MobileWork defaults to prod (same as historical `MOBILEWORK_ENV=prod pnpm
+// dev`). `open -a` does not inherit shell env, so pin the default here; explicit
+// MOBILEWORK_ENV=uat|prod|prd still wins when the process was launched with it.
+{
+  const raw = String(process.env.MOBILEWORK_ENV || '').trim().toLowerCase()
+  if (raw === 'uat' || raw === 'test') process.env.MOBILEWORK_ENV = 'uat'
+  else if (raw === 'prod' || raw === 'prd' || raw === 'production') process.env.MOBILEWORK_ENV = 'prod'
+  else process.env.MOBILEWORK_ENV = 'prod'
+}
+
+nativeTheme.themeSource = 'light'
 const exec = promisify(execFile)
 const profile = process.argv.includes('--workbench-profile=b') ? 'b' : 'a'
 const product = join(process.resourcesPath, 'product')
@@ -31,7 +43,7 @@ const runtime = checkout ? base : replay ? replayRoot || join(base, 'isolated-re
 const profileDir = join(runtime, profile)
 const data = join(profileDir, 'desktop')
 const serverFile = join(data, 'server.json')
-const FIXED_REMOTE_API = 'https://api.multica.xymtop.com'
+const FIXED_REMOTE_API = 'http://127.0.0.1:8080'
 const testLab = replay || Boolean(installation.testLab)
 const portOffset = installation.portOffset ?? Number(replayOffset || 0)
 const origin = 'http://127.0.0.1:' + ((testLab ? 19116 : 19016) + (profile === 'a' ? 0 : 1) + portOffset)
@@ -47,6 +59,7 @@ let ownedHost
 let loading = false
 let saveTimer
 const boundsFile = join(data, 'window-state.json')
+const personalWork = createPersonalWorkController({ getWindow: () => win, checkout })
 
 function reveal() {
   if (!win || win.isDestroyed()) return
@@ -56,7 +69,7 @@ function reveal() {
 }
 
 async function readRemoteApi() {
-  // Always use the fixed collaboration API outside isolated test/replay.
+  // Always use the fixed collaboration API outside isolated test/replay (local Docker by default).
   if (!(testLab || replay)) return FIXED_REMOTE_API
   try {
     const value = JSON.parse(await readFile(serverFile, 'utf8')).apiUrl
@@ -202,10 +215,42 @@ async function startDialogBroker() {
       let body = ''
       for await (const chunk of req) {
         body += chunk
-        if (body.length > 8192) throw Error()
+        if (body.length > 65536) throw Error()
       }
-      const { type, host, fingerprint } = JSON.parse(body)
+      const payload = JSON.parse(body)
+      const { type, host, fingerprint } = payload
       let value
+      if (type === 'personal-show') {
+        value = await personalWork.show({
+          checkout,
+          bounds: payload.bounds,
+          path: payload.path,
+          chrome: payload.chrome,
+          owner: payload.owner,
+        })
+        res.end(JSON.stringify(value))
+        return
+      }
+      if (type === 'personal-hide') {
+        value = personalWork.hide(payload.owner)
+        res.end(JSON.stringify(value))
+        return
+      }
+      if (type === 'personal-bounds') {
+        value = personalWork.bounds(payload.bounds, payload.owner)
+        res.end(JSON.stringify(value))
+        return
+      }
+      if (type === 'personal-openwork') {
+        value = await personalWork.openwork({ checkout })
+        res.end(JSON.stringify(value))
+        return
+      }
+      if (type === 'personal-diag') {
+        value = await personalWork.diag()
+        res.end(JSON.stringify(value))
+        return
+      }
       reveal()
       if (type === 'key' || type === 'model-auth') {
         const result = await dialog.showOpenDialog(win, type === 'key'
@@ -240,7 +285,7 @@ async function open() {
   } catch {}
   win = new BrowserWindow({ ...bounds, minWidth: 700, minHeight: 520, useContentSize: true,
     title: '团队工作台' + (profile === 'b' ? ' B' : ''), titleBarStyle: process.platform==='win32'?'default':'hidden', show: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
+    webPreferences: { preload: join(app.getAppPath(), 'resources-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })
   win.on('page-title-updated', event => event.preventDefault())
   const persist = () => {
     if (quitting || win.isFullScreen() || win.isMaximized() || win.isMinimized()) return
@@ -289,7 +334,7 @@ else {
     if (argv.includes('--workbench-reload')) void connect()
   })
   app.on('activate',reveal)
-  app.on('before-quit',() => { quitting = true; broker?.close();void ownedHost?.stop() })
+  app.on('before-quit',() => { quitting = true; broker?.close();void ownedHost?.stop();void personalWork.dispose() })
   app.on('will-quit',() => { if (socketDir) void rm(socketDir,{recursive:true,force:true}) })
   app.on('window-all-closed',() => app.quit())
   app.whenReady().then(open).catch(() => {
