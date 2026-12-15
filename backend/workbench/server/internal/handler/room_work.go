@@ -139,11 +139,7 @@ func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room 
 			if recentErr != nil {
 				err = recentErr
 			} else {
-				seed := roomWorkSeed(roomID, prompt, recent)
-				if h.teamWorkWorkspace(run, m.WorkspaceID) {
-					seed = "当前群聊的可见记录：\n" + recent
-				}
-				answer, err = h.workText(session, ws, "你是群聊中的 Work。根据可见群聊记录与当前消息回答。人对人普通消息不会自动召唤你。", seed, prompt)
+				answer, err = h.workText(session, ws, "你是群聊中的 Work。根据可见群聊记录与当前消息回答。人对人普通消息不会自动召唤你。", "当前群聊的可见记录：\n"+recent, prompt)
 			}
 		}
 	} else {

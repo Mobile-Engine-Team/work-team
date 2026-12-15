@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Building2, Check, Cloud, Globe2, Lock, Plug, Search, ShieldCheck, Sparkles, Upload, Plus, Users, Zap } from "lucide-react";
-import { teamApi, useTeam, useTeamAction, useTeamQuery } from "../team/client";
+import type { User, Workspace } from "@multica/core/types";
+import { teamApi, useTeamAction } from "../team/client";
 import { Failure } from "../team/ui";
 import { LibrarySkillsPage } from "./pages/skills";
 import { LibraryToolsPage } from "./pages/tools";
@@ -11,7 +12,7 @@ import { TeamToolAccess } from "./team-tool-access";
 import "./library.css";
 
 const scopes = [
-  ["market", "平台预置市场", "官方与企业精选技能及工具模板 · 可添加到团队或个人", Globe2],
+  ["market", "平台预置市场", "官方与企业精选技能及工具模板 · 可添加到能力库", Globe2],
   ["team", "当前团队能力库", "团队共享 · 管理员配置共享账号与可用成员", Building2],
   ["personal", "个人能力库", "在「个人办公」中使用 · 与团队空间互不混用", Lock],
 ] as const;
@@ -24,13 +25,12 @@ const mcpAvailability = {
   disabled: "已停用",
 } as const;
 
-export function LibraryPage() {
+export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: User }) {
   const [params,setParams] = useSearchParams();
   const navigate = useNavigate();
-  const { workspace,user } = useTeam();
   const section = resolveLibrarySection(params.get("section"));
   const current = params.get("scope");
-  const scope = current==="market" || current==="personal" || workspace.kind==="personal" ? (current==="market" ? "market" : "personal") : "team";
+  const scope = current==="market" ? "market" : current==="personal" || !workspace ? "personal" : "team";
   const teams = useQuery({queryKey:["team","workspaces"],queryFn:()=>teamApi.listWorkspaces()});
   const [newTool,setNewTool] = useState(false);
   const [editTool,setEditTool] = useState<string>();
@@ -41,11 +41,11 @@ export function LibraryPage() {
   const [writeTools,setWriteTools] = useState<{name:string; destinationField:string; bodyField:string}[]>([]);
   const [serviceAccount,setServiceAccount] = useState("");
   const [search,setSearch] = useState("");
-  const members = useTeamQuery(["members"],()=>teamApi.listMembers(workspace.id),workspace.kind!=="personal" && scope!=="personal");
+  const members = useQuery({queryKey:["team",workspace?.id,"members"],queryFn:()=>teamApi.listMembers(workspace!.id),enabled:!!workspace && scope!=="personal"});
   const self = members.data?.find(member=>member.user_id===user.id);
   const canManage = self?.role==="owner" || self?.role==="admin";
-  const skills = useTeamQuery(["library","skills"],()=>teamApi.listSkills(),scope==="team");
-  const agents = useTeamQuery(["agents"],()=>teamApi.listAgents({workspace_id:workspace.id}),scope==="team" && section==="skills");
+  const skills = useQuery({queryKey:["team",workspace?.id,"library","skills"],queryFn:()=>teamApi.listSkills(),enabled:scope==="team"});
+  const agents = useQuery({queryKey:["team",workspace?.id,"agents"],queryFn:()=>teamApi.listAgents({workspace_id:workspace!.id}),enabled:scope==="team" && section==="skills"});
   const agentsBySkill = new Map<string, {id:string; name:string}[]>();
   for (const agent of agents.data || []) {
     if (agent.archived_at) continue;
@@ -56,13 +56,13 @@ export function LibraryPage() {
       agentsBySkill.set(skill.id,mounts);
     }
   }
-  const tools = useTeamQuery(["library","mcp"],()=>teamApi.listWorkspaceMcpServers(workspace.id),scope==="team");
+  const tools = useQuery({queryKey:["team",workspace?.id,"library","mcp"],queryFn:()=>teamApi.listWorkspaceMcpServers(workspace!.id),enabled:scope==="team"});
   const needle = search.trim().toLowerCase();
   const visibleTools = tools.data?.filter(tool=>tool.name.toLowerCase().includes(needle));
   const visibleSkills = skills.data?.filter(skill=>[skill.name,skill.description].some(text=>text?.toLowerCase().includes(needle)));
-  const importSkill = useTeamAction((file:File)=>teamApi.importSkillArchive(file,"fail",workspace.slug));
+  const importSkill = useTeamAction((file:File)=>teamApi.importSkillArchive(file,"fail",workspace!.slug));
   const installMarketSkill = useTeamAction(async (load: () => Promise<File>) =>
-    teamApi.importSkillArchive(await load(), "fail", workspace.slug));
+    teamApi.importSkillArchive(await load(), "fail", workspace!.slug));
   const loadMarketTool = useTeamAction((load: () => Promise<{ name: string; url: string }>) => load());
   const resetConnection = () => {
     setToolName("");
@@ -75,6 +75,7 @@ export function LibraryPage() {
     setEditTool(undefined);
   };
   const saveConnection = useTeamAction(async ()=>{
+    if (!workspace) return;
     const names = [...new Set(readOnlyTools.split(/[,，\s]+/).filter(Boolean))];
     const config = {
       type:"http",
@@ -126,17 +127,16 @@ export function LibraryPage() {
       <h1>能力库</h1>
       <p>从平台预置市场按需添加技能与工具连接；团队共享工具的服务密钥由云端安全托管，个人工具授权仅在「个人办公」内使用。</p>
       <div className="v4-library-header-actions">
-        <div className="v4-library-team">
+        {workspace && <div className="v4-library-team">
           <label>当前查看团队库
-            <select value={workspace.kind==="personal" ? "" : workspace.slug} onChange={event=>{
+            <select value={workspace.slug} onChange={event=>{
               if (event.target.value) navigate(`/team/${event.target.value}?view=library&section=${section}&scope=team`);
             }}>
-              {workspace.kind==="personal" && <option value="">选择团队</option>}
-              {teams.data?.filter(team=>team.kind!=="personal").map(team=><option key={team.id} value={team.slug}>{team.name}</option>)}
+              {teams.data?.map(team=><option key={team.id} value={team.slug}>{team.name}</option>)}
             </select>
           </label>
           <span>{user.name}{self ? " · " + ({owner:"所有者",admin:"管理员",member:"成员"}[self.role] || "成员") : ""}{canManage && "（可维护团队库）"}</span>
-        </div>
+        </div>}
         {scope==="team" && canManage && <div className="v4-library-manage">
           {section==="tools" ? <button className="lib-primary" onClick={()=>{
             const open = !newTool || Boolean(editTool);
@@ -154,14 +154,14 @@ export function LibraryPage() {
     </header>
     <div className="v4-library-scopes" role="tablist" aria-label="能力库来源">
       {scopes.map(([id,label,hint,Icon])=><button key={id} role="tab" aria-selected={scope===id}
-        disabled={id==="team" && workspace.kind==="personal"}
-        onClick={()=>{setSearch("");set("scope",id)}}><Icon size={17}/><span><strong>{label}</strong><small>{id==="team" && workspace.kind!=="personal" ? workspace.name+" " : id==="personal" ? "仅 "+user.name+" " : ""}{hint}</small></span></button>)}
+        disabled={id==="team" && !workspace}
+        onClick={()=>{setSearch("");set("scope",id)}}><Icon size={17}/><span><strong>{label}</strong><small>{id==="team" && workspace ? workspace.name+" " : id==="personal" ? "仅 "+user.name+" " : ""}{hint}</small></span></button>)}
     </div>
     {scope==="team" && <div className="v4-library-team-note"><Cloud size={17}/><div>
-      <strong>{workspace.name} · 团队能力库</strong> — 由团队所有者或管理员统一维护；团队工具采用共享服务账号（不使用个人账号），<strong>服务密钥由云端安全托管 · 不保存到个人电脑</strong>，并可按工具设置可使用成员范围与对外发送审批人。
+      <strong>{workspace?.name} · 团队能力库</strong> — 由团队所有者或管理员统一维护；团队工具采用共享服务账号（不使用个人账号），<strong>服务密钥由云端安全托管 · 不保存到个人电脑</strong>，并可按工具设置可使用成员范围与对外发送审批人。
     </div></div>}
     {scope==="market" && <div className="v4-library-team-note"><Globe2 size={17}/><div>
-      <strong>平台预置市场</strong> — 提供官方与企业精选的标准技能包及工具连接模板（不包含任何账号密钥），可按需安装到{workspace.kind==="personal" ? "" : `「${workspace.name}」团队能力库或`}你的「个人能力库」。
+      <strong>平台预置市场</strong> — 提供官方与企业精选的标准技能包及工具连接模板（不包含任何账号密钥），可按需安装到{!workspace ? "" : `「${workspace.name}」团队能力库或`}你的「个人能力库」。
     </div></div>}
     {scope==="personal" && <div className="v4-library-team-note"><Lock size={17}/><div>
       <strong>{user.name} 的个人能力库</strong> — 你在「个人办公」中启用的技能与个人账号授权仅限本人使用，团队助手与其他成员均无法读取或调用。
@@ -208,7 +208,7 @@ export function LibraryPage() {
               setEditTool(tool.id);
               setNewTool(true);
             }}>替换连接配置</button>}</div>
-          {canManage && <TeamToolAccess key={workspace.id+":"+tool.id} toolId={tool.id}
+          {canManage && <TeamToolAccess key={workspace?.id+":"+tool.id} toolId={tool.id}
             members={(members.data || []).filter(member=>String(member.role)!=="guest")
               .map(member=>({id:member.user_id,name:member.name || member.email || member.user_id}))}/>}
           {tool.team_availability && <footer className="v4-library-item-footer">
@@ -225,7 +225,7 @@ export function LibraryPage() {
             {agentsBySkill.get(skill.id)?.map(agent=><span key={agent.id}>{agent.name}</span>)}
           </div>}
           <footer className="v4-library-item-footer">
-            <span><Users size={12}/>归属：{workspace.name} 团队共享</span>
+            <span><Users size={12}/>归属：{workspace?.name} 团队共享</span>
             <span className="v4-library-skill-installed"><Check size={12}/>团队已安装</span>
           </footer>
         </article>)}

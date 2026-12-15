@@ -3,15 +3,16 @@ package handler
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/remoteassistant"
+	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
 const teamDaemonDispatchUnavailable = "成员电脑尚未接入经过验证的系统级读取隔离，不能领取团队任务。请改用团队云端执行节点。"
 
-// Daemon registration and runtime metadata prove connectivity, not that the
-// executor isolates the machine owner's files. Until a trusted sandbox
-// integration can authorize a team claim, only personal work may leave via
-// daemon claim APIs. The server-owned team worker has a separate queue path.
-func (h *Handler) daemonDispatchAllowed(ctx context.Context, workspace pgtype.UUID) bool {
-	return !h.teamWorkWorkspace(ctx, workspace)
+func (h *Handler) daemonDispatchAllowed(ctx context.Context, runtime db.AgentRuntime) bool {
+	// Platform Work has its own queue consumer. A member's daemon registration
+	// proves connectivity only. A managed node must authenticate as itself.
+	node, ok := remoteWorkerFrom(ctx)
+	return ok && runtime.Provider == remoteassistant.Provider && !runtime.OwnerID.Valid &&
+		node.workspace == runtime.WorkspaceID && node.runtime == runtime.ID
 }

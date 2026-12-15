@@ -23,7 +23,7 @@ export const actionInboxKey = (userId:string, workspaceId:string, processed:bool
 
 export function useActionInbox(userId:string, teams:Workspace[], processed = false, refreshWhileOpen = false) {
   return useQueries({
-    queries: teams.filter(team => team.kind !== "personal").map(team => ({
+    queries: teams.map(team => ({
       queryKey: actionInboxKey(userId,team.id,processed),
       queryFn: () => request(team.id,`/inbox-actions?processed=${processed}`,schema),
       enabled: !!userId,

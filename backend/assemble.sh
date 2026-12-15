@@ -256,15 +256,8 @@ def brand_text(text: str) -> str:
         value = value.replace("multica CLI", "workteam CLI").replace("multica.exe", "workteam.exe")
         return value
 
-    def raw(match: re.Match[str]) -> str:
-        return rewrite(match.group(0))
-
-    def quoted(match: re.Match[str]) -> str:
-        return rewrite(match.group(0))
-
-    text = re.sub(r"`(?:\\.|[^`])*`", raw, text)
-    text = re.sub(r'"(?:\\.|[^"\\])*"', quoted, text)
-    return text
+    tokens = r'//[^\n]*|/\*[\s\S]*?\*/|`[^`]*`|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
+    return re.sub(tokens, lambda m: rewrite(m[0]) if m[0][0] in ('"', '`') else m[0], text)
 
 brand_files = [
     "internal/daemon/prompt.go",
@@ -342,3 +335,4 @@ python3 "$root/backend/workbench/install-team-mcp-gateway.py" "$target/server"
 python3 "$root/backend/workbench/install-member-machine-share.py" "$target/server"
 python3 "$root/backend/workbench/install-team-agent-runtime-binding.py" "$target/server"
 python3 "$root/backend/workbench/install-team-daemon-dispatch.py" "$target/server"
+python3 "$root/backend/workbench/install-remote-assistant.py" "$target/server"

@@ -827,6 +827,7 @@ export function WorkbenchShell({
   useEffect(() => { setConversationPanel(null);setConversationName(null); }, [conversation, showing, workspace.id]);
   const home=showing && !pinID && !conversation && params.get("from")!=="agent";
   const homeTask = home && params.get("compose") === "task";
+  const showEmptyHomeToolbar = home && !homeTask && !send.isPending && !active;
   const homePrompts = home && <HomePrompts
     projectTitle={scopeProjects.data?.projects.find(project => project.status === "in_progress" &&
       (!composerScope.projectId || project.id === composerScope.projectId))?.title}
@@ -945,7 +946,7 @@ export function WorkbenchShell({
       {view!=="inbox"&&collapsed&&<button type="button" className="mw-sidebar-expand" aria-label="展开侧栏" onClick={()=>{wideCollapsed.current=false;setCollapsed(false)}}><PanelLeftOpen size={15}/></button>}
       {switchAccount&&<Modal title="切换当前用户" onClose={()=>setSwitchAccount(false)}><p>当前登录为 {selfLabel}{memberSecondary(people.members.data?.find(m=>m.user_id===user.id))?`（${user.name}）`:""}。切换后，请用另一个账号重新登录。</p><div className="team-actions"><Action onClick={()=>setSwitchAccount(false)}>取消</Action><Action primary onClick={onLogout}>退出并切换</Action></div></Modal>}
       <PersonalSettings onLogout={onLogout} open={!!prefs} initialTab={prefs} close={()=>setPrefs("")}/>
-      {workspace.kind!=="personal"&&view!=="inbox"&&!isLibrary&&<WorkPatrolPanel
+      {view!=="inbox"&&!isLibrary&&<WorkPatrolPanel
         key={workspace.id} manage={people.role==="owner" || people.role==="admin"}
         onSettings={()=>to({view:"settings",section:"work-patrol"})}
         onInbox={()=>to({view:"inbox"})}
@@ -953,7 +954,6 @@ export function WorkbenchShell({
       <WorkspaceSearch/>
       <ModuleRail
         view={view}
-        workspaceKind={workspace.kind}
         workspaceSlug={workspace.slug}
         userId={user.id}
         account={{
@@ -979,12 +979,12 @@ export function WorkbenchShell({
             </button>
             <WorkspaceNavigation key={workspace.id+user.id} view={view} issueId={issueId} showTasks={entries.has("tasks")} show={entry=>entries.has(entry)} pins={data?.pins||[]}/>
       </aside>}
-      <div className="wb-team-toolbar" aria-label="团队工具">
+      {showEmptyHomeToolbar && <div className="wb-team-toolbar" aria-label="团队工具">
         <button type="button" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={15}/>搜索<kbd>⌘K</kbd></button>
         <ExperienceGuideTrigger onOpen={()=>setExperienceGuide(true)} hasProgress={guideProgress}/>
-        <span className="wb-team-work-status" data-ready={isLibrary || view==="inbox" || assistantReady || undefined}><i/>{isLibrary ? "技能与工具" : view==="inbox" ? "跨团队待办聚合" : assistantReady ? "团队助手 · 云端在线" : data ? "团队助手 · 云端暂不可用" : "团队助手 · 正在连接"}</span>
-      </div>
-      <main className={"wb-main"+(home?" wb-home":"")}>
+        <span className="wb-team-work-status" data-ready={assistantReady || undefined}><i/>{assistantReady ? "团队助手 · 云端在线" : data ? "团队助手 · 云端暂不可用" : "团队助手 · 正在连接"}</span>
+      </div>}
+      <main className={"wb-main"+(home?" wb-home":"")+(showEmptyHomeToolbar?" wb-main--with-toolbar":"")}>
         {isLibrary ? (
           children
         ) : !showing ? (
@@ -1292,7 +1292,7 @@ export function WorkbenchShell({
               }} openIssue={id => navigate("/team/"+workspace.slug+"/issue/"+id)} />}
             {isPrivateWork && openConversationPanel === "work" && <SidePanel key={conversation} ws={workspace.id} id={conversation}
               kind="workbench"
-              context={{ title: conversationName || data?.conversations.find(value=>value.id===conversation)?.title || "Work", detail: "私聊 Work" }}
+              context={{ title: conversationName || data?.conversations.find(value=>value.id===conversation)?.title || "Work" }}
               close={() => setConversationPanel(null)}/>}
             {isPrivateWork && (openConversationPanel === "members" || openConversationPanel === "settings") && <ConversationManagement settings={openConversationPanel==="settings"} close={()=>setConversationPanel(null)}>
               {openConversationPanel==="settings" && <>

@@ -70,7 +70,7 @@ export function useTeamPeople() {
     teamApi.listAgents({ workspace_id: workspace.id }),
   );
   const issueAgentIdentities = useTeamQuery(["agents", "issue-identities", user.id], () =>
-    teamApi.listPrivateIssueAgentIdentities(workspace.id), workspace.kind !== "personal",
+    teamApi.listPrivateIssueAgentIdentities(workspace.id),
   );
   const members = useTeamQuery(["members"], () =>
     teamApi.listMembers(workspace.id),
@@ -78,7 +78,7 @@ export function useTeamPeople() {
   const squads = useTeamQuery(["squads"], () => teamApi.listSquads());
   const role = members.data?.find((m) => m.user_id === user.id)?.role || null;
   const allowed = (agent: Agent) =>
-    (workspace.kind==="personal" || agent.system_key!=="mobilework" || !agent.owner_id) &&
+    (agent.system_key!=="mobilework" || !agent.owner_id) &&
     canAssignAgentToIssue(agent, { userId: user.id, role }).allowed;
   const allowedSquad = (squad: Squad) => {
     const leader = agents.data?.find((agent) => agent.id === squad.leader_id);
@@ -303,7 +303,7 @@ export function NewTask({
     ]
       .filter(Boolean)
       .join("\n\n");
-    const workAgentId = people.agents.data?.find((a) => a.system_key === "mobilework" && (workspace.kind==="personal" || !a.owner_id))?.id;
+    const workAgentId = people.agents.data?.find((a) => a.system_key === "mobilework" && !a.owner_id)?.id;
     const [assignee_type, assignee_id] = choice.startsWith("squad:")
       ? (["squad", choice.slice(6)] as const)
       : choice.startsWith("agent:")

@@ -77,7 +77,7 @@ export function SquadsPage() {
             onScope={setScope}
             onOpen={open}
             onCreate={manage ? ()=>setCreate({}) : undefined}
-            onAssist={manage && workspace.kind !== "personal" ? ()=>setAssistant(true) : undefined}
+            onAssist={manage ? ()=>setAssistant(true) : undefined}
             items={squads.map((s) => ({
               id: s.id,
               name: s.name,
@@ -93,7 +93,7 @@ export function SquadsPage() {
           />
         </>
       )}
-      {!selected && assistant && manage && workspace.kind !== "personal" && <SidePanel
+      {!selected && assistant && manage && <SidePanel
         ws={workspace.id} kind="squad-directory" id={workspace.id} context={{title:"智能体小队配置"}}
         close={()=>setAssistant(false)}
         configDraft={instructions=>{setAssistant(false);setCreate({instructions});}}/>}
@@ -321,7 +321,7 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
         {s && <div className="team-actions">
           {!s.archived_at && <Action size="sm" aria-label="用小队开聊" disabled={openRoom.isPending} onClick={() => openRoom.mutate()}><MessageCircle size={15}/>对话</Action>}
-          {canManage && workspace.kind !== "personal" && <Action size="sm" onClick={()=>setAssistant(true)}><Sparkles size={15}/>AI 辅助完善配置</Action>}
+          {canManage && <Action size="sm" onClick={()=>setAssistant(true)}><Sparkles size={15}/>AI 辅助完善配置</Action>}
           {canManage && <Action size="sm" aria-label="编辑小队" title="编辑小队" disabled={!members.data} onClick={() => setEdit(true)}><SlidersHorizontal size={15}/>编辑小队</Action>}
           {!s.archived_at && <Action size="sm" primary onClick={assignWork}><Plus size={16}/>分配工作</Action>}
           <DropdownMenu>
@@ -418,7 +418,7 @@ function SquadDetail({ id, onBack }: { id: string; onBack: () => void }) {
           {assign && <RoomTaskComposer initialOwner={"squad:" + id} onClose={() => setAssign(false)} onCreated={(_id, keepOpen) => { if (!keepOpen) setAssign(false); }}/>}
           {edit === true && <SquadEditor squad={s} members={members.data} people={people} onClose={() => setEdit(false)} onSaved={() => setEdit(false)}/>}
         {typeof edit === "string" && <SquadIdentityEditor squad={s} field={edit} onClose={() => setEdit(false)}/>}
-          {canManage && assistant && workspace.kind !== "personal" && <SidePanel
+          {canManage && assistant && <SidePanel
             ws={workspace.id} kind="squad-config" id={s.id} context={{title:s.name}}
             close={()=>setAssistant(false)}
             configDraft={draft=>{setAssistant(false);setEditInstructions({draft});}}/>}

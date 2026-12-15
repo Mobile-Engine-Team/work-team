@@ -6,8 +6,7 @@ import { Bot, Check, Monitor, Search, Server, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { teamApi, useTeam, useTeamAction, useTeamQuery } from "./client";
 import { ModelPicker } from "./model-picker";
-import { QoderConnection } from "./qoder-connection";
-import { RemoteHost } from "./remote-host";
+import { useRemoteAssistants } from "./remote-host";
 import { machineKey, machineName, ProviderLogo, runtimeName } from "./runtime-directory";
 import { Action, Failure, Field, Input, Textarea } from "./ui";
 import { directoryAvatarImage, directoryAvatarPalette } from "./directory-avatar";
@@ -32,9 +31,10 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   openAgent: (id: string) => void;
 }) {
   const { workspace, user } = useTeam();
-  const workModel = useWorkModelReadiness(workspace.kind === "team");
+  const workModel = useWorkModelReadiness();
   const platform = workModel?.platformNode;
   const hostedReady = !!platform && workModel?.platformReady === true;
+  const remoteNodes = useRemoteAssistants();
   const [step, setStep] = useState(1);
   const [search, setSearch] = useState("");
   const [runtimeChoice, setId] = useState<string>();
@@ -60,10 +60,11 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const nameInput = useRef<HTMLInputElement>(null);
   const viewAgent = useRef<HTMLButtonElement>(null);
   const selected = runtimes.find((r) => r.id === id);
-  const available = hosted ? hostedReady : selected?.status === "online";
-  const memberMachine = workspace.kind !== "personal" && !hosted && !!selected;
+  const remote = remoteNodes.data?.find(item => item.id === id);
+  const available = hosted ? hostedReady : remote ? remote.status === "online" : selected?.status === "online";
+  const memberMachine = !hosted && !remote && !!selected;
   const otherMembersMachine = (runtime: AgentRuntime) =>
-    workspace.kind !== "personal" && !!runtime.owner_id && runtime.owner_id !== user.id;
+    !!runtime.owner_id && runtime.owner_id !== user.id;
   const privateRuntimeConflict = access === "private" && !!selected && otherMembersMachine(selected);
   const machines = new Map<string, AgentRuntime[]>();
   for (const runtime of runtimes) {
@@ -73,7 +74,6 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   }
   const liveDuplicates = findDuplicateMachineGroups(runtimes);
   const showDaemonCleanup = liveDuplicates.length > 0;
-  const qoder = runtimes.find((r) => r.provider === "qoder_cloud");
   const local = !!daemonId && selected?.daemon_id === daemonId && selected?.owner_id === user.id;
   const tokens = starters.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const speedOptions = resolvedModel?.service_tiers ?? [];
@@ -192,8 +192,17 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                       <input type="radio" name="agent-runtime" aria-label="团队云端执行节点" checked={hosted} disabled={!hostedReady} onChange={() => updateRuntime(platform.agentId)}/>
                     </label></div>
                   </section>}
+                  {!!remoteNodes.data?.length && <section className="mw-agent-runtime-group">
+                    <h3>远程 24 小时助手</h3>
+                    {remoteNodes.data.filter(item => match(item.name, item.capabilities.model || "")).map(item => <label key={item.id} className="mw-agent-runtime-option" data-checked={id === item.id}>
+                      <Server size={22}/><strong>{item.name}</strong>
+                      <small>{item.status === "online" ? item.capabilities.model || "在线" : "未就绪"}</small>
+                      <input type="radio" name="agent-runtime" aria-label={item.name} checked={id === item.id} disabled={item.status !== "online"} onChange={() => updateRuntime(item.id)}/>
+                    </label>)}
+                  </section>}
+                  <Failure error={remoteNodes.error}/>
                   <section className="mw-agent-runtime-group"><h3>机器 <span>{machines.size}</span></h3>
-                    {workspace.kind !== "personal" && <p>成员机器通过系统级读取隔离验证后才能领取团队任务。当前可选团队云端执行节点。</p>}
+                    <p>成员机器通过系统级读取隔离验证后才能领取团队任务。当前可选团队云端执行节点。</p>
                     <Failure error={error} retry={retry}/>
                     {loading && <p role="status">正在读取运行时…</p>}
                     {[...machines].map(([key, rows]) => {
@@ -207,16 +216,8 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                       </div>;
                     })}
                     {!loading && ![...machines.values()].some((rows) => rows.some((r) => match(machineName(rows), runtimeName(r), r.provider))) && <p>{filter ? "未找到匹配的机器" : "暂无可用机器"}</p>}
-                    <div className="mw-agent-runtime-help"><span>{unavailableMachineCount > 0 ? `另有 ${unavailableMachineCount} 台机器未向你开放` : ""}</span><RemoteHost label="连接机器"/></div>
+                    <div className="mw-agent-runtime-help"><span>{unavailableMachineCount > 0 ? `另有 ${unavailableMachineCount} 台机器未向你开放` : ""}</span></div>
                   </section>
-                  {workspace.kind === "personal" && <section className="mw-agent-runtime-group"><h3>云服务 <span>1</span></h3>
-                    {match("Qoder Cloud Agents") && <div className="mw-agent-cloud">
-                      <ProviderLogo provider="qoder" size={22}/><span><strong>Qoder Cloud Agents</strong><small>由 Qoder 提供</small></span>
-                      {qoder && <input type="radio" name="agent-runtime" aria-label="Qoder Cloud Agents" checked={id === qoder.id} disabled={qoder.status !== "online"} onChange={() => updateSelection(qoder)}/>}
-                      {manage && <QoderConnection manage/>}
-                    </div>}
-                    {[["cursor", "Cursor Cloud Agents", "Cursor"], ["claude", "Claude Managed Agents", "Anthropic"]].map(([provider, label, owner]) => match(label, owner) && <div className="mw-agent-cloud" data-unavailable key={provider}><ProviderLogo provider={provider} size={22}/><span><strong>{label}</strong><small>由 {owner} 提供</small></span><small>即将推出</small></div>)}
-                  </section>}
                 </div>
               </>}
               {step === 2 && <fieldset className="mw-agent-config" disabled={save.isPending}>
@@ -228,15 +229,15 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                   <Field label="工作指令（工作规范与交付标准）"><Textarea rows={3} value={instructions} placeholder="告诉智能体如何工作、需要遵守哪些口径与交付要求…" onChange={(e) => setInstructions(e.target.value)}/></Field>
                 </section>
                 <section><h3>运行引擎、工具能力与可见权限</h3>
-                  <div className="mw-agent-selected-runtime">{hosted ? <Server size={18}/> : <Monitor size={18}/>}<div><strong>{hosted ? "MobileWork 云端" : selected ? runtimeName(selected) : "运行时不可用"}</strong><small>{hosted ? "团队云端执行节点" : selected ? (selected.provider === "qoder_cloud" ? "云端工作区" : machineName(machines.get(machineKey(selected)) ?? [selected])) : "请重新选择"}</small></div><Action type="button" onClick={() => setStep(1)}>更换运行端 / Harness</Action></div>
+                  <div className="mw-agent-selected-runtime">{hosted ? <Server size={18}/> : <Monitor size={18}/>}<div><strong>{hosted ? "MobileWork 云端" : remote ? remote.name : selected ? runtimeName(selected) : "运行时不可用"}</strong><small>{hosted ? "团队云端执行节点" : remote ? "远程 24 小时助手" : selected ? (selected.provider === "qoder_cloud" ? "云端工作区" : machineName(machines.get(machineKey(selected)) ?? [selected])) : "请重新选择"}</small></div><Action type="button" onClick={() => setStep(1)}>更换运行端 / Harness</Action></div>
                   <div className="mw-agent-config-grid">
-                    {hosted
-                      ? <Field label="默认模型"><Input value="平台托管 · 平台模型" readOnly/></Field>
+                    {hosted || remote
+                      ? <Field label="默认模型"><Input value={remote ? remote.capabilities.model || "节点默认模型" : "平台托管 · 平台模型"} readOnly/></Field>
                       : <>
                         <div className="team-field"><span>模型</span><ModelPicker key={id} runtimeId={id} online={available} provider={selected?.provider} local={local} value={model} onChange={(value) => { setModel(value); setTier(""); }} onResolvedModel={setResolvedModel}/></div>
                         <Field label="速度"><select value={speed} onChange={(e) => setTier(e.target.value)} disabled={!speedOptions.length && !supportsStandard}><option value="">运行时默认</option>{speedOptions.map((item) => <option key={item.id} value={item.id}>{["priority", "fast"].includes(item.id) ? "快速" : item.name}</option>)}{supportsStandard && !speedOptions.some((item) => item.id === "default") && <option value="default">标准</option>}</select></Field>
                       </>}
-                    <Field label="可见范围与权限"><select value={access} onChange={(e) => setAccess(e.target.value)} disabled={workspace.kind === "personal"}><option value="private">仅自己（个人私有）</option>{workspace.kind !== "personal" && manage && <><option value="workspace">整个工作区（团队共享）</option><option value="members">指定成员</option></>}</select></Field>
+                    <Field label="可见范围与权限"><select value={access} onChange={(e) => setAccess(e.target.value)}><option value="private">仅自己（个人私有）</option>{manage && <><option value="workspace">整个工作区（团队共享）</option><option value="members">指定成员</option></>}</select></Field>
                   </div>
                   {privateRuntimeConflict && <p role="alert">私有智能体无法绑定其他成员的机器。请选择自己的机器、团队云端执行节点或调整智能体的共享范围。</p>}
                   {access === "members" && <fieldset className="mw-agent-access"><legend>选择可运行此智能体的成员</legend>{members.length ? members.map((member) => <label key={member.id}><input type="checkbox" checked={grants.includes(member.id)} onChange={(e) => setGrants(e.target.checked ? [...grants, member.id] : grants.filter((grant) => grant !== member.id))}/>{member.name}</label>) : <p>暂无可选成员</p>}</fieldset>}
@@ -269,7 +270,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                 <span><Check size={30}/></span><h2>{memberMachine ? "智能体已创建" : "智能体已准备就绪"}</h2><p>{memberMachine
                   ? `${save.data.name} 已绑定机器，正在等待系统级读取隔离验证。`
                   : `${save.data.name} 已创建，可以开始对话或分配工作。`}</p>
-                <div><AvatarArtwork value={save.data.avatar_url} size={44} fallback={<Bot size={22}/>}/><strong>{save.data.name}</strong><small>{hosted ? "团队云端执行节点" : selected ? providerDisplayName(selected.provider) : "运行时"} · {save.data.model || "运行时默认"}</small></div>
+                <div><AvatarArtwork value={save.data.avatar_url} size={44} fallback={<Bot size={22}/>}/><strong>{save.data.name}</strong><small>{hosted ? "团队云端执行节点" : remote ? "远程 24 小时助手" : selected ? providerDisplayName(selected.provider) : "运行时"} · {save.data.model || "运行时默认"}</small></div>
               </div>}
             </div>
             {step === 2 && memberMachine && <p className="mw-agent-dispatch-status" role="status">

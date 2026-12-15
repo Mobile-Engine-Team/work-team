@@ -1225,7 +1225,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       <Failure error={send.error || download.error || retryWork.error || confirmProposal.error} /></div>
       {panel==="search" && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}/>}
       {panel==="work" && <SidePanel key={id} ws={workspace.id} kind="room" id={id}
-        context={{ title: room.data.title, detail: isDirect ? "私聊" : "群聊" }}
+        context={{ title: room.data.title, label: isDirect ? "成员私聊" : "群聊" }}
         close={()=>setPanel("")}/>}
       {management && <ConversationManagement settings={settings} close={()=>{setManagement("");setPanel("");}}>
         {settings && <>

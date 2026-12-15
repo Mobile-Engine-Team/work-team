@@ -1,0 +1,21 @@
+[Unit]
+Description=Work Team remote assistant (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=workteam-remote
+Group=workteam-remote
+EnvironmentFile=/etc/workteam-remote/%i.env
+WorkingDirectory=/var/lib/workteam-remote/%i
+ExecStart=/usr/local/bin/remote-assistant
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/workteam-remote/%i
+
+[Install]
+WantedBy=multi-user.target

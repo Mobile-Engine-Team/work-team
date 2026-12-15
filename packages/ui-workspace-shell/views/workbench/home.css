@@ -91,7 +91,6 @@ html:not([data-mw-theme="dark"]) .wb-home .wb-composer-scope,html:not([data-mw-t
 .room-search input {width:100%;outline:0;background:transparent;}
 .room-results button {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;overflow-wrap:anywhere;}
 .room-results small {display:block;}
-.room-search .v3-side-chat {position:static;width:100%;height:auto;max-height:55vh;box-shadow:none;border:0;}
 @media(max-width:760px){.room-header{padding:8px;gap:5px;flex-wrap:wrap;}.room-header-actions{gap:2px;}.room-history{padding:14px;}}
 
 .team-task-extra-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:10px;margin-top:10px;}

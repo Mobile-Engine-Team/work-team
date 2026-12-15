@@ -18,7 +18,6 @@ import {
   stopTeamDaemon,
 } from "./desktop";
 import { Action, Failure, Field, Input, Modal } from "./ui";
-import { QoderConnection } from "./qoder-connection";
 import { RuntimeProfileForm } from "./runtime-profiles";
 import { RemoteHost } from "./remote-host";
 import { AvatarArtwork } from "./workspace-avatar";
@@ -312,17 +311,11 @@ export function RuntimeDirectory({
   loading,
 }: Props) {
   const { workspace, user } = useTeam();
-  const personal = workspace.kind === "personal";
-  const workModel = useWorkModelReadiness(!personal);
+  const workModel = useWorkModelReadiness();
   const platformNode = workModel?.platformNode;
   const platformOnline = !!platformNode && workModel?.platformReady === true;
   const profiles = useTeamQuery(["runtime-profiles"], () =>
     teamApi.listRuntimeProfiles(workspace.id),
-  );
-  const qoder = useTeamQuery(
-    ["qoder"],
-    () => teamApi.getQoderConnection(workspace.id),
-    manage && personal,
   );
   const [editProfile, setEditProfile] = useState<string | null>(null);
   const loads = useQuery({
@@ -451,7 +444,6 @@ export function RuntimeDirectory({
   const visibleCount = visible.length + Number(showPlatform);
   const bound = (rs: Runtime[]) =>
     agents.filter((a) => rs.some((r) => r.id === a.runtime_id));
-  const config = runtimes.find((r) => r.provider === "qoder_cloud");
   const registeredLocal = !!daemon.data?.daemonId && groups.has(daemon.data.daemonId);
   const autoCleaned = useRef("");
   const staleKey = liveDuplicates
@@ -474,7 +466,7 @@ export function RuntimeDirectory({
   const machineCount = groups.size + Number(!!platformNode);
   const onlineCount = [...groups.values()].filter((rs) => rs.some((r) => r.status === "online")).length + Number(platformOnline);
   const filters = [
-    { value: "all", label: personal ? "全部运行时" : "全部机器", count: machineCount },
+    { value: "all", label: "全部机器", count: machineCount },
     { value: "online", label: "在线", count: onlineCount },
     { value: "offline", label: "离线", count: machineCount - onlineCount },
   ];
@@ -554,7 +546,7 @@ export function RuntimeDirectory({
                   <Laptop size={16}/>{menuCopy("这台电脑", enabled ? undefined : "启用本机执行端")}
                   {enabled && <Check size={14}/>}
                 </button>
-                {workspace.kind !== "personal" && params.get("view") === "settings" && (
+                {params.get("view") === "settings" && (
                   <button type="button" data-guide-target="space-daemon" onClick={() => {
                     closeAdd();
                     const next = new URLSearchParams(params);
@@ -568,17 +560,6 @@ export function RuntimeDirectory({
                   onClick={() => { closeAdd(); focusAdd()?.focus({ preventScroll: true }); control.mutate("stop"); }}>
                   <Square size={14}/>{menuCopy(text("stopLocal"))}
                 </button>}
-                <RemoteHost trigger={(open) => <button type="button" onClick={() => { closeAdd(); open(); }}>
-                  <SquareTerminal size={16}/>{menuCopy("其他机器或服务器", "通过 SSH 连接远程执行端")}
-                </button>} finalFocus={focusAdd}/>
-                {personal && <>
-                <div className="rt-menu-heading rt-menu-divider">云服务</div>
-                {manage ? <QoderConnection manage trigger={(open) => <button type="button" onClick={() => { closeAdd(); open(); }}>
-                  <Server size={16}/>{menuCopy("Qoder Cloud Agents")}
-                </button>} finalFocus={focusAdd}/> : <button type="button" disabled><Server size={16}/>{menuCopy("Qoder Cloud Agents")}<small>需管理员</small></button>}
-                <button type="button" disabled><Server size={16}/>{menuCopy("Cursor Cloud Agents")}<small>即将推出</small></button>
-                <button type="button" disabled><Server size={16}/>{menuCopy("Claude Managed Agents")}<small>即将推出</small></button>
-                </>}
                 {manage && <div className="rt-menu-divider rt-menu-extension"><button type="button" onClick={() => { closeAdd(); setEditProfile("new"); }}>
                   <Plus size={16}/>{menuCopy("添加自定义运行时")}
                 </button></div>}
@@ -618,18 +599,14 @@ export function RuntimeDirectory({
       )}
       {!mid ? (
         <div className="rt-list-scroll">
-          {!personal && (
-            <aside className="rt-sandbox-notice">
-              <strong><ShieldCheck size={14} />多 Agent Harness 统一纳管与本机安全沙箱说明</strong>
+          <RemoteHost manage={manage} agents={agents}/>
+          <aside className="rt-sandbox-notice">
+              <strong><ShieldCheck size={14} />成员本机 · 多 Agent Harness 统一纳管与本机安全沙箱说明</strong>
               <p>在同一协作空间查看机器连接状态和已接入的执行引擎，并在机器详情中查看各引擎的并发设置。团队任务要求系统级读取隔离，只能访问授权的团队目录，每次执行使用独立工作区并隔离机主账号与凭据。验证系统级读取隔离前，成员电脑无法领取团队任务，请使用团队云端执行节点。共享本机同一时刻只绑定一个团队。</p>
             </aside>
-          )}
           <div className="rt-table" role="grid" aria-label="运行时列表">
             <div className="rt-grid rt-table-head" role="row">
-              {(personal
-                ? ["名称", "Harness", "智能体", "负载", "状态"]
-                : ["设备名称与安全隔离", "已纳管 Agent Harness", "智能体", "并发上限", "状态"]
-              ).map((v) => (
+              {["设备名称与安全隔离", "已纳管 Agent Harness", "智能体", "并发上限", "状态"].map((v) => (
                 <span key={v} role="columnheader">
                   {v}
                 </span>
@@ -637,7 +614,7 @@ export function RuntimeDirectory({
             </div>
             {(visibleCount > 0 || filter === "all") && <div className="rt-group" role="row">
               <span role="rowheader">
-                {personal ? "机器" : "运行机器"} <small>{visibleCount}</small>
+                运行机器 <small>{visibleCount}</small>
               </span>
             </div>}
             {platformNode && showPlatform && (
@@ -682,16 +659,14 @@ export function RuntimeDirectory({
                 role="row"
                 onClick={() => navigate(key)}
               >
-                <span role="gridcell" className={personal ? "rt-name" : "rt-name-stack"}>
-                  {personal ? machineTitle : <span className="rt-name">{machineTitle}</span>}
-                  {!personal && rs.some((runtime) => runtime.runtime_mode === "local") && (
+                <span role="gridcell" className="rt-name-stack">
+                  <span className="rt-name">{machineTitle}</span>
+                  {rs.some((runtime) => runtime.runtime_mode === "local") && (
                     <span className="rt-isolation-state">安全沙箱读取隔离待验证</span>
                   )}
                 </span>
                 <span role="gridcell" className="rt-harness">
-                  {[...new Set(rs.map((r) => r.provider))].map((provider) => personal
-                    ? <ProviderLogo key={provider} provider={provider} />
-                    : <span className="rt-harness-chip" key={provider}>
+                  {[...new Set(rs.map((r) => r.provider))].map((provider) => <span className="rt-harness-chip" key={provider}>
                         <span aria-hidden="true"><ProviderLogo provider={provider} size={12} /></span>
                         {providerDisplayName(provider)}
                       </span>
@@ -699,8 +674,8 @@ export function RuntimeDirectory({
                 </span>
                 <span className="rt-agent-count" role="gridcell">{bound(rs).length}</span>
                 <span className="rt-load" role="gridcell" title={load}>
-                  {personal ? load : runtimeLimitText(rs)}
-                  {!personal && !["—", "全部空闲"].includes(load) && <small>{load}</small>}
+                  {runtimeLimitText(rs)}
+                  {!["—", "全部空闲"].includes(load) && <small>{load}</small>}
                 </span>
                 <span role="gridcell"><ConnectionState online={rs.some((r) => r.status === "online")}/></span>
               </button>;
@@ -714,54 +689,6 @@ export function RuntimeDirectory({
                     : "没有符合此状态的机器"}
               </p>
             )}
-            {personal && filter === "all" && <>
-              <div className="rt-group" role="row">
-                <span role="rowheader">
-                  云服务 <small>{qoder.data?.enabled || config ? 1 : 0}</small>
-                </span>
-              </div>
-              <div className="rt-grid rt-cloud-row" role="row">
-                <span role="gridcell" className="rt-name">
-                  <ProviderLogo provider="qoder"/><strong>Qoder Cloud Agents</strong><small>Qoder 提供</small>
-                  {manage && <QoderConnection manage/>}
-                </span>
-                <span>—</span>
-                <span className="rt-agent-count">{config ? bound([config]).length : "—"}</span>
-                <span>—</span>
-                <span>
-                  {config ? (
-                    <ConnectionState online={config.status === "online"} />
-                  ) : qoder.isError ? (
-                    "状态不可用"
-                  ) : qoder.data?.hasToken ? (
-                    qoder.data.enabled ? (
-                      "等待注册"
-                    ) : (
-                      "已停用"
-                    )
-                  ) : manage ? (
-                    <small className="rt-badge rt-warning">未连接</small>
-                  ) : (
-                    "无可用连接"
-                  )}
-                </span>
-              </div>
-              {["Cursor Cloud Agents", "Claude Managed Agents"].map((v, i) => (
-                <div
-                  key={v}
-                  role="row"
-                  aria-disabled="true"
-                  className="rt-grid rt-cloud-row"
-                >
-                  <span role="gridcell" className="rt-name">
-                    <ProviderLogo provider={i ? "claude" : "cursor"}/>
-                    <strong>{v}</strong>
-                    <small>{i ? "Anthropic" : "Cursor"} 提供</small>
-                  </span>
-                  <span className="rt-cloud-status"><small className="rt-badge">即将推出</small></span>
-                </div>
-              ))}
-            </>}
             {!!profiles.data?.length && (
               <>
                 <div className="rt-group">

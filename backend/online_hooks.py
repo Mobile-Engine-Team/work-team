@@ -31,30 +31,29 @@ edit(p,'taskCtx = execenv.ApplyPreparedSkillNames(taskCtx, env.PreparedSkillName
 p='internal/handler/workbench.go'
 edit(p,'ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)','ctx, cancel := context.WithTimeout(context.Background(), mobilework.TurnTimeout())')
 edit(p,'runtimeStatus := h.workRuntimeStatus()', '''runtimeStatus := "offline"
-    var assistantReady, modelReady bool
-    if h.teamWorkWorkspace(r.Context(), m.WorkspaceID) {
-        assistantReady = teamPlatformReady()
-        modelReady = assistantReady
-        if assistantReady { runtimeStatus = "ready" }
-    } else if onlineWork() { assistantReady=h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID));modelReady=assistantReady;runtimeStatus="offline";if assistantReady{runtimeStatus="ready"} } else { runtimeStatus=h.workRuntimeStatus(); assistantReady, modelReady=workAssistantAccepting(), h.workModelAccepting() }''')
+    assistantReady := teamPlatformReady()
+    modelReady := assistantReady
+    if assistantReady { runtimeStatus = "ready" }''')
 edit(p,'"modelReady": h.workModelAccepting(), "assistantReady": workAssistantAccepting()', '"modelReady": modelReady, "assistantReady": assistantReady')
-edit(p,'if req.SourceViewID != "" || req.SourcePinID != "" {\n\t\t\t\tmodel', '''if h.teamWorkWorkspace(r.Context(),m.WorkspaceID) {
-                model, err = mobilework.HostedModel()
-            } else if onlineWork() {if !h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID)){err=fmt.Errorf("Work 未绑定在线执行端")} } else if req.SourceViewID != "" || req.SourcePinID != "" {
-                model''')
+edit(p, """if req.SourceViewID != "" || req.SourcePinID != "" {
+				model, err = h.WorkbenchPi.Select("")
+				if err == nil {
+					err = h.WorkbenchPi.RequireReady()
+				}
+			} else {
+				model, err = mobilework.ResolveModel(h.workspaceWorkModel(r.Context(), uuidToString(m.WorkspaceID)))
+			}""", "model, err = mobilework.HostedModel()")
 edit('cmd/server/main.go','go h.WorkbenchPi.Warmup(sweepCtx)','if os.Getenv("WORKBENCH_ONLINE")!="1" { go h.WorkbenchPi.Warmup(sweepCtx) }')
 
 edit('internal/handler/daemon.go','h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)','''if onlineWork() && strings.HasPrefix(req.Summary,"work-partial:") { tag,err:=h.DB.Exec(r.Context(),`UPDATE work_daemon_input SET partial=$2,seq=$3 WHERE task_id=$1 AND body->>'Kind'='view' AND seq<$3`, taskID,strings.TrimPrefix(req.Summary,"work-partial:"),req.Step);if err!=nil || tag.RowsAffected()!=1{writeError(w,409,"stale progress");return};writeJSON(w,200,map[string]string{"status":"ok"});return }
  h.TaskService.ReportProgress(r.Context(), taskID, workspaceID, req.Summary, req.Step, req.Total)''')
-edit(p,'model, ready := h.readyWorkModel(w)','''model, ready := "MobileWork",true; if h.teamWorkWorkspace(r.Context(),m.WorkspaceID) {
-    model, ready = "explicit-mock", true
+edit(p,'model, ready := h.readyWorkModel(w)','''model, ready := "explicit-mock", true
     if !mockWork() {
         var modelErr error
         model, modelErr = mobilework.HostedModel()
         ready = modelErr == nil
         if !ready { writeError(w,503,modelErr.Error()) }
-    }
- } else if onlineWork(){ready=h.ensureOnlineWork(r.Context(),uuidToString(m.WorkspaceID),uuidToString(m.UserID));if !ready{writeError(w,503,"Work 执行端离线")}}else{model,ready=h.readyWorkModel(w)}''')
+    }''')
 
 edit('internal/service/task.go','// Quick-create tasks have no issue / chat / autopilot link — workspace','''if !task.IssueID.Valid && !task.ChatSessionID.Valid && !task.AutopilotRunID.Valid && len(task.Context)>0 {var marker struct{Type string `json:"type"`};if json.Unmarshal(task.Context,&marker)==nil && marker.Type=="workbench_turn"{a,e:=s.Queries.GetAgent(ctx,task.AgentID);if e!=nil{return TaskScope{},e};if a.SystemKey.String=="mobilework" {return TaskScope{WorkspaceID:util.UUIDToString(a.WorkspaceID)},nil}}}
     // Quick-create tasks have no issue / chat / autopilot link — workspace''')
@@ -62,11 +61,9 @@ edit('internal/service/task.go','// Quick-create tasks have no issue / chat / au
 edit("pkg/agent/mc.go", '\t\tcase "error":\n\t\t\tresult.Error = "Mobile Coder reported a session error"', '\t\tcase "error":\n\t\t\t// MC 1.3.6 can emit an abort during shutdown after a productive\n\t\t\t// terminal stop. A real process cancellation is checked after Wait.\n\t\t\tif finished && stepProducedText && event.SessionID == result.SessionID && event.Error != nil && event.Error.Name == "MessageAbortedError" { continue }\n\t\t\tresult.Error = "Mobile Coder reported a session error"')
 
 edit_if('internal/handler/workbench.go','fallbackErr := mockWorkbench(corpus, prompt, base)','fallbackErr := h.viewFallback(ctx,m,corpus,prompt,base)')
-edit('internal/handler/agent.go','targetProvider = runtime.Provider','''if onlineWork() && existing.SystemKey.String == "mobilework" && !h.teamWorkWorkspace(r.Context(),existing.WorkspaceID) && (runtime.Provider != "mc" || runtime.RuntimeMode != "local") {writeError(w,400,"Work 需要绑定本机 mc 执行端");return}
-        targetProvider = runtime.Provider''')
 edit('internal/handler/agent.go','targetRuntimeID := existing.RuntimeID\n\ttargetProvider := ""\n\tif req.RuntimeID != nil {','''targetRuntimeID := existing.RuntimeID
     targetProvider := ""
-    if req.RuntimeID != nil && existing.SystemKey.String == "mobilework" && h.teamWorkWorkspace(r.Context(),existing.WorkspaceID) {
+    if req.RuntimeID != nil && existing.SystemKey.String == "mobilework" {
         writeError(w,403,"内置团队助手固定在团队云端执行节点。")
         return
     }

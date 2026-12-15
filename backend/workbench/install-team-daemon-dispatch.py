@@ -14,27 +14,16 @@ daemon = handlers / "daemon.go"
 source = daemon.read_text()
 source = replace_once(
     source,
-    "authorized := make([]pgtype.UUID, 0, len(foundByID))",
-    """authorized := make([]pgtype.UUID, 0, len(foundByID))
-	dispatchByWorkspace := make(map[pgtype.UUID]bool)""",
-)
-source = replace_once(
-    source,
     "		runtimeByID[uuidToString(rt.ID)] = rt",
-    """		allowed, checked := dispatchByWorkspace[rt.WorkspaceID]
-		if !checked {
-			allowed = h.daemonDispatchAllowed(r.Context(), rt.WorkspaceID)
-			dispatchByWorkspace[rt.WorkspaceID] = allowed
-		}
-		if !allowed {
-			continue
-		}
-		runtimeByID[uuidToString(rt.ID)] = rt""",
+    """		if !h.daemonDispatchAllowed(r.Context(), rt) {
+            continue
+        }
+        runtimeByID[uuidToString(rt.ID)] = rt""",
 )
 source = replace_once(
     source,
     "	task, err := h.TaskService.ClaimTaskForRuntime(r.Context(), parseUUID(runtimeID))",
-    """	if !h.daemonDispatchAllowed(r.Context(), runtime.WorkspaceID) {
+    """	if !h.daemonDispatchAllowed(r.Context(), runtime) {
 		outcome = "team_sandbox_unavailable"
 		writeError(w, http.StatusLocked, teamDaemonDispatchUnavailable)
 		return
@@ -44,7 +33,7 @@ source = replace_once(
 start = source.index("func (h *Handler) ListPendingTasksByRuntime(")
 marker = "\tworkspaceID := uuidToString(runtime.WorkspaceID)"
 index = source.index(marker, start)
-source = source[:index] + """	if !h.daemonDispatchAllowed(r.Context(), runtime.WorkspaceID) {
+source = source[:index] + """	if !h.daemonDispatchAllowed(r.Context(), runtime) {
 		writeJSON(w, http.StatusOK, []AgentTaskResponse{})
 		return
 	}
@@ -56,7 +45,7 @@ source = planning.read_text()
 marker = '	if (rt.Provider != "mc"'
 start = source.index("func (h *Handler) ClaimProjectPlanning(")
 index = source.index(marker, start)
-source = source[:index] + """	if !h.daemonDispatchAllowed(r.Context(), rt.WorkspaceID) {
+source = source[:index] + """	if !h.daemonDispatchAllowed(r.Context(), rt) {
 		writeError(w, http.StatusLocked, teamDaemonDispatchUnavailable)
 		return
 	}

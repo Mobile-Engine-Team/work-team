@@ -105,30 +105,18 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const accept = useAcceptWorkspaceInvitation(session.user.data?.id);
   const workspace = spaces.data?.find((w) => w.slug === slug);
   useEffect(() => {
-    // Personal Multica workspace is no longer the 个人办公 surface — send users to /personal.
-    if (!workspace || workspace.kind !== "personal" || !session.user.data?.id) return;
-    if (inviteQuery || joinCodeOpen || routeParams.get("view") === "library") return;
-    navigate("/personal", { replace: true });
-  }, [workspace, session.user.data?.id, inviteQuery, joinCodeOpen, navigate, routeParams]);
-  useEffect(() => {
     if (slug || !spaces.data?.length || !session.user.data?.id) return;
     // Invite / join links keep the generic /team entry; otherwise reopen the last space.
     if (inviteQuery) {
-      const fallback =
-        spaces.data.find(w => w.kind !== "personal") ||
-        spaces.data.find(w => w.kind === "personal") ||
-        spaces.data[0];
+      const fallback = spaces.data[0];
       navigate(`/team/${fallback.slug}`+inviteQuery, {replace:true});
       return;
     }
     const remembered = readLastWorkspaceSlug(session.user.data.id);
-    const teams = spaces.data.filter(w => w.kind !== "personal");
-    const initial =
-      (remembered && teams.find(w => w.slug === remembered)) ||
-      teams[0] ||
-      spaces.data[0];
-    navigate(`/team/${initial.slug}`, {replace:true});
-  }, [slug, spaces.data, navigate, inviteQuery, session.user.data?.id]);
+    const initial = spaces.data.find(w => w.slug === remembered) || spaces.data[0];
+    const search = routeParams.get("view") === "library" ? "?"+routeParams.toString() : "";
+    navigate(`/team/${initial.slug}${search}`, {replace:true});
+  }, [slug, spaces.data, navigate, inviteQuery, routeParams, session.user.data?.id]);
   const matchingSpaces=(spaces.data||[]).filter(w=>(w.name+" "+(w.description||"")).toLowerCase().includes(filter.trim().toLowerCase()));
   if (!session.signedIn)
     return (
@@ -178,7 +166,13 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
       <Failure
         error={spaces.error || invites.error || action.error || accept.error || autoDaemon.error}
       />
-      {workspace ? (
+      {!workspace && spaces.data?.length === 0 && routeParams.get("view") === "library" ? (
+        <div className="team-content">
+          <Action onClick={() => navigate("/team")}>团队协作</Action>
+          <Action onClick={() => navigate("/personal")}>个人办公</Action>
+          <LibraryPage user={session.user.data} />
+        </div>
+      ) : workspace ? (
         <TeamScope
           key={workspace.id}
           workspace={workspace}
@@ -235,7 +229,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
                   </span>
                   <span className="team-workspace-info">
                     <strong>{w.name}</strong>
-                    <span>{w.description || text(w.kind === "personal" ? "wb.personal" : "workspaceTeam")}</span>
+                    <span>{w.description || text("workspaceTeam")}</span>
                   </span>
                   <ArrowRight size={18} className="team-workspace-arrow" />
                 </button>
@@ -286,7 +280,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   );
 }
 function WorkspaceScreen({ issueId,onLogout }: { issueId?: string;onLogout:()=>void }) {
-  const { workspace } = useTeam();
+  const { workspace, user } = useTeam();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { entries, renderPage } = usePageAssembly();
@@ -299,7 +293,7 @@ function WorkspaceScreen({ issueId,onLogout }: { issueId?: string;onLogout:()=>v
   }, [selected, tab, workspace.slug, navigate]);
   return <WorkbenchShell onLogout={onLogout} view={issueId ? view : tab} issueId={issueId}>
     <main className="team-content">
-      {tab === "library" ? <LibraryPage key={workspace.id}/> : tab === "files" ? <FilesPage/> : tab === "rooms" ? <RoomPage/> : tab === "projects" ? <ProjectsPage /> : entries.has(tab) && renderPage(tab, {
+      {tab === "library" ? <LibraryPage key={workspace.id} workspace={workspace} user={user}/> : tab === "files" ? <FilesPage/> : tab === "rooms" ? <RoomPage/> : tab === "projects" ? <ProjectsPage /> : entries.has(tab) && renderPage(tab, {
         issueId, onOpen: (id: string, commentId?: string) =>
           navigate(`/team/${workspace.slug}/issue/${id}${commentId ? `?comment=${encodeURIComponent(commentId)}` : ""}`),
       })}

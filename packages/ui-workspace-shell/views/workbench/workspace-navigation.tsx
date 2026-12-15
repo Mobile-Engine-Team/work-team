@@ -40,7 +40,7 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
   const {workspace,user}=useTeam();
   const people=useTeamPeople();
   const counts={
-    agents:people.agents.data?.filter(agent=>!agent.archived_at && (agent.system_key!=="mobilework" || (workspace.kind==="personal" ? !!agent.owner_id : !agent.owner_id))).length,
+    agents:people.agents.data?.filter(agent=>!agent.archived_at && (agent.system_key!=="mobilework" || !agent.owner_id)).length,
     squads:people.squads.data?.filter(squad=>!squad.archived_at).length,
   };
   const [params,setParams]=useSearchParams();

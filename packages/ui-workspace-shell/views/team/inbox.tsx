@@ -52,7 +52,7 @@ export function TeamInbox({onOpen}: {onOpen:(id:string,commentId?:string)=>void}
     queryFn:()=>teamApi.listWorkspaces(),
     refetchInterval:5000,
   });
-  const teams = (spaces.data || []).filter(team=>team.kind!=="personal");
+  const teams = (spaces.data || []);
   const teamById = new Map(teams.map(team=>[team.id,team]));
   const active = useActionInbox(user.id,teams,false,true);
   const history = useActionInbox(user.id,teams,true);

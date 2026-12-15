@@ -93,7 +93,7 @@ export function TeamSettings({
     : (people.agents.data || []).filter(
         (a) =>
           !a.archived_at &&
-          (a.system_key !== "mobilework" || (workspace.kind==="personal" ? !!a.owner_id : !a.owner_id)),
+          (a.system_key !== "mobilework" || !a.owner_id),
       );
   const selectedAgent = agents.find((a) => a.id === selected);
   const privateIdentity = !!selectedAgent && selectedAgent.permission_mode==="private" && selectedAgent.owner_id!==user.id;
@@ -122,7 +122,7 @@ export function TeamSettings({
     s.leader_id === agentId || (memberships.data?.[s.id] || s.member_preview)?.some(m => m.member_type === "agent" && m.member_id === agentId)
   );
   const squadCount = (agentId: string) => partial.length && !memberships.data ? undefined : squadsFor(agentId).length;
-  const directoryAgents = section === "agents" && !selected && !showArchived && workspace.kind !== "personal"
+  const directoryAgents = section === "agents" && !selected && !showArchived
     ? agents.filter(agent => !agent.system_key && (scope !== "我的" || agent.owner_id === user.id))
     : [];
   const directoryTools = useQueries({
@@ -144,7 +144,7 @@ export function TeamSettings({
           : (rt?.status || a.runtime_availability) === "online"
         : workReady
       : hosted ? readiness?.platformReady : (rt?.status || a.runtime_availability) === "online";
-    const teamWork = builtin && !a.owner_id && workspace.kind !== "personal";
+    const teamWork = builtin && !a.owner_id;
     const workOwner =
       builtin && a.owner_id
         ? a.owner_id === user.id
@@ -163,9 +163,9 @@ export function TeamSettings({
         ? "Work 服务"
         : hosted ? "团队云端执行节点" : rt?.custom_name || rt?.name || "未绑定执行端",
       second: teamWork || hosted ? "平台模型" : a.model || text("modelDefault"),
-      visibility: builtin || workspace.kind === "personal" ? undefined
+      visibility: builtin ? undefined
         : isWorkspaceShared(a) ? "团队共享" : a.permission_mode === "public_to" ? "指定成员" : "仅自己可用 · 私有",
-      capabilities: builtin || workspace.kind === "personal" ? undefined : [...new Set([
+      capabilities: builtin ? undefined : [...new Set([
         ...(a.skills ?? []).filter(skill => skill.enabled !== false).map(skill => skill.name),
         ...(toolsByAgent.get(a.id) ?? []).filter(tool => tool.enabled === true).map(tool => tool.name),
       ])],
@@ -390,10 +390,9 @@ export function TeamSettings({
           <div className="team-toolbar">
             <h3>
               <Users size={18} />
-              {text(workspace.kind === "personal" ? "wb.members" : "members")}
+              {text("members")}
             </h3>
-            {workspace.kind !== "personal" &&
-              (role === "owner" || role === "admin") && (
+            {(role === "owner" || role === "admin") && (
                 <Action onClick={() => setMode("invite")}>
                   <Plus size={16} />
                   {text("invite")}
@@ -431,12 +430,12 @@ export function TeamSettings({
           {!selected ? (
             <Directory
               kind="智能体"
-              teamAgents={workspace.kind !== "personal"}
+              teamAgents
               items={[...entries].sort((a,b)=>Number(!!a.builtin)-Number(!!b.builtin))}
               scope={scope}
               onScope={(v) => here(undefined, v)}
               onCreate={newAgent}
-              onAssist={workspace.kind !== "personal" && !showArchived && role
+              onAssist={!showArchived && role
                 ? () => setConfigAssistant(workspace.id) : undefined}
               onOpen={(id) => here(id)}
               loading={
@@ -473,7 +472,7 @@ export function TeamSettings({
                 <div className="team-actions">
                   {current.archived_at ? <Action size="sm" disabled={restore.isPending} onClick={() => restore.mutate(current.id, {onSuccess:() => here(undefined, "全部智能体")})}>恢复</Action> : <>
                     {current.system_key === "mobilework" ? <Action size="sm" aria-label="发起对话" onClick={() => setParams({ view: "workbench", from: "agent" })}><MessageCircle size={15}/>对话</Action> : people.allowed(current) && <ChatEntry agent={current.id} title={current.name} compact/>}
-                    {manageable && workspace.kind !== "personal" && <Action size="sm" onClick={() => setConfigAssistant(current.id)}><Sparkles size={15}/>AI 辅助完善配置</Action>}
+                    {manageable && <Action size="sm" onClick={() => setConfigAssistant(current.id)}><Sparkles size={15}/>AI 辅助完善配置</Action>}
                     {manageable && <Action size="sm" aria-label="编辑智能体" title="编辑智能体" onClick={() => openAgent(current)}><SlidersHorizontal size={15}/>编辑智能体</Action>}
                     {people.allowed(current) && <Action size="sm" primary onClick={assignWork}><Plus size={16}/>分配工作</Action>}
                   </>}
@@ -523,7 +522,7 @@ export function TeamSettings({
                     <dt>运行时</dt><dd>{rt && rt.daemon_id === daemon.data?.daemonId ? "本机 · " : ""}{item?.first}</dd>
                     <dt>Harness</dt><dd>{providerLabel || (current.runtime_id ? "不可见或未注册" : "未绑定")}</dd>
                     <dt>模型</dt><dd>{current.model || text("modelDefault")}</dd>
-                    <dt>访问权限</dt><dd>{manageable && workspace.kind !== "personal" ? <button type="button" aria-label="编辑访问权限" onClick={() => openAgent(current, false, "access")}>{permission}</button> : permission}</dd>
+                    <dt>访问权限</dt><dd>{manageable ? <button type="button" aria-label="编辑访问权限" onClick={() => openAgent(current, false, "access")}>{permission}</button> : permission}</dd>
                     <dt title="含今天在内，按 UTC 日期统计已结束的运行">运行（7 天）</dt>
                     <dd>{activity.isError ? <button type="button" onClick={() => void activity.refetch()}>重试</button> : weekCount === undefined ? "—" : `${weekCount} 次`}</dd>
                     <dt>创建者</dt><dd>{current.system_key ? "系统" : current.owner_id === user.id ? "我" : ownerName(current.owner_id)}</dd>
@@ -532,7 +531,7 @@ export function TeamSettings({
                   {manageable && <button type="button" className="team-agent-all-settings" onClick={() => openAgent(current)}>全部设置<ChevronRight size={14}/></button>}
                 </aside>}
               </div>
-              {manageable && configAssistant === current.id && workspace.kind !== "personal" && <SidePanel
+              {manageable && configAssistant === current.id && <SidePanel
                 key={current.id} ws={workspace.id} kind="agent-config" id={current.id} context={{title:current.name}}
                 close={() => setConfigAssistant(undefined)}
                 configDraft={value => {
@@ -547,7 +546,7 @@ export function TeamSettings({
           })()}
         </>
       )}
-      {section === "agents" && !selected && configAssistant === workspace.id && !showArchived && workspace.kind !== "personal" && <SidePanel
+      {section === "agents" && !selected && configAssistant === workspace.id && !showArchived && <SidePanel
         key={workspace.id} ws={workspace.id} kind="agent-directory" id={workspace.id} context={{title:"团队智能体目录"}}
         close={() => setConfigAssistant(undefined)}
         configDraft={value => {
@@ -563,7 +562,7 @@ export function TeamSettings({
         members={(people.members.data ?? []).filter(m => m.user_id !== user.id).map(m => ({ id: m.user_id, name: memberPrimary(m) || m.email }))}
         ownerName={ownerName}
         daemonId={daemon.data?.daemonId}
-        manage={workspace.kind === "personal" || role === "owner" || role === "admin"}
+        manage={role === "owner" || role === "admin"}
         trigger={createTrigger.target}
         initialInstructions={createTrigger.instructions}
         close={() => setCreateTrigger(null)}
@@ -597,7 +596,7 @@ export function TeamSettings({
             <div className="team-agent-settings-layout">
               <nav aria-label="智能体设置"><span>设置</span>{agentSettingsTabs.filter(([key]) => {
                 const builtin = !!editId && current?.id === editId && current.system_key === "mobilework";
-                if (key === "access" && (workspace.kind === "personal" || builtin)) return false;
+                if (key === "access" && builtin) return false;
                 if ((key === "env" && !editId) || (fixedTeamWork && (key === "env" || key === "args"))) return false;
                 return true;
               }).map(([key, label]) =>
@@ -685,7 +684,7 @@ export function TeamSettings({
                   value={runtime}
                   options={[
                     ...availableRuntimes.filter(r => {
-                      if (workspace.kind !== "personal" && r.provider === "qoder_cloud") {
+                      if (r.provider === "qoder_cloud") {
                         return r.id === current?.runtime_id;
                       }
                       return !editId || current?.system_key !== "mobilework" || ["mc", "mobilework"].includes(r.provider);

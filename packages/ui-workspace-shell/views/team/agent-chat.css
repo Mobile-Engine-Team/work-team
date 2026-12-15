@@ -121,7 +121,7 @@
 .agent-chat-meta>span:first-child>svg:first-child { color:var(--mw-brand); }
 .agent-chat-caption { display:flex;justify-content:space-between;gap:9px;padding:10px 3px 0;color:var(--mw-gray-4);font-size:11px;line-height:18px; }
 .agent-chat-jump { position:absolute;z-index:1;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);padding:5px 10px;border:1px solid var(--mw-divider);border-radius:20px;background:var(--mw-home-pane);color:var(--mw-brand);font-size:12px; }
-.agent-chat-rail,.team-root .v3-agent-chat>.v3-side-chat { position:relative;inset:auto;flex:0 0 350px;width:350px;height:100%;max-height:none;min-width:0;overflow:auto;border:0;border-left:1px solid var(--mw-divider);border-radius:0;box-shadow:none;z-index:4; }
+.agent-chat-rail { position:relative;inset:auto;flex:0 0 350px;width:350px;height:100%;max-height:none;min-width:0;overflow:auto;border:0;border-left:1px solid var(--mw-divider);border-radius:0;box-shadow:none;z-index:4; }
 .agent-chat-rail { padding:0 18px 18px; }
 .agent-chat-rail>header { display:flex;align-items:center;justify-content:space-between;height:56px; }
 .agent-chat-rail h2 { font-size:15px;font-weight:600; }
@@ -143,7 +143,7 @@
 .agent-chat-rail .agent-chat-manage { display:flex;flex-wrap:wrap; }
 .agent-chat-feedback:not(:empty) { position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:6;border:1px solid var(--mw-divider);background:var(--mw-home-pane);border-radius:6px;padding:4px 9px;font-size:12px;pointer-events:none; }
 .agent-chat-invite-list { margin:8px 0;max-height:45vh;overflow:auto; }
-@media(max-width:1000px) { .agent-chat-topic>button,.agent-chat-topic>svg { display:none; }.agent-chat-rail,.team-root .v3-agent-chat>.v3-side-chat { position:absolute;inset:0 0 0 auto;width:min(360px,100%);box-shadow:var(--shadow-md); } }
+@media(max-width:1000px) { .agent-chat-topic>button,.agent-chat-topic>svg { display:none; }.agent-chat-rail { position:absolute;inset:0 0 0 auto;width:min(360px,100%);box-shadow:var(--shadow-md); } }
 @media(max-width:760px) { .v3-agent-chat { --agent-edge:18px; }.agent-chat-toolbar { padding:0 12px;gap:4px; }.agent-chat-actions { gap:1px; }.agent-chat-composer-wrap { padding:0 14px 10px; }.agent-chat-caption>span:last-child { display:none; }.agent-chat-input>textarea { height:105px;font-size:14px;padding:18px 17px 8px; }.agent-chat-input .team-composer-footer { min-height:50px; }.agent-chat-scroll { padding-block:24px; }.agent-chat-text .team-prose { font-size:15px; } }
 
 .agent-chat-settings {flex-basis:336px;width:336px;padding:0;display:flex;flex-direction:column;overflow:hidden}
@@ -158,8 +158,7 @@
 .agent-chat-settings select,.agent-chat-settings input {height:38px}
 .agent-chat-settings .agent-chat-participant>span {min-width:0;overflow-wrap:anywhere}
 .agent-chat-settings .agent-chat-manage {gap:6px}
-.team-root .v3-agent-chat>.v3-side-chat {width:420px;flex-basis:420px}
-@media(max-width:1000px){.agent-chat-settings{width:min(336px,100%)}.team-root .v3-agent-chat>.v3-side-chat{width:min(420px,100%)}}
+@media(max-width:1000px){.agent-chat-settings{width:min(336px,100%)}}
 
 .agent-chat-main .agent-chat-people {display:flex;gap:4px;font-size:12px;padding:0 6px}
 .agent-chat-scroll>.v3-chat-message:not(.agent-chat-mine) .agent-chat-copy{margin-left:40px}

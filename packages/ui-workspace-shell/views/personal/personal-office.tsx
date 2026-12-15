@@ -43,7 +43,7 @@ function PersonalOfficeBody() {
     enabled: !!session.user.data,
   });
 
-  const teams = (spaces.data || []).filter((space) => space.kind !== "personal");
+  const teams = (spaces.data || []);
   const lastTeam =
     teams.find((space) => space.slug === readLastWorkspaceSlug(session.user.data?.id || "")) ||
     teams[0];

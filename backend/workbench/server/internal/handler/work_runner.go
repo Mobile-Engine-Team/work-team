@@ -99,7 +99,6 @@ func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 	var answer string
 	if err == nil && m.Role != "guest" && prompt != "" {
 		run, cancel := context.WithTimeout(ctx, mobilework.TurnTimeout())
-		team := h.teamWorkWorkspace(run, m.WorkspaceID)
 		var instructions string
 		instructions, err = h.textAgentInstructions(run, agentID, ws, uid)
 		if err == nil && custom {
@@ -113,9 +112,6 @@ func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 			input, contextErr := h.privateChatContext(run, m, parseUUID(source), task)
 			err = contextErr
 			if err == nil {
-				if !custom && !team {
-					input = "session_id=" + source + "\n" + thickPersonalSeed("", input)
-				}
 				answer, err = h.executeQueuedWork(run, m, task, agentID, source, projectID, instructions, input, prompt, custom)
 			}
 		} else if err == nil {
@@ -146,9 +142,6 @@ func (h *Handler) runOneBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 				issueContext = ""
 			}
 			seed := "当前任务触发：\n" + prompt
-			if !custom && !team {
-				seed = thinIssueSeed(source, prompt)
-			}
 			if len(frozen) > 0 {
 				seed += "\n本轮锁定的任务说明、项目规范和上游交付版本。以此运行快照为准：\n" + string(frozen)
 			}
@@ -214,11 +207,7 @@ func (h *Handler) keepWorkRuntimesOnline(ctx context.Context) {
 			_, _ = h.DB.Exec(ctx, `UPDATE agent_runtime SET status=CASE WHEN $1 THEN 'online' ELSE 'offline' END,
                 last_seen_at=CASE WHEN $1 THEN now() ELSE last_seen_at END, updated_at=now()
                 WHERE id IN (SELECT id FROM team_platform_runtime)`, teamPlatformReady())
-			if !onlineWork() {
-				_, _ = h.DB.Exec(ctx, `UPDATE agent_runtime r SET status='online', last_seen_at=now(), updated_at=now()
-                    FROM workspace_work w JOIN workspace s ON s.id=w.workspace_id AND s.kind='personal'
-                    WHERE r.id=w.id AND r.workspace_id=w.workspace_id AND r.provider='mobilework' AND r.daemon_id IS NULL`)
-			}
+
 		}
 	}
 }
@@ -389,8 +378,5 @@ func (h *Handler) textAgentInstructions(ctx context.Context, agentID, ws, uid st
 		return "", errors.New("智能体未绑定内置 Work 执行端")
 	}
 	prompt := "你是工作区智能体「" + agent.Name + "」。基于提供的材料完成任务；聊天消息只读。不要声称已经执行未执行的操作。\n" + agent.Instructions
-	if agent.RuntimeID == id && !h.teamWorkWorkspace(ctx, agent.WorkspaceID) {
-		prompt += "\n" + workteamCLIHint
-	}
 	return prompt, nil
 }

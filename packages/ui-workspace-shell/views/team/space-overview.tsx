@@ -9,11 +9,10 @@ import {
   Info,
   MonitorCog,
   Pencil,
-  Server,
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { teamApi, useTeam, useTeamQuery } from "./client";
 import { Failure } from "./ui";
@@ -71,12 +70,12 @@ export function SpaceOverview({
   const agents = (people.agents.data || []).filter(
     (a) =>
       !a.archived_at &&
-      (a.system_key !== "mobilework" || (team.kind==="personal" ? !!a.owner_id : !a.owner_id)),
+      (a.system_key !== "mobilework" || !a.owner_id),
   );
   const squads = (people.squads.data || []).filter((s) => !s.archived_at);
   const machines = new Map<string, boolean>();
   for (const runtime of settingsRuntimeList(runtimes.data || [], user.id)) {
-    if (team.kind !== "personal" && runtime.provider === "qoder_cloud") continue;
+    if (runtime.provider === "qoder_cloud") continue;
     if (runtime.id === workModel?.platformNode?.agentId) continue;
     const key = runtime.daemon_id || runtime.id;
     machines.set(key, machines.get(key) || runtime.status === "online");
@@ -99,7 +98,6 @@ export function SpaceOverview({
   const memberCount = people.members.data?.length ?? "—";
   const [copyState, setCopyState] = useState("");
   const [params, setParams] = useSearchParams();
-  const runtimeSection = useRef<HTMLElement>(null);
   useEffect(() => {
     if (params.get("section") === "work-patrol") {
       document.getElementById("work-patrol-settings")?.scrollIntoView({block:"nearest"});
@@ -118,8 +116,7 @@ export function SpaceOverview({
       setCopyState("复制失败，可选择空间标识手动复制");
     }
   }
-  const teamRuntime = team.kind !== "personal";
-  if (teamRuntime && (params.get("section") === "runtime" || params.has("machine"))) {
+  if (params.get("section") === "runtime" || params.has("machine")) {
     return (
       <div className="space-page space-machine-page">
         <button type="button" className="space-secondary-action space-machine-back" onClick={() => {
@@ -207,13 +204,7 @@ export function SpaceOverview({
             value={runtimes.data ? machines.size : "—"}
             hint={onlineMachines + " 台在线"}
             action="管理机器与运行时"
-            onClick={() => {
-              if (teamRuntime) setParams({view: "settings", section: "runtime"});
-              else {
-                runtimeSection.current?.scrollIntoView();
-                runtimeSection.current?.focus({preventScroll: true});
-              }
-            }}
+            onClick={() => setParams({view: "settings", section: "runtime"})}
           />
         </div>
           <section className="space-panel">
@@ -259,33 +250,6 @@ export function SpaceOverview({
               <WorkPatrolSettings manage={manage}/>
             </dl>
           </section>
-        {!teamRuntime && <section
-          ref={runtimeSection}
-          tabIndex={-1}
-          className="space-runtime"
-          aria-labelledby="space-runtime-title"
-        >
-          <header>
-            <div className="space-runtime-title">
-              <span>
-                <Server size={18} />
-              </span>
-              <div>
-                <h2 id="space-runtime-title">运行时</h2>
-                <p>配置本机、远程机器与云端执行环境，查看连接状态与负载。</p>
-              </div>
-            </div>
-            <div className="space-runtime-aside">
-              <span className="space-runtime-status"><i />{onlineMachines} 台机器在线</span>
-              <button type="button" className="space-secondary-action" onClick={daemon} data-guide-target="space-daemon">
-                <Server size={15} />守护进程管理
-              </button>
-            </div>
-          </header>
-          <div className="space-runtime-frame">
-            <TeamSettings section="runtime" embedded />
-          </div>
-        </section>}
       </div>
     </div>
   );

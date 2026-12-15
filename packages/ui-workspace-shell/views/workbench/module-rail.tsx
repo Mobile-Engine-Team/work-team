@@ -40,15 +40,14 @@ function pickTeam(
   spaces: Workspace[] | undefined,
   teamSlug: string,
   workspaceSlug: string,
-  workspaceKind: string | undefined,
   userId: string,
 ) {
-  const teams = (spaces || []).filter((space) => space.kind !== "personal");
+  const teams = spaces || [];
   const lastTeamSlug = readLastTeam(userId) || readLastWorkspaceSlug(userId);
   return (
     teams.find((space) => space.slug === teamSlug) ||
     teams.find((space) => space.slug === lastTeamSlug) ||
-    teams.find((space) => space.slug === workspaceSlug && workspaceKind !== "personal") ||
+    teams.find((space) => space.slug === workspaceSlug) ||
     teams[0]
   );
 }
@@ -71,7 +70,6 @@ export function ModuleRail({
   account,
   mode,
   teamSlug = "",
-  workspaceKind,
   workspaceSlug = "",
   userId = "",
 }: {
@@ -79,7 +77,6 @@ export function ModuleRail({
   account: ModuleRailAccount;
   mode?: "personal" | "team";
   teamSlug?: string;
-  workspaceKind?: string;
   workspaceSlug?: string;
   userId?: string;
 }) {
@@ -94,15 +91,14 @@ export function ModuleRail({
   });
 
   useEffect(() => {
-    if (workspaceKind && workspaceKind !== "personal" && workspaceSlug && uid) {
+    if (workspaceSlug && uid) {
       writeLastTeam(uid, workspaceSlug);
     }
-  }, [workspaceKind, workspaceSlug, uid]);
+  }, [workspaceSlug, uid]);
 
-  const teamTarget = pickTeam(spaces.data, teamSlug, workspaceSlug, workspaceKind, uid);
-  const teamBase = teamTarget?.slug || (workspaceKind !== "personal" ? workspaceSlug : "") || "";
+  const teamTarget = pickTeam(spaces.data, teamSlug, workspaceSlug, uid);
+  const teamBase = teamTarget?.slug || workspaceSlug;
 
-  const resourceBase = teamBase || spaces.data?.find(space => space.kind === "personal")?.slug || "";
 
   const inbox = useActionInbox(uid, spaces.data || []);
   const unread = inbox.reduce((total,query)=>total+(query.isError ? 0 : query.data?.length || 0),0);
@@ -139,8 +135,7 @@ export function ModuleRail({
       label: "团队协作",
       Icon: Users,
       onClick: () => {
-        if (!teamTarget) return;
-        open(`/team/${teamTarget.slug}`);
+        open(teamBase ? `/team/${teamBase}` : "/team");
       },
     },
     {
@@ -158,7 +153,6 @@ export function ModuleRail({
       label: "能力库",
       Icon: Layers,
       onClick: () => {
-        if (!resourceBase) return;
         // 先拆个人办公 BrowserView，再跳转；否则遮罩会盖住中间导航。
         void fetch("/api/workbench/desktop", {
           method: "POST",
@@ -166,7 +160,7 @@ export function ModuleRail({
           body: JSON.stringify({ action: "team:personalHide", payload: {} }),
         })
           .catch(() => undefined)
-          .finally(() => open(`/team/${resourceBase}?view=library&section=skills`));
+          .finally(() => open(`${teamBase ? `/team/${teamBase}` : "/team"}?view=library&section=skills${teamBase ? "" : "&scope=personal"}`));
       },
     },
   ];
@@ -185,7 +179,7 @@ export function ModuleRail({
             aria-current={active === id ? "page" : undefined}
             title={label}
             aria-label={badge ? `${label}，${badge} 条待处理` : label}
-            disabled={id === "library" ? !resourceBase : (id === "team" || id === "inbox") && !teamTarget}
+            disabled={id === "inbox" && !teamBase}
             onClick={onClick}
           >
             <span className="mw-module-rail-icon">

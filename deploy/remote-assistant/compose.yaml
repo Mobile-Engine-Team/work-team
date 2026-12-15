@@ -1,0 +1,25 @@
+services:
+  node:
+    build:
+      context: ../..
+      dockerfile: deploy/remote-assistant/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    environment:
+      INSTANCE_NAME: ${INSTANCE_NAME:?set the node name}
+      SERVER_URL: ${SERVER_URL:?set the Workbench API origin}
+      WORKSPACE_ID: ${WORKSPACE_ID:?set the workspace ID}
+      NODE_ID: ${NODE_ID:?set the node ID}
+      ENROLLMENT_TOKEN: ${ENROLLMENT_TOKEN:?set the node credential}
+      WORK_DIR: /node
+      HARNESS_TYPE: ${HARNESS_TYPE:-chat-completions}
+      MAX_CONCURRENCY: ${MAX_CONCURRENCY:-1}
+      MODEL_CONFIG: /config/model.json
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+    volumes:
+      - type: bind
+        source: ${MODEL_CONFIG:?set an absolute path to the node model JSON}
+        target: /config/model.json
+        read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
