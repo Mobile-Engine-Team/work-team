@@ -1,0 +1,1 @@
+export const BROWSER_AUTOMATION_ID_PATTERN: RegExp;

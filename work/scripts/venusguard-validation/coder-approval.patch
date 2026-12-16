@@ -1,0 +1,374 @@
+--- a/src/core/audit-relay.ts
++++ b/src/core/audit-relay.ts
+@@ -35,6 +35,31 @@
+ let snapshotTimer: NodeJS.Timeout | undefined
+ let snapshotRetry: NodeJS.Timeout | undefined
+ let server: http.Server | undefined
++let approvalHandler: ((payload: unknown, signal: AbortSignal) => Promise<unknown>) | undefined
++const approvals = new Set<AbortController>()
++
++/** 审批与审计共用认证和主进程发现；审批必须等待结果，不能进入异步写队列。 */
++export function registerApprovalRelayHandler(handler: NonNullable<typeof approvalHandler>): void {
++  approvalHandler = handler
++}
++
++export async function requestApprovalRelay(payload: unknown, signal: AbortSignal, timeout: number): Promise<unknown> {
++  const target = readEndpoint()
++  if (!target) throw new Error("approval relay owner not ready")
++  try {
++    const response = await fetch(`http://127.0.0.1:${target.port}/v1/approval`, {
++      method: "POST",
++      headers: authHeaders(target.token),
++      body: JSON.stringify(payload),
++      signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
++    })
++    if (!response.ok) throw new Error(`approval relay status ${response.status}`)
++    return await response.json()
++  } catch (error) {
++    endpoint = undefined
++    throw error
++  }
++}
+
+ export function registerRelayHandler(name: string, fn: RelayHandler): void {
+   handlers.set(name, fn)
+@@ -110,6 +135,7 @@
+ }
+
+ export function stopRelay(): void {
++  for (const controller of approvals) controller.abort()
+   if (snapshotTimer) {
+     clearInterval(snapshotTimer)
+     snapshotTimer = undefined
+@@ -250,6 +276,29 @@
+     return
+   }
+   try {
++    if (req.method === "POST" && req.url === "/v1/approval") {
++      if (!server || !approvalHandler || approvals.size >= 256) {
++        res.writeHead(503)
++        res.end()
++        return
++      }
++      const controller = new AbortController()
++      const cancel = () => controller.abort()
++      approvals.add(controller)
++      res.once("close", cancel)
++      try {
++        const payload: unknown = JSON.parse(await readBody(req))
++        const result = await approvalHandler(payload, controller.signal)
++        if (!res.destroyed) {
++          res.writeHead(200, { "content-type": "application/json" })
++          res.end(JSON.stringify(result))
++        }
++      } finally {
++        approvals.delete(controller)
++        res.off("close", cancel)
++      }
++      return
++    }
+     if (req.method === "GET" && req.url === "/v1/snapshot") {
+       const body = JSON.stringify(snapshot())
+       res.writeHead(200, { "content-type": "application/json" })
+--- a/src/server/host-approval.ts
++++ b/src/server/host-approval.ts
+@@ -14,6 +14,8 @@
+ import { scopeOf } from "../core/rule-engine.js"
+ import type { ApprovalMaterial } from "../core/behavior-approval.js"
+ import { setApprovalRequester, type ApprovalResult } from "./approval-channel.js"
++import { isSessionWorker } from "../core/process-role.js"
++import { approvalTimeoutMs, cancelWorkerApprovals, installWorkerApprovalRelay, requestWorkerApproval } from "./worker-approval.js"
+
+ const log = createLogger("host-approval")
+
+@@ -48,6 +50,7 @@
+   owner: string
+   resolve: (result: ApprovalResult) => void
+   timer: NodeJS.Timeout
++  cleanup: () => void
+ }
+
+ const MAX_PENDING = 256
+@@ -55,12 +58,6 @@
+
+ const pending = new Map<string, Entry>()
+ const listeners = new Set<{ owner: string; sessionId: string; send: (event: HostApprovalEvent) => void }>()
+-
+-function timeoutMs(seconds: number): number {
+-  const ms = Math.round(seconds * 1000)
+-  if (!Number.isFinite(ms) || ms < 100 || ms > 300_000) return 60_000
+-  return ms
+-}
+
+ function operationOf(tool: string): HostApproval["operation"] {
+   const scope = scopeOf(tool)
+@@ -97,6 +94,7 @@
+   if (!entry) return false
+   pending.delete(id)
+   clearTimeout(entry.timer)
++  entry.cleanup()
+   let applied = decision
+   try {
+     record("approval.resolved", "warning", "行为审批已结束", {
+@@ -152,10 +150,12 @@
+
+ /** 插件启动时换上。验证脚本不调用它，空通道的用例才能成立。 */
+ export function installHostApprovalRequester(): void {
+-  setApprovalRequester(requestHostApproval)
++  installWorkerApprovalRelay(requestHostApproval)
++  setApprovalRequester(isSessionWorker() ? requestWorkerApproval : requestHostApproval)
+ }
+
+ export function cancelSessionApprovals(sessionId: string): void {
++  cancelWorkerApprovals(sessionId)
+   for (const [id, entry] of pending) {
+     if (entry.approval.sessionId === sessionId) finish(id, "cancelled")
+   }
+@@ -224,11 +224,12 @@
+   return finish(id, decision)
+ }
+
+-export function requestHostApproval(material: ApprovalMaterial): Promise<ApprovalResult> {
++export function requestHostApproval(material: ApprovalMaterial, signal?: AbortSignal): Promise<ApprovalResult> {
+   const owner = getCurrentStaffCode()
+   const listening = [...listeners].some((item) => item.owner === owner && item.sessionId === material.sessionId)
+-  if (!owner || !listening || pending.size >= MAX_PENDING) {
+-    const reason = !owner ? "no-staff" : !listening ? "no-subscriber" : "pending-full"
++  if (!owner || !listening || pending.size >= MAX_PENDING || pending.has(material.id) || signal?.aborted) {
++    const reason = !owner ? "no-staff" : !listening ? "no-subscriber"
++      : signal?.aborted ? "cancelled" : pending.has(material.id) ? "duplicate" : "pending-full"
+     log.warn("approval not delivered", {
+       sessionId: material.sessionId,
+       callId: material.callId,
+@@ -239,12 +240,15 @@
+     return Promise.resolve({ outcome: "deny", reason: "undeliverable" })
+   }
+
+-  const ms = timeoutMs(material.timeoutSeconds)
++  const ms = approvalTimeoutMs(material.timeoutSeconds)
+   const approval = wireOf(material, ms)
+   return new Promise((resolve) => {
+     const timer = setTimeout(() => finish(approval.approvalId, "timeout"), ms)
+     timer.unref()
+-    pending.set(approval.approvalId, { approval, owner, resolve, timer })
++    const cancel = () => finish(approval.approvalId, "cancelled")
++    const cleanup = () => signal?.removeEventListener("abort", cancel)
++    pending.set(approval.approvalId, { approval, owner, resolve, timer, cleanup })
++    signal?.addEventListener("abort", cancel, { once: true })
+     try {
+       record("approval.requested", "warning", "等待行为审批", {
+         sessionID: material.sessionId,
+--- /dev/null
++++ b/src/server/worker-approval.ts
+@@ -0,0 +1,84 @@
++/** Coder 会话 Worker 只持有在途请求；审批状态和宿主订阅统一由引擎主进程管理。 */
++import { registerApprovalRelayHandler, requestApprovalRelay } from "../core/audit-relay.js"
++import type { ApprovalMaterial } from "../core/behavior-approval.js"
++import { getCurrentStaffCode, onStaffCodeChange } from "../core/identity.js"
++import { create as createLogger } from "../core/logger.js"
++import { isSessionWorker } from "../core/process-role.js"
++import type { ApprovalResult } from "./approval-channel.js"
++
++const log = createLogger("worker-approval")
++const inFlight = new Map<string, { sessionId: string; controller: AbortController }>()
++const unavailable = (): ApprovalResult => ({ outcome: "deny", reason: "undeliverable" })
++
++export function approvalTimeoutMs(seconds: number): number {
++  const ms = Math.round(seconds * 1000)
++  return Number.isFinite(ms) && ms >= 100 && ms <= 300_000 ? ms : 60_000
++}
++
++function object(value: unknown): value is Record<string, unknown> {
++  return value !== null && typeof value === "object" && !Array.isArray(value)
++}
++
++function text(value: unknown): value is string {
++  return typeof value === "string" && value.length > 0 && value.length <= 4096
++}
++
++function severity(value: unknown): boolean {
++  return value === "critical" || value === "high" || value === "medium" || value === "low"
++}
++
++function material(value: unknown): value is ApprovalMaterial {
++  if (!object(value)) return false
++  return text(value.id) && text(value.sessionId) && text(value.callId) && text(value.tool)
++    && text(value.ruleId) && typeof value.ruleName === "string" && typeof value.category === "string"
++    && typeof value.verb === "string" && typeof value.preview === "string" && value.preview.length <= 100_000
++    && typeof value.timeoutSeconds === "number" && Number.isFinite(value.timeoutSeconds) && severity(value.severity)
++    && Array.isArray(value.rules) && value.rules.length > 0 && value.rules.length <= 256
++    && value.rules.every(rule => object(rule) && text(rule.ruleId) && typeof rule.ruleName === "string"
++      && typeof rule.category === "string" && severity(rule.severity))
++    && Array.isArray(value.alsoHit) && value.alsoHit.length <= 256
++    && value.alsoHit.every(rule => object(rule) && text(rule.ruleId) && typeof rule.ruleName === "string")
++}
++
++export function installWorkerApprovalRelay(
++  request: (material: ApprovalMaterial, signal?: AbortSignal) => Promise<ApprovalResult>,
++): void {
++  if (isSessionWorker()) return
++  registerApprovalRelayHandler(async (payload, signal) => {
++    if (!object(payload) || !text(payload.owner) || payload.owner !== getCurrentStaffCode()
++      || !material(payload.material) || signal.aborted) return unavailable()
++    return request(payload.material, signal)
++  })
++}
++
++export function cancelWorkerApprovals(sessionId?: string): void {
++  for (const entry of inFlight.values()) {
++    if (sessionId === undefined || entry.sessionId === sessionId) entry.controller.abort()
++  }
++}
++
++onStaffCodeChange(() => cancelWorkerApprovals())
++
++export async function requestWorkerApproval(material: ApprovalMaterial): Promise<ApprovalResult> {
++  const owner = getCurrentStaffCode()
++  if (!owner || inFlight.has(material.id) || inFlight.size >= 256) return unavailable()
++  const controller = new AbortController()
++  inFlight.set(material.id, { sessionId: material.sessionId, controller })
++  try {
++    log.info("forward approval to owner", { sessionId: material.sessionId, callId: material.callId, approvalId: material.id })
++    const response = await requestApprovalRelay({ owner, material }, controller.signal,
++      approvalTimeoutMs(material.timeoutSeconds) + 5000)
++    if (controller.signal.aborted || getCurrentStaffCode() !== owner || !object(response)) return unavailable()
++    if (response.outcome === "allow") return { outcome: "allow" }
++    if (response.outcome === "deny" && (response.reason === "denied" || response.reason === "timeout")) {
++      return { outcome: "deny", reason: response.reason }
++    }
++    return unavailable()
++  } catch (error) {
++    log.warn("approval relay unavailable", { sessionId: material.sessionId, callId: material.callId,
++      error: error instanceof Error ? error.message : String(error) })
++    return unavailable()
++  } finally {
++    inFlight.delete(material.id)
++  }
++}
+--- a/src/platform.ts
++++ b/src/platform.ts
+@@ -127,7 +127,7 @@
+  * MobileWork 各发布渠道的用户级根目录名：生产 `.mobilework`、UAT `.mobilework-uat`。
+  *
+  * 两条渠道能同机共存，各有独立的配置、日志与登录态，所以凡是去用户 home 下找宿主文件的
+- * 地方都要两个都试。新增渠道时这里和 getHostRoot() 的正则都要加。
++ * 旧宿主才使用此清单；新宿主以 MOBILEWORK_HOST_ROOT 指定唯一渠道根。
+  */
+ const MOBILEWORK_ROOT_DIRS = [".mobilework", ".mobilework-uat"]
+
+@@ -169,7 +169,22 @@
+  * - MobileWork：配置在 `~/.mobilework/xdg/config/opencode`，根取到 `~/.mobilework`
+  * - 官方 OpenCode：即 `getOpenCodeHome()`（默认 `~/.config/opencode`，不是 `~/.opencode`）
+  */
++/** 宿主显式根只接受绝对路径；相对值不能随 Worker 的工作目录漂移。 */
++export function getExplicitHostRoot(env: NodeJS.ProcessEnv = process.env): string | undefined {
++  const root = env.MOBILEWORK_HOST_ROOT?.trim()
++  return root && path.isAbsolute(root) ? path.resolve(root) : undefined
++}
++
++/** 显式根是唯一渠道候选，找不到文件时也不读取其他渠道的身份。 */
++export function getMobileWorkRootPaths(env: NodeJS.ProcessEnv = process.env): string[] {
++  const explicit = getExplicitHostRoot(env)
++  if (explicit) return [explicit]
++  return getMobileWorkRootDirs(env).map(root => path.join(getUserHomeDir(env), root))
++}
++
+ export function getHostRoot(env: NodeJS.ProcessEnv = process.env): string {
++  const explicit = getExplicitHostRoot(env)
++  if (explicit) return explicit
+   const configDir = path.resolve(getOpenCodeHome(env))
+   const unix = configDir.replace(/\\/g, "/")
+   const match = unix.match(/^(.*?\/\.mobilework(?:-uat)?)(?:\/|$)/i)
+@@ -185,7 +200,7 @@
+  * audit.db 和日志里有会话原文、命令参数与检测详情，Linux/macOS 上按默认 umask
+  * 建出来是 0755，同机其他用户能读。Windows 忽略 mode，其 ACL 本身已是用户私有。
+  */
+-export function ensureDir(dir: string) {
++export function ensureDir(dir: string): void {
+   if (!fs.existsSync(dir)) {
+     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+   }
+--- a/src/report/transport/credentials.ts
++++ b/src/report/transport/credentials.ts
+@@ -18,7 +18,7 @@
+ import fs from "node:fs"
+ import path from "node:path"
+ import { create as createLogger } from "../../core/logger.js"
+-import { getMobileWorkRootDirs, getUserHomeDir } from "../../platform.js"
++import { getExplicitHostRoot, getMobileWorkRootPaths, getUserHomeDir } from "../../platform.js"
+ import { normalizeSm2PrivateKeyHex } from "../envelope/signer.js"
+
+ const log = createLogger("report-credentials")
+@@ -75,10 +75,10 @@
+   if (mclawStateDir) push(path.join(mclawStateDir, "session.json"))
+
+   const home = getUserHomeDir(env)
+-  for (const root of getMobileWorkRootDirs(env)) {
+-    for (const name of MOBILEWORK_IDENTITY_FILES) push(path.join(home, root, name))
+-  }
+-  push(path.join(home, ".mclaw", "session.json"))
++  for (const root of getMobileWorkRootPaths(env)) {
++    for (const name of MOBILEWORK_IDENTITY_FILES) push(path.join(root, name))
++  }
++  if (!getExplicitHostRoot(env)) push(path.join(home, ".mclaw", "session.json"))
+
+   return [...new Set(candidates)]
+ }
+--- a/src/report/envelope/device-id.ts
++++ b/src/report/envelope/device-id.ts
+@@ -14,7 +14,7 @@
+ import fs from "node:fs"
+ import path from "node:path"
+ import { create as createLogger } from "../../core/logger.js"
+-import { getHostRoot, getMobileWorkRootDirs, getUserHomeDir } from "../../platform.js"
++import { getExplicitHostRoot, getHostRoot, getMobileWorkRootPaths, getUserHomeDir } from "../../platform.js"
+
+ const log = createLogger("report-device-id")
+
+@@ -47,6 +47,11 @@
+   }
+
+   push(env.VENUSGUARD_DEVICE_ID_FILE)
++  const explicitRoot = getExplicitHostRoot(env)
++  if (explicitRoot) {
++    push(path.join(explicitRoot, "config", FILE_NAME))
++    return [...new Set(candidates)]
++  }
+
+   for (const configFile of [
+     env.MOBILEWORK_SERVER_CONFIG,
+@@ -64,7 +69,7 @@
+   if (dirName) push(path.join(home, dirName, "config", FILE_NAME))
+
+   push(path.join(getHostRoot(env), "config", FILE_NAME))
+-  for (const root of getMobileWorkRootDirs(env)) push(path.join(home, root, "config", FILE_NAME))
++  for (const root of getMobileWorkRootPaths(env)) push(path.join(root, "config", FILE_NAME))
+
+   return [...new Set(candidates)]
+ }
+--- a/src/report/envelope/ids.ts
++++ b/src/report/envelope/ids.ts
+@@ -9,7 +9,7 @@
+ import fs from "node:fs"
+ import os from "node:os"
+ import path from "node:path"
+-import { getOpenCodeHome } from "../../platform.js"
++import { getExplicitHostRoot, getOpenCodeHome } from "../../platform.js"
+ import {
+   bindAnchor,
+   getPersistentIdDir,
+@@ -116,11 +116,13 @@
+ /**
+  * 算 plugin_id 用的路径。
+  *
+- * 仍从 getOpenCodeHome() 认出渠道（.mobilework / .mobilework-uat），但登录后宿主会把
++ * 优先使用宿主显式渠道根；旧宿主从配置路径认出渠道。登录后宿主会把
+  * 配置目录改到 users/<账号>/ 下。哈希一律用「渠道根\xdg\config\opencode」，子目录不参与。
+  * 认不出 MobileWork 渠道时保持原路径，官方 OpenCode 的号码不变。
+  */
+ function pluginIdBasis(configDir: string): string {
++  const explicitRoot = getExplicitHostRoot()
++  if (explicitRoot) return path.join(explicitRoot, "xdg", "config", "opencode").replace(/\//g, "\\")
+   const unix = configDir.replace(/\\/g, "/").replace(/\/+$/, "")
+   const match = unix.match(/^(.*\/\.mobilework(?:-uat)?)(?:\/|$)/i)
+   const basis = match ? `${match[1]}/xdg/config/opencode` : unix

@@ -1,0 +1,23 @@
+export type AutomationSchedule = { id?: string; cron: string; enabled?: boolean; scheduleKind?: "cycle" | "interval" | "once"; cycleEvery?: "daily" | "weekly" | "biweekly" | "monthly" | "statutory"; createdAt?: number; intervalMs?: number; lastRunAt?: number; startDate?: number; endDate?: number; intervalStartMinute?: number; intervalEndMinute?: number };
+export type AutomationTaskCountViolation = { kind: "active-count"; limit: number } | { kind: "timepoint-count"; limit: number; atTs: number };
+export declare const INTERVAL_DAY_MINUTES: number;
+export declare const MAX_ACTIVE_AUTOMATION_JOBS: number;
+export declare const MAX_AUTOMATION_JOBS_PER_TIMEPOINT: number;
+export declare const AUTOMATION_TIMEPOINT_WINDOW_MS: number;
+export declare function cronMatches(cron: string, date: Date): boolean;
+export declare function cronOccurrences(cron: string, from: number, to: number, cap?: number): number[];
+export declare function scheduleMatches(job: Partial<AutomationSchedule>, date: Date): boolean;
+export declare function scheduleOccurrences(job: Partial<AutomationSchedule>, from: number, to: number, cap?: number): number[];
+export declare function intervalWindowMinutes(job: Partial<AutomationSchedule>): { start: number; end: number } | undefined;
+export declare function intervalSlotMinutes(start: number, end: number, intervalMs: number): number[];
+export declare function nextWindowIntervalRunTs(job: Partial<AutomationSchedule>, fallback: number): number | undefined;
+export declare function windowIntervalOccurrences(job: Partial<AutomationSchedule>, from: number, to: number, cap: number): number[] | undefined;
+export declare function intervalExecutionsFitRange(job: Partial<AutomationSchedule>, now: number): boolean;
+export declare function intervalAnchorTs(job: Partial<AutomationSchedule>, fallback: number): number;
+export declare function nextIntervalRunTs(job: Partial<AutomationSchedule>, fallback: number): number | undefined;
+export declare function isJobExpired(job: Pick<AutomationSchedule, "endDate">, now: number): boolean;
+export declare function nextJobRun(job: AutomationSchedule, now: number, until?: number): number | undefined;
+export declare function jobOccurrencesInWindow(job: AutomationSchedule, from: number, to: number, now: number): number[];
+export declare function validateAutomationTaskCountLimits(existing: AutomationSchedule[], candidate: AutomationSchedule, now: number, limits?: { active?: number; timepoint?: number }): AutomationTaskCountViolation | null;
+
+export const MAX_AUTOMATION_BATCH: 5;

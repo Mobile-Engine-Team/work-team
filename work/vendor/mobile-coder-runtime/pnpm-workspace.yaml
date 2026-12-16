@@ -1,0 +1,22 @@
+packages:
+  - .
+patchedDependencies:
+  '@mobile-coder/engine@0.1.2': mobile-coder-engine-request-context.patch
+  '@mobile-coder/plugin@0.1.2': mobile-coder-plugin-request-context.patch
+minimumReleaseAgeExclude:
+  - "@mobile-coder/*"
+overrides:
+  '@mobile-coder/engine': file:../mobile-coder/mobile-coder-engine-0.1.2.tgz
+  '@mobile-coder/sdk': file:../mobile-coder/mobile-coder-sdk-0.1.2.tgz
+  '@mobile-coder/plugin': file:../mobile-coder/mobile-coder-plugin-0.1.2.tgz
+  '@mobile-coder/util': file:../mobile-coder/mobile-coder-util-0.1.2.tgz
+  '@mobile-coder/telemetry': file:../mobile-coder/mobile-coder-telemetry-0.1.2.tgz
+  '@mobile-coder/skill-creator': file:../mobile-coder/mobile-coder-skill-creator-0.1.2.tgz
+allowBuilds:
+  '@parcel/watcher': true
+  bun-pty: true
+  '@napi-rs/canvas': true
+  esbuild: true
+  protobufjs: true
+  msgpackr-extract: true
+  tree-sitter-bash: true

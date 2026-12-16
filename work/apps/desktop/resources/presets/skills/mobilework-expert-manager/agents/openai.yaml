@@ -1,0 +1,7 @@
+interface:
+  display_name: MobileWork 专家包管理器
+  short_description: 设计、创建、修改、检查、安装、打包或发布 MobileWork 专家和专家团时使用
+  default_prompt: 使用 $mobilework-expert-manager 设计、创建、检查或维护 MobileWork 专家或专家团。
+  icon_small: ./assets/icon-small.png
+  icon_large: ./assets/icon-large.png
+  brand_color: '#1890FF'

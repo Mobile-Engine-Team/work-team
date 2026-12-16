@@ -1,0 +1,40 @@
+{
+  "skill_dir": "<SKILL_ROOT>",
+  "risk_level": "medium",
+  "permission_weight": 0.3,
+  "stats": {
+    "files_scanned": 1,
+    "lines_scanned": 4261,
+    "sensitive_access": 0,
+    "critical_write": 0,
+    "network_access": 1,
+    "file_delete": 1,
+    "subprocess_call": 0
+  },
+  "issues": [
+    {
+      "type": "network_access",
+      "scope": ["sousuo.www.gov.cn", "www.gov.cn"],
+      "purpose": "按年份发现并核验国务院节假日通知"
+    },
+    {
+      "type": "file_delete",
+      "scope": [
+        ".standardization/workday-calendar/data/.<name>.(tmp|bak)",
+        "<explicit-output-parent>/.<output-name>.*.tmp"
+      ],
+      "purpose": "原子写入完成或回滚后清理本次命令创建的暂存文件"
+    },
+    {
+      "type": "artifact_write",
+      "scope": "用户通过 --output 明确指定的单个目标文件",
+      "purpose": "输出年度汇总 JSON、周历 JSON 或排班周历 HTML"
+    }
+  ],
+  "summary": {
+    "total_issues": 3,
+    "high_severity": 0,
+    "error_severity": 0,
+    "recommendation": "保持官方主机允许列表、响应大小限制、精确 --output 路径和临时文件作用域检查。"
+  }
+}

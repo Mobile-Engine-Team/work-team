@@ -1,0 +1,14 @@
+{
+	"policySync": {
+		"enabled": true,
+		"server_base": "http://36.137.202.167:8081/safeguard-ingest",
+		"plugin_id": "mobilework-sandbox",
+		"plugin_version": "1.0.0",
+		"interval_seconds": 180,
+		"heartbeat_interval_seconds": 180,
+		"machine_id": "",
+        "sm2_pubkey":"0484ABA8790A1AFF811F280C6735AA7723B0DAC1673C2F1CB4C4B280E122F20DF01A113D3EFE9AA9E49E9B9E3F37B6B2D15CD2954C1956FCD46829799B8062F2F2",
+		"ingest_hmac_key": "fe3b435796103e85ed49342f0f261653c005105d31b48bc70cb79d46b231f433",
+		"ingest_hmac_key_hex": true
+	}
+}

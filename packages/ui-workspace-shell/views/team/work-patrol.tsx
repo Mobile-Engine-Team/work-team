@@ -134,7 +134,7 @@ export function useWorkPatrolScope(kind:Scope,id:string,enabled=true) {
     sync: mute.data?.muted === false ? sync.data : undefined,
     dismiss,
     control: enabled ? <button type="button" className="v4-patrol-toggle" data-guide-target="active-mode" aria-pressed={mute.data?.muted} disabled={!mute.data || setMute.isPending}
-      onClick={()=>setMute.mutate(!mute.data?.muted)}><Bell size={14}/>{kind==="room" ? (mute.data?.muted ? "巡检：关" : "巡检：开") : (mute.data?.muted ? "巡检已静音" : "巡检提醒")}</button> : null,
+      onClick={()=>setMute.mutate(!mute.data?.muted)}><Bell size={14}/>{kind==="room" ? (mute.data?.muted ? "巡检：关" : "巡检：开") : (mute.data ? mute.data.muted ? "巡检已静音" : "巡检已开启" : "巡检提醒")}</button> : null,
     error: mute.error || setMute.error || findings.error || sync.error || dismiss.error,
   };
 }

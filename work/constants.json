@@ -1,0 +1,10 @@
+{
+  "libreofficeVersion": "25.8.7",
+  "productVersion": "MW-V1.0.1",
+  "mobileworkVersion": {
+    "major": 1,
+    "minor": 0,
+    "patch": 1,
+    "releaseSequence": 33
+  }
+}

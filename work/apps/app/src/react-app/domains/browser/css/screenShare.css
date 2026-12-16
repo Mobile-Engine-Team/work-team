@@ -1,0 +1,63 @@
+/* App 组件样式 - 已迁移到 ChatLayout.css 和 ChatMessage.css */
+
+/* BrowserPlaceholder 样式 */
+.videoContainer {
+    background: var(--mw-home-pane);
+    padding: 0;
+    border-radius: 0;
+    width: 100%;
+    height: 100%;
+    flex: 1 1 0;
+    min-height: 0;
+    aspect-ratio: auto;
+    min-width: 0;
+    border: none;
+    overflow: hidden;
+    position: relative;
+    cursor: not-allowed;
+}
+
+/* 思考消息样式 */
+.thinking-message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1000;
+    background-color: rgba(18, 19, 20, 0.8);
+    color: white;
+    padding: 12px 12px;
+    border-radius: 12px;
+    pointer-events: none;
+    font-size: 12px;
+    /* font-weight: bold;*/
+    box-shadow: 0 8px 24px rgba(18, 19, 20, 0.8);
+    transition: opacity 0.3s ease;
+    opacity: 0;
+    text-align: center;
+    max-width: 80%;
+    line-height: 20px;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.thinking-message.visible {
+    opacity: 1;
+}
+
+/* 接管状态样式 */
+.native-takeover-active[data-native-occluded],
+.native-takeover-active[data-native-occluded] .enlarged-view-overlay {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.native-takeover-active .enlarged-view-overlay,
+.native-takeover-active .enlarged-view-container {
+    background: transparent;
+    animation: none;
+    transition: none;
+}

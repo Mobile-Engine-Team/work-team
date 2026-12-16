@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "rootDir": "../..",
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": ["src/service/prompt-enhancement-entry.ts"],
+  "exclude": ["node_modules", "dist"]
+}

@@ -1,0 +1,33 @@
+NOTICE
+This project uses third-party open-source software components licensed under LGPL-3.0-only (pynput) and LGPL-2.1-or-later (python-xlib). All components below are used unmodified in dynamic linking mode, complying with their respective license terms.
+
+---
+1. pynput
+License: LGPL-3.0-only
+Project Source: https://github.com/moses-palmer/pynput
+Description: Input monitoring and control library for keyboard and mouse events.
+
+---
+2. python-xlib
+License: LGPL-2.1-or-later (GNU Lesser General Public License v2.1 or later)
+Project Source: https://github.com/python-xlib/python-xlib
+Description: Python interface for the X11 protocol (Linux platform dependency for pynput).
+
+---
+License & Source Availability
+Full license texts: LGPL v2.1 (https://www.gnu.org/licenses/lgpl-2.1.txt) / LGPL v3.0 (https://www.gnu.org/licenses/lgpl-3.0.txt)
+All unmodified source codes of the above libraries can be obtained from their official GitHub repositories listed above.
+This project does not modify the source code of pynput and python-xlib. Any redistribution of this project must retain this notice and comply with the respective license obligations below.
+Compliance & Redistribution Terms
+General Rule: This project uses both libraries via standard Python dynamic import (runtime linking) without any source code modification. The proprietary code of this project is not required to be open-sourced under LGPL license terms.
+1. pynput (LGPL-3.0-only) Compliance
+- No source code modification is made to pynput; original source code is available via the official repository.
+- If you redistribute this project (including compiled/frozen binaries via PyInstaller, Nuitka, etc.), you must ensure end-users can replace or update the pynput module independently.
+- Modifications made to the pynput source code and subsequent redistribution must be released under LGPL-3.0-only, with modified source code fully provided.
+- LGPL-3.0 prohibits locked-down restricted device distribution and includes patent grant protection clauses.
+2. python-xlib (LGPL-2.1-or-later) Compliance
+- No source code modification is made to python-xlib; the library is used as original upstream release.
+- Redistribution allows closed-source main program distribution when dynamically linked. End-users must be able to substitute modified versions of python-xlib normally.
+- Any modified python-xlib source code that is distributed must be licensed under LGPL-2.1 or any later LGPL version, with complete modified source disclosed.
+- This license variant has no anti-tivoization or explicit patent restriction clauses compared with LGPLv3.
+Unified Compliance Requirement: All public distributions of this software must preserve this NOTICE file and link to the official source repositories of the two libraries to fulfill source availability obligations.

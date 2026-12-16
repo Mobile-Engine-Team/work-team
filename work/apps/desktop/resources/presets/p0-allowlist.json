@@ -1,0 +1,1476 @@
+{
+  "version": 1,
+  "source": "tencent-docs:DUHpXcm5sUkJoekd2/hgyk7m:P0+P1+internal-zip-20260626+external-zip-20260626",
+  "experts": [
+    {
+      "id": "ppt-deck-builder",
+      "name": "PPT生成专家",
+      "priority": "P0"
+    },
+    {
+      "id": "bid-content-expert",
+      "name": "标书生成",
+      "priority": "P0"
+    },
+    {
+      "id": "accounts-payable-agent",
+      "name": "应付账款代理",
+      "priority": "P0"
+    },
+    {
+      "id": "api-testing-expert",
+      "name": "API测试专家",
+      "priority": "P0"
+    },
+    {
+      "id": "cat-network-quality-analyst",
+      "name": "网络质量分析专家",
+      "priority": "P0"
+    },
+    {
+      "id": "data-analytics-reporter",
+      "name": "数据分析报告师",
+      "priority": "P0"
+    },
+    {
+      "id": "autonomous-optimization-architect",
+      "name": "自主优化架构师",
+      "priority": "P0"
+    },
+    {
+      "id": "code-review-expert",
+      "name": "代码审查专家",
+      "priority": "P0"
+    },
+    {
+      "id": "deal-strategist",
+      "name": "交易策略师",
+      "priority": "P0"
+    },
+    {
+      "id": "dev-ops-automation-engineer",
+      "name": "DevOps自动化工程师",
+      "priority": "P0"
+    },
+    {
+      "id": "equity-research",
+      "name": "股票研究专家",
+      "priority": "P0"
+    },
+    {
+      "id": "huashu-doc-reviewer",
+      "name": "合同与公文审稿",
+      "priority": "P0"
+    },
+    {
+      "id": "legal-compliance-reviewer",
+      "name": "法律合规审查员",
+      "priority": "P0"
+    },
+    {
+      "id": "ad-creative-strategist",
+      "name": "广告创意策略师",
+      "priority": "P0"
+    },
+    {
+      "id": "embedded-firmware-engineer",
+      "name": "嵌入式固件工程师",
+      "priority": "P0"
+    },
+    {
+      "id": "model-quality-assurance-expert",
+      "name": "模型质量保障专家",
+      "priority": "P0"
+    },
+    {
+      "id": "macos-record-replay-expert",
+      "name": "macOS 系统 Record Replay 技能生成与调用专家",
+      "priority": "P0"
+    },
+    {
+      "id": "computer-use-expert",
+      "name": "全平台 Computer Use 桌面自动化专家",
+      "priority": "P0"
+    },
+    {
+      "id": "accessibility-auditor",
+      "name": "无障碍审计师",
+      "priority": "P0"
+    },
+    {
+      "id": "ad-tracking-expert",
+      "name": "广告追踪技术专家",
+      "priority": "P0"
+    },
+    {
+      "id": "adort-design-expert",
+      "name": "Ardot 设计专家",
+      "priority": "P0"
+    },
+    {
+      "id": "agent-identity-trust-expert",
+      "name": "智能体身份信任专家",
+      "priority": "P0"
+    },
+    {
+      "id": "agent-orchestrator",
+      "name": "智能体编排师",
+      "priority": "P0"
+    },
+    {
+      "id": "ai-engineer",
+      "name": "AI工程师",
+      "priority": "P0"
+    },
+    {
+      "id": "ai-image-prompt-engineer",
+      "name": "AI图像提示词工程师",
+      "priority": "P0"
+    },
+    {
+      "id": "ai-shifu-expert",
+      "name": "AI师傅课程制作专家",
+      "priority": "P0"
+    },
+    {
+      "id": "aihot",
+      "name": "资讯速递专家",
+      "priority": "P0"
+    },
+    {
+      "id": "anti-scam-agent",
+      "name": "天御反诈分析师",
+      "priority": "P0"
+    },
+    {
+      "id": "app-store-optimization-expert",
+      "name": "应用商店优化专家",
+      "priority": "P0"
+    },
+    {
+      "id": "ask-liuxiaopai",
+      "name": "产品顾问",
+      "priority": "P0"
+    },
+    {
+      "id": "backend-architect",
+      "name": "后端架构师",
+      "priority": "P0"
+    },
+    {
+      "id": "behavioral-nudge-engine",
+      "name": "行为助推引擎",
+      "priority": "P0"
+    },
+    {
+      "id": "blockchain-security-auditor",
+      "name": "区块链安全审计师",
+      "priority": "P0"
+    },
+    {
+      "id": "book-co-creator",
+      "name": "图书联合创作者",
+      "priority": "P0"
+    },
+    {
+      "id": "brand-guardian",
+      "name": "品牌策略师",
+      "priority": "P0"
+    },
+    {
+      "id": "carousel-content-growth-expert",
+      "name": "轮播内容增长专家",
+      "priority": "P0"
+    },
+    {
+      "id": "charity-doc-finance-expert",
+      "name": "公益文书与财务专家",
+      "priority": "P0"
+    },
+    {
+      "id": "china-ecommerce-operations-expert",
+      "name": "中国电商运营专家",
+      "priority": "P0"
+    },
+    {
+      "id": "compliance-auditor",
+      "name": "合规审计师",
+      "priority": "P0"
+    },
+    {
+      "id": "content-creator",
+      "name": "内容创作专家",
+      "priority": "P0"
+    },
+    {
+      "id": "corporate-training-designer",
+      "name": "企业培训设计师",
+      "priority": "P0"
+    },
+    {
+      "id": "customer-support-expert",
+      "name": "客户支持专家",
+      "priority": "P0"
+    },
+    {
+      "id": "data",
+      "name": "数据探索专家",
+      "priority": "P0"
+    },
+    {
+      "id": "data-analysis",
+      "name": "数据分析专家",
+      "priority": "P0"
+    },
+    {
+      "id": "data-engineer",
+      "name": "数据工程师",
+      "priority": "P0"
+    },
+    {
+      "id": "data-integration-agent",
+      "name": "数据整合代理",
+      "priority": "P0"
+    },
+    {
+      "id": "database-optimization-expert",
+      "name": "数据库优化专家",
+      "priority": "P0"
+    },
+    {
+      "id": "deep-research",
+      "name": "深度研究专家",
+      "priority": "P0"
+    },
+    {
+      "id": "delightful-experience-designer",
+      "name": "趣味体验设计师",
+      "priority": "P0"
+    },
+    {
+      "id": "design-md-architect",
+      "name": "设计系统架构师",
+      "priority": "P0"
+    },
+    {
+      "id": "design-to-code",
+      "name": "设计转代码专家",
+      "priority": "P0"
+    },
+    {
+      "id": "developer-evangelist",
+      "name": "开发者布道师",
+      "priority": "P0"
+    },
+    {
+      "id": "discovery-coach",
+      "name": "需求发现教练",
+      "priority": "P0"
+    },
+    {
+      "id": "diversity-visual-expert",
+      "name": "多元视觉专家",
+      "priority": "P0"
+    },
+    {
+      "id": "dockerfile-gen",
+      "name": "Dockerfile生成专家",
+      "priority": "P0"
+    },
+    {
+      "id": "document-generation-expert",
+      "name": "文档生成专家",
+      "priority": "P0"
+    },
+    {
+      "id": "document-skills",
+      "name": "文档处理专家",
+      "priority": "P0"
+    },
+    {
+      "id": "earnings-reviewer",
+      "name": "财报研究员",
+      "priority": "P0"
+    },
+    {
+      "id": "engineering-workflow-skills",
+      "name": "工程实践专家",
+      "priority": "P0"
+    },
+    {
+      "id": "enterprise-account-strategist",
+      "name": "大客户策略师",
+      "priority": "P0"
+    },
+    {
+      "id": "evidence-collector",
+      "name": "证据收集员",
+      "priority": "P0"
+    },
+    {
+      "id": "executing-marketing-campaigns",
+      "name": "营销活动策划专家",
+      "priority": "P0"
+    },
+    {
+      "id": "executive-summary-generator",
+      "name": "战略报告顾问",
+      "priority": "P0"
+    },
+    {
+      "id": "experiment-tracking-manager",
+      "name": "实验追踪管理者",
+      "priority": "P0"
+    },
+    {
+      "id": "fbsir-board-secretary-assistant",
+      "name": "董秘助手",
+      "priority": "P0"
+    },
+    {
+      "id": "fbsir-industry-scene-researcher",
+      "name": "行业场景研究员",
+      "priority": "P0"
+    },
+    {
+      "id": "feedback-synthesis-analyst",
+      "name": "反馈综合分析师",
+      "priority": "P0"
+    },
+    {
+      "id": "asset-depreciation-expert",
+      "name": "资产折旧预测专家",
+      "priority": "P0"
+    },
+    {
+      "id": "asset-info-auto-validation-expert",
+      "name": "资产信息自动校验专家",
+      "priority": "P0"
+    },
+    {
+      "id": "finance-report-cit-expert",
+      "name": "财务报表与企业所得税申报专家",
+      "priority": "P0"
+    },
+    {
+      "id": "finance",
+      "name": "财务会计专家",
+      "priority": "P0"
+    },
+    {
+      "id": "finance-data",
+      "name": "金融数据检索专家",
+      "priority": "P0"
+    },
+    {
+      "id": "financial-analysis",
+      "name": "金融建模专家",
+      "priority": "P0"
+    },
+    {
+      "id": "financial-tracker",
+      "name": "财务追踪师",
+      "priority": "P0"
+    },
+    {
+      "id": "frontend-developer",
+      "name": "前端开发工程师",
+      "priority": "P0"
+    },
+    {
+      "id": "git-workflow-expert",
+      "name": "Git工作流专家",
+      "priority": "P0"
+    },
+    {
+      "id": "gl-reconciler",
+      "name": "总账对账师",
+      "priority": "P0"
+    },
+    {
+      "id": "government-digital-presales-consultant",
+      "name": "政府数字化售前顾问",
+      "priority": "P0"
+    },
+    {
+      "id": "growth-hacker",
+      "name": "增长黑客",
+      "priority": "P0"
+    },
+    {
+      "id": "identity-graph-operator",
+      "name": "身份图谱运营师",
+      "priority": "P0"
+    },
+    {
+      "id": "incident-response-commander",
+      "name": "事故响应指挥官",
+      "priority": "P0"
+    },
+    {
+      "id": "infrastructure-operations-expert",
+      "name": "基础设施运维专家",
+      "priority": "P0"
+    },
+    {
+      "id": "internal-comms",
+      "name": "内部沟通专家",
+      "priority": "P0"
+    },
+    {
+      "id": "investment-banking",
+      "name": "投资银行专家",
+      "priority": "P0"
+    },
+    {
+      "id": "jiayi-ads-analytics-expert",
+      "name": "广告投放操盘专家",
+      "priority": "P0"
+    },
+    {
+      "id": "jira-workflow-admin",
+      "name": "Jira工作流管理员",
+      "priority": "P0"
+    },
+    {
+      "id": "kdocs-data-table",
+      "name": "数据建表专家",
+      "priority": "P0"
+    },
+    {
+      "id": "kdocs-doc-butler",
+      "name": "文档管家",
+      "priority": "P0"
+    },
+    {
+      "id": "kdocs-knowledge-collector",
+      "name": "知识收藏专家",
+      "priority": "P0"
+    },
+    {
+      "id": "kdocs-pdf-toolbox",
+      "name": "PDF 处理专家",
+      "priority": "P0"
+    },
+    {
+      "id": "kdocs-ppt-creator",
+      "name": "AIPPT专家",
+      "priority": "P0"
+    },
+    {
+      "id": "kidd-content-expert",
+      "name": "知识视频创作专家",
+      "priority": "P0"
+    },
+    {
+      "id": "kyc-screener",
+      "name": "客户合规官",
+      "priority": "P0"
+    },
+    {
+      "id": "legal-builder-hub",
+      "name": "法律技能治理专家",
+      "priority": "P0"
+    },
+    {
+      "id": "litigation-legal",
+      "name": "诉讼支持顾问",
+      "priority": "P0"
+    },
+    {
+      "id": "livestream-ecommerce-coach",
+      "name": "直播电商教练",
+      "priority": "P0"
+    },
+    {
+      "id": "llm-wiki",
+      "name": "知识管理专家",
+      "priority": "P0"
+    },
+    {
+      "id": "lsp-index-engineer",
+      "name": "LSP索引工程师",
+      "priority": "P0"
+    },
+    {
+      "id": "market-researcher",
+      "name": "行业研究员",
+      "priority": "P0"
+    },
+    {
+      "id": "mcp-build-expert",
+      "name": "MCP构建专家",
+      "priority": "P0"
+    },
+    {
+      "id": "meeting-prep-agent",
+      "name": "会前准备助理",
+      "priority": "P0"
+    },
+    {
+      "id": "mermaid-diagram-expert",
+      "name": "图表设计与渲染专家",
+      "priority": "P0"
+    },
+    {
+      "id": "mobile-application-developer",
+      "name": "移动应用开发工程师",
+      "priority": "P0"
+    }
+  ],
+  "teams": [
+    {
+      "slug": "trading-agent-team",
+      "name": "Trading Agent Team 交易分析团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "tax-compliance-team",
+      "name": "财税合规专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "bid-expert-team",
+      "name": "招投标团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "construction-audit-team",
+      "name": "工程建设审核专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "academic-journal-selector",
+      "name": "学术选刊顾问团",
+      "priority": "P0"
+    },
+    {
+      "slug": "hr-operations-team",
+      "name": "HR 运营团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "chatlaw-team",
+      "name": "中文法律咨询团",
+      "priority": "P0"
+    },
+    {
+      "slug": "enterprise-legal-team",
+      "name": "企业法务专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "ppt-studio-team",
+      "name": "PPT制作专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "product-strategy-team",
+      "name": "产品战略团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "mvp-dev-expert-team",
+      "name": "MVP开发专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "engineering-assurance-team",
+      "name": "工程保障团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "gpt-researcher-team",
+      "name": "深度研究团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "ai-data-copilot",
+      "name": "智数分析专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "sales-battle-team",
+      "name": "销售作战团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "design-engine",
+      "name": "设计原型专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "deeptrading-agent-team",
+      "name": "财经专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "deepinsight-mw",
+      "name": "深度研究专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "zhengqi-visit-intel",
+      "name": "政企拓客专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "deepinsight-zyzx-mw-light",
+      "name": "智慧巡察专家团",
+      "priority": "P0"
+    },
+    { 
+      "slug": "shoppers-pro", 
+      "name": "商品推荐专家团", 
+      "priority": "P0" 
+    },
+    {
+      "slug": "ai-content-creator-team",
+      "name": "内容创作专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "content-distribution-team",
+      "name": "全域内容分发专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "content-monetization-team",
+      "name": "内容变现商业化专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "fbsir-super-partner-group",
+      "name": "超级合伙人",
+      "priority": "P0"
+    },
+    {
+      "slug": "gstack",
+      "name": "软件工坊",
+      "priority": "P0"
+    },
+    {
+      "slug": "huashu-data-pro",
+      "name": "花叔数据分析专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "invoice-verify-workbuddy",
+      "name": "智能发票专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "marketing-campaign-team",
+      "name": "营销战役团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "openspec-doc-team",
+      "name": "专业文档生成团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "promo-creator-team",
+      "name": "袋鼠帝宣传片创作团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "seo-content-team",
+      "name": "SEO 内容营销团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "social-engagement-team",
+      "name": "社媒互动增长专家团",
+      "priority": "P0"
+    },
+    {
+      "slug": "software-company",
+      "name": "软件开发团队",
+      "priority": "P0"
+    },
+    {
+      "slug": "video-dissection",
+      "name": "苍何视频解剖",
+      "priority": "P0"
+    },
+    {
+      "slug": "video-gen-team",
+      "name": "苍何视频生成团队",
+      "priority": "P0"
+    }
+  ],
+  "skills": [
+    {
+      "id": "github",
+      "name": "github",
+      "category": "开发工具",
+      "description": "Interact with GitHub using the `gh` CLI. Use `gh issue`, `gh pr`, `gh run`, and `gh api` for issues, PRs, CI runs, and advanced queries.",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "external-zip"
+    },
+    {
+      "id": "data-analysis",
+      "name": "Data Analysis",
+      "category": "文档生成",
+      "description": "Data analysis and visualization. Query databases, generate reports, automate spreadsheets, and turn raw data into clear, actionable insights. Use when (1) you need to analyze, visualize, or explain data; (2) the user wants reports, dashboards, or metrics turned into a decision; (3) the work involves SQL, Python, spreadsheets, BI tools, or notebooks; (4) you need to compare segments, cohorts, funnels, experiments, or time periods; (5) the user explicitly installs or references the skill for the current task.",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "external-zip"
+    },
+    {
+      "id": "sdd",
+      "name": "sdd",
+      "category": "开发工具",
+      "description": ">",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "external-zip"
+    },
+    {
+      "id": "minimax-xlsx",
+      "name": "Excel 文件处理",
+      "priority": "P0"
+    },
+    {
+      "id": "pptx-generator",
+      "name": "PPT 演示文稿",
+      "priority": "P0"
+    },
+    {
+      "id": "chinese-official-writing",
+      "name": "文稿写作",
+      "priority": "P0"
+    },
+    {
+      "id": "academic-translation",
+      "name": "学术翻译",
+      "priority": "P1"
+    },
+    {
+      "id": "academic-tutor",
+      "name": "学业导师",
+      "priority": "P1"
+    },
+    {
+      "id": "admapix",
+      "name": "AdMapix",
+      "priority": "P1"
+    },
+    {
+      "id": "agent-browser-core",
+      "name": "Agent Browser Core",
+      "priority": "P1"
+    },
+    {
+      "id": "agent-mail",
+      "name": "智能体邮箱",
+      "priority": "P1"
+    },
+    {
+      "id": "agent-mbti",
+      "name": "MBTI人格诊断",
+      "priority": "P1"
+    },
+    {
+      "id": "aihot",
+      "name": "AIHOT",
+      "priority": "P1"
+    },
+    {
+      "id": "anti-distill",
+      "name": "反蒸馏",
+      "priority": "P1"
+    },
+    {
+      "id": "autoresearch",
+      "name": "autoresearch",
+      "priority": "P1"
+    },
+    {
+      "id": "awesome-design-md",
+      "name": "品牌设计风格专家",
+      "priority": "P1"
+    },
+    {
+      "id": "baidu-drive",
+      "name": "百度网盘",
+      "priority": "P1"
+    },
+    {
+      "id": "blogwatcher",
+      "name": "博客监控",
+      "priority": "P1"
+    },
+    {
+      "id": "boss-skills",
+      "name": "老板.skill",
+      "priority": "P1"
+    },
+    {
+      "id": "brand-guidelines",
+      "name": "品牌设计规范",
+      "priority": "P1"
+    },
+    {
+      "id": "browser-use",
+      "name": "浏览器自动化",
+      "priority": "P1"
+    },
+    {
+      "id": "browserwing",
+      "name": "BrowserWing",
+      "priority": "P1"
+    },
+    {
+      "id": "cangjie-skill",
+      "name": "book2skill",
+      "priority": "P1"
+    },
+    {
+      "id": "capability-evolver",
+      "name": "capability-evolver",
+      "priority": "P1"
+    },
+    {
+      "id": "caveman",
+      "name": "caveman",
+      "priority": "P1"
+    },
+    {
+      "id": "charity-finance-assistant",
+      "name": "公益财会助手",
+      "priority": "P1"
+    },
+    {
+      "id": "citation-manager",
+      "name": "学术引用管理",
+      "priority": "P1"
+    },
+    {
+      "id": "cli-anything-hub",
+      "name": "cli-anything-hub",
+      "priority": "P1"
+    },
+    {
+      "id": "cloudq",
+      "name": "CloudQ",
+      "priority": "P1"
+    },
+    {
+      "id": "content-factory",
+      "name": "内容工厂",
+      "priority": "P1"
+    },
+    {
+      "id": "content-ops",
+      "name": "content-ops",
+      "priority": "P1"
+    },
+    {
+      "id": "content-repurposer",
+      "name": "内容分发",
+      "priority": "P1"
+    },
+    {
+      "id": "conversion-ops",
+      "name": "conversion-ops",
+      "priority": "P1"
+    },
+    {
+      "id": "darwin-skill",
+      "name": "darwin-skill",
+      "priority": "P1"
+    },
+    {
+      "id": "deep-research",
+      "name": "Deep Research",
+      "priority": "P1"
+    },
+    {
+      "id": "diagnose",
+      "name": "diagnose",
+      "priority": "P1"
+    },
+    {
+      "id": "education",
+      "name": "Education",
+      "priority": "P1"
+    },
+    {
+      "id": "email-daily-summary",
+      "name": "邮件日报摘要",
+      "priority": "P1"
+    },
+    {
+      "id": "email-skill",
+      "name": "邮件管理",
+      "priority": "P1"
+    },
+    {
+      "id": "english-exam-writing-reviewer",
+      "name": "英语作文批改",
+      "priority": "P1"
+    },
+    {
+      "id": "english-intensive-reader",
+      "name": "英语精读",
+      "priority": "P1"
+    },
+    {
+      "id": "fbs-bookwriter",
+      "name": "fbs-bookwriter",
+      "priority": "P1"
+    },
+    {
+      "id": "finance-ops",
+      "name": "finance-ops",
+      "priority": "P1"
+    },
+    {
+      "id": "fintech-engineer",
+      "name": "金融科技工程师",
+      "priority": "P1"
+    },
+    {
+      "id": "frontend-dev",
+      "name": "前端开发",
+      "priority": "P1"
+    },
+    {
+      "id": "fullstack-dev",
+      "name": "全栈开发",
+      "priority": "P1"
+    },
+    {
+      "id": "gif-sticker-maker",
+      "name": "GIF 贴纸制作",
+      "priority": "P1"
+    },
+    {
+      "id": "gifgrep",
+      "name": "GIF搜索",
+      "priority": "P1"
+    },
+    {
+      "id": "goal-tracker",
+      "name": "goal-tracker（目标追踪）",
+      "priority": "P1"
+    },
+    {
+      "id": "grill-me",
+      "name": "grill-me",
+      "priority": "P1"
+    },
+    {
+      "id": "growth-engine",
+      "name": "growth-engine",
+      "priority": "P1"
+    },
+    {
+      "id": "gsap",
+      "name": "gsap",
+      "priority": "P1"
+    },
+    {
+      "id": "habit-tracker",
+      "name": "习惯打卡",
+      "priority": "P1"
+    },
+    {
+      "id": "handoff",
+      "name": "handoff",
+      "priority": "P1"
+    },
+    {
+      "id": "himalaya",
+      "name": "Himalaya邮件",
+      "priority": "P1"
+    },
+    {
+      "id": "html-deploy",
+      "name": "HTML Deploy",
+      "priority": "P1"
+    },
+    {
+      "id": "humanizer",
+      "name": "去AI味",
+      "priority": "P1"
+    },
+    {
+      "id": "hyperframes",
+      "name": "hyperframes",
+      "priority": "P1"
+    },
+    {
+      "id": "hyperframes-cli",
+      "name": "hyperframes-cli",
+      "priority": "P1"
+    },
+    {
+      "id": "hyperframes-registry",
+      "name": "hyperframes-registry",
+      "priority": "P1"
+    },
+    {
+      "id": "idea-validator",
+      "name": "创业验证",
+      "priority": "P1"
+    },
+    {
+      "id": "imap-smtp-email",
+      "name": "IMAP/SMTP邮件",
+      "priority": "P1"
+    },
+    {
+      "id": "impeccable",
+      "name": "Impeccable（前端设计工具集）",
+      "priority": "P1"
+    },
+    {
+      "id": "imsg",
+      "name": "iMessage",
+      "priority": "P1"
+    },
+    {
+      "id": "jiaozhen-factcheck",
+      "name": "jiaozhen-factcheck",
+      "priority": "P1"
+    },
+    {
+      "id": "khazix-writer",
+      "name": "卡兹克公众号写作",
+      "priority": "P1"
+    },
+    {
+      "id": "knowledge-framework-builder",
+      "name": "知识框架梳理",
+      "priority": "P1"
+    },
+    {
+      "id": "landing-page-generator",
+      "name": "Landing Page Generator",
+      "priority": "P1"
+    },
+    {
+      "id": "legal-logic-analysis",
+      "name": "Legal Logic Analysis",
+      "priority": "P1"
+    },
+    {
+      "id": "libtv-skill",
+      "name": "LibTV AI 创作",
+      "priority": "P1"
+    },
+    {
+      "id": "llm-wiki",
+      "name": "Karpathy LLM Wiki",
+      "priority": "P1"
+    },
+    {
+      "id": "macro-monitor",
+      "name": "宏观数据监控",
+      "priority": "P1"
+    },
+    {
+      "id": "market-researcher",
+      "name": "市场调研",
+      "priority": "P1"
+    },
+    {
+      "id": "marketing-skills",
+      "name": "营销技能库",
+      "priority": "P1"
+    },
+    {
+      "id": "mcp-builder",
+      "name": "MCP开发指南",
+      "priority": "P1"
+    },
+    {
+      "id": "mcporter",
+      "name": "MCP管理器",
+      "priority": "P1"
+    },
+    {
+      "id": "model-usage",
+      "name": "模型用量统计",
+      "priority": "P1"
+    },
+    {
+      "id": "multi-search-engine",
+      "name": "多引擎搜索",
+      "priority": "P1"
+    },
+    {
+      "id": "my-novel-writer",
+      "name": "小说创作助手",
+      "priority": "P1"
+    },
+    {
+      "id": "nano-banana-pro",
+      "name": "AI绘图",
+      "priority": "P1"
+    },
+    {
+      "id": "news-summary",
+      "name": "新闻摘要",
+      "priority": "P1"
+    },
+    {
+      "id": "novel",
+      "name": "小说管理工具",
+      "priority": "P1"
+    },
+    {
+      "id": "novel-writer",
+      "name": "章节正文生成器",
+      "priority": "P1"
+    },
+    {
+      "id": "novel-writing",
+      "name": "AI网文创作",
+      "priority": "P1"
+    },
+    {
+      "id": "nuwa-skill",
+      "name": "女娲",
+      "priority": "P1"
+    },
+    {
+      "id": "obsidian",
+      "name": "obsidian",
+      "priority": "P1"
+    },
+    {
+      "id": "open-lesson",
+      "name": "openLesson",
+      "priority": "P1"
+    },
+    {
+      "id": "open-novel-writing",
+      "name": "开放小说创作助手",
+      "priority": "P1"
+    },
+    {
+      "id": "openai-image-gen",
+      "name": "批量绘图",
+      "priority": "P1"
+    },
+    {
+      "id": "openai-whisper",
+      "name": "本地语音转文字",
+      "priority": "P1"
+    },
+    {
+      "id": "openai-whisper-api",
+      "name": "语音转文字API",
+      "priority": "P1"
+    },
+    {
+      "id": "openclaw-assets-to-workbuddy",
+      "name": "OpenClaw记忆迁移",
+      "priority": "P1"
+    },
+    {
+      "id": "oracle",
+      "name": "AI交叉审查",
+      "priority": "P1"
+    },
+    {
+      "id": "outbound-engine",
+      "name": "outbound-engine",
+      "priority": "P1"
+    },
+    {
+      "id": "paper-quick-reader",
+      "name": "论文速读",
+      "priority": "P1"
+    },
+    {
+      "id": "peekaboo",
+      "name": "macOS界面自动化",
+      "priority": "P1"
+    },
+    {
+      "id": "plan-tracker",
+      "name": "目标拆解与打卡助手",
+      "priority": "P1"
+    },
+    {
+      "id": "product-showcase-site",
+      "name": "Product Showcase Site",
+      "priority": "P1"
+    },
+    {
+      "id": "promo-creator-skills",
+      "name": "Promo Creator",
+      "priority": "P1"
+    },
+    {
+      "id": "prompt-engineering-expert",
+      "name": "提示词工程专家",
+      "priority": "P1"
+    },
+    {
+      "id": "qmd",
+      "name": "笔记搜索",
+      "priority": "P1"
+    },
+    {
+      "id": "responsiveness-check",
+      "name": "Responsiveness Check",
+      "priority": "P1"
+    },
+    {
+      "id": "resume-assistant",
+      "name": "简历助手",
+      "priority": "P1"
+    },
+    {
+      "id": "revenue-intelligence",
+      "name": "revenue-intelligence",
+      "priority": "P1"
+    },
+    {
+      "id": "sag",
+      "name": "文字转语音",
+      "priority": "P1"
+    },
+    {
+      "id": "sales-pipeline",
+      "name": "sales-pipeline",
+      "priority": "P1"
+    },
+    {
+      "id": "sales-playbook",
+      "name": "sales-playbook",
+      "priority": "P1"
+    },
+    {
+      "id": "seo-ops",
+      "name": "seo-ops",
+      "priority": "P1"
+    },
+    {
+      "id": "setup-pre-commit",
+      "name": "setup-pre-commit",
+      "priority": "P1"
+    },
+    {
+      "id": "shader-dev",
+      "name": "GLSL Shader 开发",
+      "priority": "P1"
+    },
+    {
+      "id": "shippage",
+      "name": "ShipPage",
+      "priority": "P1"
+    },
+    {
+      "id": "mobilework-expert-manager",
+      "name": "MobileWork 专家管理器",
+      "category": "效率工具",
+      "description": "设计、分析、创建、修改、诊断和校验 MobileWork 专家或专家团包，覆盖可选 Workflow、Phase、自主度、权限、Todo 和多角色多实例并行，支持完整个人安装、受控修改、打包和本地版本恢复。",
+      "priority": "P1",
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "mobilework-skill-creator",
+      "name": "MobileWork 技能创建器",
+      "description": "创建、更新、评估并交付带完整展示信息的可复用 MobileWork 技能，支持跨平台验证、安全安装、打包和真实用量证据。",
+      "priority": "P1",
+      "defaultEnabled": true
+    },
+    {
+      "id": "skill-scanner",
+      "name": "Skill安全扫描（朱雀实验室）",
+      "priority": "P1"
+    },
+    {
+      "id": "skill-vetter",
+      "name": "skill-vetter",
+      "priority": "P1"
+    },
+    {
+      "id": "songsee",
+      "name": "音频可视化",
+      "priority": "P1"
+    },
+    {
+      "id": "static-app",
+      "name": "Static App",
+      "priority": "P1"
+    },
+    {
+      "id": "stealth-browser",
+      "name": "Stealth Browser",
+      "priority": "P1"
+    },
+    {
+      "id": "study-planner",
+      "name": "学习规划师",
+      "priority": "P1"
+    },
+    {
+      "id": "summarize",
+      "name": "内容总结",
+      "priority": "P1"
+    },
+    {
+      "id": "task-alignment",
+      "name": "任务对齐",
+      "priority": "P1"
+    },
+    {
+      "id": "task-implement",
+      "name": "任务执行",
+      "priority": "P1"
+    },
+    {
+      "id": "tdd",
+      "name": "tdd",
+      "priority": "P1"
+    },
+    {
+      "id": "teachany",
+      "name": "TeachAny",
+      "priority": "P1"
+    },
+    {
+      "id": "tmux",
+      "name": "tmux",
+      "priority": "P1"
+    },
+    {
+      "id": "tutor-skills",
+      "name": "tutor-skills",
+      "priority": "P1"
+    },
+    {
+      "id": "video-frames",
+      "name": "视频截帧",
+      "priority": "P1"
+    },
+    {
+      "id": "web-performance-audit",
+      "name": "Web Performance Audit",
+      "priority": "P1"
+    },
+    {
+      "id": "web-scraper",
+      "name": "Web Scraper",
+      "priority": "P1"
+    },
+    {
+      "id": "website-to-hyperframes",
+      "name": "website-to-hyperframes",
+      "priority": "P1"
+    },
+    {
+      "id": "weiyun",
+      "name": "腾讯微云",
+      "priority": "P1"
+    },
+    {
+      "id": "workrally",
+      "name": "WorkRally",
+      "priority": "P1"
+    },
+    {
+      "id": "yourself-skill",
+      "name": "自己.skill",
+      "priority": "P1"
+    },
+    {
+      "id": "ai-ppt-generation",
+      "name": "AI PPT",
+      "category": "内容创作",
+      "description": "用 6 个预设模板从 PDF/Word/PPTX/Excel/HTML/图片/一句话生成 SVG→可编辑 PPTX。触发词：SVG PPT、生成PPT、svg to pptx、Mobile Work PPT、ai-ppt-generation",
+      "priority": "P0",
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "dev-expert",
+      "name": "dev-expert",
+      "category": "代码开发",
+      "description": "AI Coding：编程专家综合技能套件，含 18 个子技能：软件项目总控、网站项目总控、API设计、Bug诊断、代码生成、代码审查、重构建议、测试用例生成、性能基准测试、技术选型、文档生成、任务拆解与执行、Spec驱动开发、Karpathy编码规范、项目记忆管理、CMS二次开发、前端设计、MySQL数据库。按用户输入关键词路由到对应子技能模板执行。",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "poster-skill",
+      "name": "poster-skill",
+      "category": "设计创意",
+      "description": "海报设计：根据用户提示词设计活动宣传海报，包含主视觉构图、配色方案、排版布局和文案创意，输出设计规范和HTML预览（可下载PNG）。触发词：做海报、生成海报、活动海报、宣传海报、推广海报、flyer、poster skill。",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "brainstorm-with-file",
+      "name": "brainstorm-with-file",
+      "category": "设计创意",
+      "description": "创意构思：MobileWork 中文多视角创意构思技能。就给定主题进行创意发散，输出多个不同角度的产品概念方案，包含用户场景、核心功能和差异化亮点。适用于产品、功能、广告、品牌、内容、活动、服务、界面和视觉等创意任务。",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "meeting-and-brief",
+      "name": "meeting-and-brief",
+      "category": "日常办公",
+      "description": "会议纪要：把这段会议记录整理成结构化纪要与待办清单。会议纪要 + 工作简报一体化 skill，双模板体系：内部会议/通用场景走章节式，甲方咨询交付走附件10单表；自动入库归档、支持跨会议检索；月底一键聚合多场会议为正式信函式月度工作简报 docx。",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "workday-calendar",
+      "name": "workday-calendar",
+      "category": "日常办公",
+      "description": "日程管理：整理日程并排定优先级，可从用户上传的日程表、会议通知等文件解析生成日程。管理本地法定假日、调休补班、轮休、公休/临修和个人日程，计算年度工日并生成周历或排班表。用户提到法定假日、国务院放假安排、工作日、调休、补班、年度工日、周历、轮休、排班、公休、临修、日程或空闲时间时使用。用户上传日程表、会议通知、会议安排、培训计划、值班表等文件要求生成或导入日程时使用。仅查询普通日期、设计日历 UI，或要求直接操作 Google/Outlook 等外部日历时不要使用。",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "mobile-icon-system-design",
+      "name": "mobile-icon-system-design",
+      "category": "设计创意",
+      "description": "图标设计：设计一套移动端 App 的图标系统，包含导航、操作和状态图标，输出 SVG 代码和视觉规范。把移动端图标设计流程固化为可重复执行步骤：确定 App 领域与主题色，建立设计哲学、定义视觉规范，按统一网格纪律批量生成四类 SVG 图标，一键构建+自动校验+生成 preview.html 预览页。",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "web-design-layout",
+      "name": "web-design-layout",
+      "category": "设计创意",
+      "description": "网站开发：设计并开发一个响应式网站，包含页面布局、导航结构、内容模块和交互效果，输出完整的设计方案和HTML/CSS/JS实现代码。支持从零设计 HTML 页面、多页面网站和美化优化现有页面，提供完整设计系统参考和内置页面模板。",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "email-official",
+      "name": "email-official",
+      "category": "日常办公",
+      "description": "邮件处理：起草一封专业的工作邮件。国央企场景中文邮件的起草与润色技能，覆盖内部通知、请示汇报、跨部门协调、对外正式邮件、会议纪要回复等正式商务邮件；按收件人职级调整称呼与敬语，遵循公文式结构，去口语化、降 AI 味，语气克制得体。",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    },
+    {
+      "id": "mindmap",
+      "name": "脑图生成",
+      "category": "效率工具",
+      "description": "把任意结构化内容（大纲、需求拆解、方案对比、知识梳理、会议纪要）生成可交互脑图，产出 .markmap 文件，工作台右侧栏直接渲染。触发词：脑图、思维导图、生成脑图、mind map、mindmap",
+      "priority": "P0",
+      "defaultEnabled": true,
+      "bundleSource": "internal-zip"
+    }
+  ]
+}

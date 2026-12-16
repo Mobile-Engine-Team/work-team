@@ -1,0 +1,7 @@
+# Windows 记事本 / 部分编辑器无 BOM 会把 UTF-8 中文当成 GBK 显示乱码
+root = false
+
+[*.json]
+charset = utf-8-bom
+end_of_line = lf
+insert_final_newline = true

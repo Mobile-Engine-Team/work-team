@@ -1,0 +1,138 @@
+/* 滑块验证码弹窗（复刻 WEB 端 slider-captcha.css，TAC 覆盖口径一致）。
+   TAC 库自身样式来自 public/tac/css/tac.css，这里只做弹窗壳与融合覆盖。 */
+
+.slider-captcha-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.slider-captcha-box {
+  width: 380px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px 20px 16px;
+  text-align: center;
+  position: relative;
+}
+
+.slider-captcha-box h4 {
+  font-size: 18px;
+  color: #121314;
+  margin: 0 0 4px;
+}
+
+.slider-captcha-sub {
+  font-size: 12px;
+  color: #86909c;
+  margin-bottom: 12px;
+}
+
+.slider-captcha-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: #f2f3f5;
+  color: #86909c;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.slider-captcha-close:hover {
+  background: #e5e6eb;
+  color: #121314;
+}
+
+/* TAC 库挂载点 */
+.slider-captcha-tac-container {
+  display: flex;
+  justify-content: center;
+  
+}
+
+/* 覆盖 TAC 默认样式：去阴影，与弹窗融为一体 */
+.slider-captcha-tac-container #tianai-captcha-parent {
+  box-shadow: none !important;
+  border-radius: 8px !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  width: 100% !important;
+}
+
+.slider-captcha-tac-container #tianai-captcha-box {
+  height: 260px !important;
+}
+
+/* 隐藏 TAC 底部工具条，使用弹窗自带关闭按钮 */
+.slider-captcha-tac-container .slider-bottom {
+  display: none !important;
+}
+
+/* 让滑块轨道和按钮整体在弹窗内水平居中 */
+.slider-captcha-tac-container .tianai-captcha-slider {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  margin: 0 auto !important;
+  display: block !important;
+}
+
+.slider-captcha-tac-container .tianai-captcha-slider .slider-move {
+  margin: 12px auto 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.slider-captcha-tac-container .tianai-captcha-slider .slider-move .slider-move-btn {
+  border: none !important;
+  width: 34px !important;
+  height: 34px !important;
+  top: 0px !important;
+  /* transform: translateY(-50%) !important; */
+  background: #1890FF url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20' fill='none'><path d='M7 4L13 10L7 16' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / 18px 18px no-repeat !important;
+  cursor: pointer;
+  border-radius: 50% !important;
+  box-shadow: 0 2px 8px rgba(24, 144, 255, 0.35) !important;
+}
+
+.slider-captcha-tac-container .tianai-captcha-slider .slider-move-track {
+  background: #f5f7fa !important;
+  border-color: #e8eaed !important;
+  border-radius: 20px !important;
+  margin-top: 20px !important;
+}
+
+/* 提示条（showTips 渲染的 .tianai-captcha-tips）超长文案单行省略 */
+.slider-captcha-tac-container .tianai-captcha-tips {
+  box-sizing: border-box !important;
+  padding: 0 10px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* 隐藏 TAC 拖动进度遮罩静止时的边框残留：其初始 width:0，但左右 1px 边框仍渲染成
+   滑轨左缘的浅蓝色竖条；背景填充（拖动进度）保留，仅去除边框。 */
+.slider-captcha-tac-container #tianai-captcha-slider-move-track-mask {
+  border: none !important;
+}
+
+.slider-captcha-error {
+  font-size: 12px;
+  color: #f53f3f;
+  margin-top: 8px;
+  min-height: 18px;
+}

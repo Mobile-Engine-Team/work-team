@@ -1,0 +1,36 @@
+import type { z } from "zod";
+export const SEARCH_TOOL_NAME: "mobilework_search";
+export const SEARCH_NATIVE_DENY_RULE: Readonly<{ permission: "websearch"; pattern: "*"; action: "deny" }>;
+export const SEARCH_LIMITS: Readonly<{ queryCharacters: number; count: number; defaultCount: number; minimumCandidates: number; snippetCharacters: number; modelSnippetCharacters: number; modelOutputBytes: number; responseBytes: number; outputBytes: number; timeoutMs: number; rangeDays: number; candidateDays: number }>;
+export const SEARCH_API_KEY_ENV: "MOBILEWORK_SEARCH_API_KEY";
+export const searchApiKeySchema: z.ZodType<string>;
+export type SearchTimeRange = { start: string; end: string };
+export type SearchRequest = { query: string; scope: "web" | "news"; count: number; timeRange?: SearchTimeRange };
+export type SearchToolRequest = SearchRequest & { freshness?: "today" | "yesterday" | "1d" | "2d" | "3d" | "4d" | "5d" | "6d" | "7d"; timeZone?: string };
+export type SearchContext = { sessionID: string; callID: string; directory: string };
+export type SearchEnvelope = { input: SearchRequest; context: SearchContext };
+export type SearchCandidate = { mode: "none"; count: number } | { mode: "rolling_days"; count: number; freshDay: number } | { mode: "date_range"; count: number; dateRange: string };
+export type SearchExcluded = { invalid: number; notPublication: number; unknownTime: number; outOfRange: number; duplicate: number; countLimit: number; outputBudget: number };
+export type SearchItem = { id: string; title: string; url: string; siteName: string; snippet: string; publishedAt: string | null; timeEvidence: "provider_metadata" | "unknown" | "not_publication"; resultKind: "web" | "news" | "knowledge" | "realtime"; type: string; from: string };
+export type SearchResult = {
+  version: 1; provider: "360"; query: string; scope: "web" | "news"; requestId: string; requestStartedAt: string; retrievedAt: string;
+  requestedTimeRange: SearchTimeRange | null; candidateRequest: SearchCandidate;
+  candidateCount: number; matchedCount: number; returnedCount: number; excludedCounts: SearchExcluded;
+  coverage: "limited"; warnings: string[]; results: SearchItem[];
+};
+export type SearchPolicy = { enabled: boolean; webRefProm: "aiso-sr"; newsRefProm: "aiso-news" | "360so-v-news"; newsTimePolicy: "unverified" | "rolling_days" | "date_range"; providerTimeZone?: string };
+export const SEARCH_POLICY: Readonly<SearchPolicy>;
+export const searchTimeRangeSchema: z.ZodType<SearchTimeRange>;
+export const searchToolArgs: { [K in keyof SearchToolRequest]-?: z.ZodType<SearchToolRequest[K]> };
+export const searchToolRequestSchema: z.ZodType<SearchToolRequest>;
+export const searchRequestSchema: z.ZodType<SearchRequest>;
+export const searchContextSchema: z.ZodType<SearchContext>;
+export const searchEnvelopeSchema: z.ZodType<SearchEnvelope>;
+export const searchCandidateSchema: z.ZodType<SearchCandidate>;
+export const searchExcludedSchema: z.ZodType<SearchExcluded>;
+export const searchResultSchema: z.ZodType<SearchResult>;
+export const searchPolicySchema: z.ZodType<SearchPolicy>;
+export const SEARCH_ERRORS: Readonly<Record<
+  "SEARCH_NOT_CONFIGURED" | "SEARCH_CONFIG_INVALID" | "SEARCH_DISABLED" | "SEARCH_TIME_FILTER_UNVERIFIED" | "SEARCH_TIME_SCOPE_UNSUPPORTED" | "SEARCH_TIME_RANGE_UNSUPPORTED" | "SEARCH_TIME_RANGE_TOO_LONG" | "SEARCH_TIME_RANGE_IN_FUTURE" | "SEARCH_TIME_ZONE_INVALID" | "SEARCH_TIME_REQUIRED" | "SEARCH_QUERY_STOPPED" | "SEARCH_TURN_BUSY" | "SEARCH_CONTEXT_UNAVAILABLE" | "SEARCH_RESPONSE_TOO_LARGE" | "SEARCH_INVALID_REQUEST" | "SEARCH_AUTH_FAILED" | "SEARCH_QUOTA_EXCEEDED" | "SEARCH_ACCESS_DENIED" | "SEARCH_ENTITLEMENT_EXPIRED" | "SEARCH_RATE_LIMITED" | "SEARCH_TIMEOUT" | "SEARCH_UPSTREAM_FAILED" | "SEARCH_UPSTREAM_LIMITED" | "SEARCH_BLOCKED" | "SEARCH_INVALID_RESPONSE" | "SEARCH_CANCELLED", readonly [number, string]>>;
+export type SearchErrorCode = keyof typeof SEARCH_ERRORS;
+export function stripSearchPrivateEnv<T extends Record<string, string | undefined>>(env: T): Partial<T>;

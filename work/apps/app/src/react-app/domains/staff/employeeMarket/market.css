@@ -1,0 +1,194 @@
+/* 员工市场(employeeMarket)配色 token。
+
+   样式随组件走:本文件由 employeeMarket/employee-market.tsx 直接 import,Vite 只在
+   employeeMarket 被实际渲染(经 staff-tab-content → 专家模块)时打包,删掉本目录即删掉
+   样式。不要放 staff.css —— 那个文件服务于工作输入弹窗(workInput),两个模块的
+   配色各自随组件走,避免互相牵动。
+
+   :root 与 [data-theme="dark"] 特异性相同,谁在后谁生效 —— 深色块必须紧跟浅色块
+   之后,同一个文件内深色在浅色后面。
+   --------------------------------------------------------------------------- */
+:root {
+  /* 模块内品牌色(蓝),与全局 --mw-brand(#1890ff) 同值,独立书写 */
+  --staff-market-brand: #1890ff;
+
+  /* 文本 */
+  --staff-market-text-title: #121314;
+  --staff-market-text-body: #383c40;
+  --staff-market-text-content: #383c40;
+  --staff-market-text-muted: #7c8085;
+  --staff-market-text-sub: #aaaeb2;
+  --staff-market-text-faint: #aaaeb2;
+  --staff-market-text-value: #3d3d3d;
+  --staff-market-text-stat: #7c8085;
+  --staff-market-icon-muted: #aaaeb2;
+  --staff-market-tab-text: #383c40;
+  --staff-market-label-text: #121314;
+  --staff-market-section-title: #121314;
+  --staff-market-intro-text: #7c8085;
+
+  /* 卡片 / 弹窗 */
+  --staff-market-card-bg: #ffffff;
+  --staff-market-card-border: #E7EBF0;
+  --staff-market-card-shadow: none;
+  --staff-market-card-shadow-hover: 0px 5px 12px 0px rgba(59, 64, 80, 0.1);
+  --staff-market-divider: #e7ebf0;
+  --staff-market-skill-border: #eff3f8;
+  --staff-market-skill-hover-bg: #eff6fd;
+  --staff-market-dialog-bg: #ffffff;
+  --staff-market-dialog-divider: #e7ebf0;
+  --staff-market-dialog-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.16);
+
+  /* 员工市场卡片(employee-card.tsx)内容文本 / 悬浮 */
+  --staff-market-card-hover-bg: #ffffff;
+  --staff-market-card-name: #121314;
+  --staff-market-card-company: #7C8085;
+  --staff-market-card-intro: #383c40;
+  --staff-market-card-stat: #AAAEB2;
+
+  /* 标签 */
+  --staff-market-tag-bg: #f1efff;
+  --staff-market-tag-text: #7262fd;
+  --staff-market-tag-orange-bg: #fff7f0;
+  --staff-market-tag-orange-text: #f6903d;
+
+  /* 联系人信息卡 */
+  --staff-market-contact-image: linear-gradient(90deg, #e9f5ff 0%, #ecf0ff 100%);
+  --staff-market-contact-bg: #444548;
+  --staff-market-contact-icon-bg: #ffffff;
+  --staff-market-contact-border: #eff3f8;
+  --staff-market-contact-card-bg: transparent;
+
+  /* 组织树 */
+  --staff-market-tree-bg: #ffffff;
+  --staff-market-tree-border: #e7ebf0;
+  --staff-market-tree-title: #031321;
+  --staff-market-tree-node-bg: #ffffff;
+  --staff-market-tree-node-hover-bg: #f5f7fa;
+  --staff-market-tree-active-bg: #eaf3ff;
+
+  /* 筛选工具栏 */
+  --staff-market-field-bg: #ffffff;
+  --staff-market-filter-bg: #ffffff;
+  --staff-market-filter-border: #DCE1E6;
+  --staff-market-filter-text: #121314;
+  /* 精确查找 / 相似推荐 未选中文字 —— 深色 #CAD0D6。 */
+  --staff-market-filter-btn-text: #121314;
+  --staff-market-select-content-bg: #ffffff;
+  --staff-market-select-shadow: 0px 2px 8px 0px rgba(0, 0, 0, 0.15);
+  --staff-market-select-selected-bg: #e6f3ff;
+  /* 浅色 hover 底 = 共享 SelectContent 的 **:...:data-highlighted:bg-foreground/10
+     规则,取值必须完全一致(特异性和 !important 都无法等价复刻,只能数值相同),
+     否则覆盖后浅色 hover 底色会变。 */
+  --staff-market-select-hover-bg: color-mix(in oklab, var(--color-foreground) 10%, transparent);
+  --staff-market-switch-checked: #22ce76;
+  --staff-market-switch-unchecked: #cad0d6;
+
+  /* 操作按钮(订购 / 取消订购) */
+  --staff-market-btn-bg: #ffffff;
+  --staff-market-btn-border: #dce1e6;
+  --staff-market-btn-text: #383c40;
+  --staff-market-btn-border-hover: #c4cad1;
+
+  /* 爆款角标渐变(浅深一致) */
+  --staff-market-badge-bg: linear-gradient(110deg, #1874ff 1%, #483eff78 100%);
+
+  /* 核心成效 2×2 卡片渐变(浅 / 深各一套) */
+  --staff-market-ach-use-bg: linear-gradient(180deg, #6dbfff40 0%, #6dbfff1a 100%);
+  --staff-market-ach-task-bg: linear-gradient(180deg, #eae7fe 0%, #eae7fe4d 100%);
+  --staff-market-ach-relief-bg: linear-gradient(180deg, #7ff3b852 0%, #7ff3b81f 100%);
+  --staff-market-ach-dialogue-bg: linear-gradient(180deg, #fff6d7 0%, #fff6d733 100%);
+
+  /* 数智员工详情4.0（agent-detail-v4）专用 —— 浅色值。 */
+  --staff-detail-four-bg: transparent;
+  --staff-detail-four-content-text: #383c40;
+  --staff-detail-four-card-bg: #ffffff;
+  --staff-detail-four-card-hover: #eff6fd;
+  --staff-detail-four-row-hover-border: #eff6fd;
+  --staff-detail-four-row-hover-bg: #eff6fd;
+  --staff-detail-four-version-bg: #eef4ff;
+  --staff-detail-four-version-text: #5b8ff9;
+  --staff-detail-four-btn-disabled-bg: #cfe8ff;
+  --staff-detail-four-btn-disabled-text: #ffffff;
+  --staff-detail-four-btn-disabled-icon: #ffffff;
+  --staff-detail-four-icon: #7c8085;
+}
+
+/* 员工市场配色 token —— 深色。必须紧跟上面的 :root,深色覆盖浅色。 */
+[data-theme="dark"] {
+  --staff-market-text-title: #f9fafc;
+  --staff-market-text-body: #fff;
+  --staff-market-text-content: #F9FAFC;
+  --staff-market-text-muted: #cad0d6;
+  --staff-market-text-sub: #cad0d6;
+  --staff-market-text-faint: #aaaeb2;
+  --staff-market-text-value: #fff;
+  --staff-market-text-stat: #7c8085;
+  --staff-market-icon-muted: #7c8085;
+  --staff-market-tab-text: #F9FAFC;
+  --staff-market-label-text: #cad0d6;
+  --staff-market-section-title: #fff;
+  --staff-market-intro-text: #f9fafc;
+
+  --staff-market-card-bg: #3a3b3f;
+  --staff-market-card-border: #3a3b3f;
+  --staff-market-card-shadow: none;
+  --staff-market-card-shadow-hover: 0px 4px 10px 0px rgba(96, 142, 185, 0.08);
+  --staff-market-divider: #444548;
+  --staff-market-skill-border: #4b4c50;
+  --staff-market-skill-hover-bg: #2c4056;
+  --staff-market-dialog-bg: #3a3b3f;
+  --staff-market-dialog-divider: #444548;
+
+  --staff-market-card-hover-bg: #444548;
+  --staff-market-card-name: #ffffff;
+  --staff-market-card-company: #7c8085;
+  --staff-market-card-intro: #cad0d6;
+  --staff-market-card-stat: #aaaeb2;
+
+  --staff-market-tag-bg: #504C77;
+  --staff-market-tag-orange-bg: #5f4c3e;
+
+  --staff-market-contact-icon-bg: #4b4c50;
+  --staff-market-contact-border: transparent;
+  --staff-market-contact-card-bg: #444548;
+
+  --staff-market-tree-bg: #3a3b3f;
+  --staff-market-tree-border: transparent;
+  --staff-market-tree-title: #f9fafc;
+  --staff-market-tree-node-bg: #444548;
+  --staff-market-tree-node-hover-bg: #2c4056;
+  --staff-market-tree-active-bg: #2c4056;
+
+  --staff-market-field-bg: #444548;
+  --staff-market-select-content-bg: #393b41;
+  --staff-market-select-selected-bg: #2c4056;
+  --staff-market-select-hover-bg: #4b4d52;
+
+  --staff-market-filter-bg: #3a3b3f;
+  --staff-market-filter-border: #444548;
+  --staff-market-filter-text: #ffffff;
+  --staff-market-filter-btn-text: #cad0d6;
+
+  --staff-market-btn-bg: #444548;
+  --staff-market-btn-border: #4b4c50;
+  --staff-market-btn-text: #F9FAFC;
+  --staff-market-btn-border-hover: #c4cad1;
+
+  --staff-market-ach-use-bg: linear-gradient(180deg, #6dbfff80 0%, #6dbfff26 100%);
+  --staff-market-ach-task-bg: linear-gradient(180deg, #a396f87a 0%, #a396f825 100%);
+  --staff-market-ach-relief-bg: linear-gradient(180deg, #7ff3b866 0%, #7ff3b826 100%);
+  --staff-market-ach-dialogue-bg: linear-gradient(180deg, #ffecb066 0%, #ffecb01f 100%);
+
+  /* 数智员工详情4.0（agent-detail-v4）专用 —— 深色值，必须紧跟上面的浅色块。 */
+  --staff-detail-four-bg: #2f3034;
+  --staff-detail-four-content-text: #cad0d6;
+  --staff-detail-four-card-bg: transparent;
+  --staff-detail-four-card-hover: #444548;
+  --staff-detail-four-row-hover-border: #444548;
+  --staff-detail-four-row-hover-bg: #444548;
+  --staff-detail-four-version-bg: #3c4d6f;
+  --staff-detail-four-btn-disabled-bg: #3a3b3f;
+  --staff-detail-four-btn-disabled-text: #5b5c60;
+  --staff-detail-four-btn-disabled-icon: #757579;
+}

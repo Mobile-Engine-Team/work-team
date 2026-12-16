@@ -1,0 +1,91 @@
+.browser-confirm-dialog {
+    box-sizing: border-box;
+    width: min(480px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    margin: auto;
+    padding: 24px;
+    overflow: auto;
+    border: 1px solid var(--mw-gray-7);
+    border-radius: 8px;
+    background: var(--mw-surface);
+    color: var(--mw-gray-1);
+    box-shadow: 0 8px 32px color-mix(in srgb, var(--mw-gray-1) 25%, transparent);
+    font: 14px/1.5 system-ui, sans-serif;
+}
+
+.browser-confirm-dialog[open] {
+    display: grid;
+    gap: 16px;
+}
+
+.browser-confirm-dialog::backdrop {
+    background: color-mix(in srgb, var(--mw-gray-1) 38%, transparent);
+}
+
+.browser-confirm-dialog h2 {
+    margin: 0;
+    color: var(--mw-gray-1);
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 28px;
+}
+
+.browser-confirm-dialog p {
+    margin: 0;
+}
+
+.browser-confirm-dialog > p {
+    color: var(--mw-gray-1);
+    font-size: 14px;
+    line-height: 22px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.browser-confirm-content {
+    display: grid;
+    min-width: 0;
+    gap: 12px;
+    overflow-wrap: anywhere;
+}
+
+.browser-confirm-content:empty {
+    display: none;
+}
+
+.browser-confirm-dialog footer {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.browser-confirm-dialog button {
+    box-sizing: border-box;
+    height: 40px;
+    min-height: 40px;
+    padding: 8px 20px;
+    border: 1px solid var(--mw-gray-7);
+    border-radius: 6px;
+    background: var(--mw-surface);
+    color: var(--mw-gray-1);
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.browser-confirm-dialog button:focus-visible {
+    outline: 2px solid var(--mw-brand);
+    outline-offset: 2px;
+}
+
+.browser-confirm-dialog .browser-confirm-primary {
+    border-color: var(--mw-brand);
+    background: var(--mw-brand);
+    color: var(--primary-foreground);
+}
+
+.browser-confirm-dialog button:disabled {
+    opacity: 0.6;
+    cursor: default !important;
+}

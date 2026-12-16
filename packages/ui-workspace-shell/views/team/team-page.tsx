@@ -78,8 +78,11 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const action = useTeamAction(async (mode: string) => {
     if (mode === "logout") { await session.logout(); navigate("/team"); }
     else {
-      const demo=mode==="demo";
-      const body={name:demo ? "本地演示工作区" : workspaceName.trim(),slug:"team-"+crypto.randomUUID(),description:demo ? "弱网上传 · 蓝图、任务与协作样例" : description.trim(),avatar_url:demo?"":avatar,demo};
+      const launch=mode==="launch-demo";
+      const demo=mode==="demo" || launch;
+      const body={name:launch ? "新品发布与市场组" : demo ? "本地演示工作区" : workspaceName.trim(),slug:"team-"+crypto.randomUUID(),
+        description:launch ? "设计稿样例 · 秋季新品全渠道发布筹备" : demo ? "弱网上传 · 蓝图、任务与协作样例" : description.trim(),
+        avatar_url:demo?"":avatar,demo,demo_preset:launch ? "launch" : undefined};
       const ws=await teamApi.createWorkspace(body);
       // Enter using the committed response, even if refreshing the directory fails.
       await queryClient.cancelQueries({ queryKey: workspacesKey, exact: true });
@@ -87,6 +90,14 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
         [...items.filter((item) => item.id !== ws.id), ws],
       );
       closeCreate();
+      if (launch) {
+        const data = await teamApi.listIssues({workspace_id:ws.id,q:"MKT-102",limit:10},ws.slug).catch(()=>null);
+        const task = data?.issues.find(item=>item.identifier==="MKT-102" && item.workspace_id===ws.id);
+        if (task) {
+          navigate(`/team/${ws.slug}/issue/${task.id}?project=${task.project_id}&section=tasks`);
+          return;
+        }
+      }
       navigate(`/team/${ws.slug}?view=projects`);
       if(!demo)setCreated(ws.slug);
     }
@@ -155,6 +166,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
               <span><strong>{w.name}</strong>{w.description&&<small>{w.description}</small>}</span>{w.id===workspace?.id&&<Check size={16}/>}
             </button>)}{!matchingSpaces.length&&<p>没有找到团队</p>}</div>
             <div className="mw-switch-actions"><button aria-label="新建演示工作区" disabled={action.isPending} onClick={()=>{setSwitching(false);action.mutate("demo")}}><FlaskConical size={16}/>新建演示工作区<small>独立样例</small></button>
+            <button disabled={action.isPending} onClick={()=>{setSwitching(false);action.mutate("launch-demo")}}><FlaskConical size={16}/>新建新品发布设计样例<small>MKT-102</small></button>
             <button onClick={()=>{setSwitching(false);setCreate(true)}}><Plus size={16}/>创建团队</button>
             <button onClick={()=>{setSwitching(false);setJoinCodeOpen(true)}}><Users size={16}/>邀请码加入<small>输入邀请码</small></button>
             {workspace&&<button aria-label="团队设置" onClick={()=>{setSwitching(false);navigate("/team/"+workspace.slug+"?view=settings&manage=general")}}><Settings size={16}/>团队设置<small>成员 / 权限</small></button>}</div>

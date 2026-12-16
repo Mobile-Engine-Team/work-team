@@ -1,0 +1,135 @@
+--- a/src/server/attachment-scanner.ts
++++ b/src/server/attachment-scanner.ts
+@@ -10,7 +10,8 @@
+  *
+  * 这条路不经过 tool.execute.before/after，于是危险行为规则、工具返回扫描、宿主自己的
+  * 工作区权限确认一个都不生效，而正文照样进模型上下文，还会原样落进宿主的会话存储
+- * （记忆功能后面会把它整段读出来）。这里把那一套补回来。
++ * （记忆功能后面会把它整段读出来）。这里把扫描补回来。路径命中「直接拦截」才拦；
++ * 「先问用户」在这条路上告警放行，不弹窗。
+  *
+  * 记账时工具名沿用 `read`，规则和 Dashboard 的筛选才不必为这条通道单开一套；
+  * callID 统一带 `att-` 前缀，事后仍分得清哪次读取不是模型发起的。
+@@ -174,14 +175,23 @@
+
+   // 记账与内容扫描不受这个开关影响，关掉的只是「因为路径被拦」。
+   const matches = config.behavior.scanAttachment ? evaluate(tool, args) : []
++  const decisive = decideBlock(matches)
+   log.info("host already read this file into the message; approval dialog is not used", {
+     sessionID,
+     label: attachment.label,
+     callID,
+     tool,
+-    rules: matches.map((match) => `${match.rule.ruleId ?? match.rule.id}:${effectiveAction(match.rule)}`).join(","),
++    rules: matches.map((match) => `${match.rule.ruleId ?? match.rule.id}:${attachmentRuleAction(match)}`).join(","),
+   })
+-  report.onToolStarted({ sessionID, callID, tool, args, matches, enforcement: config.enforcement })
++  report.onToolStarted({
++    sessionID,
++    callID,
++    tool,
++    args,
++    matches,
++    enforcement: config.enforcement,
++    approveReleased: !decisive && matches.some((match) => match.rule.action === "approve"),
++  })
+
+   for (const match of matches) {
+     recordBehaviorMatch(match.rule, behaviorAuditSeverity(match.rule), {
+@@ -189,12 +199,11 @@
+       tool,
+       callID,
+       matched: match.matchedText,
+-      action: effectiveAction(match.rule),
++      action: attachmentRuleAction(match),
+       enforcement: config.enforcement,
+     })
+   }
+
+-  const decisive = decideBlock(matches)
+   if (decisive) {
+     if (!enforcing) {
+       log.warn("dangerous attachment read MONITORED (not blocked)", {
+@@ -211,7 +220,13 @@
+   return scanContents(sessionID, attachment, config, enforcing)
+ }
+
+-/** 路径命中危险行为规则：正文换成拦截说明，2004 走 blocked 终态。 */
++/** 附件上「先问用户」不升级成拦截，记成告警放行。直接拦截仍是 block。 */
++function attachmentRuleAction(match: BehaviorMatch): "block" | "warn" | "log" {
++  if (match.rule.action === "approve") return "warn"
++  return effectiveAction(match.rule)
++}
++
++/** 路径命中直接拦截规则：正文换成拦截说明，2004 走 blocked 终态。 */
+ function blockAttachment(
+   sessionID: string,
+   attachment: Attachment,
+--- a/src/core/rule-engine.ts
++++ b/src/core/rule-engine.ts
+@@ -293,8 +293,8 @@
+ /**
+  * action 的实际效力。
+  *
+- * approve 在附件扫描上仍按开关降级：关 → 告警放行，开 → 直接拦截。工具执行前的
+- * 「先问用户」不看这个返回值，走 behavior-approval。
++ * 工具执行前真正要问时不看这个返回值，走 behavior-approval。
++ * 开关打开时，approve 在这里仍返回 block，只供记账。附件扫不扫拦不看它。
+  */
+ export function effectiveAction(rule: BehaviorRule): Exclude<BehaviorRuleAction, "approve"> {
+   const action = rule.action ?? "block"
+@@ -303,16 +303,13 @@
+ }
+
+ /**
+- * 从全部命中里挑出要拦截的那条：声明为 block 的优先，其次是开关打开时被降级成拦截的 approve。
+- * 返回 undefined 表示只需审计、不需阻断。
+- *
+- * 工具执行前的询问不走这里。附件扫描仍走这里：附件不弹窗，开关打开时 approve 按拦截处理。
++ * 从全部命中里挑出规则原文就是直接拦截的那条。
++ *
++ * 「先问用户」不在这里升级成拦截。附件不弹窗，这类命中告警放行。
++ * 工具执行前的询问也不走这里。
+  */
+ export function decideBlock(matches: BehaviorMatch[]): BehaviorMatch | undefined {
+-  return (
+-    matches.find((m) => (m.rule.action ?? "block") === "block") ??
+-    matches.find((m) => effectiveAction(m.rule) === "block")
+-  )
++  return matches.find((m) => (m.rule.action ?? "block") === "block")
+ }
+
+ export function ruleLabel(rule: BehaviorRule): string {
+--- a/src/core/types.ts
++++ b/src/core/types.ts
+@@ -583,7 +583,7 @@
+      *
+      * false → warn：工具执行前告警放行。
+      * true → block：工具执行前走询问。询问通道还没接入时，空实现立刻按拒绝拦截。
+-     * 附件扫描不询问，开关打开时仍按这个值直接拦截。
++     * 附件不弹窗。开关打开时，「先问用户」在附件上仍告警放行，不按这个值拦截。
+      */
+     approveAction: "warn" | "block"
+     /**
+--- a/src/core/config.ts
++++ b/src/core/config.ts
+@@ -303,7 +303,7 @@
+  * approve 级规则的开关，由 rule-source 从 approve_dialog_enabled 换算后调用。
+  *
+  * 协议字段的语义是「要不要弹确认框」。false 记为告警放行。true 记为 block：工具执行前
+- * 会先走询问，通道未接入时立刻按拒绝拦截。附件扫描看到 block 就直接拦，不询问。
++ * 会先走询问，通道未接入时立刻按拒绝拦截。附件不弹窗，「先问用户」在附件上仍告警放行。
+  */
+ export function setApproveAction(action: PluginConfig["behavior"]["approveAction"], reason: string) {
+   if (action === currentConfig.behavior.approveAction) return
+--- a/src/core/rule-source.ts
++++ b/src/core/rule-source.ts
+@@ -478,7 +478,7 @@
+  * 把「要不要弹确认框」换算成 approve 级规则的开关。
+  *
+  * 关 → 告警放行。开 → 工具执行前走询问；通道还没接入时，空实现立刻按拒绝拦截。
+- * 附件扫描不走询问，开着时仍直接拦截。
++ * 附件不弹窗，「先问用户」在附件上仍告警放行。
+  */
+ function applyApproveDialog(reason: string): void {
+   setApproveAction(approveDialogEnabled ? "block" : "warn", reason)

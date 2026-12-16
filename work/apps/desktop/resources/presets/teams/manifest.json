@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "teams": [
+    {
+      "slug": "deeptrading-agent-team",
+      "name": "财经专家团",
+      "version": "2.0.0",
+      "summary": "A 股深度投研专家团：团长编排标的确认、四大分析师、研究经理、独立交易员、七章报告与可视化。",
+      "defaultPrompt": "请对中国移动（600941）进行深度投研，重点关注其 AI、数字化与智能办公相关业务布局，并给出今日操作建议与主要风险提示。",
+      "quickPrompts": [
+        "请对中国移动（600941）进行深度投研，重点关注其 AI、数字化与智能办公相关业务布局，并给出今日操作建议与主要风险提示。",
+        "帮我研究一下宁德时代最近怎么样，给出明确操作方向与可视化报告。"
+      ],
+      "language": "zh",
+      "avatar": "avatars/deeptrading-agent-team.png",
+      "classification": {
+        "domain": "经营管理领域",
+        "subdomain": "财务领域",
+        "scene": "资本管理场景",
+        "source": "scene-list",
+        "needsReview": false,
+        "reason": "参考 trading-agent-team：A 股深度投研专家团，归入财务资本管理场景"
+      },
+      "primaryAgentId": "deeptrading-mw",
+      "primaryTitle": "财经分析专家团主理人 · A 股深度投研蜂群编排专家"
+    },
+    {
+      "slug": "deepinsight-mw",
+      "name": "深度研究专家团",
+      "version": "1.2.0",
+      "summary": "证据驱动的深度研究专家团（三档量级合一）：dispatcher 弹窗选择 light / medium / high，随后内联执行该档编排并派发对应 worker，交付可追溯的 Markdown、HTML 与 A4 PDF。",
+      "defaultPrompt": "AI Agent产品对比研究：对Codex、Claude Code与WorkBuddy进行清晰对比，从核心功能、易用性、定价、实际案例和优劣势入手，以故事线形式呈现选型逻辑，形成2026年AI Agent实用决策报告，结构清晰、洞察明确",
+      "quickPrompts": [
+        "AI Agent产品对比研究：对Codex、Claude Code与WorkBuddy进行清晰对比，从核心功能、易用性、定价、实际案例和优劣势入手，以故事线形式呈现选型逻辑，形成2026年AI Agent实用决策报告，结构清晰、洞察明确",
+        "帮我深度研究一下【主题】，要求：证据可追溯、关键案例与数据有来源、交付 Markdown 与 HTML 报告。"
+      ],
+      "language": "zh",
+      "avatar": "avatars/deepinsight-mw.png",
+      "classification": {
+        "domain": "经营管理领域",
+        "subdomain": "战略管理领域",
+        "scene": "战略管理场景",
+        "source": "scene-list",
+        "needsReview": false,
+        "reason": "首页「数据分析-深度研究」入口：深度行业研究报告以战略决策价值为主线，归入战略管理场景"
+      },
+      "primaryAgentId": "deepinsight-dispatcher"
+    },
+    {
+      "slug": "zhengqi-visit-intel",
+      "name": "政企拓客专家团",
+      "version": "1.0.1",
+      "summary": "融合内部门户数据与公开情报，产出可溯源的政企拜访决策报告：为何拜访、谈什么、争取什么共识。",
+      "defaultPrompt": "帮我生成阿里巴巴的谈参高拜报告",
+      "quickPrompts": [
+        "帮我生成阿里巴巴的谈参高拜报告",
+        "基于内部门户导出的客户数据，生成一份可溯源的谈参高拜报告。"
+      ],
+      "language": "zh",
+      "avatar": "avatars/team.png",
+      "classification": {
+        "domain": "营销服务领域",
+        "subdomain": "政企领域",
+        "scene": "商客管理场景",
+        "source": "scene-list",
+        "needsReview": false,
+        "reason": "首页「数据分析-政企拓客」入口：以商机洞察与客户拓展策略为主线，归入政企领域商客管理场景"
+      },
+      "primaryAgentId": "zhengqi-visit-intel-team-lead"
+    },
+    {
+      "slug": "deepinsight-zyzx-mw-light",
+      "name": "智慧巡察专家团",
+      "version": "1.4.0",
+      "summary": "本地材料深读、严格用户意图映射、问题归并与深度分析、章节并行写作，交付富含可视化素材的长篇 Markdown 及渲染 HTML/PDF。",
+      "defaultPrompt": "帮我分析巡查材料，识别现场风险并生成巡查报告",
+      "quickPrompts": [
+        "帮我分析巡查材料，识别现场风险并生成巡查报告",
+        "基于这份问题清单和业务底稿做归并研判：保留各单位事实与原值，分析共性机制与差异，图表要有原值、口径和来源。"
+      ],
+      "language": "zh",
+      "avatar": "avatars/deepinsight-zyzx-mw-light.png",
+      "classification": {
+        "domain": "经营管理领域",
+        "subdomain": "巡视领域",
+        "scene": "现场巡视场景",
+        "source": "scene-list",
+        "needsReview": false,
+        "reason": "首页「数据分析-智慧巡察」入口：以风险洞察与合规价值为主线，归入巡视领域现场巡视场景"
+      },
+      "primaryAgentId": "deepinsight-zyzx-light"
+    },
+    {
+        "slug": "shoppers-pro",
+        "name": "商品推荐专家团",
+        "version": "1.0.0",
+        "summary": "全品类购买决策专家团。务实需求洞察+各平台比价+真实口碑分析+推荐指数，给你可点击的购买决策报告。",
+        "defaultPrompt": "给父母买一台三千元左右的手机，操作简单、续航好，推荐一些并给购买入口",
+        "quickPrompts": [
+            "给父母买一台三千元左右的手机，操作简单、续航好，推荐一些并给购买入口",
+            "给自己买商务差旅轻薄本，推荐一些产品"
+        ],
+        "language": "zh",
+        "avatar": "avatars/team.png",
+        "classification": { 
+            "domain": "购物领域",
+            "subdomain": "购物决策领域",
+            "scene": "购物决策场景",
+            "source": "scene-list", 
+            "needsReview": false, 
+            "reason": "首页「深度洞察-商品推荐」入口"
+        },
+        "primaryAgentId": "shoppers-pro-team-lead"
+    }
+  ]
+}

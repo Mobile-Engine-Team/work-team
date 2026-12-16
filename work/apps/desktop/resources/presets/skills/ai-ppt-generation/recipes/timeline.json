@@ -1,0 +1,25 @@
+{
+  "id": "timeline",
+  "mother": "时序演进页",
+  "columns": 1,
+  "frames": {
+    "title": {"x": 64, "y": 56, "w": 1152, "h": 44},
+    "subtitle": {"x": 64, "y": 104, "w": 1152, "h": 28},
+    "track_h": {"x": 64, "y": 280, "w": 1152, "h": 8},
+    "nodes_h": [
+      {"x": 100, "y": 200},
+      {"x": 380, "y": 200},
+      {"x": 660, "y": 200},
+      {"x": 940, "y": 200}
+    ],
+    "track_v": {"x": 120, "y": 160, "w": 8, "h": 480},
+    "page_number": {"x": 1180, "y": 688, "anchor": "end"}
+  },
+  "variants": {
+    "时序演进页-标准": {"orientation": "horizontal"},
+    "时序演进页-密阶段": {"orientation": "horizontal", "dense": true},
+    "时序演进页-竖向": {"orientation": "vertical"},
+    "时序演进页-甘特": {"gantt": true},
+    "时序演进页": {"orientation": "horizontal"}
+  }
+}

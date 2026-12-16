@@ -4,6 +4,8 @@ import {
   type BlueprintNode,
 } from "@multica/core/types/project-blueprint";
 
+export const blueprintCard = { width: 250, height: 164 };
+
 export const emptyGraph = (): BlueprintGraph => ({
   schema_version: 1,
   nodes: [],
@@ -132,17 +134,22 @@ export function layoutGraph(graph: BlueprintGraph): BlueprintGraph {
             e.to,
             Math.max(levels.get(e.to)!, levels.get(e.from)! + 1),
           );
+    const columnSizes = new Map<number, number>();
+    for (const level of levels.values()) columnSizes.set(level, (columnSizes.get(level) || 0) + 1);
+    const tallest = Math.max(...columnSizes.values());
+    const columnStep = blueprintCard.width + 110;
+    const rowStep = blueprintCard.height + 44;
     const rows = new Map<number, number>(),
       local = new Map<string, { x: number; y: number }>();
-    let width = 310,
-      height = 170;
+    let width = columnStep;
+    const height = tallest * rowStep;
     for (const id of component) {
       const level = levels.get(id)!,
         row = rows.get(level) || 0;
       rows.set(level, row + 1);
-      local.set(id, { x: level * 310, y: row * 170 });
-      width = Math.max(width, (level + 1) * 310);
-      height = Math.max(height, (row + 1) * 170);
+      const columnOffset = (tallest - columnSizes.get(level)!) * rowStep / 2;
+      local.set(id, { x: level * columnStep, y: row * rowStep + columnOffset });
+      width = Math.max(width, (level + 1) * columnStep);
     }
     if (shelfX > 60 && shelfX + width > 1300) {
       shelfX = 60;

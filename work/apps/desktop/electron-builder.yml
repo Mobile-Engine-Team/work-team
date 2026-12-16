@@ -1,0 +1,341 @@
+# 应用身份由 electron-builder.config.cjs 从 app-identity.cjs 注入。
+extraMetadata:
+  # homepage is NOT a top-level electron-builder property (25.x rejects it). It lives
+  # in package.json metadata; inject it here so the Linux deb target's Homepage field is
+  # populated. TODO: replace with the real MobileWork product page.
+  homepage: https://electron.build
+  # license is required for the Linux rpm target's metadata.
+  license: Proprietary
+directories:
+  output: dist-electron
+files:
+  - electron/**/*
+  - server/**/*
+  - "!server/dist/mobilecoder-plugins/**"
+  # 测试与 sourcemap 不进安装包：它们不参与运行，却会把内部行为断言、边界用例
+  # 与源码结构原样交给解包者。测试规则必须覆盖 node_modules 里的 workspace 包
+  # （如 @openwork/maf-shield 的 src/*.test.ts），不能只写 electron/server。
+  - "!**/*.test.*"
+  # 所有 sourcemap 不进包（含第三方依赖）：它们不参与运行，
+  # 却会让 asar 多出约 20 MB 的解包可见内容。
+  - "!**/*.map"
+  - package.json
+  # Workspace packages bare-imported by the electron main process or the embedded
+  # server (asar 内 dist/*.js 的裸 import 只 walk-up 到 asar 根 node_modules）。
+  # electron-build.mjs dereferences each pnpm symlink into a real directory under
+  # node_modules (see materializeWorkspacePackage); these globs bundle the copies
+  # into the asar. 新增一条必须同时改 materializeWorkspacePackage 的调用清单和
+  # @mobilework/desktop 的 dependencies，否则打包态启动报 ERR_MODULE_NOT_FOUND。
+  - node_modules/@openwork/builtin-tool-policy/**/*
+  - node_modules/@openwork/maf-shield/**/*
+  - node_modules/@openwork/mobilework-auth/**/*
+  - node_modules/@openwork/mobilework-paths/**/*
+  - node_modules/@openwork/types/**/*
+  # electron-builder 的 files 按顺序覆盖：上面的 node_modules 正向 include 会把
+  # workspace 包里的 *.test.* / *.map 重新纳入，必须在最后再排除一次。
+  - "!**/*.test.*"
+  - "!**/*.map"
+extraResources:
+  # 打包流程会把 node_modules 收成编译宿主加本机扩展。这里再挡一层源码和 sourcemap，避免完整依赖树漏进安装包。
+  - from: resources/mobile-coder-runtime
+    to: mobile-coder-runtime
+    filter:
+      - "**/*"
+      - "!node_modules/**/*.map"
+      - "!node_modules/**/*.md"
+      - "!node_modules/**/*.ts"
+      - "!node_modules/**/*.mts"
+      - "!node_modules/**/*.tsx"
+  - from: resources/icons
+    to: icons
+  - from: ../app/dist
+    to: app-dist
+  - from: server/dist/mobilecoder-plugins
+    to: mobilecoder-plugins
+    filter:
+      - "*.js"
+      # 插件产物里的 *.test.js 同样不随包分发。
+      - "!*.test.js"
+  # VenusGuard is pure JavaScript/WASM and portable across Windows, macOS and
+  # Linux. Startup verifies the manifest hash and installs it into the writable
+  # runtime data root before the embedded server snapshots its plugin config.
+  - from: resources/plugins
+    to: plugins
+    filter:
+      - venusguard.tgz
+      - venusguard.manifest.json
+  # Written by scripts/release/build-stamp.mjs (package:electron) — carries the
+  # Build ID / git tag / build time surfaced in 设置 → 软件配置 → 版本信息. A raw
+  # build:electron writes a fallback so this entry never dangles.
+  - from: resources/build-info.json
+    to: build-info.json
+  # Runtime OIDC / backend config shipped with the installer so end users do not
+  # need to create it manually. 由 scripts/electron-build.mjs 按 MOBILEWORK_ENV
+  # (prod|uat，缺省 uat) 从 apps/desktop/.env.<env> 拷过来；包内文件名固定不变。
+  - from: resources/.env.demo.local
+    to: .env.demo.local
+  # 4.4/4.5/4.6 范围内云端域名 + HTTPS 的进程级信任锚（CMCA 内部根证书，公开证书）。
+  # 运行时只用于本应用 Node/undici 请求与子进程 NODE_EXTRA_CA_CERTS，不写入系统
+  # 信任库；Chromium/系统浏览器仍依赖企业 OS 信任预置。解析见
+  # electron/mobilework/cloud-tls.mjs（dev 走 resources/tls，打包走 <resources>/tls）。
+  - from: resources/tls
+    to: tls
+  # 内置文档解析脚本（知识中心 source_to_wiki / full_update 的 Python 解析器），
+  # 随安装包部署到 <resources>/script/document_parser。桌面端 runtime.mjs 经
+  # MOBILEWORK_DOCUMENT_PARSER_DIR 注入内嵌 server；依赖 markitdown/pydantic 在
+  # prepare-sidecar 时预装进 python sidecar（python-sidecar-dependencies.mjs）。
+  # examples（演示数据）/.idea/__pycache__ 不入包。
+  - from: resources/script
+    to: script
+    filter:
+      - document_parser/**
+      - "!document_parser/.idea/**"
+      - "!document_parser/examples/**"
+      - "!**/__pycache__/**"
+  # 内置 preset 的云端资产归属映射（uat/prod 各一份源文件，构建期只拷当前环境那份，
+  # 与运行配置使用同一环境选择）。独立目录、不进 resources/presets：
+  # presets 在 Windows 走整目录 tar 归档、mac/linux filter 为 **/*，混进去会把
+  # 两套 assetId 都打进同一个包。运行时 preset-asset-mapping.mjs 按 build-info.json
+  # 的 buildEnv 读 asset-mapping.<env>.json（见 docs/prd/builtin-preset-dynamic-update.md §3.2）。
+  - from: resources/preset-asset-mapping
+    to: preset-asset-mapping
+    filter:
+      - "asset-mapping.${env.MOBILEWORK_ENV}.json"
+asar: true
+asarUnpack:
+  # 内嵌 server 的 dist 解到 app.asar.unpacked：Node 的编译缓存（main.mjs 的
+  # enableCompileCache）只对真实文件生效，asar 内路径不写缓存。模块仍以
+  # app.asar/server/dist 的 URL 加载，Electron 把 unpacked 副本透明提供给 fs/ESM
+  # loader，裸 import 继续从 asar 根 node_modules 解析。
+  - server/dist/**/*
+  # 首启解压 worker 由主进程以 ELECTRON_RUN_AS_NODE=1 拉起，是纯 Node 进程：
+  # 读不了 asar 内的文件，它【连同全部相对 import 闭包】必须落在 app.asar.unpacked。
+  # 少列一个模块，worker 就会以 ERR_MODULE_NOT_FOUND 退出、组件解压标记失败，
+  # 进而拖慢引擎就绪（回归用例 scripts/asar-unpack-closure.test.mjs 守住这条闭包）。
+  - electron/mobilework/extract-archives-worker.mjs
+  - electron/mobilework/sidecar-archives.mjs
+  - electron/mobilework/resource-archives.mjs
+  - electron/mobilework/archive-format.mjs
+  - electron/mobilework/archive-7z.mjs
+  - electron/mobilework/extract-state.mjs
+  # worker 以 ELECTRON_RUN_AS_NODE 在 asar 外运行：它用到的常量模块也必须 unpack。
+  - electron/mobilework/build-info.mjs
+npmRebuild: false
+beforePack: scripts/electron-before-pack.cjs
+afterPack: scripts/electron-after-pack.cjs
+afterSign: scripts/electron-after-sign.cjs
+# No `publish` block: releases/auto-update feed are intentionally not configured
+# here (mirrors mobilework-rebrand). electron-builder just emits local installers;
+# distribution is handled separately.
+# Rewrite hard links inside each generated .deb as independent copies. electron-builder
+# dedups identical files (icons, resources) into hard links, which dpkg fails to
+# recreate on install with "Invalid cross-device link" when /opt, /usr, /usr/share span
+# different filesystems/btrfs subvolumes. Linux-only + fail-soft. See electron-builder#5721.
+#
+# 只接受单个入口：这里指向分发器，按平台调 deb 去硬链接 / macOS dmg 转 ULMO。
+afterAllArtifactBuild: scripts/electron-after-all-artifacts.cjs
+# Pin .deb payload compression to gzip (NOT zstd, and NOT xz which is slow on this
+# large payload). gzip installs on every dpkg version. The de-hardlink repack above
+# also forces -Zgzip, so nothing in the pipeline emits a zstd/xz .deb.
+deb:
+  compression: gz
+  # 覆盖默认 after-install 模板:它按「安装期以 root 探测 user namespaces」的结果决定
+  # 要不要给 chrome-sandbox 设 setuid,而 MobileWork 是普通用户运行 —— root 能建 userns
+  # 不代表普通用户也能,于是 s 位被去掉、启动时 Chromium 回退 SUID helper 直接 FATAL。
+  # 自定义钩子统一消费无空格 installDir，保留符号链接/mime/desktop-database，
+  # 升级时迁移旧 alternatives；卸载不得破坏升级后的新入口。
+  afterInstall: build/linux-after-install.sh
+  # 覆盖安装时先收掉本环境的旧进程：dpkg/rpm 就地替换安装目录，不会结束运行中的客户端，
+  # 旧进程继续持有窗口、引擎与单实例锁，用户以为升级生效、实际仍在跑旧代码。挂在 preinst
+  # （fpm --before-install）而不是 afterInstall，是因为它执行在解包替换文件之前，旧进程不会
+  # 读到半新半旧的文件。脚本由 scripts/linux-preinstall.mjs 按 MOBILEWORK_ENV 物化，只清理
+  # 本环境安装目录（prod = /opt/CMCC/MobileWork，uat = /opt/CMCC/MobileWork-UAT）；生成物缺失即打包失败。
+  fpm:
+    - "--before-install=build/linux-preinstall.sh"
+    - "--before-remove=build/linux-before-remove.sh"
+  afterRemove: build/linux-after-remove.sh
+rpm:
+  afterInstall: build/linux-after-install.sh
+  fpm:
+    - "--before-install=build/linux-preinstall.sh"
+    - "--before-remove=build/linux-before-remove.sh"
+  afterRemove: build/linux-after-remove.sh
+# mac/win/linux 的 icon 都指向 resources/icons/app/ —— 这是 scripts/electron-build.mjs
+# 按 MOBILEWORK_ENV 物化出来的「当前环境那一套」(prod = 顶层正式版，uat = icons/uat，
+# 带 UAT 角标)，与 .env.demo.local 同一套路数：配置里的路径固定不变，环境差异只体现在
+# 构建期挑哪份源文件。
+# ⚠️ 不要改回「写死 resources/icons/icon.icns + 命令行 --config.mac.icon 覆盖」——
+# 实测那条路在 CI 上会被静默忽略(连既有的 --config.version 也一样没生效)，打出来的
+# uat 包会带正式版图标。详见 resources/icons/README.md。
+mac:
+  icon: resources/icons/app/icon.icns
+  # 只随中英文语言资源（Electron 默认 55 种 locale.pak）；mac 的 framework 副本另由
+  # scripts/electron-after-pack.cjs 处理，其他语言回落英文。locale 名同 win 段（zh-CN，不是 zh_CN）。
+  electronLanguages:
+    - zh-CN
+    - zh-TW
+    - en-US
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  notarize: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: MobileWork uses the microphone when you start Voice Mode so you can speak commands to your agent.
+  extraResources:
+    # 大件改为随包压缩包，安装期不解压、首启解到用户 components/（macOS 签名后不能再改 .app 内结构）。
+    - from: resources/sidecars
+      to: sidecars
+      filter:
+        # 安装包只收普通名；平台后缀名是构建缓存，由 prepare-sidecar 同步普通名。
+        - versions.json
+        - bun
+
+        - rg
+        - uv
+    - from: resources/sidecar-archives
+      to: sidecar-archives
+      filter:
+        - "**/*"
+    - from: resources/resource-archives
+      to: resource-archives
+      filter:
+        - "opencode-plugin-seed.*"
+        - "presets.*"
+    # 随包解压程序：运行期解 7z 归档用（resolve7zCommand 读 <resources>/7z/ 下对应平台的文件）。
+    # 只带本平台那一个：mac 用 7zz-mac-x64。
+    - from: resources/7z
+      to: 7z
+      filter:
+        - 7zz-mac-x64
+    - from: resources/helpers
+      to: helpers
+      filter:
+        - "OpenWork Computer Use.app/**"
+  target:
+    - dmg
+    - zip
+linux:
+  icon: resources/icons/app/icon.png
+  # 只随中英文语言资源（Electron 默认 55 种 locale.pak）；mac 的 framework 副本另由
+  # scripts/electron-after-pack.cjs 处理，其他语言回落英文。locale 名同 win 段（zh-CN，不是 zh_CN）。
+  electronLanguages:
+    - zh-CN
+    - zh-TW
+    - en-US
+  # 这里的散文件 extraResources 是 AppImage / --dir / 直调 electron-builder 的基准
+  # （AppImage 挂载只读，没有安装期，必须 ship 散文件）。deb/rpm 走「压缩包 + 运行期
+  # 解压」：scripts/electron-builder-run.mjs 在 Linux 上分流成两次 electron-builder 调用，
+  # deb/rpm 那轮用 scripts/linux-install-archives.mjs 从下面这份列表派生出压缩包版
+# （去掉 python/**、node/** 与 presets、opencode-plugin-seed 散目录，
+# 改收 sidecar-archives/resource-archives），build/linux-after-install.sh 安装期解回。
+# LibreOffice 已外置（EXTERNALIZED_SIDECAR_ARCHIVES），散文件与压缩包都不随安装包分发。
+# 系统级沙箱例外：postinst 提权安装。
+  extraResources:
+    - from: resources/mobile-coder-sandbox
+      to: mobile-coder-sandbox
+      filter:
+        - linux-engine-provider
+        - linux-${arch}/**
+    - from: resources/sidecars
+      to: sidecars
+      filter:
+        - versions.json
+        - bun
+
+        - rg
+        - uv
+        - python
+        - python3
+        - python/**
+        - node/**
+        # 不再包含 libreoffice/**：LO 已外置，安装包里不带（客户端按需下载组件包）。
+        # 这里若保留，构建机上残留的 resources/sidecars/libreoffice 会被整棵树打进包。
+    - from: resources/presets
+      to: presets
+      filter:
+        - "**/*"
+    - from: resources/opencode-plugin-seed
+      to: opencode-plugin-seed
+  # maintainer is required for the deb target (derived from package.json author
+  # otherwise, but set explicitly to avoid a build warning).
+  maintainer: chengluyi <239164193+chengluyi@users.noreply.github.com>
+  category: Utility
+  target:
+    - AppImage
+    - deb
+    - rpm
+win:
+  icon: resources/icons/app/icon.ico
+  # 只随中英文语言资源（Electron 默认 55 种 locale.pak）；其他语言回落英文。
+  # ⚠️ 名字必须是 Electron 自己的 locale 名（zh-CN / en-US / zh-TW），写 zh_CN / en
+  # 匹配不到任何 locale.pak，electron-builder 会把整组语言资源剔掉，渲染进程加载不了
+  # 界面 → 窗口全黑（Windows 上表现为整窗深灰、渲染进程无响应）。
+  electronLanguages:
+    - zh-CN
+    - zh-TW
+    - en-US
+  publisherName: MobileWork
+  extraResources:
+    # 供方包只交付 Windows；beforePack 拒绝将本包用于 ARM64/ia32。
+    - from: resources/mobile-coder-sandbox/win32-${arch}
+      to: mobile-coder-sandbox/win32-${arch}
+      filter:
+        - manifest.json
+        - sandbox/**
+    - from: resources/shell-wrappers/win32
+      to: shell-wrappers/win32
+      filter:
+        - "**/*.exe"
+    - from: resources/sidecars
+      to: sidecars
+      filter:
+        - versions.json
+        - bun.exe
+
+        - rg.exe
+        - uv.exe
+        - python.cmd
+        - python3.cmd
+        - python.exe
+        - python3.exe
+        # pip 转发器（prepare-sidecar 生成）：Windows 版 CPython 不带 pip console script，
+        # 只能靠 `python -m pip` 转发，详见 prepare-sidecar.mjs 的注释。
+        - pip.cmd
+        - pip3.cmd
+    # 运行期解压（electron/runtime.mjs 的 ensurePackagedSidecarArchives），安装期不展开。
+    - from: resources/sidecar-archives
+      to: sidecar-archives
+      filter:
+        - "**/*"
+    - from: resources/resource-archives
+      to: resource-archives
+      filter:
+        - "opencode-plugin-seed.*"
+        - "presets.*"
+    # 随包解压程序：运行期解 7z 归档用（resolve7zCommand 读 <resources>/7z/ 下对应平台的文件）。
+    # 只带本平台那一个：Windows 用 7zr.exe。
+    - from: resources/7z
+      to: 7z
+      filter:
+        - 7zr.exe
+        - README-7z.txt
+  target:
+    - nsis
+# ${version} 默认宏已弃用：scripts/electron-builder-run.mjs 在 electron-builder.generated.json
+# 里写死 productVersion 到 artifactName，deb/rpm control 则用 semver（数字开头）。
+# 详见 resolve-product-version.mjs 的 toLinuxPackageVersion。
+# bzip2 替代默认 zlib，dmg 约小 2%。更小的 ULMO 不在 electron-builder 的 dmg.format 白名单里，
+# 由 afterAllArtifactBuild 钩子在产物生成后转换（scripts/electron-ulmo-artifacts.cjs）。
+dmg:
+  format: UDBZ
+nsis:
+  oneClick: false
+  # 辅助安装模式(带向导)。卸载欢迎页为 nsDialogs「卸载提醒」（替换系统 MessageBox，不启动应用）。
+  # 自动更新仍以 /S 静默运行，installer.nsh 跳过该页并保留用户数据。
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  # See top-level artifactName comment — ${version} = MW-V* at package time.
+  # 卸载欢迎页勾选是否清本地用户数据（默认保留）。逻辑在 build/installer.nsh。
+  # 不主动删 appData，故保持 deleteAppDataOnUninstall=false。

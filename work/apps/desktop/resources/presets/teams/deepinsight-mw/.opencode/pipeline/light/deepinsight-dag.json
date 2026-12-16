@@ -1,0 +1,101 @@
+{
+  "schema_version": 7,
+  "pipeline": "deepinsight-mw-light",
+  "execution_policy": {
+    "principle": "focused_model_calls_minimal_io_high_quality_markdown",
+    "max_total_task_starts": null,
+    "max_attempts_per_round": 1,
+    "explicit_word_count_must_be_honored": true,
+    "explicit_word_count_max": null,
+    "supports_30000_plus": true,
+    "context": {
+      "assumed_model_context_tokens": 200000,
+      "mode": "relevance_scoped_not_artificially_tiny",
+      "hard_byte_caps": false,
+      "carry_full_requirements": true,
+      "carry_all_admitted_evidence_when_relevant": true
+    },
+    "state": {
+      "artifact": "01-run-state.json",
+      "mode": "single_atomic_checkpoint",
+      "keep_raw_search_payload": false,
+      "keep_rejected_search_items": false,
+      "keep_stage_specific_intermediate_files": false
+    },
+    "research": {
+      "routing_mode": "plan_driven_no_confirmation",
+      "max_rounds": 2,
+      "default_rounds": 1,
+      "round_2_requires": ["material_p0_gap", "explicit_follow_up_queries", "new_evidence_path"],
+      "round_2_max_queries": 3
+    },
+    "intent_resolution": {
+      "provider": "mobilework_search",
+      "purpose": "entity_disambiguation_only_not_report_evidence",
+      "max_queries": 2,
+      "max_results_per_query": 3,
+      "single_disambiguation_round": true
+    },
+    "web_research": {
+      "agent_mode": "search_and_quality_gate_in_one_task",
+      "collection_mode": "one_parallel_mobilework_search_round_then_one_fast_quality_synthesis_per_round",
+      "provider": "mobilework_search",
+      "query_scope": "planned_queries_only",
+      "query_dispatch": "all_queries_in_one_parallel_tool_round",
+      "concurrency_control": "engine_side",
+      "round_1_max_queries": 8,
+      "webfetch_calls": 0,
+      "allowed_engines": ["mobilework_search"],
+      "persisted_source_quality": "high_only",
+      "persist_rejection_details": false
+    },
+    "writing": {
+      "max_rounds": 1,
+      "mode": "outline_driven_parallel_chapter_batches",
+      "single_pass_target_words": 6000,
+      "max_batch_target_words": 6000,
+      "batch_planning": "outline_driven_plan_embedded_in_single_state",
+      "batch_execution": "parallel_waves_up_to_four_then_deterministic_assembly",
+      "parallel_wave_size": 4,
+      "batch_count_limit": null,
+      "batch_context_byte_limit": null,
+      "intermediate_part_files": false,
+      "final_report_written_once": true,
+      "native_markdown_tables": true,
+      "placeholders_allowed": false,
+      "citation_style": "registry_markers_from_requirements_default_numeric",
+      "citation_marker_kinds": ["numeric", "labeled"]
+    },
+    "delivery": {
+      "required_outputs": ["markdown", "html", "pdf"],
+      "final_artifact": "50-final-report.md",
+      "html_artifact": "30-report.html",
+      "pdf_artifact": "30-report.pdf",
+      "pdf_failure_policy": "degrade_to_markdown_html_with_recorded_reason",
+      "validation_receipt": "execution_delivery_validation_receipt_required_for_completion_claim",
+      "render_engine": "report_render_skill",
+      "content_review_agent": false,
+      "model_rendering": false
+    }
+  },
+  "layer_1": {
+    "agent": "deepinsight",
+    "responsibility": "orchestration_single_state_quality_gating_and_complete_markdown_delivery"
+  },
+  "deterministic_steps": [
+    {"step": "state_checkpoint", "script": "pipeline-state.mjs", "artifacts": ["01-run-state.json"]},
+    {"step": "atomic_worker_commits", "script": "pipeline-commit.mjs", "artifacts": ["01-run-state.json"]},
+    {"step": "visualization_fallback", "script": ".opencode/skills/report-render/scripts/render-report.mjs", "artifacts": ["30-report.html"]},
+    {"step": "pdf_export", "script": ".opencode/skills/report-render/scripts/export-report-pdf.mjs", "artifacts": ["30-report.pdf"]},
+    {"step": "markdown_validation", "script": "validate-run.mjs", "artifacts": []}
+  ],
+  "nodes": [
+    {"order": 10, "node": "intent", "layer": 2, "agent": "dl-intent-analyst", "condition": "immediately_after_init", "third_layer_tools": ["read", "write", "mobilework_search"], "artifact_patterns": ["^01-run-state\\.json$"], "max_rounds": 1},
+    {"order": 20, "node": "planning", "layer": 2, "agent": "dl-query-planner", "condition": "always_no_user_confirmation", "third_layer_tools": ["read", "write"], "artifact_patterns": ["^01-run-state\\.json$"], "max_rounds": 1},
+    {"order": 30, "node": "local_research", "layer": 2, "agent": "dl-local-researcher", "condition": "has_local_files", "third_layer_tools": ["read", "write"], "artifact_patterns": ["^01-run-state\\.json$"], "max_rounds": 1},
+    {"order": 30, "node": "web_research", "layer": 2, "agent": "dl-web-researcher", "condition": "external_or_planned_hybrid_web; round_2_only_for_material_gap_and_new_path", "third_layer_tools": ["read", "write", "mobilework_search"], "artifact_patterns": ["^01-run-state\\.json$"], "max_rounds": 2},
+    {"order": 40, "node": "outline", "layer": 2, "agent": "dl-outline-architect", "condition": "after_only_high_quality_evidence_is_in_state", "third_layer_tools": ["read", "write"], "artifact_patterns": ["^01-run-state\\.json$"], "max_rounds": 1},
+    {"order": 50, "node": "writing", "layer": 2, "agent": "dl-report-writer", "condition": "after_outline_and_citation_registry", "third_layer_tools": ["read", "write"], "artifact_patterns": ["^50-final-report\\.md$"], "max_rounds": 1},
+    {"order": 60, "node": "visualization", "layer": 2, "agent": "dl-viz", "condition": "after_final_markdown_assembly_di_viz_calls_report_render_skill_failure_may_fallback", "third_layer_tools": ["skill", "read", "write", "bash"], "artifact_patterns": ["^50-final-report\\.visual\\.json$", "^30-report\\.html$", "^30-report\\.pdf$"], "max_rounds": 1, "failure_allows_fallback": true}
+  ]
+}

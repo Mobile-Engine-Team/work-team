@@ -1,0 +1,23 @@
+{
+  "MobileWorkSandPub/MSBoxSm2.dll": "5be5ab880e5c27f1dbbdd4c1c699563da6be6bf1e1c99b0ab65e33274b369d9f",
+  "MobileWorkSandPub/MobileWorkSandPub.exe": "efca225d86ca0726b4936e92aecf855f4846e64b27f06623312ec03d94c9e08b",
+  "MobileWorkSandPub/MobileWorkSandPubCore.dll": "608a9d702765ad76247acd6dcb44d979c385008c84c89c799f7b5684023bc759",
+  "MobileWorkSandPub/MobileWorkSandPubMF.dll": "a2e5c4f694a202d06e0472a89608b224540e4f48c59db37a4f1f75139f1a8944",
+  "MobileWorkSandPub/MobileWorkSandPubMonitor.exe": "4565ebbff6550966dffd59e089e4b10597aca740979d2bb6bbdd872667b0de51",
+  "MobileWorkSandPub/cache.db": "b0ac0f165880cf33b9f36e6316c83ecccafe5350625aaa30330b83f21ffa3440",
+  "MobileWorkSandPub/config.json": "39772fac348c652280dede331b2fc8f32a7eb4eeb06577c051fed016b505a1f0",
+  "MobileWorkSandPub/driver/x64/MobileWorkSandPubMF.sys": "e75072e2f378b5a3f046d58bd5554699461016d01bcd0ed11fffdbd53a38a05b",
+  "MobileWorkSandPub/driver/x86/MobileWorkSandPubMF.sys": "6cd2703f1ebe6e4757b5baed42705117b5e9c52dfbef55457725b4a603fc5067",
+  "MobileWorkSandPub/msbx_rules.db": "940d95b9ba3c09a2ac45b08c7a119edc55341fe34f22ed2d4428d1bf52cfa2c6",
+  "MobileWorkSandPub/msvcp140.dll": "4ad3de3443d7658f74c978e7eb04730e3d812bc592fee47be4e6348d1fb4814e",
+  "MobileWorkSandPub/selfcheck.data": "d8b0b34a5ba2e671ad26b10a45e95cf84b9efbbcaf6e84277b6be63564c74137",
+  "MobileWorkSandPub/vcruntime140.dll": "e0850ad7c2431f822359e129c85b708373759a1aaadb70b3740642ea44345a04",
+  "MobileWorkSandPub/zlib.dll": "b57a9b324cc02162f1dd75407cfe5c4ff222739c5c59eeb3a043a590ae8567d9",
+  "MobileWorkSandPubInstall.exe": "307e6fd417e77aa93d526201bdac6188232260c08bcfb21074351ffc39149a7c",
+  "MobileWorkSandPubInstallCore.dll": "81dfba6fa1675a3a36e4ae77331fc0c4cc0d8599290b54efcb20fe05cf21de96",
+  "files.json": "cfa59453015f2989fd50a478d3f4e038498c0d602b93bc225a617f748b7936b8",
+  "install.bat": "12b0c2a05ec74cd8ec33505f9c389508318b96c2be26a32ac03d52a8784fc479",
+  "msvcp140.dll": "4ad3de3443d7658f74c978e7eb04730e3d812bc592fee47be4e6348d1fb4814e",
+  "vcruntime140.dll": "e0850ad7c2431f822359e129c85b708373759a1aaadb70b3740642ea44345a04",
+  "version.json": "09e1a1beadf2272605c287aca52d3cbb86a02b02b9ee5cf385e314de412db517"
+}

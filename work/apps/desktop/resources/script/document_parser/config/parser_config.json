@@ -1,0 +1,13 @@
+{
+  "parse_timeout_seconds": 300,
+  "recovery": {
+    "enabled": true,
+    "max_repair_attempts": 1
+  },
+  "logging": {
+    "enabled": false,
+    "directory": "logs",
+    "level": "INFO",
+    "retention_days": 30
+  }
+}

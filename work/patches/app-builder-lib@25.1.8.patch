@@ -1,0 +1,185 @@
+diff --git a/out/targets/FpmTarget.js b/out/targets/FpmTarget.js
+index 0d1f8a3b987669957ee88602774feb141ea3cfa0..78c8840302c6a9dab883e2fea18e1bb3ebe5abca 100644
+--- a/out/targets/FpmTarget.js
++++ b/out/targets/FpmTarget.js
+@@ -12,7 +12,6 @@ const appBuilder_1 = require("../util/appBuilder");
+ const bundledTool_1 = require("../util/bundledTool");
+ const macosVersion_1 = require("../util/macosVersion");
+ const pathManager_1 = require("../util/pathManager");
+-const LinuxTargetHelper_1 = require("./LinuxTargetHelper");
+ const tools_1 = require("./tools");
+ const hash_1 = require("../util/hash");
+ const PublishManager_1 = require("../publish/PublishManager");
+@@ -35,6 +34,8 @@ class FpmTarget extends core_1.Target {
+             sanitizedProductName: packager.appInfo.sanitizedProductName,
+             productFilename: packager.appInfo.productFilename,
+             ...packager.platformSpecificBuildOptions,
++            installDir: this.helper.installDir,
++            commandName: this.helper.commandName,
+         };
+         function getResource(value, defaultFile) {
+             if (value == null) {
+@@ -182,11 +183,17 @@ class FpmTarget extends core_1.Target {
+         // https://github.com/jordansissel/fpm/issues/1833
+         it.split("-").join("_")));
+         (0, builder_util_1.use)(options.fpm, it => args.push(...it));
+-        args.push(`${appOutDir}/=${LinuxTargetHelper_1.installPrefix}/${appInfo.sanitizedProductName}`);
++        args.push(`${appOutDir}/=${this.helper.installDir}`);
+         for (const icon of await this.helper.icons) {
+             const extWithDot = path.extname(icon.file);
+             const sizeName = extWithDot === ".svg" ? "scalable" : `${icon.size}x${icon.size}`;
+             args.push(`${icon.file}=/usr/share/icons/hicolor/${sizeName}/apps/${packager.executableName}${extWithDot}`);
++            // Kylin's installer and uninstaller look up icons by the Debian package name. Ship the alias
++            // as a package file so the package manager owns and removes it.
++            const iconPackageName = options.packageName ?? appInfo.linuxPackageName;
++            if (iconPackageName !== packager.executableName) {
++                args.push(`${icon.file}=/usr/share/icons/hicolor/${sizeName}/apps/${iconPackageName}${extWithDot}`);
++            }
+         }
+         const mimeTypeFilePath = await this.helper.mimeTypeFiles;
+         if (mimeTypeFilePath != null) {
+diff --git a/out/targets/LinuxTargetHelper.d.ts b/out/targets/LinuxTargetHelper.d.ts
+index f611dd0f6ebceca4c64be32204f1a82a29d65b15..20e7ef0041d14c22f2e5ad8798f11dfe0b4c1be3 100644
+--- a/out/targets/LinuxTargetHelper.d.ts
++++ b/out/targets/LinuxTargetHelper.d.ts
+@@ -4,6 +4,8 @@ import { IconInfo } from "../platformPackager";
+ export declare const installPrefix = "/opt";
+ export declare class LinuxTargetHelper {
+     private packager;
++    readonly installDir: string;
++    readonly commandName: string;
+     private readonly iconPromise;
+     private readonly mimeTypeFilesPromise;
+     maxIconPath: string | null;
+diff --git a/out/targets/LinuxTargetHelper.js b/out/targets/LinuxTargetHelper.js
+index c7cfdd2ac21434a7570249af3187bf5081fbd326..ef74add2b92be6e492d0e9f9e76cd87bb2e2d359 100644
+--- a/out/targets/LinuxTargetHelper.js
++++ b/out/targets/LinuxTargetHelper.js
+@@ -9,6 +9,17 @@ exports.installPrefix = "/opt";
+ class LinuxTargetHelper {
+     constructor(packager) {
+         this.packager = packager;
++        const { installDir: installName, commandName } = packager.info.metadata.mobileworkLinux ?? {};
++        const installSegments = typeof installName === "string" ? installName.split("/") : [""];
++        // Chromium's SUID sandbox wrapper splits whitespace, even when desktop Exec is quoted.
++        if (installSegments.some(segment => segment.length === 0 || segment === "." || segment === ".." || /[\s\\]/u.test(segment))) {
++            throw new Error("Linux installation directory must be a relative path of non-empty segments without whitespace, backslashes or traversal");
++        }
++        if (typeof commandName !== "string" || commandName.length === 0 || commandName === "." || commandName === ".." || /[\s/\\]/u.test(commandName)) {
++            throw new Error("Linux command name must be a non-empty filename without whitespace or path separators");
++        }
++        this.installDir = `${exports.installPrefix}/${installName}`;
++        this.commandName = commandName;
+         this.iconPromise = new lazy_val_1.Lazy(() => this.computeDesktopIcons());
+         this.mimeTypeFilesPromise = new lazy_val_1.Lazy(() => this.computeMimeTypeFiles());
+         this.maxIconPath = null;
+@@ -89,7 +100,7 @@ class LinuxTargetHelper {
+         const appInfo = packager.appInfo;
+         const executableArgs = targetSpecificOptions.executableArgs;
+         if (exec == null) {
+-            exec = `${exports.installPrefix}/${appInfo.sanitizedProductName}/${packager.executableName}`;
++            exec = `${this.installDir}/${packager.executableName}`;
+             if (!/^[/0-9A-Za-z._-]+$/.test(exec)) {
+                 exec = `"${exec}"`;
+             }
+diff --git a/out/targets/nsis/NsisTarget.js b/out/targets/nsis/NsisTarget.js
+index e79c555c4edf9892362f17c4886fbdea554fc719..46d8905d7ceb70cc8db09d7bbf89eef2bbceb41c 100644
+--- a/out/targets/nsis/NsisTarget.js
++++ b/out/targets/nsis/NsisTarget.js
+@@ -168,7 +168,7 @@ class NsisTarget extends core_1.Target {
+         }
+         const commands = {
+             OutFile: `"${installerPath}"`,
+-            VIProductVersion: appInfo.getVersionInWeirdWindowsForm(),
++            VIProductVersion: appInfo.shortVersionWindows || appInfo.getVersionInWeirdWindowsForm(),
+             VIAddVersionKey: this.computeVersionKey(),
+             Unicode: this.isUnicodeEnabled,
+         };
+diff --git a/templates/nsis/include/installUtil.nsh b/templates/nsis/include/installUtil.nsh
+index 47367741632726ba0886ac516461dbe98b7aea58..a4f5c3918564f7a857c3e11ac8f51775006df9e3 100644
+--- a/templates/nsis/include/installUtil.nsh
++++ b/templates/nsis/include/installUtil.nsh
+@@ -216,7 +216,7 @@ Function uninstallOldVersion
+     IntOp $R5 $R5 + 1
+ 
+     ${if} $R5 > 5
+-      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY OneMoreAttempt
++      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "旧版本卸载未完成（退出码 $R0）。可能有文件仍被占用或系统访问受限，请关闭相关程序后重试。" /SD IDCANCEL IDRETRY OneMoreAttempt
+       Return
+     ${endIf}
+ 
+@@ -225,10 +225,26 @@ Function uninstallOldVersion
+     ifErrors TryInPlace CheckResult
+ 
+     TryInPlace:
+-      # the execution failed - might have been caused by some group policy restrictions
+-      # we try to execute the uninstaller in place
+-      ExecWait '"$uninstallerFileName" /S /KEEP_APP_DATA $0 _?=$installationDir' $R0
+-      ifErrors DoesNotExist
++      # 旧卸载器可能清理安装目录内的所有进程，不能原地启动它。
++      # 临时目录受限时，改用安装目录旁的唯一副本，仍保留原卸载器和回滚行为。
++      ClearErrors
++      GetTempFileName $uninstallerFileNameTemp "$installationDir\.."
++      IfErrors DoesNotExist
++      Delete "$uninstallerFileNameTemp"
++      StrCpy $uninstallerFileNameTemp "$uninstallerFileNameTemp.exe"
++      Push $R5
++      !insertmacro copyFile "$uninstallerFileName" "$uninstallerFileNameTemp"
++      Pop $R5
++      IfErrors FallbackFailed
++      ExecWait '"$uninstallerFileNameTemp" /S /KEEP_APP_DATA $0 _?=$installationDir' $R0
++      IfErrors FallbackFailed
++      Delete "$uninstallerFileNameTemp"
++      ClearErrors
++      Goto CheckResult
++
++    FallbackFailed:
++      Delete "$uninstallerFileNameTemp"
++      Goto DoesNotExist
+ 
+     CheckResult:
+       ${if} $R0 == 0
+diff --git a/templates/nsis/multiUser.nsh b/templates/nsis/multiUser.nsh
+index 3de631bf0ce5095d03062ba98a68c5249904911e..08d8feda865ef0cd7ee670abab50111b766c1525 100644
+--- a/templates/nsis/multiUser.nsh
++++ b/templates/nsis/multiUser.nsh
+@@ -32,12 +32,12 @@ Var installMode
+       # Win7 has a per-user programfiles known folder and this can be a non-default location
+       System::Call 'SHELL32::SHGetKnownFolderPath(g "${FOLDERID_UserProgramFiles}", i ${KF_FLAG_CREATE}, p 0, *p .r2)i.r1'
+       ${If} $1 == 0
+-        System::Call '*$2(&w${NSIS_MAX_STRLEN} .s)'
+-        StrCpy $0 $1
++        # 返回缓冲区仅保证容纳实际路径；按最大长度原始复制可能越过可读内存页。
++        System::Call 'kernel32::lstrcpynW(t .r0, p r2, i ${NSIS_MAX_STRLEN})'
+         System::Call 'OLE32::CoTaskMemFree(p r2)'
+       ${endif}
+       System::Store L
+-      StrCpy $INSTDIR "$0\${APP_FILENAME}"
++      StrCpy $INSTDIR "$0\${MW_INSTALL_PARENT}\${APP_FILENAME}"
+     ${endif}
+ 
+     # allow /D switch to override installation path https://github.com/electron-userland/electron-builder/issues/1551
+@@ -80,7 +80,7 @@ Var installMode
+         StrCpy $0 "$0\${MENU_FILENAME}"
+       !endif
+ 
+-      StrCpy $INSTDIR "$0\${APP_FILENAME}"
++      StrCpy $INSTDIR "$0\${MW_INSTALL_PARENT}\${APP_FILENAME}"
+     ${endif}
+ 
+     # allow /D switch to override installation path https://github.com/electron-userland/electron-builder/issues/1551
+diff --git a/templates/nsis/uninstaller.nsh b/templates/nsis/uninstaller.nsh
+index 8282a6fc594e8fc2682f0e5078837b38c437b12c..1a2871053b64e6e65e1e462cb84e31b8012ea868 100644
+--- a/templates/nsis/uninstaller.nsh
++++ b/templates/nsis/uninstaller.nsh
+@@ -141,6 +141,10 @@ Section "un.install"
+ 
+   !insertmacro setLinkVars
+ 
++  !ifmacrodef customBeforeUnInstall
++    !insertmacro customBeforeUnInstall
++  !endif
++
+   # delete the installed files
+   !ifmacrodef customRemoveFiles
+     !insertmacro customRemoveFiles

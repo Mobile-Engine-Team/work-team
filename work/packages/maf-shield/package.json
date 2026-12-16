@@ -1,0 +1,45 @@
+{
+  "name": "@openwork/maf-shield",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./internal-session": {
+      "types": "./src/internal-session.d.ts",
+      "default": "./src/internal-session.mjs"
+    },
+    "./host-contract": {
+      "types": "./src/host-contract.d.mts",
+      "default": "./src/host-contract.mjs"
+    },
+    "./model-policy": {
+      "types": "./src/model-policy.d.mts",
+      "default": "./src/model-policy.mjs"
+    },
+    "./model-policy-fs": {
+      "types": "./src/model-policy-fs.d.mts",
+      "default": "./src/model-policy-fs.mjs"
+    },
+    "./bypass": {
+      "types": "./src/bypass.d.mts",
+      "default": "./src/bypass.mjs"
+    }
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.0",
+    "typescript": "^5.6.3"
+  }
+}

@@ -130,20 +130,20 @@ const MIME = {
 function resolveWorkRoots(checkout) {
   const candidates = [
     process.env.MOBILEWORK_PERSONAL_ROOT,
-    checkout ? join(checkout, '..', 'work') : '',
-    resolve(__dirname, '..', '..', 'work'),
-    resolve(__dirname, '..', '..', '..', 'work'),
+    checkout ? join(checkout, 'work') : '',
+    resolve(__dirname, '..', 'work'),
   ].filter(Boolean)
   for (const root of candidates) {
     const migratedDist = checkout ? join(checkout, '.local', 'personal-office') : ''
     const dist = migratedDist && existsSync(join(migratedDist, 'index.html'))
       ? migratedDist : join(root, 'apps', 'app', 'dist')
-    if (existsSync(join(dist, 'index.html'))) {
+    const embed = join(root, 'apps', 'desktop', 'electron', 'personal-embed.mjs')
+    if (existsSync(embed) && existsSync(join(dist, 'index.html'))) {
       return {
         root,
         dist,
         preload: join(root, 'apps', 'desktop', 'electron', 'preload.mjs'),
-        embed: join(root, 'apps', 'desktop', 'electron', 'personal-embed.mjs'),
+        embed,
       }
     }
   }
@@ -710,7 +710,7 @@ export function createPersonalWorkController({ getWindow, checkout: sourceChecko
   async function ensureOrigin(checkout) {
     if (origin) return origin
     roots = resolveWorkRoots(checkout)
-    if (!roots) throw new Error('未找到 MobileWork 个人办公构建（work/apps/app/dist）。')
+    if (!roots) throw new Error('未找到 MobileWork 个人办公源码或构建产物，请先运行项目构建。')
     staticServer = await startStaticServer(roots.dist)
     origin = staticServer.origin
     return origin
@@ -1040,7 +1040,7 @@ export function createPersonalWorkController({ getWindow, checkout: sourceChecko
   }
 
   bindInvoke();
-  return { show, hide, bounds, diag, openwork, dispose, resolveWorkRoots: () => resolveWorkRoots() }
+  return { show, hide, bounds, diag, openwork, dispose, resolveWorkRoots: () => resolveWorkRoots(sourceCheckout) }
 }
 
 export function isPersonalWorkAction(type) {

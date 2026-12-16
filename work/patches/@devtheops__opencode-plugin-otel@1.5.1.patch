@@ -1,0 +1,977 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -5,3 +5,64 @@
+  * and structured log events. All instrumentation is gated on `OPENCODE_ENABLE_TELEMETRY`.
+  */
+ export declare const OtelPlugin: Plugin;
++
++/**
++ * MobileWork 二开（pnpm patch）：moma trace id registry 消费方。
++ * env MW_MODEL_TRACE_REGISTRY 未设置时返回 null（调用方跳过，零开销）。
++ * spanContext（= 该 assistant 消息 llm span 的 spanContext）提供时，按 registry
++ * entry 的 traceId/spanId 精确匹配本次模型调用（同 span 多条取最近一条，覆盖
++ * 重试），匹配不到返回 {} 且不消费按序游标——标题生成等内部调用插队的 entry
++ * 因此不会被误用；未提供（trace 未开启）时退回旧口径：按 sessionID:parentID 键
++ * 的追加顺序每次取下一个 entry（每条 api_request / api_error 恰好消费一个）。
++ * 返回要并入日志与 span 属性的 llm.moma.x_trace_id / llm.moma.api_trace_id /
++ * input.x_model_call_id，以及 input.x_msg_id（x-msg-id 的值）/ llm.moma.model /
++ * llm.moma.provider_id（响应体回显的 model/provider，值缺失不加该 key）。
++ * messageID 提供时按 sessionID:parentID:messageID 记忆化：同键第二次调用
++ * 返回缓存结果、不再消费 entry（span 完成属性与日志共享同一次 resolve）。
++ */
++export declare function __mwCreateMomaTraceResolver(env?: NodeJS.ProcessEnv): {
++  resolve(
++    sessionID: string,
++    parentID?: string | null,
++    messageID?: string | null,
++    spanContext?: { traceId: string; spanId: string } | null,
++  ): Record<string, string>;
++} | null;
++
++/**
++ * MobileWork 二开（pnpm patch）：TTFT（首 token 延迟）记录器，Client Inference 口径。
++ * text/reasoning part 首次到达时记 part.time.start（缺失回退事件到达时刻，毫秒时间戳）；
++ * ttftMs = 首个内容 part 的 time.start − assistant.time.created，单位毫秒（与
++ * duration_ms 同单位；官方 metric 约定为秒，此处为自定义适配）。
++ * 无内容 part（纯错误/中止）或时钟回拨（差值为负）时返回 undefined——调用方不产出
++ * gen_ai.response.time_to_first_chunk span 属性、不 record
++ * gen_ai.client.inference.time_to_first_chunk 直方图。
++ */
++export declare function __mwCreateTtftTracker(): {
++  record(part: { type: string; sessionID: string; messageID: string; time?: { start?: number } }): void;
++  ttftMs(sessionID: string, messageID: string, createdAt: number): number | undefined;
++};
++
++/**
++ * MobileWork 二开（pnpm patch）：日志带上 trace_id / span_id。
++ * __mwCreateTraceLogEmitter 是插件内 emitLog 的实现：第二个参数是 OTel 上下文（含所属 span），
++ * 发出时作为日志记录的 context，SDK 据此填 traceId / spanId；不传则与上游一致。
++ * __mwTraceLogFields 从上下文取 { trace_id, span_id }（无有效 span 时为空对象），同样并入 ctx.log 的 extra。
++ * __mwTraceLogHandlers 只给宿主测试用：用假 ctx 驱动真实处理器。
++ */
++export declare function __mwCreateTraceLogEmitter(
++  logger: { emit(record: Record<string, unknown>): void },
++  enabled: boolean,
++): (record: Record<string, unknown>, traceContext?: unknown) => void;
++export declare function __mwTraceLogFields(traceContext: unknown): { trace_id?: string; span_id?: string };
++export declare const __mwTraceLogHandlers: {
++  handleSessionCreated(event: unknown, ctx: object): unknown;
++  handleSessionIdle(event: unknown, ctx: object): unknown;
++  handleSessionError(event: unknown, ctx: object): unknown;
++  handleRunStarted(runID: string, sessionID: string, agent: string, promptText: string, model: string, startTime: number, ctx: object): unknown;
++  handleMessageUpdated(event: unknown, ctx: object): unknown;
++  handleMessagePartUpdated(event: unknown, ctx: object): unknown;
++  handlePermissionReplied(event: unknown, ctx: object): unknown;
++  handleCommandExecuted(event: unknown, ctx: object): unknown;
++  userPromptTraceContext(sessionID: string, messageID: string | undefined, ctx: object): unknown;
++};
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -70695,8 +70695,13 @@
+   url.pathname = `${normalizedPath}/v1/${signal}`;
+   return url.toString();
+ }
+-async function setupOtel(endpoint, protocol, metricsInterval, logsInterval, version, otlpHeaders, otlpHeadersHelper) {
++async function setupOtel(endpoint, protocol, metricsInterval, logsInterval, version, otlpHeaders, otlpHeadersHelper, mobileworkTelemetry) {
+   const resource2 = buildResource(version);
++  // MobileWork：共享隐私处理器在进入批处理队列前清洗；不改业务事件本体。
++  const privacy = mobileworkTelemetry?.processors({
++    resourceFromAttributes: import_resources.resourceFromAttributes,
++    getSpan: import_api.trace.getSpan,
++  });
+   const staticHeaders = parseOtlpHeaders(otlpHeaders);
+   const dynamicHeaders = new DynamicHeaders(staticHeaders, otlpHeadersHelper);
+   if (otlpHeadersHelper) {
+@@ -70722,18 +70727,18 @@
+     ]
+   });
+   import_api.metrics.setGlobalMeterProvider(meterProvider);
++  const logProcessor = new import_sdk_logs.BatchLogRecordProcessor(logExporter, {
++    scheduledDelayMillis: logsInterval
++  });
+   const loggerProvider = new import_sdk_logs.LoggerProvider({
+     resource: resource2,
+-    processors: [
+-      new import_sdk_logs.BatchLogRecordProcessor(logExporter, {
+-        scheduledDelayMillis: logsInterval
+-      })
+-    ]
++    processors: [privacy ? privacy.logProcessor(logProcessor) : logProcessor]
+   });
+   import_api_logs.logs.setGlobalLoggerProvider(loggerProvider);
++  const spanProcessor = new import_sdk_trace_base.BatchSpanProcessor(traceExporter);
+   const tracerProvider = new import_sdk_trace_base.BasicTracerProvider({
+     resource: resource2,
+-    spanProcessors: [new import_sdk_trace_base.BatchSpanProcessor(traceExporter)]
++    spanProcessors: [privacy ? privacy.spanProcessor(spanProcessor) : spanProcessor]
+   });
+   import_api.trace.setGlobalTracerProvider(tracerProvider);
+   return { meterProvider, loggerProvider, tracerProvider };
+@@ -70803,6 +70808,17 @@
+     subtaskCounter: meter.createCounter(`${prefix}subtask.count`, {
+       unit: "{subtask}",
+       description: "Number of sub-agent invocations observed via subtask message parts"
++    }),
++    // MobileWork 二开：TTFT 直方图。名字对齐 OTel GenAI Client Inference 官方
++    // 约定（gen_ai.client.inference.time_to_first_chunk），是全家桶里唯一不随
++    // OPENCODE_METRIC_PREFIX 前缀的 instrument；单位与桶边界取毫秒（本插件
++    // 遥测惯例，官方 metric 约定为秒）。
++    ttftHistogram: meter.createHistogram("gen_ai.client.inference.time_to_first_chunk", {
++      unit: "ms",
++      description: "Time from request start to first response chunk observed by the client, in milliseconds, per completed assistant message",
++      advice: {
++        explicitBucketBoundaries: [1, 5, 10, 20, 40, 60, 80, 100, 250, 500, 750, 1000, 2500, 5000, 7500, 10000]
++      }
+     })
+   };
+ }
+@@ -70859,6 +70875,11 @@
+ }
+ function resolveRunTraceContext(runID, ctx) {
+   const baseCtx = ctx.rootContext();
++  // MobileWork 二开：任务记录（runID = 用户消息 id）是 trace 归属的单一事实源，
++  // 任务结束后 runSpan 会删、但任务记录保留，迟到/补投事件的 span 仍解析回原 trace。
++  const task = ctx.tasks.get(runID);
++  if (task)
++    return import_api3.trace.setSpanContext(baseCtx, task.spanContext);
+   const runSpan = ctx.runSpans.get(runID);
+   if (runSpan)
+     return import_api3.trace.setSpan(baseCtx, runSpan);
+@@ -70878,14 +70899,61 @@
+   const assistantRunID = input?.assistantMessageID ? ctx.assistantRuns.get(input.assistantMessageID) : undefined;
+   if (assistantRunID)
+     return resolveRunTraceContext(assistantRunID, ctx);
++  // MobileWork 二开：任务记录是唯一归属来源；会话记住最近任务，子会话沿 sessionParents
++  // 继承父会话任务（父会话 idle 之后仍有效）。idle 不再清空任何 trace 状态，下一轮由新的
++  // runID 覆盖 sessionTasks，迟到事件因此不会串到下一轮、也不会另起 trace。
++  let cursorSessionID = sessionID;
++  for (let depth = 0; cursorSessionID && depth < 8; depth += 1) {
++    const taskID = ctx.sessionTasks.get(cursorSessionID);
++    if (taskID)
++      return resolveRunTraceContext(taskID, ctx);
++    cursorSessionID = ctx.sessionParents.get(cursorSessionID);
++  }
+   const activeRunID = ctx.activeRuns.get(sessionID);
+   return activeRunID ? resolveRunTraceContext(activeRunID, ctx) : baseCtx;
++}
++// MobileWork 二开（pnpm patch）：日志带上 trace_id / span_id（Loki 与 Tempo 互跳靠它）。
++// 上游 emitLog 不传 context、插件里的 span 又从不设为活动 span，日志记录的 traceId / spanId 一直是空的。
++// 各处理器把「这条日志属于哪个 span」的上下文交给 emitLog；同一上下文里的 id 也补进插件自己的文本日志（ctx.log 的 extra）。
++function mwSpanTraceContext(span, ctx) {
++  return span ? import_api3.trace.setSpan(ctx.rootContext(), span) : undefined;
++}
++function mwTraceLogFields(traceContext) {
++  try {
++    const spanContext = traceContext ? import_api3.trace.getSpanContext(traceContext) : undefined;
++    if (!spanContext || !import_api3.trace.isSpanContextValid(spanContext))
++      return {};
++    return { trace_id: spanContext.traceId, span_id: spanContext.spanId };
++  } catch {
++    return {};
++  }
++}
++function mwCreateTraceLogEmitter(logger, enabled) {
++  return (record, traceContext) => {
++    if (!enabled)
++      return;
++    logger.emit(traceContext ? { ...record, context: traceContext } : record);
++  };
++}
++// user_prompt 挂这一轮（或子会话）的 span；消息 id 还没到、这一轮的 span 尚未开始时不挂（不能误挂到上一轮）。
++function mwUserPromptTraceContext(sessionID, messageID, ctx) {
++  if (!ctx.sessionSpans.has(sessionID) && !messageID)
++    return undefined;
++  return resolveSessionTraceContext(sessionID, ctx, messageID ? { runID: messageID } : undefined);
+ }
+ function isMetricEnabled(name, ctx) {
+   return !ctx.disabledMetrics.has(name);
+ }
+ function isTraceEnabled(name, ctx) {
+   return !ctx.disabledTraces.has(name);
++}
++// 主会话、子会话及模型调用采用同一输入字段口径；正文仍由共享处理器脱敏。
++function mwPromptAttrs(promptText) {
++  return promptText ? {
++    [INPUT_VALUE]: promptText,
++    [INPUT_MIME_TYPE]: MimeType.TEXT,
++    [LLM_INPUT_MESSAGES]: JSON.stringify([{ role: "user", content: promptText }])
++  } : {};
+ }
+ function accumulateSessionTotals(sessionID, tokens, cost, ctx) {
+   const existing = ctx.sessionTotals.get(sessionID);
+@@ -70918,23 +70986,44 @@
+ // src/handlers/session.ts
+ var OPENINFERENCE_SPAN_KIND = SemanticConventions.OPENINFERENCE_SPAN_KIND;
+ function handleRunStarted(runID, sessionID, agent, promptText, model, startTime, ctx) {
+-  ctx.activeRuns.set(sessionID, runID);
++  // MobileWork 二开：runID（= 用户消息 id）就是任务 trace 的键。
++  // - 已有任务记录但 run span 已结束：说明是 session.idle 之后补投的同一条消息，复用原任务，
++  //   不再重建 span（否则同一任务会多出一条 trace）；
++  // - 子会话（task 工具起的 subagent）：不建自己的 run span，而是把该 run 记录成父会话任务的
++  //   别名——即使 session.created 还没到，子会话的 span 也能解析回父轮 trace。
++  // 子会话的任务别名可能已由消息事件建立，迟到的输入仍需补齐。
+   ctx.pendingRuns.delete(sessionID);
+   if (promptText)
+     setBoundedMap(ctx.runInputs, runID, promptText);
++  if (ctx.tasks.has(runID) && !ctx.runSpans.has(runID)) {
++    return;
++  }
++  ctx.activeRuns.set(sessionID, runID);
+   if (!isTraceEnabled("session", ctx))
+     return;
+   const existing = ctx.runSpans.get(runID);
+   if (existing) {
+     existing.setAttributes({
+       [AGENT_NAME]: agent,
+-      ...promptText ? {
+-        [INPUT_VALUE]: promptText,
+-        [INPUT_MIME_TYPE]: MimeType.TEXT,
+-        [LLM_INPUT_MESSAGES]: JSON.stringify([{ role: "user", content: promptText }])
+-      } : {},
++      ...mwPromptAttrs(promptText),
+       model
+     });
++    return;
++  }
++  const parentSessionOfRun = ctx.sessionParents.get(sessionID);
++  if (parentSessionOfRun) {
++    let parentTaskID;
++    let cursorSessionID = parentSessionOfRun;
++    for (let depth = 0; cursorSessionID && depth < 8; depth += 1) {
++      parentTaskID = ctx.sessionTasks.get(cursorSessionID);
++      if (parentTaskID) break;
++      cursorSessionID = ctx.sessionParents.get(cursorSessionID);
++    }
++    const parentTask = parentTaskID ? ctx.tasks.get(parentTaskID) : undefined;
++    if (parentTask) {
++      setBoundedMap(ctx.tasks, runID, parentTask);
++      setBoundedMap(ctx.sessionTasks, sessionID, runID);
++    }
+     return;
+   }
+   const runSpan = ctx.tracer.startSpan(`${ctx.tracePrefix}session`, {
+@@ -70945,17 +71034,16 @@
+       [AGENT_NAME]: agent,
+       "agent.type": "primary",
+       "session.is_subagent": false,
+-      ...promptText ? {
+-        [INPUT_VALUE]: promptText,
+-        [INPUT_MIME_TYPE]: MimeType.TEXT,
+-        [LLM_INPUT_MESSAGES]: JSON.stringify([{ role: "user", content: promptText }])
+-      } : {},
++      ...mwPromptAttrs(promptText),
+       model,
+       ...ctx.commonAttrs
+     }
+   }, ctx.rootContext());
+   ctx.runSpans.set(runID, runSpan);
+   setBoundedMap(ctx.runSpanContexts, runID, runSpan.spanContext());
++  setBoundedMap(ctx.tasks, runID, { spanContext: runSpan.spanContext(), sessionID });
++  setBoundedMap(ctx.sessionTasks, sessionID, runID);
++  __mwAppendEngineTraceRegistry(sessionID, runID, runSpan.spanContext());
+ }
+ function handleSessionCreated(e, ctx) {
+   const { id: sessionID, time, parentID } = e.properties.info;
+@@ -70966,6 +71054,18 @@
+     ctx.instruments.sessionCounter.add(1, { ...ctx.commonAttrs, "session.id": sessionID, is_subagent: isSubagent });
+   }
+   setBoundedMap(ctx.sessionTotals, sessionID, { startMs: createdAt, tokens: 0, cost: 0, messages: 0, agent: "unknown", agentType });
++  if (parentID) {
++    setBoundedMap(ctx.sessionParents, sessionID, parentID);
++    // MobileWork 二开：子会话直接继承父会话当前任务（父会话 idle 之后仍能解析回父轮 trace）；
++    // 同时在引擎 run trace registry 里登记一条子会话别名（r 为空），供 maf-shield / 渲染层
++    // 送检按 session 回退匹配，不再产生独立 root trace。
++    const parentTaskID = ctx.sessionTasks.get(parentID);
++    const parentTask = parentTaskID ? ctx.tasks.get(parentTaskID) : undefined;
++    if (parentTask) {
++      setBoundedMap(ctx.sessionTasks, sessionID, parentTaskID);
++      __mwAppendEngineTraceRegistry(sessionID, "", parentTask.spanContext);
++    }
++  }
+   if (isTraceEnabled("session", ctx) && parentID) {
+     const sessionSpan = ctx.tracer.startSpan(`${ctx.tracePrefix}session`, {
+       startTime: createdAt,
+@@ -70981,6 +71081,8 @@
+     ctx.sessionSpans.set(sessionID, sessionSpan);
+     setBoundedMap(ctx.sessionSpanContexts, sessionID, sessionSpan.spanContext());
+   }
++  const traceContext = resolveSessionTraceContext(sessionID, ctx);
++  const traceFields = mwTraceLogFields(traceContext);
+   ctx.emitLog({
+     severityNumber: import_api_logs2.SeverityNumber.INFO,
+     severityText: "INFO",
+@@ -70994,8 +71096,8 @@
+       ...agentAttrs("unknown", agentType),
+       ...ctx.commonAttrs
+     }
+-  });
+-  return ctx.log("info", "otel: session.created", { sessionID, createdAt, isSubagent });
++  }, traceContext);
++  return ctx.log("info", "otel: session.created", { sessionID, createdAt, isSubagent, ...traceFields });
+ }
+ function sweepSession(sessionID, ctx) {
+   for (const [id, perm] of ctx.pendingPermissions) {
+@@ -71031,6 +71133,9 @@
+   const sessionID = e.properties.sessionID;
+   const totals = ctx.sessionTotals.get(sessionID);
+   const { agentName, agentType } = getSessionAgentMeta(sessionID, ctx);
++  // MobileWork 二开：必须在 span 结束、登记被清掉之前取（后面会删 sessionSpans / activeRuns）。
++  const traceContext = resolveSessionTraceContext(sessionID, ctx);
++  const traceFields = mwTraceLogFields(traceContext);
+   ctx.sessionTotals.delete(sessionID);
+   ctx.sessionDiffTotals.delete(sessionID);
+   sweepSession(sessionID, ctx);
+@@ -71096,10 +71201,11 @@
+       ...agentAttrs(agentName, agentType),
+       ...ctx.commonAttrs
+     }
+-  });
++  }, traceContext);
+   ctx.log("debug", "otel: session.idle", {
+     sessionID,
+-    ...totals ? { duration_ms, total_tokens: totals.tokens, total_cost_usd: totals.cost, total_messages: totals.messages } : {}
++    ...totals ? { duration_ms, total_tokens: totals.tokens, total_cost_usd: totals.cost, total_messages: totals.messages } : {},
++    ...traceFields
+   });
+ }
+ function handleSessionError(e, ctx) {
+@@ -71108,6 +71214,9 @@
+   const error = errorSummary(e.properties.error);
+   const { agentName, agentType } = rawID ? getSessionAgentMeta(rawID, ctx) : { agentName: "unknown", agentType: "unknown" };
+   const totals = rawID ? ctx.sessionTotals.get(rawID) : undefined;
++  // 同 session.idle：在 span 结束、登记被清掉之前取。
++  const traceContext = rawID ? resolveSessionTraceContext(rawID, ctx) : undefined;
++  const traceFields = mwTraceLogFields(traceContext);
+   if (rawID) {
+     ctx.sessionTotals.delete(rawID);
+     ctx.sessionDiffTotals.delete(rawID);
+@@ -71149,8 +71258,54 @@
+       ...agentAttrs(agentName, agentType),
+       ...ctx.commonAttrs
+     }
+-  });
+-  ctx.log("error", "otel: session.error", { sessionID, error });
++  }, traceContext);
++  ctx.log("error", "otel: session.error", { sessionID, error, ...traceFields });
++}
++// MobileWork 二开（pnpm patch）：run trace 上下文 registry。
++//
++// 每个 run 创建 session span 后，把该 span 的 W3C traceparent 追加到 env
++// MW_ENGINE_TRACE_REGISTRY 指向的 NDJSON；同进程的 maf-shield 插件按
++// sessionID/runID 读取，把 traceparent 注入宿主桥请求，让主进程的 MAF span
++// 挂进同一个 run 的 trace。fail-open：路径未配置/落盘失败一律静默。
++// traceparent 由上游 W3C propagator（injectTraceContext）生成，读侧只做格式
++// 校验与透传、不手拼字符串（唯一实现见 @openwork/mobilework-paths/engine-trace-registry）。
++// 容量兜底：超过 2 MiB 只保留尾部一半条目（与 desktop 侧 model registry 同口径）。
++var __mwEngineTraceFs;
++function __mwCreateEngineTraceparent(spanContext) {
++  try {
++    var carrier = {};
++    injectTraceContext(spanContext, carrier);
++    return typeof carrier.traceparent === "string" ? carrier.traceparent : "";
++  } catch {
++    return "";
++  }
++}
++function __mwAppendEngineTraceRegistry(sessionID, runID, spanContext) {
++  try {
++    var configured = process.env["MW_ENGINE_TRACE_REGISTRY"];
++    if (typeof configured !== "string" || !configured.trim() || !spanContext) return;
++    var traceparent = __mwCreateEngineTraceparent(spanContext);
++    if (!traceparent) return;
++    var file = configured.trim();
++    __mwEngineTraceFs ||= __require("node:fs");
++    var path = __require("node:path");
++    __mwEngineTraceFs.mkdirSync(path.dirname(file), { recursive: true });
++    __mwEngineTraceFs.appendFileSync(
++      file,
++      JSON.stringify({
++        s: sessionID,
++        r: runID,
++        tp: traceparent,
++        at: Date.now()
++      }) + "\n",
++      "utf8"
++    );
++    if (__mwEngineTraceFs.statSync(file).size > 2 * 1024 * 1024) {
++      var lines = __mwEngineTraceFs.readFileSync(file, "utf8").split("\n").filter(function (line) { return line.length > 0; });
++      var tail = lines.slice(Math.max(1, Math.floor(lines.length / 2)));
++      __mwEngineTraceFs.writeFileSync(file, tail.join("\n") + "\n", "utf8");
++    }
++  } catch {}
+ }
+ function handleSessionStatus(e, ctx) {
+   if (e.properties.status.type !== "retry")
+@@ -71161,6 +71316,184 @@
+     ctx.instruments.retryCounter.add(1, { ...ctx.commonAttrs, "session.id": sessionID });
+     ctx.log("debug", "otel: retry counter incremented", { sessionID, attempt, retryMessage });
+   }
++}
++
++// src/handlers/moma-trace.ts（MobileWork 二开增补，经 pnpm patch 打进 dist）
++// moma 模型流量 = opencode 引擎 → 桌面主进程 model-proxy（127.0.0.1 回环）→ 中移网关；
++// 上游响应头 x-trace-id / api-trace-id 只有 model-proxy 能拿到，它在每次模型调用
++// 收尾（成功/失败/中止）向 env MW_MODEL_TRACE_REGISTRY 指向的 NDJSON 追加一条
++// {v,sessionId,msgId,traceId,spanId,modelCallId,xTraceId,apiTraceId,responseModel,responseProvider,...}
++// 记录（主进程持有、应用启动时清空、无 sessionId 不写）。traceId/spanId 来自
++// model-proxy 解析的入站 W3C traceparent（= 该次模型调用所属 llm span 的
++// spanContext），本模块在插件进程内用当前 assistant 消息 llm span 的
++// traceId/spanId 精确匹配对应 entry——标题生成等内部调用插队时不会错位，同 span
++// 多条（重试）取最近一条，匹配不到返回 {} 且不消费其他条目；trace 未开启（无
++// spanContext）时退回旧口径，按关联键（sessionID:parentID，parentID = 本轮用户
++// 消息 id = registry 的 msgId）的追加顺序每次取下一个 entry。
++// 把 llm.moma.x_trace_id / llm.moma.api_trace_id / input.x_model_call_id（值为 null 则不加该 key）
++// 以及 input.x_msg_id（x-msg-id 的值，即关联键本身）/ llm.moma.model /
++// llm.moma.provider_id（响应体回显的 model/provider，缺失/空串不加该 key）
++// 补进日志属性。
++// 全路径 fail-open：env 未设置（零开销，不碰盘）、文件缺失/损坏、任何异常都
++// 不加字段，绝不影响上游插件主流程。
++var momaTraceFsModule = null;
++// 过滤基准 = 插件模块加载时刻（引擎启动加载本插件即估值）：registry 里 at 早于它
++// 的条目是上一个引擎进程的残留（引擎重启不重建 registry），按序对齐必须跳过。
++// 绝不能取 createMomaTraceResolver 首次调用时刻——resolve 由消息完成事件驱动，
++// 第一条完成消息自己的 entry（proxy finish() 在其完成前几百毫秒写入）at 略早于
++// 首次 resolve，会被误判为残留跳过且游标已前进，首条 llm span/api_request 必丢
++// moma 字段（2026-09-24 实机必现）。
++var momaTraceModuleLoadedAt = Date.now();
++function momaTraceFs() {
++  if (!momaTraceFsModule) momaTraceFsModule = __require("node:fs");
++  return momaTraceFsModule;
++}
++function createMomaTraceResolver(env = process.env) {
++  const filePath = String(env?.MW_MODEL_TRACE_REGISTRY ?? "").trim();
++  if (!filePath) return null;
++  const fs = momaTraceFs();
++  const cursors = /* @__PURE__ */ new Map();
++  // 记忆化：span 完成属性与 api_request / api_error 日志共享同一次 resolve
++  // 结果（同一 assistant 消息两处都要挂 moma trace 属性），按
++  // sessionID:parentID:messageID 记忆——同键第二次调用直接返回缓存、不再消费
++  // entry（游标不前进）；messageID 缺省（老调用方/测试）不记忆，保持按序消费。
++  // cursors/memo 都是单例进程级缓存（每轮次 / 每条 assistant 消息一条），
++  // 必须加 FIFO 上限避免长期运行无界增长；memo 不能“用完即删”，否则重复的
++  // 完成事件会再消费一条 registry entry。
++  const memo = /* @__PURE__ */ new Map();
++  let entriesByKey = /* @__PURE__ */ new Map();
++  // traceId:spanId -> 该 llm span 最近一次模型调用的 entry（覆盖重试）。
++  let entriesBySpan = /* @__PURE__ */ new Map();
++  let cachedMtimeMs = -1;
++  let cachedSize = -1;
++  // 取 entry 里要挂到 span 属性/日志的 moma 字段（按序路径与按 span 路径共用）。
++  const momaTraceAttrsOf = (entry) => {
++    const attrs = {};
++    if (entry.xTraceId != null) attrs["llm.moma.x_trace_id"] = entry.xTraceId;
++    if (entry.apiTraceId != null) attrs["llm.moma.api_trace_id"] = entry.apiTraceId;
++    if (entry.modelCallId != null && entry.modelCallId !== "") attrs["input.x_model_call_id"] = entry.modelCallId;
++    if (typeof entry.msgId === "string" && entry.msgId !== "") attrs["input.x_msg_id"] = entry.msgId;
++    if (typeof entry.responseModel === "string" && entry.responseModel !== "") attrs["llm.moma.model"] = entry.responseModel;
++    if (typeof entry.responseProvider === "string" && entry.responseProvider !== "") attrs["llm.moma.provider_id"] = entry.responseProvider;
++    return attrs;
++  };
++  const reloadIfChanged = () => {
++    let stat;
++    try {
++      stat = fs.statSync(filePath);
++    } catch {
++      return;
++    }
++    if (stat.mtimeMs === cachedMtimeMs && stat.size === cachedSize) return;
++    cachedMtimeMs = stat.mtimeMs;
++    cachedSize = stat.size;
++    let raw;
++    try {
++      raw = fs.readFileSync(filePath, "utf8");
++    } catch {
++      return;
++    }
++    const next = /* @__PURE__ */ new Map();
++    const nextBySpan = /* @__PURE__ */ new Map();
++    for (const line of raw.split("\n")) {
++      if (!line.trim()) continue;
++      let entry;
++      try {
++        entry = JSON.parse(line);
++      } catch {
++        continue;
++      }
++      if (typeof entry?.sessionId !== "string" || entry.sessionId.length === 0) continue;
++      const key = `${entry.sessionId}:${typeof entry.msgId === "string" ? entry.msgId : ""}`;
++      const list = next.get(key);
++      if (list) list.push(entry);
++      else next.set(key, [entry]);
++      if (typeof entry.traceId === "string" && entry.traceId !== "" && typeof entry.spanId === "string" && entry.spanId !== "") {
++        nextBySpan.set(`${entry.traceId}:${entry.spanId}`, entry);
++      }
++    }
++    entriesByKey = next;
++    entriesBySpan = nextBySpan;
++  };
++  return {
++    resolve(sessionID, parentID, messageID, spanContext) {
++      try {
++        const memoKey = messageID != null && messageID !== ""
++          ? `${sessionID}:${parentID ?? ""}:${messageID}`
++          : null;
++        if (memoKey !== null && memo.has(memoKey)) return memo.get(memoKey);
++        reloadIfChanged();
++        // 优先按 llm span 的 W3C 上下文精确匹配：model-proxy 把入站 traceparent
++        // 的 traceId/spanId 写进 entry，标题生成等内部调用插队的 entry 不会被按序
++        // 误消费；同 span 多条（重试）取最近一条；匹配不到返回 {}（不推进按序
++        // 游标）。spanContext 缺失/不完整（trace 未开启）走下面的旧口径。
++        if (spanContext != null && typeof spanContext.traceId === "string" && spanContext.traceId !== "" && typeof spanContext.spanId === "string" && spanContext.spanId !== "") {
++          const matched = entriesBySpan.get(`${spanContext.traceId}:${spanContext.spanId}`);
++          if (!matched) return {};
++          const attrs = momaTraceAttrsOf(matched);
++          if (memoKey !== null) setBoundedMap(memo, memoKey, attrs);
++          return attrs;
++        }
++        const key = `${sessionID}:${parentID ?? ""}`;
++        const entries = entriesByKey.get(key);
++        if (!entries || entries.length === 0) return {};
++        let cursor = cursors.get(key) ?? 0;
++        while (cursor < entries.length) {
++          const entry = entries[cursor];
++          cursor += 1;
++          setBoundedMap(cursors, key, cursor);
++          if (typeof entry.at === "number" && entry.at < momaTraceModuleLoadedAt) continue;
++          const attrs = momaTraceAttrsOf(entry);
++          if (memoKey !== null) setBoundedMap(memo, memoKey, attrs);
++          return attrs;
++        }
++      } catch {
++      }
++      return {};
++    }
++  };
++}
++var momaTraceResolverSingleton = null;
++function defaultMomaTraceResolver() {
++  if (momaTraceResolverSingleton === null)
++    momaTraceResolverSingleton = createMomaTraceResolver(process.env);
++  return momaTraceResolverSingleton;
++}
++// MobileWork 二开：TTFT（首 token 延迟，Client Inference 口径）记录器。
++// text/reasoning part 自带引擎时间戳 time.start（该段第一个 token 的生成开始
++// 时刻），上游只取 text 不取 time。首个内容 part 到达时记下 time.start（缺失
++// 回退事件到达时刻），消息完成时与 assistant.time.created 相减得 TTFT（毫秒，
++// 与同 span 的 duration_ms 同单位）。span 属性 gen_ai.response.time_to_first_chunk
++// 与直方图 gen_ai.client.inference.time_to_first_chunk 共用同一次计算；名字
++// 借用官方 Client Inference 约定，但值按本插件遥测惯例取毫秒（官方 metric
++// 单位为秒，此处为自定义适配）。
++function createTtftTracker() {
++  const firstAt = /* @__PURE__ */ new Map();
++  return {
++    record(part) {
++      if (part.type !== "text" && part.type !== "reasoning") return;
++      const key = `${part.sessionID}:${part.messageID}`;
++      if (firstAt.has(key)) return;
++      const at = part.time?.start;
++      setBoundedMap(firstAt, key, typeof at === "number" ? at : Date.now());
++    },
++    ttftMs(sessionID, messageID, createdAt) {
++      const key = `${sessionID}:${messageID}`;
++      const at = firstAt.get(key);
++      if (typeof at !== "number") return void 0;
++      // 每个消息只在首次完成时取一次，取完即移除：避免在 500 上限内无谓常驻，
++      // 重复的完成事件也不会再重复记录 TTFT 直方图。
++      firstAt.delete(key);
++      if (at < createdAt) return void 0;
++      return at - createdAt;
++    }
++  };
++}
++var ttftTrackerSingleton = null;
++function defaultTtftTracker() {
++  if (ttftTrackerSingleton === null)
++    ttftTrackerSingleton = createTtftTracker();
++  return ttftTrackerSingleton;
+ }
+
+ // src/handlers/message.ts
+@@ -71218,10 +71551,35 @@
+     cacheWrite: assistant.tokens.cache.write,
+     cost_usd: assistant.cost
+   });
++  // MobileWork 二开：TTFT（毫秒，Client Inference 口径）。span 属性与直方图
++  // 共用一次计算；无内容 part（纯错误/中止）或时钟回拨产出负值时不产出。
++  const ttftMs = defaultTtftTracker().ttftMs(sessionID, assistant.id, assistant.time.created);
++  const ttftAttrs = ttftMs !== void 0 ? { "gen_ai.response.time_to_first_chunk": ttftMs } : {};
++  if (ttftMs !== void 0 && isMetricEnabled("gen_ai.client.inference.time_to_first_chunk", ctx)) {
++    ctx.instruments.ttftHistogram.record(ttftMs, {
++      ...ctx.commonAttrs,
++      "session.id": sessionID,
++      model: modelID,
++      agent
++    });
++  }
+   const msgKey = `${sessionID}:${assistant.id}`;
+   const msgSpan = ctx.messageSpans.get(msgKey);
++  // MobileWork 二开：api_request / api_error 挂这次模型调用的 llm span；没有 llm span（被关掉或没开始）时退到这一轮 / 会话。
++  const traceContext = mwSpanTraceContext(msgSpan, ctx) ?? resolveSessionTraceContext(sessionID, ctx, { runID: assistant.parentID, assistantMessageID: assistant.id });
++  const traceFields = mwTraceLogFields(traceContext);
++  // MobileWork 二开：按 llm span 的 W3C 上下文精确匹配该次模型调用的 moma trace
++  // 属性——model-proxy 把入站 traceparent 的 traceId/spanId 写进 registry entry，
++  // 标题生成等内部调用插队的 entry 因此不会被误消费；msgSpan 缺失（trace 未开启）
++  // 时 resolver 退回按 sessionID:parentID 顺序消费。必须在 msgSpan 完成之前
++  // resolve（上游 span 开始得早、完成得晚——完成时 model-proxy 的 finish() 已把
++  // registry 记录落盘，此刻才查得到）；span 完成属性与 api_request / api_error
++  // 日志 spread 同一份结果，resolver 按 sessionID:parentID:messageID 记忆化，同一条
++  // 消息只消费 registry 一个 entry。
++  const momaTraceAttrs = defaultMomaTraceResolver()?.resolve(sessionID, assistant.parentID, assistant.id, msgSpan?.spanContext()) ?? {};
+   if (msgSpan) {
+-    const outputText = ctx.messageOutputs.get(msgKey);
++    const outputParts = ctx.messageOutputs.get(msgKey);
++    const outputText = outputParts ? [...outputParts.values()].join("") : "";
+     msgSpan.setAttributes({
+       [AGENT_NAME]: agentName,
+       "agent.type": agentType,
+@@ -71239,7 +71597,9 @@
+         [LLM_OUTPUT_MESSAGES]: JSON.stringify([{ role: "assistant", content: outputText }])
+       } : {},
+       cost_usd: assistant.cost,
+-      duration_ms: duration
++      duration_ms: duration,
++      ...momaTraceAttrs,
++      ...ttftAttrs
+     });
+     if (assistant.error) {
+       msgSpan.setStatus({ code: import_api5.SpanStatusCode.ERROR, message: errorSummary(assistant.error) });
+@@ -71273,15 +71633,18 @@
+         ...agentAttrs(agentName, agentType),
+         error: errorSummary(assistant.error),
+         duration_ms: duration,
++        ...ttftAttrs,
++        ...momaTraceAttrs,
+         ...ctx.commonAttrs
+       }
+-    });
++    }, traceContext);
+     return ctx.log("error", "otel: api_error", {
+       sessionID,
+       model: modelID,
+       agent,
+       error: errorSummary(assistant.error),
+-      duration_ms: duration
++      duration_ms: duration,
++      ...traceFields
+     });
+   }
+   ctx.emitLog({
+@@ -71304,9 +71667,11 @@
+       reasoning_tokens: assistant.tokens.reasoning,
+       cache_read_tokens: assistant.tokens.cache.read,
+       cache_creation_tokens: assistant.tokens.cache.write,
++      ...ttftAttrs,
++      ...momaTraceAttrs,
+       ...ctx.commonAttrs
+     }
+-  });
++  }, traceContext);
+   return ctx.log("info", "otel: api_request", {
+     sessionID,
+     model: modelID,
+@@ -71314,14 +71679,24 @@
+     cost_usd: assistant.cost,
+     duration_ms: duration,
+     input_tokens: assistant.tokens.input,
+-    output_tokens: assistant.tokens.output
++    output_tokens: assistant.tokens.output,
++    ...traceFields
+   });
+ }
+ function handleMessagePartUpdated(e, ctx) {
+   const part = e.properties.part;
++  defaultTtftTracker().record(part);
+   if (part.type === "text") {
+     const key = `${part.sessionID}:${part.messageID}`;
+-    ctx.messageOutputs.set(key, `${ctx.messageOutputs.get(key) ?? ""}${part.text}`);
++    // MobileWork：part.text 是完整快照（delta 另传），同一 part 更新必须覆盖。
++    // 只收活跃模型消息，避免用户输入、重复终帧或关闭追踪时留下无主正文缓存。
++    if (!ctx.messageSpans.has(key)) return;
++    let parts = ctx.messageOutputs.get(key);
++    if (!parts) {
++      parts = new Map;
++      ctx.messageOutputs.set(key, parts);
++    }
++    parts.set(part.id, part.text);
+     return;
+   }
+   if (part.type === "subtask") {
+@@ -71334,6 +71709,8 @@
+         "agent.type": "subagent"
+       });
+     }
++    const traceContext = resolveSessionTraceContext(subtask.sessionID, ctx);
++    const traceFields = mwTraceLogFields(traceContext);
+     ctx.emitLog({
+       severityNumber: import_api_logs3.SeverityNumber.INFO,
+       severityText: "INFO",
+@@ -71348,11 +71725,12 @@
+         prompt_length: subtask.prompt.length,
+         ...ctx.commonAttrs
+       }
+-    });
++    }, traceContext);
+     return ctx.log("info", "otel: subtask_invoked", {
+       sessionID: subtask.sessionID,
+       agent: subtask.agent,
+-      description: subtask.description
++      description: subtask.description,
++      ...traceFields
+     });
+   }
+   if (part.type === "tool") {
+@@ -71408,6 +71786,7 @@
+         success
+       });
+     }
++    let traceContext;
+     if (isTraceEnabled("tool", ctx)) {
+       const toolSpan = pending?.span ?? (() => {
+         return ctx.tracer.startSpan(`${ctx.tracePrefix}tool.${toolPart.tool}`, {
+@@ -71447,7 +71826,10 @@
+         toolSpan.setStatus({ code: import_api5.SpanStatusCode.ERROR, message: err });
+       }
+       toolSpan.end(end);
+-    }
++      traceContext = mwSpanTraceContext(toolSpan, ctx);
++    }
++    traceContext ??= resolveSessionTraceContext(toolPart.sessionID, ctx, { assistantMessageID: toolPart.messageID });
++    const traceFields = mwTraceLogFields(traceContext);
+     const sizeAttr = success ? { tool_result_size_bytes: Buffer.byteLength(toolPart.state.output, "utf8") } : { error: toolPart.state.error };
+     ctx.emitLog({
+       severityNumber: success ? import_api_logs3.SeverityNumber.INFO : import_api_logs3.SeverityNumber.ERROR,
+@@ -71465,7 +71847,7 @@
+         ...sizeAttr,
+         ...ctx.commonAttrs
+       }
+-    });
++    }, traceContext);
+     ctx.log("debug", "otel: tool.duration histogram recorded", {
+       sessionID: toolPart.sessionID,
+       tool_name: toolPart.tool,
+@@ -71476,7 +71858,8 @@
+       sessionID: toolPart.sessionID,
+       tool_name: toolPart.tool,
+       success,
+-      duration_ms
++      duration_ms,
++      ...traceFields
+     });
+   }
+ }
+@@ -71501,11 +71884,7 @@
+       [LLM_PROVIDER]: providerID,
+       "gen_ai.provider.name": genAiProviderName(providerID),
+       [LLM_MODEL_NAME]: modelID,
+-      ...inputText ? {
+-        [INPUT_VALUE]: inputText,
+-        [INPUT_MIME_TYPE]: MimeType.TEXT,
+-        [LLM_INPUT_MESSAGES]: JSON.stringify([{ role: "user", content: inputText }])
+-      } : {},
++      ...mwPromptAttrs(inputText),
+       ...ctx.commonAttrs
+     }
+   }, resolveSessionTraceContext(sessionID, ctx, { runID: parentID, assistantMessageID: messageID }));
+@@ -71540,7 +71919,9 @@
+   ctx.pendingPermissions.delete(permissionID);
+   const decision = response === "allow" || response === "allowAlways" ? "accept" : "reject";
+   const { agentName, agentType } = getSessionAgentMeta(sessionID, ctx);
+-  ctx.log("debug", "otel: tool_decision emitted", { permissionID, sessionID, decision, source: response, tool_name: pending?.title ?? "unknown" });
++  const traceContext = resolveSessionTraceContext(sessionID, ctx);
++  const traceFields = mwTraceLogFields(traceContext);
++  ctx.log("debug", "otel: tool_decision emitted", { permissionID, sessionID, decision, source: response, tool_name: pending?.title ?? "unknown", ...traceFields });
+   ctx.emitLog({
+     severityNumber: import_api_logs4.SeverityNumber.INFO,
+     severityText: "INFO",
+@@ -71557,7 +71938,7 @@
+       ...agentAttrs(agentName, agentType),
+       ...ctx.commonAttrs
+     }
+-  });
++  }, traceContext);
+ }
+ 
+ // src/handlers/activity.ts
+@@ -71607,6 +71988,8 @@
+   if (!GIT_COMMIT_RE.test(e.properties.arguments))
+     return;
+   const { agentName, agentType } = getSessionAgentMeta(e.properties.sessionID, ctx);
++  const traceContext = resolveSessionTraceContext(e.properties.sessionID, ctx);
++  const traceFields = mwTraceLogFields(traceContext);
+   if (isMetricEnabled("commit.count", ctx)) {
+     ctx.instruments.commitCounter.add(1, {
+       ...ctx.commonAttrs,
+@@ -71626,18 +72009,51 @@
+       ...agentAttrs(agentName, agentType),
+       ...ctx.commonAttrs
+     }
+-  });
++  }, traceContext);
+ }
+ 
+ // src/handlers/chat-headers.ts
++function handleUserMessage(info, ctx) {
++  const pendingRun = ctx.pendingRuns.get(info.sessionID);
++  if (pendingRun || ctx.activeRuns.get(info.sessionID) !== info.id) {
++    handleRunStarted(info.id, info.sessionID, pendingRun?.agent ?? info.agent, pendingRun?.promptText ?? "", pendingRun?.model ?? `${info.model.providerID}/${info.model.modelID}`, pendingRun?.startTime ?? info.time.created, ctx);
++  }
++}
+ function handleChatHeaders(input, output, ctx) {
+   const providerID = input.model.providerID;
+-  if (!ctx.tracePropagationProviders.has(providerID) && !ctx.tracePropagationProviders.has("*"))
+-    return;
+-  const request = ctx.llmRequestContexts.get(`${input.sessionID}:${input.message.id}`)?.findLast((candidate) => candidate.agent === input.agent && candidate.modelID === input.model.id && candidate.providerID === providerID);
+-  if (!request)
++  const providerEnabled = ctx.tracePropagationProviders.has(providerID) || ctx.tracePropagationProviders.has("*");
++  let span;
++  let spanContext;
++  if (input.assistant) {
++    // 当前 SDK 在请求生命周期内提供权威消息身份；消息通知早到或晚到共用同一 span。
++    const assistant = input.assistant;
++    if (providerEnabled) {
++      handleUserMessage(input.message, ctx);
++      startMessageSpan(assistant.sessionID, assistant.id, assistant.parentID, assistant.modelID, assistant.providerID, assistant.time.created, ctx, input.agent);
++    }
++    span = ctx.messageSpans.get(`${assistant.sessionID}:${assistant.id}`);
++    spanContext = span?.spanContext();
++  } else {
++    // 旧版引擎尚无 assistant 契约，保留既有事件驱动路径；SDK 升级后统一移除。
++    const candidate = ctx.llmRequestContexts.get(`${input.sessionID}:${input.message.id}`)?.findLast((candidate) => candidate.agent === input.agent && candidate.modelID === input.model.id && candidate.providerID === providerID);
++    span = candidate ? ctx.messageSpans.get(`${input.sessionID}:${candidate.messageID}`) : undefined;
++    spanContext = candidate?.spanContext;
++  }
++  // MobileWork 二开：工具定义体积过大，llm span 只上报本轮提供给模型的工具名列表。
++  // 与 model-proxy/registry 口径一致：OTLP 原生字符串数组，逐项 trim、丢弃空串，
++  // 截断到前 100 个；空列表不写该 key。
++  if (span && Array.isArray(input.tools)) {
++    const toolList = input.tools
++      .map((name) => (typeof name === "string" ? name.trim() : ""))
++      .filter((name) => name !== "")
++      .slice(0, 100);
++    if (toolList.length > 0) {
++      span.setAttributes({ "llm.tool_list": toolList });
++    }
++  }
++  if (!providerEnabled || !spanContext)
+     return;
+-  injectTraceContext(request.spanContext, output.headers);
++  injectTraceContext(spanContext, output.headers);
+ }
+
+ // src/index.ts
+@@ -71679,16 +72078,13 @@
+       error: probe.error
+     });
+   }
+-  const providers = await setupOtel(config.endpoint, config.protocol, config.metricsInterval, config.logsInterval, PLUGIN_VERSION, config.otlpHeaders, otlpHeadersHelper);
++  const providers = await setupOtel(config.endpoint, config.protocol, config.metricsInterval, config.logsInterval, PLUGIN_VERSION, config.otlpHeaders, otlpHeadersHelper, options?.mobileworkTelemetry);
+   const { meterProvider, loggerProvider, tracerProvider } = providers;
+   await log("info", "OTel SDK initialized");
+   const instruments = createInstruments(config.metricPrefix);
+   const logger = import_api_logs7.logs.getLogger("com.opencode");
+-  const emitLog = (record) => {
+-    if (!config.logsEnabled)
+-      return;
+-    logger.emit(record);
+-  };
++  // MobileWork 二开：emitLog(record, traceContext) 带上所属 span 的上下文，日志记录才有 traceId / spanId。
++  const emitLog = mwCreateTraceLogEmitter(logger, config.logsEnabled);
+   const tracer = import_api6.trace.getTracer("com.opencode");
+   const remoteContext = remoteParentContext(config.traceparent, config.tracestate);
+   if (config.traceparent && !remoteContext) {
+@@ -71752,7 +72148,10 @@
+     messageSpans,
+     messageOutputs,
+     llmRequestContexts,
+-    tracePropagationProviders: config.tracePropagationProviders
++    tracePropagationProviders: config.tracePropagationProviders,
++    tasks: new Map,
++    sessionTasks: new Map,
++    sessionParents: new Map
+   };
+   let shuttingDown = false;
+   async function flushTelemetry(reason) {
+@@ -71834,19 +72233,22 @@
+         }
+       }).filter(Boolean).join(`
+ `);
+-      if (!sessionSpan) {
+-        const model = input.model ? `${input.model.providerID}/${input.model.modelID}` : "unknown";
+-        if (input.messageID) {
+-          handleRunStarted(input.messageID, input.sessionID, agent, promptText, model, startTime, ctx);
+-        } else {
+-          setBoundedMap(pendingRuns, input.sessionID, {
+-            agent,
+-            promptText,
+-            model,
+-            startTime
+-          });
+-        }
+-      }
++      const model = input.model ? `${input.model.providerID}/${input.model.modelID}` : "unknown";
++      if (sessionSpan)
++        sessionSpan.setAttributes({ ...mwPromptAttrs(promptText), model });
++      // 输入登记与是否创建根 span 无关；子会话由 handleRunStarted 继承父任务。
++      if (input.messageID) {
++        handleRunStarted(input.messageID, input.sessionID, agent, promptText, model, startTime, ctx);
++      } else {
++        setBoundedMap(pendingRuns, input.sessionID, {
++          agent,
++          promptText,
++          model,
++          startTime
++        });
++      }
++      const traceContext = mwUserPromptTraceContext(input.sessionID, input.messageID, ctx);
++      const traceFields = mwTraceLogFields(traceContext);
+       const promptLength = promptText.length;
+       emitLog({
+         severityNumber: import_api_logs6.SeverityNumber.INFO,
+@@ -71863,7 +72265,7 @@
+           model: input.model ? `${input.model.providerID}/${input.model.modelID}` : "unknown",
+           ...commonAttrs
+         }
+-      });
++      }, traceContext);
+     }),
+     event: safe("event", async ({ event }) => {
+       switch (event.type) {
+@@ -71897,10 +72299,7 @@
+           const msgEvt = event;
+           const info = msgEvt.properties.info;
+           if (info.role === "user") {
+-            const pendingRun = pendingRuns.get(info.sessionID);
+-            if (!sessionSpans.has(info.sessionID) && (pendingRun || activeRuns.get(info.sessionID) !== info.id)) {
+-              handleRunStarted(info.id, info.sessionID, pendingRun?.agent ?? info.agent, pendingRun?.promptText ?? "", pendingRun?.model ?? `${info.model.providerID}/${info.model.modelID}`, pendingRun?.startTime ?? info.time.created, ctx);
+-            }
++            handleUserMessage(info, ctx);
+             break;
+           }
+           if (info.role === "assistant" && !info.time?.completed) {
+@@ -71919,6 +72318,23 @@
+     })
+   };
+ };
++// MobileWork 二开：给宿主测试用的处理器入口（上游不导出），用假 ctx 驱动真实处理器，断言日志挂的 span。
++var mwTraceLogHandlers = {
++  handleSessionCreated,
++  handleSessionIdle,
++  handleSessionError,
++  handleRunStarted,
++  handleMessageUpdated,
++  handleMessagePartUpdated,
++  handlePermissionReplied,
++  handleCommandExecuted,
++  userPromptTraceContext: mwUserPromptTraceContext
++};
+ export {
+-  OtelPlugin
++  OtelPlugin,
++  mwCreateTraceLogEmitter as __mwCreateTraceLogEmitter,
++  mwTraceLogFields as __mwTraceLogFields,
++  mwTraceLogHandlers as __mwTraceLogHandlers,
++  createMomaTraceResolver as __mwCreateMomaTraceResolver,
++  createTtftTracker as __mwCreateTtftTracker
+ };

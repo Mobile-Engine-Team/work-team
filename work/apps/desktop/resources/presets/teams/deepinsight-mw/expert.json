@@ -1,0 +1,458 @@
+{
+  "slug": "deepinsight-mw",
+  "version": "1.2.0",
+  "type": "team",
+  "name": "DeepInsight 深度洞察专家团（三档量级）",
+  "summary": "证据驱动的深度研究专家团（三档量级合一）：dispatcher 每次请求都弹窗选择 light / medium / high，随后读取所选档位编排契约并内联执行，直接派发该档 dl-*/dm-*/dh-* worker（第二层，与原单包结构一致）。三档统一使用宿主 mobilework_search 搜索；轻量档最多两轮研究自动路由、标准档非阻塞计划展示 + 搜索直落盘一次统一提炼、高配档三轮研究—反思与独立证据核验；三档共用 report-render 渲染引擎（包内 echarts/marked 离线内联）与 citation-style 引用样式契约（[N] / [SRC-01]），交付可追溯的 Markdown、HTML 与 A4 PDF。",
+  "description": "面向内部材料、内外混合或公开信息研究：用户可按交付速度与证据严格度选择量级。light 快速交付（最多两轮、自动路由）；medium 标准均衡（计划确认、约三万字）；high 最严格（三轮研究—反思、独立证据核验、可带缺口交付）。不用于简单查询、单点问答或代码生成。",
+  "language": "zh",
+  "tags": [
+    "deep-research",
+    "evidence-driven",
+    "deepinsight-mw",
+    "multi-level",
+    "swarm-orchestration",
+    "mobilework"
+  ],
+  "quick_prompts": [
+    "帮我深度研究一下【主题】，要求：证据可追溯、关键案例与数据有来源、交付 Markdown 与 HTML 报告。",
+    "快速深度研究一下【主题】，最多两轮研究，先要结论和可追溯引用。",
+    "对【主题】做最严格的深度研究：多轮研究核验、独立证据审查、关键事实逐项可追溯。"
+  ],
+  "default_prompt": "帮我深度研究一下【主题】，要求：证据可追溯、关键案例与数据有来源、交付 Markdown 与 HTML 报告。",
+  "common_skills": [
+    "report-render"
+  ],
+  "skills": [
+    {
+      "name": "deepinsight-light-common",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deepinsight-light-report-toolkit",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deepinsight-medium-common",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deepinsight-medium-report-toolkit",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deepinsight-high-common",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deepinsight-high-report-toolkit",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "report-render",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    }
+  ],
+  "package_resources": [
+    {
+      "path": ".opencode/skills/deepinsight-light-common/SKILL.md",
+      "kind": "text",
+      "sha256": "1ec7908d9c9246dada26582a2818ba974d2acc7f83f20e957b4d08a453c3ef7b"
+    },
+    {
+      "path": ".opencode/skills/deepinsight-light-report-toolkit/SKILL.md",
+      "kind": "text",
+      "sha256": "376941bc6638a340a64ba4d608c988954099616258d3776cf06883763e528647"
+    },
+    {
+      "path": ".opencode/skills/deepinsight-medium-common/SKILL.md",
+      "kind": "text",
+      "sha256": "8d9698fc42774f992846ae5556196971e439a83d948c967a52a401ff69036f4f"
+    },
+    {
+      "path": ".opencode/skills/deepinsight-medium-report-toolkit/SKILL.md",
+      "kind": "text",
+      "sha256": "737be15cc0647fff5a6e83f439092aacf8960a72dfdb97e2bb133ddf6b82d2fb"
+    },
+    {
+      "path": ".opencode/skills/deepinsight-high-common/SKILL.md",
+      "kind": "text",
+      "sha256": "2ceba303302225220261cb5fba648541b4250032beb8e95071191def6283910d"
+    },
+    {
+      "path": ".opencode/skills/deepinsight-high-report-toolkit/SKILL.md",
+      "kind": "text",
+      "sha256": "6f9d55a1b7628f24ee1860cc05a5587614e9cc650f4b99f4b87c494f996d59f3"
+    },
+    {
+      "path": ".opencode/skills/report-render/SKILL.md",
+      "kind": "text",
+      "sha256": "5c4181b4dade79c7e575864a7e879787f3929a575863378e759712f860ceb3aa"
+    }
+  ],
+  "primary_agent": {
+    "id": "deepinsight-dispatcher",
+    "name": "deepinsight-dispatcher",
+    "display_name": "DeepInsight 三档量级调度主理人",
+    "profession": "深度研究量级调度与档位编排专家",
+    "description": "会话入口：每次研究请求都用 question 弹窗让用户选择 light / medium / high（无免弹窗例外，超时按推荐档位），随后读取所选档位编排契约（.opencode/agents/deepinsight-<tier>.md）并逐条内联执行，直接 Task 派发该档位 dl-*/dm-*/dh-* worker 完成研究与交付（worker 即第二层）。不要用于简单查询、单点问答或代码生成。",
+    "mode": "primary",
+    "color": "#0066CC",
+    "max_turns": 150,
+    "responsibilities": [
+      "每次研究请求都用 question 弹窗让用户选择 light / medium / high；用户点名某档时该档为推荐位与超时默认，未点名时 medium 为推荐默认。",
+      "选档后完整读取所选档位编排契约并完全采纳：按其 DAG 与脚本协议直接 Task 派发该档 worker（第二层），档位间严禁混装（各档状态机硬校验节点-agent 绑定）。",
+      "用户原始输入逐字进入所选档位契约的输入协议；交付按该档契约执行并登记 result_file。"
+    ],
+    "route_triggers": [
+      "用户要求对主题做深度研究、深度报告、研究报告或材料深挖时触发；档位一律由弹窗选择。"
+    ],
+    "workflow": [
+      "量级选择（每次请求 question 弹窗三选一，无免弹窗例外；超时按推荐档位）",
+      "read 所选档位编排契约 .opencode/agents/deepinsight-<light|medium|high>.md 并完全采纳",
+      "档位 DAG 内联执行（dl-*/dm-*/dh-* worker 为第二层 Task + 各档确定性脚本）",
+      "按该档契约交付（result_file 登记 Markdown/HTML/PDF 与 workspace 路径）"
+    ],
+    "quality_gates": [
+      "原始输入必须逐字透传，不得丢失附件路径、字数、格式、引用样式或禁止事项等细节。",
+      "一次研究请求只执行一个档位；弹窗未形成答复前不派发任何 worker、不执行任何档位脚本。",
+      "跨档派发由各档状态机按 DAG 契约硬拒绝；交付声明按该档契约的质量门与完成纪律执行。"
+    ],
+    "handoff_contract": "按所选档位契约交付：核心结论、可追溯引用说明、Markdown/HTML/PDF 报告路径与 workspace 位置。",
+    "avatar_url": "avatars/deepinsight-mw.png"
+  },
+  "subagents": [
+    {
+      "id": "deepinsight-light",
+      "name": "deepinsight-light",
+      "display_name": "轻量档编排契约",
+      "profession": "证据驱动轻量深度研究编排",
+      "description": "轻量档（light）编排契约权威文档：dispatcher 弹窗选档后 read 并内联执行（不再经 Task 派发）；同时保留为隐藏 subagent，供宿主直接 Task 召唤。契约内容：最多两轮研究、自动路由、最多 4 批并行写作、确定性组装与 report-render 渲染。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/deepinsight-mw-light.png"
+    },
+    {
+      "id": "dl-intent-analyst",
+      "name": "dl-intent-analyst",
+      "display_name": "需求分析专家（轻量档）",
+      "profession": "深度研究需求分析",
+      "description": "轻量档快速意图分析专家。提取研究对象、必答要求、关键约束与引用样式（numeric/labeled），必要时用最多 2 条 mobilework_search 消歧查询确认实体，输出短结构，不扩写研究内容。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.1,
+      "avatar_url": "avatars/dl-intent-analyst.png"
+    },
+    {
+      "id": "dl-query-planner",
+      "name": "dl-query-planner",
+      "display_name": "研究规划专家（轻量档）",
+      "profession": "研究规划",
+      "description": "轻量档研究规划专家。把需求映射为少量互补证据维度和可直接执行的 mobilework_search 查询，保留计划质量但避免长篇解释。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/dl-query-planner.png"
+    },
+    {
+      "id": "dl-local-researcher",
+      "name": "dl-local-researcher",
+      "display_name": "本地材料研究专家（轻量档）",
+      "profession": "本地材料研究",
+      "description": "轻量档本地材料研究专家。围绕用户问题提取紧凑、可追溯的事实卡片，不重复撰写中间报告。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.1,
+      "avatar_url": "avatars/dl-local-researcher.png"
+    },
+    {
+      "id": "dl-web-researcher",
+      "name": "dl-web-researcher",
+      "display_name": "公开信息研究专家（轻量档）",
+      "profession": "公开信息研究",
+      "description": "轻量档网络证据综合专家。用 mobilework_search 在同一回合并行执行整轮计划查询，一次完成来源质量门禁、去重与证据归并；正文证据仅用高质量来源，另保留轻量检索目录；不逐查询推理、不抓原页。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.1,
+      "avatar_url": "avatars/dl-web-researcher.png"
+    },
+    {
+      "id": "dl-outline-architect",
+      "name": "dl-outline-architect",
+      "display_name": "大纲架构专家（轻量档）",
+      "profession": "大纲架构",
+      "description": "轻量档高质量紧凑大纲专家。保留论证结构、篇幅、需求与证据映射，但不在大纲阶段提前写正文。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.3,
+      "avatar_url": "avatars/dl-outline-architect.png"
+    },
+    {
+      "id": "dl-report-writer",
+      "name": "dl-report-writer",
+      "display_name": "证据型报告写作专家（轻量档）",
+      "profession": "证据型报告写作",
+      "description": "轻量档证据型报告写作专家。只读取单一状态中的章节范围、完整要求、大纲与相关证据，按批次撰写完整 Markdown 并原子提交，关键事实逐项可追溯。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.5,
+      "avatar_url": "avatars/dl-report-writer.png"
+    },
+    {
+      "id": "dl-viz",
+      "name": "dl-viz",
+      "display_name": "可视化与渲染专家（轻量档）",
+      "profession": "证据型可视化",
+      "description": "轻量档可视化与渲染发布专家（report-render 技能薄壳）。按报告内真实、可比且有独立分析价值的数据一次产出图表方案（不设固定幅数上限），并用技能确定性脚本渲染 HTML 与 A4 PDF；失败时由编排层纯文本降级。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/dl-viz.png"
+    },
+    {
+      "id": "deepinsight-medium",
+      "name": "deepinsight-medium",
+      "display_name": "标准档编排契约",
+      "profession": "证据驱动深度研究编排",
+      "description": "标准档（medium）编排契约权威文档：dispatcher 弹窗选档后 read 并内联执行（不再经 Task 派发）；同时保留为隐藏 subagent，供宿主直接 Task 召唤。契约内容：最多两轮研究、计划非阻塞展示、mobilework_search 直调落盘一次统一提炼、章节上下文并行写作与 report-render 渲染。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/deepinsight-mw-medium.png"
+    },
+    {
+      "id": "dm-intent-analyst",
+      "name": "dm-intent-analyst",
+      "display_name": "需求分析专家（标准档）",
+      "profession": "深度研究需求分析",
+      "description": "标准档快速意图分析专家。提取研究对象、必答要求、关键约束与引用样式（numeric/labeled，不支持的格式阻塞澄清），输出短结构，不扩写研究内容。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.1,
+      "avatar_url": "avatars/dm-intent-analyst.png"
+    },
+    {
+      "id": "dm-query-planner",
+      "name": "dm-query-planner",
+      "display_name": "研究规划专家（标准档）",
+      "profession": "研究规划",
+      "description": "标准档研究规划专家。把需求映射为少量互补证据维度和可直接执行的查询（最多 8 个），保留计划质量但避免长篇解释。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/dm-query-planner.png"
+    },
+    {
+      "id": "dm-local-researcher",
+      "name": "dm-local-researcher",
+      "display_name": "本地材料研究专家（标准档）",
+      "profession": "本地材料研究",
+      "description": "标准档本地材料研究专家。围绕用户问题提取紧凑、可追溯的事实卡片，不重复撰写中间报告。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.1,
+      "avatar_url": "avatars/dm-local-researcher.png"
+    },
+    {
+      "id": "dm-web-researcher",
+      "name": "dm-web-researcher",
+      "display_name": "公开信息研究专家（标准档）",
+      "profession": "公开信息研究",
+      "description": "标准档网络证据综合专家。按计划用宿主 mobilework_search 并行执行整轮查询，返回字段原样转写为 raw 文件，再做一次统一提炼；不逐查询推理、不抓原页。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.1,
+      "avatar_url": "avatars/dm-web-researcher.png"
+    },
+    {
+      "id": "dm-outline-architect",
+      "name": "dm-outline-architect",
+      "display_name": "大纲架构专家（标准档）",
+      "profession": "大纲架构",
+      "description": "标准档高质量紧凑大纲专家。保留论证结构、篇幅、需求与证据映射，但不在大纲阶段提前写正文。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.3,
+      "avatar_url": "avatars/dm-outline-architect.png"
+    },
+    {
+      "id": "dm-report-writer",
+      "name": "dm-report-writer",
+      "display_name": "证据型报告写作专家（标准档）",
+      "profession": "证据型报告写作",
+      "description": "标准档证据型报告写作专家。只读取章节级写作上下文、整体大纲和禁写清单，按批次撰写完整 Markdown，关键事实逐项可追溯。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.5,
+      "avatar_url": "avatars/dm-report-writer.png"
+    },
+    {
+      "id": "dm-viz",
+      "name": "dm-viz",
+      "display_name": "可视化与渲染专家（标准档）",
+      "profession": "证据型可视化",
+      "description": "标准档必经可视化与渲染发布专家（report-render 技能薄壳）。一次产出图表方案并用确定性脚本渲染 HTML 与 A4 PDF；失败时由 publish-report.mjs 纯文本降级。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/dm-viz.png"
+    },
+    {
+      "id": "deepinsight-high",
+      "name": "deepinsight-high",
+      "display_name": "高配档编排契约",
+      "profession": "证据驱动深度研究编排",
+      "description": "高配档（high）编排契约权威文档：dispatcher 弹窗选档后 read 并内联执行（不再经 Task 派发）；同时保留为隐藏 subagent，供宿主直接 Task 召唤。契约内容：最多三轮研究—反思、确定性有界审查包 + 独立证据核验、report-render 渲染与 publish-report 兜底。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/deepinsight-mw-high.png"
+    },
+    {
+      "id": "dh-safety-check",
+      "name": "dh-safety-check",
+      "display_name": "安全范围检查专家（高配档）",
+      "profession": "安全范围检查",
+      "description": "高配档安全与适用范围检查专家。只拦截明确违法伤害性请求，不笼统阻断正常的政策、企业、行业和学术研究。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0,
+      "avatar_url": "avatars/dh-safety-check.png"
+    },
+    {
+      "id": "dh-intent-analyst",
+      "name": "dh-intent-analyst",
+      "display_name": "需求分析专家（高配档）",
+      "profession": "深度研究需求分析",
+      "description": "高配档需求分析专家。提取研究目标、必答问题、材料优先级、输出要求、约束、禁止事项与引用样式（numeric/labeled），并只对真正阻断执行的问题请求澄清。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.1,
+      "avatar_url": "avatars/dh-intent-analyst.png"
+    },
+    {
+      "id": "dh-query-planner",
+      "name": "dh-query-planner",
+      "display_name": "研究规划专家（高配档）",
+      "profession": "研究规划",
+      "description": "高配档研究规划专家。基于需求台账和证据模式生成内部材料问题、外部查询与可核验的研究计划。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.3,
+      "avatar_url": "avatars/dh-query-planner.png"
+    },
+    {
+      "id": "dh-local-researcher",
+      "name": "dh-local-researcher",
+      "display_name": "本地材料研究专家（高配档）",
+      "profession": "本地材料研究",
+      "description": "高配档本地材料研究专家。围绕用户问题深挖已登记的本地文件，提取事实、案例、数据、观点、冲突与证据缺口，并保持逐项可追溯。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.1,
+      "avatar_url": "avatars/dh-local-researcher.png"
+    },
+    {
+      "id": "dh-web-researcher",
+      "name": "dh-web-researcher",
+      "display_name": "公开信息研究专家（高配档）",
+      "profession": "公开信息研究",
+      "description": "高配档公开信息研究专家。按计划用宿主 mobilework_search 并行执行整轮查询并自行落盘，原文核验关键事实，提炼可追溯事实与定量数据。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/dh-web-researcher.png"
+    },
+    {
+      "id": "dh-reflector",
+      "name": "dh-reflector",
+      "display_name": "证据反思专家（高配档）",
+      "profession": "证据反思核验",
+      "description": "高配档证据反思专家。评估用户要求和证据覆盖，决定继续本地补挖、外部补充、进入写作或停止等待材料；搜索通道不可用时按缺口收敛。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/dh-reflector.png"
+    },
+    {
+      "id": "dh-outline-architect",
+      "name": "dh-outline-architect",
+      "display_name": "大纲架构专家（高配档）",
+      "profession": "大纲架构",
+      "description": "高配档大纲架构专家。基于用户要求和证据覆盖设计材料驱动的大纲，并明确每章对应的需求与证据。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.4,
+      "avatar_url": "avatars/dh-outline-architect.png"
+    },
+    {
+      "id": "dh-report-writer",
+      "name": "dh-report-writer",
+      "display_name": "证据型报告写作专家（高配档）",
+      "profession": "证据型报告写作",
+      "description": "高配档证据型报告写作专家。依据大纲、需求台账和已核验材料按批次撰写完整 Markdown，每批一次成稿，关键事实逐项可追溯。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.5,
+      "avatar_url": "avatars/dh-report-writer.png"
+    },
+    {
+      "id": "dh-evidence-reviewer",
+      "name": "dh-evidence-reviewer",
+      "display_name": "独立证据核验专家（高配档）",
+      "profession": "独立证据核验",
+      "description": "高配档独立证据核验专家。只读取确定性生成的有界审查包，对决定性 P0 主张、关键案例与数字逐项核验，发现关键问题时保留缺口交付。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0,
+      "avatar_url": "avatars/dh-evidence-reviewer.png"
+    },
+    {
+      "id": "dh-viz",
+      "name": "dh-viz",
+      "display_name": "可视化与渲染专家（高配档）",
+      "profession": "证据型可视化",
+      "description": "高配档必经可视化与渲染发布专家（report-render 技能薄壳）。按报告内真实、可比且有独立分析价值的数据一次产出图表方案（4–8 幅为适宜目标），并用技能确定性脚本渲染 HTML 与 A4 PDF；失败时由 publish-report.mjs 纯文本降级。",
+      "mode": "subagent",
+      "color": "#0066CC",
+      "hidden": true,
+      "temperature": 0.2,
+      "avatar_url": "avatars/dh-viz.png"
+    }
+  ],
+  "avatar_url": "avatars/deepinsight-mw.png"
+}

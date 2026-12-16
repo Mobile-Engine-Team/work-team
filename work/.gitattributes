@@ -1,0 +1,73 @@
+# Expert manifests hash package resources byte-for-byte. Keep these package
+# trees stable when a Windows checkout has core.autocrlf enabled.
+# 两个内置创建器按来源清单核对原始字节，保留已冻结的换行与资源摘要。
+apps/desktop/resources/presets/skills/mobilework-skill-creator/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/skills/mobilework-expert-manager/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# 团队技能摘要依赖原始字节：保留已入库的混合来源换行，避免 checkout 改写资源。
+apps/desktop/resources/presets/teams/deeptrading-agent-team/.opencode/skills/*/SKILL.md text eol=lf
+apps/desktop/resources/presets/teams/deeptrading-agent-team/.opencode/skills/deeptrading-agent-team-common/SKILL.md -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/teams/deeptrading-agent-team/AGENTS.md -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/teams/deeptrading-agent-team/Skills.md -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/experts/windows-sop-record-replay-expert/** text eol=lf
+apps/desktop/experts/sop-recorder-skill-generator/** text eol=lf
+apps/desktop/resources/presets/experts/windows-sop-record-replay-expert/** text eol=lf
+apps/desktop/resources/presets/experts/sop-recorder-skill-generator/** text eol=lf
+apps/desktop/experts/sop-recorder-skill-generator/**/*.whl binary
+apps/desktop/resources/presets/experts/sop-recorder-skill-generator/**/*.whl binary
+apps/desktop/scripts/fixtures/sop-recorder-skill-generator/** text eol=lf
+apps/desktop/resources/windows/sop-recorder/*.mjs text eol=lf
+apps/desktop/resources/windows/sop-recorder/*.md text eol=lf
+apps/desktop/resources/windows/sop-recorder/*.zip binary
+apps/desktop/resources/windows/sop-recorder/win32-x64/** binary
+apps/desktop/resources/linux/sop-recorder/linux-x64/** binary
+apps/desktop/resources/linux/sop-recorder/linux-x64/*.lock.txt text diff merge eol=lf
+apps/desktop/resources/linux/sop-recorder/linux-x64/scripts/deploy_evdev.sh text diff merge eol=lf
+apps/desktop/build/deploy-uos-recorder-input.sh text eol=lf
+apps/desktop/build/linux-after-install.sh text eol=lf
+apps/desktop/scripts/package-linux-oneclick.sh text eol=lf
+# 工作流包含要在 Bash 中执行的脚本；Windows checkout 也保持 LF。
+.github/workflows/*.yml text eol=lf
+.github/workflows/*.yaml text eol=lf
+
+# cmd.exe 对批处理文件的换行符敏感（LF-only 时 label/goto/括号块会出错），
+# 无论用户 core.autocrlf 怎么配，checkout 都强制 CRLF。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+apps/desktop/resources/presets/experts/**/*.md text eol=lf
+apps/desktop/resources/presets/experts/**/*.json text eol=lf
+apps/desktop/resources/presets/experts/**/*.js text eol=lf
+apps/desktop/resources/presets/experts/**/*.mjs text eol=lf
+apps/desktop/resources/presets/experts/**/*.sh text eol=lf
+apps/desktop/resources/presets/experts/**/*.svg text eol=lf
+
+# Imported expert resource hashes bind the adapted archive bytes, including CRLF.
+apps/desktop/experts/cmjt-record-replay/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/experts/cmjt-record-replay/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/experts/cmjt-record-replay/**/*.whl binary
+apps/desktop/resources/presets/experts/cmjt-record-replay/**/*.whl binary
+# This imported reference contains a space-only line; preserve its resource hash.
+apps/desktop/experts/cmjt-record-replay/.opencode/skills/cmit-desktop-auto/reference/desktop_control.md whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/experts/cmjt-record-replay/.opencode/skills/cmit-desktop-auto/reference/desktop_control.md whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Preserve the exact upstream license/notice bytes; these five files end in a
+# blank line. Other whitespace checks and all executable resources stay checked.
+apps/desktop/experts/cmjt-record-replay/.opencode/skills/cmit-browser/LICENSE whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/experts/cmjt-record-replay/.opencode/skills/cmit-browser/LICENSES/Apache-2.0.txt whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/experts/cmjt-record-replay/.opencode/skills/cmit-browser/LICENSES/PLAYWRIGHT_NOTICE.txt whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/experts/cmjt-record-replay/.opencode/skills/cmit-browser/LICENSES/browser-use-MIT.txt whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/experts/cmjt-record-replay/.opencode/skills/cmit-browser/THIRD_PARTY_NOTICES.md whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/experts/cmjt-record-replay/.opencode/skills/cmit-browser/LICENSE whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/experts/cmjt-record-replay/.opencode/skills/cmit-browser/LICENSES/Apache-2.0.txt whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/experts/cmjt-record-replay/.opencode/skills/cmit-browser/LICENSES/PLAYWRIGHT_NOTICE.txt whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/experts/cmjt-record-replay/.opencode/skills/cmit-browser/LICENSES/browser-use-MIT.txt whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+apps/desktop/resources/presets/experts/cmjt-record-replay/.opencode/skills/cmit-browser/THIRD_PARTY_NOTICES.md whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+# 供方完整性校验依赖原始字节，禁止 Git 改写原包及沙箱批处理换行。
+vendor/mobile-coder/*.tgz binary
+vendor/mobile-coder-sandbox/**/sandbox/** binary
+vendor/mobile-coder-sandbox/MobileCoderSandbox-*/* -text
+vendor/mobile-coder-sandbox/MobileCoderSandbox-*/SHA256SUMS.json text eol=lf
+vendor/mobile-coder-sandbox/MobileWork*Sandbox-*/* -text
+vendor/mobile-coder-sandbox/MobileWork*Sandbox-*/SHA256SUMS.json text eol=lf
+vendor/mobile-coder-sandbox/MobileWork*SandPub-*/* -text
+vendor/mobile-coder-sandbox/MobileWork*SandPub-*/SHA256SUMS.json text eol=lf
+apps/desktop/scripts/install-coder-sandbox-linux.sh text eol=lf

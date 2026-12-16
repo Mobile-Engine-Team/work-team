@@ -1,0 +1,17 @@
+{
+  "name": "@openwork/builtin-tool-policy",
+  "private": true,
+  "type": "module",
+  "files": [
+    "src"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.mjs"
+    }
+  },
+  "dependencies": {
+    "@openwork/types": "workspace:*"
+  }
+}

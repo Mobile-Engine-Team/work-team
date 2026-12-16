@@ -2,7 +2,7 @@
 @source "../";
 @source "../../../../packages";
 @source "../../../resource-pages";
-@source "../../../../../work/apps/app/src";
+@source "../../../../work/apps/app/src";
 @config "../../tailwind.config.ts";
 
 @import "../styles/colors.css";

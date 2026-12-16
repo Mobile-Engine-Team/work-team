@@ -1,0 +1,24 @@
+{
+  "warning": "TEST DATA ONLY. Synthetic token, not a real credential or valid JWE. Never reuse these fixed random inputs in production.",
+  "token": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..EREREREREREREREREREREQ.IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI.MzMzMzMzMzMzMzMzMzMzMw",
+  "requestId": "3e067b75-8f48-4fe3-956a-5f6f73e04d15",
+  "info": "mobilework/client-config/response/v1",
+  "saltHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "ivHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+  "derivedKeyHex": "34458f154595f45f508fcc7bc38041808cbe53e6e35c6088b4b6b936a84e5c2d",
+  "aadUtf8": "mobilework/client-config/response/v1\n3e067b75-8f48-4fe3-956a-5f6f73e04d15",
+  "aadHex": "6d6f62696c65776f726b2f636c69656e742d636f6e6669672f726573706f6e73652f76310a33653036376237352d386634382d346665332d393536612d356636663733653034643135",
+  "plaintextUtf8": "{\"OPENAI_API_KEY\":\"DEMO_ONLY_NOT_A_SECRET\",\"MODEL_BASE_URL\":\"https://example.invalid/v1\",\"DESCRIPTION\":\"中文配置\"}",
+  "data": {
+    "requestId": "3e067b75-8f48-4fe3-956a-5f6f73e04d15",
+    "encryptedConfig": {
+      "version": 1,
+      "algorithm": "AES-256-GCM",
+      "keyDerivation": "HKDF-SHA256",
+      "salt": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "iv": "oKGio6Slpqeoqaqr",
+      "ciphertext": "e_hrjrpSu9yfZ380oDIOZk-71HEbK4c-Xu_zwU5G3-9muTfDI66yRDfrP_7twbUh8PdYYd_3SZuXxFzXF1wM_Z_7hsQwWsyXB0Xfrv5t7PzmVDZAgB8pz3s4ypc5yiJfFFYsSdjim33xQGEHwPeOXpI1hEJYng",
+      "tag": "ctMx4UZRjENJJOrPIchVRw"
+    }
+  }
+}

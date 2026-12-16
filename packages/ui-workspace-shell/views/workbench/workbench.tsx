@@ -950,7 +950,7 @@ export function WorkbenchShell({
       {view!=="inbox"&&collapsed&&<button type="button" className="mw-sidebar-expand" aria-label="展开侧栏" onClick={()=>{wideCollapsed.current=false;setCollapsed(false)}}><PanelLeftOpen size={15}/></button>}
       {switchAccount&&<Modal title="切换当前用户" onClose={()=>setSwitchAccount(false)}><p>当前登录为 {selfLabel}{memberSecondary(people.members.data?.find(m=>m.user_id===user.id))?`（${user.name}）`:""}。切换后，请用另一个账号重新登录。</p><div className="team-actions"><Action onClick={()=>setSwitchAccount(false)}>取消</Action><Action primary onClick={onLogout}>退出并切换</Action></div></Modal>}
       <PersonalSettings onLogout={onLogout} open={!!prefs} initialTab={prefs} close={()=>setPrefs("")}/>
-      {view!=="inbox"&&!isLibrary&&<WorkPatrolPanel
+      {view!=="inbox"&&!isLibrary&&!issueId&&<WorkPatrolPanel
         key={workspace.id} manage={people.role==="owner" || people.role==="admin"}
         onSettings={()=>to({view:"settings",section:"work-patrol"})}
         onInbox={()=>to({view:"inbox"})}

@@ -1,0 +1,7 @@
+interface:
+  display_name: MobileWork 技能创建器
+  short_description: 创建、更新、评估并交付带完整展示信息的可复用 MobileWork 技能
+  default_prompt: 请使用 $mobilework-skill-creator 完成当前任务，依据“MobileWork 技能创建器”的流程验证并交付结果。
+  brand_color: '#0958D9'
+  icon_small: ./assets/icon-small.svg
+  icon_large: ./assets/icon-large.svg

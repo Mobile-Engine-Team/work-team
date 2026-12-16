@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { dirname, resolve, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const work = resolve(root, '..', 'work/apps/app/src')
+const work = resolve(root, 'work/apps/app/src')
 const local = resolve(root, 'desktop/resource-pages')
 const personal = resolve(root, 'desktop/personal-shell')
 const overrides = new Map([

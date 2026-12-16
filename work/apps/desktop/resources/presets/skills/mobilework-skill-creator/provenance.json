@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "artifact": "mobilework-skill-creator",
+  "updated_on": "2026-10-14",
+  "implementation": "保留机器 ID、展示配置、品牌来源和原生 task 合同；增加统一安全文件接口及 Windows 10/11 x64/ARM64 本地 NTFS 后端，修复初始化、安装恢复、协作锁、计量合并、CLI 脱敏和查询导出，提供可复现的离线评测材料。",
+  "measurement_sources": {
+    "codex_rollout": "仅核验显式清单中的子任务宿主记录；按目标 turn 的累计增量去重，缓存输入和推理输出为分项，不再次加到总量。",
+    "mobilework_sqlite": "固定 MobileWork v1.16.2 的已记录 step-finish 计量结构；独立只读边界，仅在稳定无 WAL 的文件上内存查询白名单字段，不复制原库或读取登录配置。",
+    "host_json": "接收协调者提供的脱敏宿主计量导出，检查显式任务绑定、完成证据和数字一致性；不能以格式校验替代宿主来源真实性。",
+    "scope": "只计执行任务及明确父子关联的执行子任务；评分者和协调者用量不进入基准。Codex 离线验证和合成 SQLite 测试不代表 MobileWork 原生或线上业务验收。"
+  },
+  "implementation_files": "SOURCE-MANIFEST.json",
+  "assets": "技能展示图标由既有生成器提供；页头品牌文件按以下来源原字节复制，无第三方前端库或远程字体。",
+  "design_contract": {
+    "name": "MobileWork design tokens",
+    "version": "0.2.0-draft",
+    "sha256": "67bc3b9c2c7318bbd190505ff0b92610a0eed548f17b6f74d2bc424d15d70f00",
+    "pointers": [
+      "/themes/light/color",
+      "/themes/light/semantic",
+      "/typography",
+      "/spacing",
+      "/shape",
+      "/density",
+      "/interaction/motion"
+    ],
+    "projection": "assets/mobilework-report.css；生成报告时嵌入，不依赖设计系统运行环境"
+  },
+  "external_dependencies": [
+    {
+      "name": "Python",
+      "bundled": false
+    },
+    {
+      "name": "PyYAML",
+      "bundled": false
+    },
+    {
+      "name": "MobileWork native task tool",
+      "bundled": false,
+      "provided_by": "当前 MobileWork 宿主",
+      "contract": "subagent_type、description、prompt；同一任务返工使用返回的 task_id",
+      "verification": "需要宿主实际调用证据；当前会话的其他委派工具不作为替代验收"
+    }
+  ],
+  "compatibility_identifiers": [
+    "agents/openai.yaml"
+  ],
+  "prior_implementation": "早期上游实现与当时的许可证保存在原始恢复副本；本次修改前的 MobileWork 版本另有完整备份。本版保留此前已独立重写且仍适用的脚本、模板和图标。",
+  "review_boundary": "来源记录与文件摘要用于追溯本次交付；宿主和外部依赖仍由各自维护方提供并适用原有许可。离线检查与 MobileWork 原生 task 运行验收分别记录。",
+  "component_contract": {
+    "version": "0.2.0-draft",
+    "sha256": "4b0aa299f1e7e0615528af06d6a72d7229af1d0c40814675e60f501e88972877",
+    "pointers": [
+      "/components/0",
+      "/components/1",
+      "/components/2",
+      "/components/5"
+    ]
+  },
+  "header_brand_assets": [
+    {
+      "path": "assets/china-mobile-logo.png",
+      "source": "mobilework-design-system/assets/china-mobile-logo.png",
+      "sha256": "99afb2fb734998278de327f5f6e3a4039df5f2509294ea95c4a2c0e5e9881315",
+      "composition": "完整中国移动标志，原始186x72，展示93x36"
+    },
+    {
+      "path": "assets/mobilework-product-icon.png",
+      "source": "mobilework-design-system/assets/mobilework-product-icon.png",
+      "sha256": "746d22647741c9701256f32a0385169b801728cc43e19ddbf1f5b8906a7e6717",
+      "composition": "原始256x256，展示32x32，旁边保留MobileWork文字。"
+    }
+  ],
+  "header_brand_decision": "用户明确选择页头双品牌图形及文字。随后提出改用仓库首页欢迎标识，又明确撤回该替换，因此恢复设计包原始MobileWork产品图标；将应用图标放于页头是本次明确指定例外，不改设计系统合同。",
+  "platform_scope": {
+    "windows": "Windows 10/11 x64/ARM64 / 64 位 Python / 本地固定 NTFS；ctypes 句柄操作与 LockFileEx。",
+    "posix": "macOS / Linux x64/ARM64；dir_fd、O_NOFOLLOW、fcntl；macOS 使用 renameatx_np(RENAME_EXCL)，Linux 使用 renameat2(RENAME_NOREPLACE)。",
+    "boundaries": [
+      "不承诺 Windows 与 WSL 混合写入时锁互通。",
+      "内容前置检查不是文件系统 CAS；两份计量 JSON 不构成事务。",
+      "离线回归不代表 MobileWork 原生 task、真实触发或真实 Token 已验收。"
+    ]
+  },
+  "description_security": {
+    "scope": "仅本机安装版 mobilework-skill-creator；未修改产品预置版、宿主权限、专家配置或模型接入。",
+    "schema": "mobilework-host-tasks-v2",
+    "material_validation": "独立入口与循环共用输入校验和规范化 JSON；绑定正文、身份、描述、训练材料与历史，留出集不进入优化或审核。",
+    "execution_gate": "没有可信宿主无工具隔离适配器，生产模型入口统一 blocked / trusted-tool-isolation-unavailable；无 CLI、环境变量或 JSON 放行。",
+    "candidate_review": "候选冻结为 pending_review；独立新任务批准后才采用，拒绝即结束，不自动重试。",
+    "legacy": "v1 状态只读，不派发、不接受新回包、不自动升级审核状态。",
+    "evidence_boundary": "文件摘要和同形 task JSON 仅检查一致性；内部模拟验证状态逻辑，不能证明真实宿主隔离、模型执行或全部提示注入风险已消除。",
+    "reference": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html"
+  }
+}

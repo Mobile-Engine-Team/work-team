@@ -1,0 +1,53 @@
+############################################################
+# Dockerfile.runner — 灵畿 CI 自定义容器镜像（Ubuntu 24.04 基础）
+#
+# 用途: 为内网灵畿 CI runner 提供预装系统依赖的容器镜像，
+#       避免每次构建都在 apt 上消耗时间（内网无 apt 源）。
+#
+# 构建:
+#   docker build --platform linux/amd64 \
+#     -t artifact.nc.rdcloud.4c.hq.cmcc:80/mobilework-client-images/base-images:linux-amd64 \
+#     -f scripts/lingji/Dockerfile.runner .
+#
+#   docker build --platform linux/arm64 \
+#     -t artifact.nc.rdcloud.4c.hq.cmcc:80/mobilework-client-images/base-images:linux-arm64 \
+#     -f scripts/lingji/Dockerfile.runner .
+#
+# 推送（内网非 HTTPS，需额外配置 Docker daemon insecure-registries）:
+#   docker push <tag>
+#
+# 注意:
+#   - 不包含 Node.js / pnpm / Bun / Rust（由 runner-env 压缩包在 CI 运行时提供）
+#   - 不设置内网 npm registry（CI 脚本在运行时覆盖 NPM_CONFIG_REGISTRY）
+#   - 容器用户为 root，灵畿 runner 默认以 root 执行构建脚本
+############################################################
+
+FROM ubuntu:24.04
+
+# apt 安装过程不弹出交互式配置界面
+ENV DEBIAN_FRONTEND=noninteractive
+
+# 系统工具（curl git tar unzip make g++ python3 ca-certificates）
+#   - curl tar unzip git  : 下载和解压 runner-env / sidecar 压缩包
+#   - make g++ python3    : node-gyp 编译 better-sqlite3 等原生模块
+#   - ca-certificates     : HTTPS 访问 Artifactory
+
+# Electron 编译依赖
+#   - libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev : Electron 35 运行时编译必需
+#   - libgtk-3-dev libayatana-appindicator3-dev          : Linux 桌面通知 / 托盘图标
+
+# electron-builder 打包工具
+#   - rpm fakeroot dpkg-dev                   : electron-builder 生成 rpm/deb 安装包
+#   - ruby ruby-dev rubygems build-essential  : 供 arm64 上 gem install fpm（app-builder
+#                                               在 arm64 上无预编译 fpm，USE_SYSTEM_FPM=true
+#                                               时回退到系统 Ruby fpm 打 deb）
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl tar unzip git make g++ python3 \
+    libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
+    libgtk-3-dev libayatana-appindicator3-dev \
+    rpm fakeroot dpkg-dev \
+    ruby ruby-dev rubygems build-essential \
+    libnss3 libcups2 libxinerama1 libcairo2 \
+    && gem install fpm \
+    && rm -rf /var/lib/apt/lists/*

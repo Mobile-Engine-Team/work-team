@@ -1,0 +1,157 @@
+{
+  "slug": "zhengqi-visit-intel",
+  "version": "1.0.0",
+  "type": "team",
+  "name": "政企谈参高拜专家团",
+  "summary": "融合内部门户数据与公开情报，产出可溯源的政企拜访决策报告：为何拜访、谈什么、争取什么共识。",
+  "description": "融合内部门户数据与公开情报，产出可溯源的政企拜访决策报告：为何拜访、谈什么、争取什么共识。",
+  "language": "zh",
+  "tags": [
+    "zhengqi-visit-intel",
+    "政企拓客",
+    "谈参高拜",
+    "拜访研判",
+    "sales-intelligence"
+  ],
+  "quick_prompts": [
+    "帮我生成某客户的谈参高拜报告，内部门户导出数据在这里：[文件路径]",
+    "基于内部门户导出的客户数据，生成一份可溯源的谈参高拜报告。"
+  ],
+  "default_prompt": "帮我生成某客户的谈参高拜报告，内部门户导出数据在这里：[文件路径]",
+  "skills": [
+    {
+      "name": "zhengqi-report-toolkit",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    }
+  ],
+  "package_resources": [
+    {
+      "path": ".opencode/skills/zhengqi-report-toolkit/SKILL.md",
+      "kind": "text",
+      "sha256": "c588fe92ac2647e33a751c90f1651f8c1792a0135e2cd432dbc5e1ad5880a72d"
+    }
+  ],
+  "primary_agent": {
+    "id": "zhengqi-visit-intel-team-lead",
+    "name": "Tan Gaojian",
+    "display_name": "谈高见",
+    "profession": "谈参报告总编",
+    "description": "",
+    "mode": "primary",
+    "color": "\"#0066CC\"",
+    "avatar_url": "avatars/zhengqi-visit-intel-team-lead.png"
+  },
+  "subagents": [
+    {
+      "id": "sensitive-check-officer",
+      "name": "An Wuhuan",
+      "display_name": "安无患",
+      "profession": "政企安全检测专员",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#C0392B\"",
+      "avatar_url": "avatars/sensitive-check-officer.png",
+      "hidden": true
+    },
+    {
+      "id": "internal-intel-researcher",
+      "name": "Wen Ruoyuan",
+      "display_name": "闻若渊",
+      "profession": "内部客户情报研究员",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#1F6F8B\"",
+      "avatar_url": "avatars/internal-intel-researcher.png",
+      "hidden": true
+    },
+    {
+      "id": "research-query-planner",
+      "name": "Mou Dingce",
+      "display_name": "牟定策",
+      "profession": "政企研究规划师",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#6C3483\"",
+      "avatar_url": "avatars/research-query-planner.png",
+      "hidden": true
+    },
+    {
+      "id": "public-web-researcher",
+      "name": "Luo Guangwen",
+      "display_name": "罗广闻",
+      "profession": "权威公开信息研究员",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#148F77\"",
+      "avatar_url": "avatars/public-web-researcher.png",
+      "hidden": true
+    },
+    {
+      "id": "intelligence-synthesizer",
+      "name": "Zhen Ronghui",
+      "display_name": "甄融汇",
+      "profession": "内外情报融合分析师",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#B7950B\"",
+      "avatar_url": "avatars/intelligence-synthesizer.png",
+      "hidden": true
+    },
+    {
+      "id": "research-reflection-analyst",
+      "name": "Shen Siming",
+      "display_name": "慎思明",
+      "profession": "研究质量反思专员",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#7D6608\"",
+      "avatar_url": "avatars/research-reflection-analyst.png",
+      "hidden": true
+    },
+    {
+      "id": "zhengqi-outline-architect",
+      "name": "Ke Zhangfa",
+      "display_name": "柯章法",
+      "profession": "谈参报告大纲设计师",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#4A235A\"",
+      "avatar_url": "avatars/outline-architect.png",
+      "hidden": true
+    },
+    {
+      "id": "report-chief-writer",
+      "name": "Bi Wencheng",
+      "display_name": "毕文成",
+      "profession": "政企报告撰写专家",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#873600\"",
+      "avatar_url": "avatars/report-chief-writer.png",
+      "hidden": true
+    },
+    {
+      "id": "evidence-verify-officer",
+      "name": "Yan Kezheng",
+      "display_name": "严可证",
+      "profession": "关键事实证据核验官",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#922B21\"",
+      "avatar_url": "avatars/evidence-verify-officer.png",
+      "hidden": true
+    },
+    {
+      "id": "report-visual-designer",
+      "name": "Lan Qitu",
+      "display_name": "蓝启图",
+      "profession": "报告视觉设计师",
+      "description": "",
+      "mode": "subagent",
+      "color": "\"#21618C\"",
+      "avatar_url": "avatars/report-visual-designer.png",
+      "hidden": true
+    }
+  ]
+}

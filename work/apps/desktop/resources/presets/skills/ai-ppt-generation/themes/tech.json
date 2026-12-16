@@ -1,0 +1,58 @@
+{
+  "id": "tech",
+  "name": "空灵感",
+  "css": "tech_style.css",
+  "canvas": {
+    "width": 1280,
+    "height": 720
+  },
+  "font_family": "Microsoft YaHei, 微软雅黑, sans-serif",
+  "colors": {
+    "bg": "#F9F8F8",
+    "deep": "#0A4FA8",
+    "primary": "#0972FF",
+    "accent": "#4F96FD",
+    "light": "#A8C9FF",
+    "secondary_accent": "#7A96C8",
+    "gradient_start": "#152443",
+    "gradient_end": "#A8C9FF",
+    "text": "#152443",
+    "text_secondary": "#555555",
+    "text_muted": "#888888",
+    "panel": "#F4F8FF",
+    "panel_medium": "#DCE8FA",
+    "border": "#C5D4E8",
+    "red": "#C00000",
+    "white": "#FFFFFF"
+  },
+  "type": {
+    "title": 36,
+    "subtitle": 16,
+    "body": 14,
+    "column_title": 16,
+    "page_number": 12,
+    "cover_title": 56
+  },
+  "chrome": {
+    "margin_x": 48,
+    "margin_y": 48,
+    "title_y": 48,
+    "content_y": 132,
+    "content_h": 548,
+    "footer_y": 680
+  },
+  "assets": {
+    "cover": "assets/tech/cover.png",
+    "end": "assets/tech/end.png",
+    "content_bg": null,
+    "toc": "assets/tech/toc.png"
+  },
+  "_asset_notes": "内容页无旧六模板底图；用 colors.panel（封面浅色）作实色底。",
+  "features": {
+    "toc": false,
+    "lit_toc": true,
+    "chapter": false,
+    "toc_per_page": 10
+  },
+  "base": "tech"
+}

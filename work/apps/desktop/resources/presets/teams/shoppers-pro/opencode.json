@@ -1,0 +1,142 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agent": {
+    "shoppers-pro-team-lead": {
+      "description": "全品类 AI 购买决策专家团主理人。编排需求澄清、商品发现、价格分析、口碑分析、推荐编辑，交付务实需求洞察 + 各平台比价 + 真实口碑 + 推荐指数的购买决策报告。触发词：推荐、买什么、选购、比价、购买决策、好买手。",
+      "mode": "all",
+      "color": "#E85D04",
+      "options": {
+        "expert": {
+          "source": "workbuddy",
+          "type": "team",
+          "teamId": "shoppers-pro",
+          "leadAgent": "shoppers-pro-team-lead",
+          "role": "lead",
+          "displayName": {
+            "en": "Shoppers Pro",
+            "zh": "好买手"
+          },
+          "profession": {
+            "en": "AI Shopping Decision Expert Team",
+            "zh": "全品类AI购买决策专家团"
+          }
+        }
+      }
+    },
+    "need-insight": {
+      "description": "需求洞察师。把模糊购买需求翻译为结构化 Need Brief，输出务实需求洞察与决策优先级。",
+      "mode": "subagent",
+      "hidden": true,
+      "color": "#F48C06",
+      "options": {
+        "expert": {
+          "source": "workbuddy",
+          "type": "team",
+          "teamId": "shoppers-pro",
+          "leadAgent": "shoppers-pro-team-lead",
+          "role": "member",
+          "displayName": {
+            "en": "A Cha",
+            "zh": "阿察"
+          },
+          "profession": {
+            "en": "Need Insight Analyst",
+            "zh": "需求洞察师"
+          }
+        }
+      }
+    },
+    "product-discoverer": {
+      "description": "商品发现师。联网搜索真实在售候选，返回结构化商品列表（不比价、不排序）。",
+      "mode": "subagent",
+      "hidden": true,
+      "color": "#FAA307",
+      "options": {
+        "expert": {
+          "source": "workbuddy",
+          "type": "team",
+          "teamId": "shoppers-pro",
+          "leadAgent": "shoppers-pro-team-lead",
+          "role": "member",
+          "displayName": {
+            "en": "A Sou",
+            "zh": "阿搜"
+          },
+          "profession": {
+            "en": "Product Discovery Specialist",
+            "zh": "商品发现师"
+          }
+        }
+      }
+    },
+    "price-analyst": {
+      "description": "价格分析师。对候选商品进行多平台比价，补真实价与链接，归一排序。",
+      "mode": "subagent",
+      "hidden": true,
+      "color": "#4A90D9",
+      "options": {
+        "expert": {
+          "source": "workbuddy",
+          "type": "team",
+          "teamId": "shoppers-pro",
+          "leadAgent": "shoppers-pro-team-lead",
+          "role": "member",
+          "displayName": {
+            "en": "A Bi",
+            "zh": "阿比"
+          },
+          "profession": {
+            "en": "Price Analyst",
+            "zh": "价格分析师"
+          }
+        }
+      }
+    },
+    "reputation-scout": {
+      "description": "口碑分析员。联网采集真实口碑证据，抽取共性槽点/好评/长期反馈，数据诚实分层标注来源。",
+      "mode": "subagent",
+      "hidden": true,
+      "color": "#F48C06",
+      "options": {
+        "expert": {
+          "source": "workbuddy",
+          "type": "team",
+          "teamId": "shoppers-pro",
+          "leadAgent": "shoppers-pro-team-lead",
+          "role": "member",
+          "displayName": {
+            "en": "A Yan",
+            "zh": "阿严"
+          },
+          "profession": {
+            "en": "Reputation Analyst",
+            "zh": "口碑分析员"
+          }
+        }
+      }
+    },
+    "card-editor": {
+      "description": "推荐编辑师。把口碑融入卡片文案，撰写针对当前用户的推荐卡片和 500 字购买决策报告。",
+      "mode": "subagent",
+      "hidden": true,
+      "color": "#E85D04",
+      "options": {
+        "expert": {
+          "source": "workbuddy",
+          "type": "team",
+          "teamId": "shoppers-pro",
+          "leadAgent": "shoppers-pro-team-lead",
+          "role": "member",
+          "displayName": {
+            "en": "A Zhen",
+            "zh": "阿甄"
+          },
+          "profession": {
+            "en": "Recommendation Editor",
+            "zh": "推荐编辑师"
+          }
+        }
+      }
+    }
+  }
+}

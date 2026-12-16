@@ -1,0 +1,123 @@
+[
+  {
+    "name": "today",
+    "requestId": "609fba5b-342f-4cdb-ad31-42e945b55fca",
+    "timeRange": {
+      "start": "2026-09-11T00:00:00+08:00",
+      "end": "2026-09-11T11:05:37+08:00"
+    },
+    "expected": 4,
+    "items": [
+      {
+        "url": "https://news.cnr.cn/native/gd/kx/20260911/t20260911_527810700.shtml",
+        "time": 1789089511,
+        "type": "engine",
+        "from": "news_onebox"
+      },
+      {
+        "url": "https://www.jiemian.com/article/15082187.html",
+        "time": 1789091711,
+        "type": "engine",
+        "from": "news_onebox"
+      },
+      {
+        "url": "https://www.shanghai.gov.cn/nw4411/20260911/187224d6587b44a1a4eccf79ebca6483.html",
+        "time": 1789094723,
+        "type": "engine",
+        "from": "news_onebox"
+      },
+      {
+        "url": "https://www.stcn.com/article/detail/4180859.html",
+        "time": 1789090620,
+        "type": "engine",
+        "from": "news_onebox"
+      }
+    ]
+  },
+  {
+    "name": "start-after-first",
+    "requestId": "3ccdb727-c77e-4fe1-ba8f-af7baa626178",
+    "timeRange": {
+      "start": "2026-09-11T09:18:32+08:00",
+      "end": "2026-09-11T11:05:37+08:00"
+    },
+    "expected": 3,
+    "items": [
+      {
+        "url": "https://news.cnr.cn/native/gd/kx/20260911/t20260911_527810700.shtml",
+        "time": 1789089511,
+        "type": "engine",
+        "from": "news_onebox"
+      },
+      {
+        "url": "https://www.jiemian.com/article/15082187.html",
+        "time": 1789091711,
+        "type": "engine",
+        "from": "news_onebox"
+      },
+      {
+        "url": "https://www.shanghai.gov.cn/nw4411/20260911/187224d6587b44a1a4eccf79ebca6483.html",
+        "time": 1789094723,
+        "type": "engine",
+        "from": "news_onebox"
+      },
+      {
+        "url": "https://www.stcn.com/article/detail/4180859.html",
+        "time": 1789090620,
+        "type": "engine",
+        "from": "news_onebox"
+      }
+    ]
+  },
+  {
+    "name": "vertical-window",
+    "requestId": "cffecbf2-61fa-4d71-87f7-73277e56bb22",
+    "timeRange": {
+      "start": "2026-09-11T09:00:00+08:00",
+      "end": "2026-09-11T09:30:00+08:00"
+    },
+    "expected": 1,
+    "items": [
+      {
+        "url": "https://www.chinanews.com/gn/2026/09-11/10694407.shtml",
+        "time": "1789090440",
+        "type": "news",
+        "from": "engine"
+      },
+      {
+        "url": "https://www.shanghai.gov.cn/nw4411/20260911/187224d6587b44a1a4eccf79ebca6483.html",
+        "time": "1789094723",
+        "type": "news",
+        "from": "engine"
+      },
+      {
+        "url": "https://www.jiemian.com/article/15082187.html",
+        "time": "1789091711",
+        "type": "news",
+        "from": "engine"
+      },
+      {
+        "url": "https://news.cnr.cn/native/gd/kx/20260911/t20260911_527810700.shtml",
+        "time": "1789089511",
+        "type": "news",
+        "from": "engine"
+      },
+      {
+        "url": "https://www.qstheory.cn/20260911/166f05b41fa44cc28d26e18c867f20df/c.html",
+        "time": "1789087482",
+        "type": "news",
+        "from": "engine"
+      }
+    ]
+  },
+  {
+    "name": "china-window",
+    "requestId": "adee3a98-ce84-42be-9bf2-d80c41d3f048",
+    "timeRange": {
+      "start": "2026-09-11T09:00:00+08:00",
+      "end": "2026-09-11T09:30:00+08:00"
+    },
+    "expected": 0,
+    "items": []
+  }
+]

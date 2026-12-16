@@ -1,0 +1,111 @@
+{
+  "schema_version": 3,
+  "pipeline": "deepinsight-mw-medium",
+  "execution_policy": {
+    "principle": "quality_preserving_light_pipeline",
+    "max_total_task_starts": 20,
+    "max_attempts_per_round": 1,
+    "target_word_count_max": 30000,
+    "research": {
+      "routing_mode": "p0_gap_driven",
+      "reflection_mode": "merged_into_researcher_self_assessment",
+      "max_rounds": 2,
+      "round_2_requires": ["blocking_p0_gaps", "targeted_follow_up_queries"],
+      "round_2_max_queries": 3
+    },
+    "web_research": {
+      "collection_mode": "direct_search_then_single_synthesis",
+      "query_scope": "planned_queries_only",
+      "search_source": "mobilework_search",
+      "search_tool": "mobilework_search",
+      "round_1_max_queries": 8,
+      "max_unique_engines_per_query": 1,
+      "webfetch_calls": 0,
+      "allowed_engines": [
+        "mobilework_search"
+      ],
+      "reference_pool_mode": "quality_and_requirement_coverage",
+      "reference_pool_target_min": 12,
+      "reference_pool_target_max": 30
+    },
+    "intermediate_outputs": {
+      "research_meta_max_bytes": 49152,
+      "raw_search_max_bytes": 98304,
+      "outline_max_bytes": 24576,
+      "writing_context_max_bytes": 65536
+    },
+    "writing": {
+      "max_rounds": 1,
+      "initial_mode": "outline_driven_chapter_batches",
+      "dispatch_mode": "parallel_waves",
+      "max_parallel_batches": 3,
+      "batch_plan_artifact": "11-writing-plan.json",
+      "batch_context_pattern": "12-writing-context-NN.json",
+      "max_batch_target_words": 5000
+    },
+    "visualization": {
+      "mode": "single_attempt_required_with_fallback",
+      "engine": "report-render skill thin shell",
+      "figure_target_max": 4,
+      "attempt_required": true,
+      "zero_figures_requires_reason": true,
+      "fallback": "deterministic_skill_pure_text_render"
+    },
+    "delivery": {
+      "required_outputs": ["markdown", "html", "pdf"],
+      "pdf_default": true,
+      "pdf_failure_policy": "degrade_to_markdown_html_with_recorded_reason",
+      "content_review_agent": false
+    }
+  },
+  "layer_1": {
+    "agent": "deepinsight-medium",
+    "responsibility": "orchestration_state_routing_and_deterministic_delivery"
+  },
+  "deterministic_steps": [
+    {"step": "safety_keyword_check", "script": "safety-check-lite.mjs", "artifacts": ["01-safety.json"]},
+    {"step": "requirements_build", "script": "build-requirements.mjs", "artifacts": ["01-requirements.json"]},
+    {"step": "web_research_finalize", "script": "finalize-web-research.mjs", "artifacts": ["05-web-findings-N.meta.json"]},
+    {"step": "writing_context_build", "script": "build-writing-context.mjs", "artifacts": ["12-writing-context-NN.json"]},
+    {"step": "reference_postprocess", "script": "postprocess-report.mjs", "artifacts": ["22-references.json", "23-reference-state.json"]},
+    {"step": "report_publish", "script": "publish-report.mjs", "artifacts": ["30-report.html", "30-report.pdf", "31-render-state.json"]},
+    {"step": "delivery_validation", "script": "validate-run.mjs", "artifacts": ["40-stats.json"]}
+  ],
+  "nodes": [
+    {
+      "order": 10, "node": "intent", "layer": 2, "agent": "dm-intent-analyst",
+      "condition": "after_deterministic_safety_check", "third_layer_tools": [],
+      "artifact_patterns": ["^02-intent\\.json$", "^01-requirements\\.json$"], "max_rounds": 1
+    },
+    {
+      "order": 20, "node": "planning", "layer": 2, "agent": "dm-query-planner",
+      "condition": "always_non_blocking_plan_display", "third_layer_tools": [],
+      "artifact_patterns": ["^03-plan\\.json$"], "max_rounds": 1
+    },
+    {
+      "order": 30, "node": "local_research", "layer": 2, "agent": "dm-local-researcher",
+      "condition": "has_local_files", "third_layer_tools": ["read"],
+      "artifact_patterns": ["^05-local-findings-\\d+\\.md$", "^05-local-findings-\\d+\\.meta\\.json$"], "max_rounds": 2
+    },
+    {
+      "order": 30, "node": "web_research", "layer": 2, "agent": "dm-web-researcher",
+      "condition": "external_or_planned_hybrid_web", "third_layer_tools": ["mobilework_search", "webfetch", "read"],
+      "artifact_patterns": ["^05-web-search-raw-\\d+\\.json$", "^05-web-findings-\\d+\\.meta\\.json$"], "max_rounds": 2
+    },
+    {
+      "order": 50, "node": "outline", "layer": 2, "agent": "dm-outline-architect",
+      "condition": "after_research_convergence", "third_layer_tools": ["read"],
+      "artifact_patterns": ["^10-outline\\.json$"], "max_rounds": 1
+    },
+    {
+      "order": 60, "node": "writing", "layer": 2, "agent": "dm-report-writer",
+      "condition": "after_writing_context_build", "third_layer_tools": ["read"],
+      "artifact_patterns": ["^19-report-part-\\d+\\.md$", "^20-report\\.md$"], "max_rounds": 1
+    },
+    {
+      "order": 70, "node": "visualization", "layer": 2, "agent": "dm-viz",
+      "condition": "required_single_attempt_after_reference_postprocess_renders_via_report_render_skill_failure_may_fallback", "third_layer_tools": ["skill", "read", "bash"],
+      "artifact_patterns": ["^20-report\\.visual\\.json$", "^30-report\\.html$", "^30-report\\.pdf$"], "max_rounds": 1, "failure_allows_fallback": true
+    }
+  ]
+}

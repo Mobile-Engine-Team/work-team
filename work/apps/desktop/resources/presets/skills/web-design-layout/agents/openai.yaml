@@ -1,0 +1,7 @@
+interface:
+  display_name: "Web Design Layout"
+  short_description: "网站设计与排版美化技能。支持从零设计 HTML 页面、多页面网站和美化优化现有页面。\n提供完整的设计系统参考（色彩、排版、间距、"
+  default_prompt: "使用 $web-design-layout 按照“Web Design Layout”的说明完成当前任务。"
+  icon_small: "./assets/icon-small.svg"
+  icon_large: "./assets/icon-large.svg"
+  brand_color: "#6C5CE7"

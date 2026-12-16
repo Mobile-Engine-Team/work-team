@@ -1,0 +1,501 @@
+<title>预览面板合并 · 审查图</title>
+<style>
+  :root {
+    --bg: #F5F7FA;
+    --surface: #FFFFFF;
+    --surface-2: #FBFCFE;
+    --ink: #16181D;
+    --ink-2: #4A5060;
+    --ink-3: #8B92A1;
+    --border: #E3E7EE;
+    --hair: #EDF0F5;
+    --a: #1890FF;          /* Panel A · 工作台 */
+    --a-soft: #1890FF14;
+    --a-line: #1890FF33;
+    --b: #7A5AF0;          /* Panel B · 产物 tab */
+    --b-soft: #7A5AF014;
+    --b-line: #7A5AF033;
+    --ok: #10924C;
+    --ok-soft: #10924C14;
+    --no: #D5474D;
+    --no-soft: #D5474D12;
+    --warn: #C57A1E;
+    --warn-soft: #C57A1E14;
+    --shadow: 0 1px 2px rgba(20,24,35,.04), 0 8px 24px rgba(20,24,35,.05);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Menlo", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0D0F13; --surface: #15181E; --surface-2: #191D24;
+      --ink: #ECEEF3; --ink-2: #A9B0BD; --ink-3: #6C7482;
+      --border: #262B33; --hair: #1E232B;
+      --a: #4FA8FF; --a-soft: #4FA8FF1A; --a-line: #4FA8FF3D;
+      --b: #A28CFF; --b-soft: #A28CFF1A; --b-line: #A28CFF3D;
+      --ok: #34C27A; --ok-soft: #34C27A1A;
+      --no: #F0656B; --no-soft: #F0656B1A;
+      --warn: #E0A44A; --warn-soft: #E0A44A1A;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #F5F7FA; --surface: #FFFFFF; --surface-2: #FBFCFE;
+    --ink: #16181D; --ink-2: #4A5060; --ink-3: #8B92A1;
+    --border: #E3E7EE; --hair: #EDF0F5;
+    --a: #1890FF; --a-soft: #1890FF14; --a-line: #1890FF33;
+    --b: #7A5AF0; --b-soft: #7A5AF014; --b-line: #7A5AF033;
+    --ok: #10924C; --ok-soft: #10924C14; --no: #D5474D; --no-soft: #D5474D12;
+    --warn: #C57A1E; --warn-soft: #C57A1E14;
+    --shadow: 0 1px 2px rgba(20,24,35,.04), 0 8px 24px rgba(20,24,35,.05);
+  }
+  :root[data-theme="dark"] {
+    --bg: #0D0F13; --surface: #15181E; --surface-2: #191D24;
+    --ink: #ECEEF3; --ink-2: #A9B0BD; --ink-3: #6C7482;
+    --border: #262B33; --hair: #1E232B;
+    --a: #4FA8FF; --a-soft: #4FA8FF1A; --a-line: #4FA8FF3D;
+    --b: #A28CFF; --b-soft: #A28CFF1A; --b-line: #A28CFF3D;
+    --ok: #34C27A; --ok-soft: #34C27A1A; --no: #F0656B; --no-soft: #F0656B1A;
+    --warn: #E0A44A; --warn-soft: #E0A44A1A;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .wrap {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.55;
+    padding: clamp(20px, 4vw, 56px) clamp(16px, 4vw, 40px) 80px;
+    max-width: 1160px;
+    margin: 0 auto;
+  }
+  .wrap { font-variant-numeric: tabular-nums; }
+
+  /* ── header ── */
+  .eyebrow {
+    font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--ink-3); font-weight: 600; margin: 0 0 12px;
+  }
+  h1 {
+    font-size: clamp(26px, 4vw, 38px); line-height: 1.12; margin: 0 0 14px;
+    letter-spacing: -.02em; font-weight: 700; text-wrap: balance;
+  }
+  .lede { font-size: 16px; color: var(--ink-2); max-width: 62ch; margin: 0; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .tag {
+    font-size: 12px; font-family: var(--mono); color: var(--ink-2);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 9px;
+  }
+
+  section { margin-top: 52px; }
+  .sec-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+  .sec-num {
+    font-family: var(--mono); font-size: 13px; color: var(--a);
+    font-weight: 600; flex-shrink: 0;
+  }
+  h2 { font-size: 21px; margin: 0; letter-spacing: -.01em; font-weight: 650; }
+  .sec-sub { color: var(--ink-3); font-size: 14px; margin: 6px 0 0 34px; }
+
+  /* ── panel identity cards ── */
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 720px) { .duo { grid-template-columns: 1fr; } }
+  .pcard {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 22px; box-shadow: var(--shadow);
+    position: relative; overflow: hidden;
+  }
+  .pcard::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
+  }
+  .pcard.a::before { background: linear-gradient(90deg, var(--a), transparent); }
+  .pcard.b::before { background: linear-gradient(90deg, var(--b), transparent); }
+  .pc-badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px;
+    margin-bottom: 14px;
+  }
+  .pcard.a .pc-badge { background: var(--a-soft); color: var(--a); }
+  .pcard.b .pc-badge { background: var(--b-soft); color: var(--b); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pc-title { font-size: 17px; font-weight: 650; margin: 0 0 3px; }
+  .pc-file { font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin-bottom: 16px; }
+  .pc-rows { display: flex; flex-direction: column; gap: 0; }
+  .pc-row {
+    display: grid; grid-template-columns: 92px 1fr; gap: 12px;
+    padding: 9px 0; border-top: 1px solid var(--hair); font-size: 13.5px;
+  }
+  .pc-row:first-child { border-top: 0; }
+  .pc-k { color: var(--ink-3); font-size: 12.5px; padding-top: 1px; }
+  .pc-v { color: var(--ink); }
+  .pc-v code, .inl { font-family: var(--mono); font-size: 12px;
+    background: var(--hair); padding: 1px 5px; border-radius: 4px; color: var(--ink-2); }
+
+  /* ── flow ── */
+  .flow {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 26px 24px; box-shadow: var(--shadow);
+  }
+  .flow-src {
+    display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 18px; margin: 0 auto 4px; text-align: center;
+  }
+  .flow-src .t { font-weight: 620; font-size: 14px; }
+  .flow-src .s { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+  .flow-center { display: flex; justify-content: center; }
+  .split-label {
+    text-align: center; font-size: 12.5px; color: var(--ink-2); margin: 14px 0 6px;
+  }
+  .split-label .inl { background: var(--warn-soft); color: var(--warn); }
+  .branches { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+  @media (max-width: 720px) { .branches { grid-template-columns: 1fr; } }
+  .branch { border-radius: 12px; padding: 16px; border: 1px solid; }
+  .branch.a { border-color: var(--a-line); background: var(--a-soft); }
+  .branch.b { border-color: var(--b-line); background: var(--b-soft); }
+  .branch-cond { font-size: 12.5px; color: var(--ink-2); margin-bottom: 12px; }
+  .branch.a .branch-cond b { color: var(--a); }
+  .branch.b .branch-cond b { color: var(--b); }
+  .step { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; padding: 5px 0; }
+  .step .ar { color: var(--ink-3); flex-shrink: 0; font-family: var(--mono); }
+  .step code { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); }
+  .branch-end {
+    margin-top: 10px; font-size: 12px; font-weight: 600; padding: 6px 10px;
+    border-radius: 7px; display: inline-block;
+  }
+  .branch.a .branch-end { background: var(--a); color: #fff; }
+  .branch.b .branch-end { background: var(--b); color: #fff; }
+  .seam-note {
+    margin-top: 18px; border-radius: 10px; padding: 12px 14px; font-size: 13px;
+    background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
+    color: var(--ink); display: flex; gap: 10px; align-items: flex-start;
+  }
+  .seam-note b { color: var(--warn); }
+
+  /* ── matrix ── */
+  .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13.5px; }
+  thead th {
+    position: sticky; top: 0; background: var(--surface-2); text-align: left;
+    padding: 13px 16px; font-weight: 600; font-size: 12.5px; color: var(--ink-2);
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  thead th.pa { color: var(--a); } thead th.pb { color: var(--b); }
+  tbody td { padding: 11px 16px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: var(--surface-2); }
+  .cat { font-weight: 600; color: var(--ink); }
+  .cat .x { font-family: var(--mono); font-size: 11px; color: var(--ink-3); font-weight: 400; display: block; margin-top: 1px; }
+  .cell { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; }
+  .pip { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .yes { color: var(--ink); } .yes .pip { background: var(--ok); }
+  .edit { color: var(--ink); } .edit .pip { background: var(--a); box-shadow: 0 0 0 3px var(--a-soft); }
+  .fallback { color: var(--ink-2); } .fallback .pip { background: var(--warn); }
+  .none { color: var(--ink-3); } .none .pip { background: transparent; border: 1.5px solid var(--ink-3); }
+  .cell .r { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; font-size: 12.5px; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+
+  /* ── shared substrate ── */
+  .shared { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .shared { grid-template-columns: 1fr; } }
+  .chip-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; box-shadow: var(--shadow); }
+  .chip-box h3 { font-size: 14px; margin: 0 0 4px; font-weight: 640; }
+  .chip-box p { font-size: 12.5px; color: var(--ink-3); margin: 0 0 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { font-family: var(--mono); font-size: 11.5px; padding: 4px 9px; border-radius: 6px;
+    background: var(--ok-soft); color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 22%, transparent); }
+  .chip.split { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 26%, transparent); }
+
+  /* ── merge seams ── */
+  .seams { display: flex; flex-direction: column; gap: 12px; }
+  .seam {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px; box-shadow: var(--shadow); display: grid;
+    grid-template-columns: 40px 1fr; gap: 16px; align-items: start;
+  }
+  .seam-n {
+    font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--a);
+    width: 34px; height: 34px; border-radius: 9px; background: var(--a-soft);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .seam-body h3 { font-size: 15px; margin: 0 0 6px; font-weight: 640; }
+  .seam-body p { font-size: 13.5px; color: var(--ink-2); margin: 0; }
+  .seam-body .ab { font-size: 12.5px; color: var(--ink-3); margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .seam-body .ab b { font-weight: 600; }
+  .seam-body .ab .la { color: var(--a); } .seam-body .ab .lb { color: var(--b); }
+  .hard { font-size: 10.5px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .05em;
+    color: var(--no); background: var(--no-soft); padding: 2px 7px; border-radius: 5px; margin-left: 8px; vertical-align: middle; }
+
+  /* ── target arch ── */
+  .target {
+    margin-top: 20px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 24px; box-shadow: var(--shadow);
+  }
+  .layer { display: grid; grid-template-columns: 130px 1fr; gap: 14px; padding: 12px 0; border-top: 1px dashed var(--border); align-items: center; }
+  .layer:first-of-type { border-top: 0; }
+  .layer-name { font-size: 12.5px; font-weight: 600; color: var(--ink-2); font-family: var(--mono); }
+  .layer-boxes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .lbox { font-size: 12px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink); }
+  .lbox.acc { border-color: var(--a-line); background: var(--a-soft); color: var(--a); font-weight: 600; }
+  .arrow-down { text-align: center; color: var(--ink-3); font-size: 15px; padding: 2px 0; }
+
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border);
+    font-size: 12.5px; color: var(--ink-3); display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  footer .inl { background: var(--hair); }
+</style>
+
+<div class="wrap">
+  <p class="eyebrow">MobileWork · 代码审查</p>
+  <h1>两套文件预览面板 · 对比与合并蓝图</h1>
+  <p class="lede">
+    交付物/结果文件当前存在两条独立的预览通道 —— 品牌工作台的
+    <b style="color:var(--a)">WorkbenchPanel</b> 与上游沿用的
+    <b style="color:var(--b)">ArtifactPanel</b>。本图逐项对比其能力、渲染与触发,
+    标出合并为一套所需跨越的四层接缝,供审查与实施对照。
+  </p>
+  <div class="meta-row">
+    <span class="tag">apps/app/src/react-app/domains/session</span>
+    <span class="tag">分类:扩展名 vs preview 枚举</span>
+    <span class="tag">取数:fetch(url) vs server client</span>
+  </div>
+
+  <!-- 1. 身份 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">01</span><h2>两套面板的身份</h2></div>
+    <p class="sec-sub">同为「点开一个交付物 → 右栏预览」,但血统、宿主、取数、读写四条主轴完全不同。</p>
+    <div class="duo">
+      <div class="pcard a">
+        <span class="pc-badge"><span class="dot"></span>Panel A</span>
+        <div class="pc-title">WorkbenchPanel · 工作台</div>
+        <div class="pc-file">panel/workbench-panel.tsx · workbench-store.ts</div>
+        <div class="pc-rows">
+          <div class="pc-row"><span class="pc-k">血统</span><span class="pc-v">MobileWork 新增(迁移自旧 jax-ui ChatDashboard)</span></div>
+          <div class="pc-row"><span class="pc-k">宿主</span><span class="pc-v">独立右栏「电脑」,单视图切换 <code>mode</code></span></div>
+          <div class="pc-row"><span class="pc-k">挂载</span><span class="pc-v"><code>activeSidePanel === "workbench"</code></span></div>
+          <div class="pc-row"><span class="pc-k">取数</span><span class="pc-v">前端 <code>fetch(url)</code> 远端直链 · 需 CORS</span></div>
+          <div class="pc-row"><span class="pc-k">工作区</span><span class="pc-v">仅限有 URL 的远端交付物</span></div>
+          <div class="pc-row"><span class="pc-k">读写</span><span class="pc-v"><b>只读</b> +「打开」外链</span></div>
+          <div class="pc-row"><span class="pc-k">分类键</span><span class="pc-v">按扩展名 <code>classifyFilePreview</code></span></div>
+        </div>
+      </div>
+      <div class="pcard b">
+        <span class="pc-badge"><span class="dot"></span>Panel B</span>
+        <div class="pc-title">ArtifactPanel · 产物 tab</div>
+        <div class="pc-file">artifacts/artifact-panel.tsx · panel-tab-store.ts</div>
+        <div class="pc-rows">
+          <div class="pc-row"><span class="pc-k">血统</span><span class="pc-v">上游 OpenWork 原生</span></div>
+          <div class="pc-row"><span class="pc-k">宿主</span><span class="pc-v"><code>side-panel</code> 的一个 tab(与浏览器 tab 并列)</span></div>
+          <div class="pc-row"><span class="pc-k">挂载</span><span class="pc-v"><code>activeSidePanel === "panel"</code> 且 activeTab 为 artifact</span></div>
+          <div class="pc-row"><span class="pc-k">取数</span><span class="pc-v">server client <code>read/downloadWorkspaceFile</code></span></div>
+          <div class="pc-row"><span class="pc-k">工作区</span><span class="pc-v">本地 + 远程(均经 server)</span></div>
+          <div class="pc-row"><span class="pc-k">读写</span><span class="pc-v"><b>可编辑可保存</b> · 乐观并发 <code>baseUpdatedAt</code></span></div>
+          <div class="pc-row"><span class="pc-k">分类键</span><span class="pc-v">预先算好的 <code>target.preview</code> 枚举</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 触发 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">02</span><h2>触发路径:同一个「预览」按钮的两条分流</h2></div>
+    <p class="sec-sub"><code class="inl">ResultFileRow.handlePreview</code>(message-list.tsx:252)按 path 是否为远端 URL 分流到两套面板。</p>
+    <div class="flow">
+      <div class="flow-center">
+        <div class="flow-src">
+          <span class="t">交付物卡片「预览」</span>
+          <span class="s">ResultFileRow · message-list.tsx:252</span>
+        </div>
+      </div>
+      <div class="split-label">判定 <span class="inl">resultFilePreviewUrl(path)</span> 是否命中(绝对 HTTP(S) URL)</div>
+      <div class="branches">
+        <div class="branch a">
+          <div class="branch-cond"><b>命中 → 是远端 URL</b></div>
+          <div class="step"><span class="ar">→</span><span><code>openWorkbenchFilePreview()</code></span></div>
+          <div class="step"><span class="ar">→</span><span>workbench-store 发窗口事件</span></div>
+          <div class="step"><span class="ar">→</span><span>session-page 切 <code>activeSidePanel="workbench"</code></span></div>
+          <div class="branch-end">Panel A · file-preview 模式</div>
+        </div>
+        <div class="branch b">
+          <div class="branch-cond"><b>未命中 → 本地工作区路径</b></div>
+          <div class="step"><span class="ar">→</span><span>openTargets 里精确匹配可收集 file target</span></div>
+          <div class="step"><span class="ar">→</span><span><code>onOpenTarget(localTarget)</code> = session-page <code>openTarget()</code></span></div>
+          <div class="step"><span class="ar">→</span><span><code>openTab(artifact)</code> + <code>setCurrentSidePanel("panel")</code></span></div>
+          <div class="branch-end">Panel B · 产物 tab</div>
+        </div>
+      </div>
+      <div class="seam-note">
+        <span>⚠️</span>
+        <span><b>交叉接缝:</b> Panel A 的「结果文件 / 文件目录」列表点文件时,<code class="inl">onOpenTarget</code> 传的是
+        session-page 的 <code class="inl">openTarget</code> —— 于是<b>从工作台跳去 Panel B</b>,而非在工作台内预览。这是当前体验最别扭、也是合并要消除的一处。</span>
+      </div>
+    </div>
+    <p class="sec-sub" style="margin-top:14px">其它入口 —— A:<code class="inl">openWorkbenchUrlPreview</code>(result_url)、<code class="inl">openWorkbenchTool</code>(工具卡);B:auto-open、accessible targets、<code class="inl">openArtifactRailPane</code>(rail 按钮)。</p>
+  </section>
+
+  <!-- 3. 类型矩阵 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">03</span><h2>文件类型覆盖矩阵</h2></div>
+    <p class="sec-sub">A 覆盖面更广(音视频 / CSV 表格 / docx / 旧 Office / 实时网页);B 独有编辑能力(文本 · md · 表格)。</p>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>类型</th><th class="pa">Panel A · 工作台</th><th class="pb">Panel B · 产物 tab</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="cat">图片<span class="x">png/jpg/svg…</span></td>
+            <td><span class="cell yes"><span class="pip"></span>&lt;img&gt;</span></td>
+            <td><span class="cell yes"><span class="pip"></span>ImagePreview <span class="r">objectURL</span></span></td></tr>
+          <tr><td class="cat">视频<span class="x">mp4/webm…</span></td>
+            <td><span class="cell yes"><span class="pip"></span>&lt;video controls&gt;</span></td>
+            <td><span class="cell none"><span class="pip"></span>无</span></td></tr>
+          <tr><td class="cat">音频<span class="x">mp3/wav…</span></td>
+            <td><span class="cell yes"><span class="pip"></span>&lt;audio controls&gt;</span></td>
+            <td><span class="cell none"><span class="pip"></span>无</span></td></tr>
+          <tr><td class="cat">PDF</td>
+            <td><span class="cell yes"><span class="pip"></span>&lt;iframe src&gt;</span></td>
+            <td><span class="cell yes"><span class="pip"></span>PdfPreview <span class="r">objectURL</span></span></td></tr>
+          <tr><td class="cat">Markdown</td>
+            <td><span class="cell yes"><span class="pip"></span>MarkdownPreview <span class="r">只读</span></span></td>
+            <td><span class="cell edit"><span class="pip"></span>MarkdownPreview <span class="r">+可编辑</span></span></td></tr>
+          <tr><td class="cat">纯文本</td>
+            <td><span class="cell yes"><span class="pip"></span>PlainText</span></td>
+            <td><span class="cell yes"><span class="pip"></span>PlainText</span></td></tr>
+          <tr><td class="cat">CSV / TSV</td>
+            <td><span class="cell yes"><span class="pip"></span>CsvPreview <span class="r">自绘表格</span></span></td>
+            <td><span class="cell none"><span class="pip"></span>仅当 PlainText</span></td></tr>
+          <tr><td class="cat">xlsx / xlsm</td>
+            <td><span class="cell yes"><span class="pip"></span>XlsxPreview <span class="r">ExcelJS 只读</span></span></td>
+            <td><span class="cell edit"><span class="pip"></span>SheetEditor <span class="r">可编辑</span></span></td></tr>
+          <tr><td class="cat">docx / docm</td>
+            <td><span class="cell yes"><span class="pip"></span>DocxPreview <span class="r">docx-preview</span></span></td>
+            <td><span class="cell none"><span class="pip"></span>无</span></td></tr>
+          <tr><td class="cat">旧 Office<span class="x">.doc/.ppt/.xls/ODF</span></td>
+            <td><span class="cell fallback"><span class="pip"></span>微软在线预览器 iframe</span></td>
+            <td><span class="cell none"><span class="pip"></span>无</span></td></tr>
+          <tr><td class="cat">pptx / pptm</td>
+            <td><span class="cell yes"><span class="pip"></span>PptxBytesPreview <span class="r">回退在线</span></span></td>
+            <td><span class="cell yes"><span class="pip"></span>PptxBytesPreview</span></td></tr>
+          <tr><td class="cat">HTML</td>
+            <td><span class="cell yes"><span class="pip"></span>HtmlDocPreview <span class="r">srcDoc+base</span></span></td>
+            <td><span class="cell yes"><span class="pip"></span>HTMLPreview <span class="r">text/binary</span></span></td></tr>
+          <tr><td class="cat">实时网页<span class="x">result_url</span></td>
+            <td><span class="cell yes"><span class="pip"></span>沙箱 &lt;iframe sandbox&gt;</span></td>
+            <td><span class="cell none"><span class="pip"></span>无</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="legend">
+      <span><span class="pip" style="background:var(--ok)"></span>支持(只读)</span>
+      <span><span class="pip" style="background:var(--a);box-shadow:0 0 0 3px var(--a-soft)"></span>支持并可编辑</span>
+      <span><span class="pip" style="background:var(--warn)"></span>降级到外部预览器</span>
+      <span><span class="pip" style="background:transparent;border:1.5px solid var(--ink-3)"></span>不支持</span>
+    </div>
+  </section>
+
+  <!-- 4. 共享底座 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">04</span><h2>共享底座 —— 合并的起点已经存在</h2></div>
+    <p class="sec-sub">两者已共用一批叶子渲染器,差异主要在「取数 + 分类 + 编辑」的外壳。合并不是重写,是收敛外壳。</p>
+    <div class="shared">
+      <div class="chip-box">
+        <h3>已完全共享</h3>
+        <p>artifacts/preview.tsx · office-preview.tsx</p>
+        <div class="chips">
+          <span class="chip">MarkdownPreview</span>
+          <span class="chip">HTMLPreview</span>
+          <span class="chip">PlainText</span>
+          <span class="chip">ImagePreview</span>
+          <span class="chip">PdfPreview</span>
+          <span class="chip">PreviewError</span>
+          <span class="chip">PreviewUnavailable</span>
+          <span class="chip">PptxBytesPreview</span>
+        </div>
+      </div>
+      <div class="chip-box">
+        <h3>同源不同实现 · 需收敛</h3>
+        <p>同一格式两套渲染,能力可叠加</p>
+        <div class="chips">
+          <span class="chip split">xlsx: XlsxPreview(只读) ⇄ SheetEditor(可编辑)</span>
+          <span class="chip split">md/text: 只读 ⇄ ArtifactTextEditor</span>
+          <span class="chip split">分类: 扩展名 ⇄ preview 枚举</span>
+          <span class="chip split">取数: fetch(url) ⇄ server client</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. 合并接缝 -->
+  <section>
+    <div class="sec-head"><span class="sec-num">05</span><h2>合并要跨越的四层接缝</h2></div>
+    <p class="sec-sub">按依赖顺序自底向上;取数层最硬,是所有分歧的根。</p>
+    <div class="seams">
+      <div class="seam">
+        <div class="seam-n">1</div>
+        <div class="seam-body">
+          <h3>取数层<span class="hard">最硬</span></h3>
+          <p>抽象一个 loader:输入「URL | 工作区相对路径」,输出 <code class="inl">text | bytes + 元数据</code>,内部二选一(远端 fetch 带进度 / server client)。上层渲染器不再关心来源。</p>
+          <div class="ab"><span class="la"><b>A</b> fetch(url) + 进度条</span><span class="lb"><b>B</b> client.read/downloadWorkspaceFile</span></div>
+        </div>
+      </div>
+      <div class="seam">
+        <div class="seam-n">2</div>
+        <div class="seam-body">
+          <h3>分类层</h3>
+          <p>双轨收敛为一套:让 <code class="inl">preview</code> 枚举<b>统一由扩展名派生</b>,弃用「远端按扩展名、本地按预置枚举」的分叉。</p>
+          <div class="ab"><span class="la"><b>A</b> classifyFilePreview / officeFamily</span><span class="lb"><b>B</b> target.preview(预置)</span></div>
+        </div>
+      </div>
+      <div class="seam">
+        <div class="seam-n">3</div>
+        <div class="seam-body">
+          <h3>渲染注册表</h3>
+          <p>做成 A∪B 超集(kind → renderer),编辑能力作为可选项挂上:A 的音视频/CSV/docx/旧 Office/实时网页 + B 的文本/表格编辑器。</p>
+          <div class="ab"><span class="la"><b>A</b> 覆盖广、只读</span><span class="lb"><b>B</b> 覆盖窄、可编辑</span></div>
+        </div>
+      </div>
+      <div class="seam">
+        <div class="seam-n">4</div>
+        <div class="seam-body">
+          <h3>编辑门控</h3>
+          <p>仅 <code class="inl">kind === "file"</code> 且<b>非远端 URL、server 可写</b>的目标可编辑;URL 交付物强制只读。消除「同一格式在两面板一个能改一个不能改」的不一致。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="target">
+      <h3 style="margin:0 0 16px;font-size:15px;font-weight:640">目标架构 · 单一预览面板</h3>
+      <div class="layer">
+        <span class="layer-name">host</span>
+        <div class="layer-boxes"><span class="lbox acc">工作台 file-preview(品牌面)</span><span class="lbox">side-panel 保留浏览器 tab</span></div>
+      </div>
+      <div class="arrow-down">↓</div>
+      <div class="layer">
+        <span class="layer-name">edit gate</span>
+        <div class="layer-boxes"><span class="lbox">可写? = file &amp; 非远端</span></div>
+      </div>
+      <div class="arrow-down">↓</div>
+      <div class="layer">
+        <span class="layer-name">renderer</span>
+        <div class="layer-boxes"><span class="lbox acc">统一注册表 kind→renderer</span><span class="lbox">共享 preview.tsx / office-preview.tsx</span></div>
+      </div>
+      <div class="arrow-down">↓</div>
+      <div class="layer">
+        <span class="layer-name">classify</span>
+        <div class="layer-boxes"><span class="lbox acc">扩展名 → preview 枚举(单轨)</span></div>
+      </div>
+      <div class="arrow-down">↓</div>
+      <div class="layer">
+        <span class="layer-name">loader</span>
+        <div class="layer-boxes"><span class="lbox acc">统一取数</span><span class="lbox">URL → fetch+进度</span><span class="lbox">路径 → server client</span></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>审查图 · 与 <span class="inl">preview-panels-merge.md</span> PRD 配套</span>
+    <span>数据源:workbench-panel.tsx · artifact-panel.tsx · message-list.tsx · file-preview.ts · panel-tab-store.ts</span>
+  </footer>
+</div>

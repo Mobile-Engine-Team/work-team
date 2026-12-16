@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>技能评测审阅 · MobileWork</title>
+<style id="mobilework-report-style">__MOBILEWORK_STYLES__</style>
+<style>
+
+.run-selector{flex:1 1 320px;max-width:640px;min-width:0}.run-navigation{margin-bottom:var(--mw-space-4)}.paging{flex-wrap:nowrap}.paging #progress{min-width:48px;text-align:center;font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:var(--mw-space-5);margin-bottom:var(--mw-space-5);border-bottom:var(--mw-border-hairline) solid var(--mw-hairline)}.tabs button{border-radius:0;padding-inline:var(--mw-space-2);color:var(--mw-text-secondary)}.tabs button::before{background:transparent;border:0;border-radius:0;inset:0}.tabs button[aria-selected="true"]{color:var(--mw-action-primary);font-weight:var(--mw-font-weight-strong)}.tabs button[aria-selected="true"]::before{border-bottom:3px solid var(--mw-action-primary)}
+.review-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--mw-space-5);align-items:start}.review-main,.review-sidebar{min-width:0}.input-heading{margin-bottom:var(--mw-space-2)}.prompt{max-height:200px}.context-record{margin-top:var(--mw-space-2)}.feedback-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--mw-space-2);margin-top:var(--mw-space-4)}.feedback-actions #save{grid-column:1/-1}.feedback-form textarea{min-height:160px}#grading>p{margin-bottom:var(--mw-space-4)}#previous-feedback{margin-bottom:var(--mw-space-4)}#benchmark>.configuration{margin-top:var(--mw-space-5)}#benchmark>.configuration .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.benchmark-evidence{margin-bottom:var(--mw-space-5)}
+@media(max-width:960px){.review-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.run-selector{flex-basis:100%;max-width:none}.paging{width:100%;justify-content:space-between}.tabs{gap:var(--mw-space-3)}.tabs button{flex:1}.feedback-actions{grid-template-columns:repeat(2,minmax(0,1fr))}#benchmark>.configuration .metrics{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body class="page-review">
+<a class="skip" href="#main">跳到审阅内容</a>
+<header class="workbench-header"><div class="wrap">
+<div class="brand-row"><img class="brand-operator" src="__MOBILEWORK_CHINA_MOBILE_LOGO__" width="93" height="36" alt="中国移动"><div class="product-brand"><span class="brand-product-mark" aria-hidden="true"><img src="__MOBILEWORK_PRODUCT_MARK__" width="32" height="32" alt="" decoding="async" draggable="false"></span><span class="brand">MobileWork</span><span class="workspace-label">技能工作台</span></div></div>
+<div class="page-heading"><div class="title-row"><h1>技能评测审阅</h1><p class="skill-meta"><span class="small muted">技能</span><span id="skill-name"></span></p></div><p id="mode-note" class="page-note"></p></div>
+</div></header>
+<main id="main" class="wrap workbench-main" tabindex="-1">
+<section class="surface toolbar run-navigation" aria-label="选择运行记录"><div class="run-selector"><label for="run-select">评测用例</label><div class="field-control"><select id="run-select"></select></div></div><div class="bar paging"><button id="previous" type="button">上一项</button><span id="progress" class="muted" aria-live="polite" aria-atomic="true"></span><button id="next" type="button">下一项</button></div></section>
+<div class="tabs" role="tablist" aria-label="审阅视图"><button id="review-tab" role="tab" aria-controls="review-panel" aria-selected="true" tabindex="0" type="button">运行产物</button><button id="benchmark-tab" role="tab" aria-controls="benchmark-panel" aria-selected="false" tabindex="-1" type="button">基准对比</button></div>
+<section id="review-panel" role="tabpanel" aria-labelledby="review-tab">
+<div class="review-layout"><div class="review-main">
+<section class="surface"><div class="section-heading"><h2 id="run-title">未找到运行记录</h2><span id="run-status" class="pill"></span></div><h3 class="input-heading">任务输入</h3><pre id="prompt" class="prompt" tabindex="0" aria-label="任务输入，可滚动"></pre><details class="context-record"><summary>查看执行与证据记录</summary><p class="small evidence-note">任务 ID 用于关联运行；宿主事件和产物需要独立核验，子智能体自报不证明真实技能触发。</p><pre id="execution-record"></pre></details></section>
+<section class="surface" aria-labelledby="outputs-title"><div class="section-heading"><h2 id="outputs-title">本次产物</h2><span class="small muted">预览已记录的输出</span></div><div id="outputs"></div></section>
+<section class="surface" id="previous-card" hidden><div class="section-heading"><h2>上一轮结果</h2></div><div id="previous-feedback" class="secondary"></div><div id="previous-outputs"></div></section>
+</div><aside class="review-sidebar" aria-label="评分与审阅反馈">
+<section class="surface" aria-labelledby="grading-title"><div class="section-heading"><h2 id="grading-title">评分与证据</h2></div><div id="grading"></div></section>
+<section class="surface feedback-form" aria-labelledby="feedback-title"><div class="section-heading"><h2 id="feedback-title">审阅反馈</h2></div><label for="feedback">这项结果需要保留或改进什么？</label><textarea id="feedback" maxlength="16000" aria-describedby="feedback-hint save-status"></textarea><p id="feedback-hint" class="field-help">仅记录评测意见，请勿填写密钥、账号凭据或私有配置。</p><div class="feedback-actions"><button id="save" class="primary" type="button">保存反馈</button><button id="complete" type="button">完成审阅</button><button id="export" type="button">导出反馈</button></div><p id="save-status" class="status" role="status" aria-live="polite" aria-atomic="true"></p></section>
+</aside></div>
+</section>
+<section id="benchmark-panel" role="tabpanel" aria-labelledby="benchmark-tab" hidden><section class="surface"><div class="section-heading"><h2>基准对比</h2><span class="small muted">指标与完整记录</span></div><p class="small evidence-note benchmark-evidence">均值仅基于有记录的指标；缺失记录不补算，行为断言不代表真实技能触发。</p><div id="benchmark"></div></section></section>
+<p class="footer">MobileWork 技能工作台 · 本页展示已记录结果；缺失指标显示为“未提供”。</p>
+</main>
+<script type="application/json" id="report-data">__MOBILEWORK_DATA__</script>
+<script id="app-script">
+"use strict";
+const payload=JSON.parse(document.getElementById("report-data").textContent);
+const runs=Array.isArray(payload.runs)?payload.runs:[];
+const $=id=>document.getElementById(id);
+const text=value=>value===null||value===undefined?"未提供":String(value);
+const node=(tag,value,cls)=>{const element=document.createElement(tag);if(value!==undefined)element.textContent=text(value);if(cls)element.className=cls;return element};
+function announce(id,message,state="info"){const region=$(id);region.dataset.state=state;region.setAttribute("role",state==="error"?"alert":"status");region.setAttribute("aria-live",state==="error"?"assertive":"polite");region.textContent=message;}
+const statusMap={pass:["通过","success"],fail:["失败","danger"],blocked:["受阻","warning"],timeout:["超时","warning"],"not run":["未运行","muted"],complete:["完成","success"]};
+const drafts=new Map((payload.feedback?.reviews||[]).filter(x=>x&&typeof x.run_id==="string").map(x=>[x.run_id,String(x.feedback||"")]));
+let index=0,busy=false,completed=payload.feedback?.status==="complete";
+const serverMode=payload.session?.mode==="server";
+function exportAllowed(value){
+ const rules=payload.client_scan;if(!rules)return false;
+ const patterns=rules.patterns.map(rule=>new RegExp(rule.source,rule.flags)),assignment=new RegExp(rules.assignment.source,rules.assignment.flags),placeholder=new RegExp(rules.placeholder.source,rules.placeholder.flags);
+ const check=input=>{if(patterns.some(pattern=>pattern.test(input)))return false;assignment.lastIndex=0;for(const hit of input.matchAll(assignment))if(!placeholder.test(hit[1])&&!/^(?:\{|\[|re\.compile|argparse\.|self\.|args\.)/.test(hit[1]))return false;return true};
+ return new TextEncoder().encode(JSON.stringify(value)).length<=262144&&value.reviews.every(review=>review.feedback.length<=16000&&check(review.feedback))&&check(JSON.stringify(value));
+}
+$("skill-name").textContent=payload.skill_name||"技能评测";
+$("mode-note").textContent=serverMode?"反馈保存到当前工作空间，也可导出副本。":"离线审阅 · 反馈保存在本页内，关闭前请导出文件。";
+$("save").textContent=serverMode?"保存反馈":"下载反馈";
+$("complete").textContent=serverMode?"完成审阅":"完成并下载";
+
+function outputList(host,outputs){
+ host.replaceChildren();
+ if(!Array.isArray(outputs)||!outputs.length){host.append(node("p","未记录产物。","empty"));return}
+ for(const file of outputs){
+  const block=node("section",undefined,"artifact");block.append(node("h3",file.name||"未命名产物"));
+  if(file.type==="text"){if(/\.html?$/i.test(file.name||""))block.append(node("p","HTML 源码预览","small muted"));block.append(node("pre",file.content||""))}
+  else if(file.type==="image"&&/^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(file.data_uri||"")){const image=node("img");image.src=file.data_uri;image.alt=file.name||"产物图像";image.loading="lazy";block.append(image)}
+  else if(file.type==="xlsx"&&Array.isArray(file.sheets)){block.append(node("p","单元格文本预览；公式未执行。","small muted"));for(const sheet of file.sheets){const details=node("details");details.open=true;details.append(node("summary",sheet.name));const table=node("table"),head=node("tr"),body=node("tbody");for(const title of ["单元格","文本"]){const th=node("th",title);th.scope="col";head.append(th)}const tableHead=node("thead");tableHead.append(head);table.append(tableHead);for(const row of sheet.rows||[])for(const cell of row){const tr=node("tr");tr.append(node("td",cell.cell),node("td",cell.text));body.append(tr)}table.append(body);const scroll=node("div",undefined,"scroll");scroll.tabIndex=0;scroll.setAttribute("role","region");scroll.setAttribute("aria-label",String(sheet.name||"工作表")+"单元格文本，可滚动");scroll.append(table);details.append(scroll);block.append(details)}}
+  else block.append(node("p",file.content||"该格式不提供内嵌预览。","muted"));
+  host.append(block);
+ }
+}
+function grading(host,value){
+ host.replaceChildren();
+ if(!value){host.append(node("p","未提供评分。","muted"));return}
+ if(value.summary){const s=value.summary;host.append(node("p",`通过 ${text(s.passed)} / 总计 ${text(s.total)}`))}
+ if(Array.isArray(value.expectations))for(const item of value.expectations){const row=node("section",undefined,"artifact");row.append(node("p",item.text||item.expectation||"检查项"));row.append(node("p",item.passed===true?"通过":item.passed===false?"未通过":"未提供",item.passed===true?"success":item.passed===false?"danger":"muted"));if(item.evidence)row.append(node("p",item.evidence,"small secondary"));host.append(row)}
+ const details=node("details");details.append(node("summary","查看完整评分记录"),node("pre",JSON.stringify(value,null,2)));host.append(details);
+}
+function renderRun(){
+ const run=runs[index];$("progress").textContent=runs.length?`${index+1} / ${runs.length}`:"0 / 0";$("previous").disabled=busy||index===0;$("next").disabled=busy||index>=runs.length-1;$("run-select").disabled=busy||!runs.length;
+ $("feedback").disabled=!run||busy;
+ for(const id of ["save","complete","export"]){$(id).disabled=!run;$(id).setAttribute("aria-disabled",String(!run||busy));$(id).setAttribute("aria-busy",String(busy))}
+ $("save").textContent=busy?"正在保存…":serverMode?"保存反馈":"下载反馈";
+ if(!run){$("prompt").textContent="工作空间尚无可审阅的运行记录。";$("execution-record").textContent="未提供执行记录。";outputList($("outputs"),[]);grading($("grading"),null);return}
+ $("run-select").value=String(index);$("run-title").textContent=run.id;$("prompt").textContent=text(run.prompt);const state=statusMap[run.status]||[text(run.status),"muted"];$("run-status").textContent=state[0];$("run-status").className="pill "+state[1];outputList($("outputs"),run.outputs);grading($("grading"),run.grading);$("feedback").value=drafts.get(run.id)||"";
+ $("execution-record").textContent=JSON.stringify({execution:run.execution||null,usage:run.usage||null,tokens_status:run.tokens_status||"unavailable"},null,2);
+ const previous=Object.hasOwn(payload.previous||{},run.id)?payload.previous[run.id]:null;$("previous-card").hidden=!previous;
+ if(previous){$("previous-feedback").textContent=previous.feedback?"上一轮反馈："+previous.feedback:"上一轮未记录文字反馈。";outputList($("previous-outputs"),previous.outputs)}
+}
+function capture(){if(runs[index])drafts.set(runs[index].id,$("feedback").value)}
+function move(next){capture();index=next;renderRun();announce("save-status","")}
+runs.forEach((run,i)=>{const option=node("option",run.id);option.value=String(i);$("run-select").append(option)});
+$("run-select").addEventListener("change",()=>move(Number($("run-select").value)));
+$("previous").addEventListener("click",()=>move(Math.max(0,index-1)));
+$("next").addEventListener("click",()=>move(Math.min(runs.length-1,index+1)));
+$("feedback").addEventListener("input",()=>{capture();completed=false;announce("save-status","反馈有更改，尚未保存。")});
+function feedbackData(done){capture();return{status:done?"complete":"in_progress",reviews:runs.map(run=>({run_id:run.id,feedback:drafts.get(run.id)||""}))}}
+function download(value){if(!exportAllowed(value)){announce("save-status","反馈包含敏感内容或超过大小限制，请修改后重试。","error");return false}const blob=new Blob([JSON.stringify(value,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob),link=node("a");link.href=url;link.download="feedback.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return true}
+async function save(done){
+ if(busy)return;const value=feedbackData(done);
+ if(!exportAllowed(value)){announce("save-status","反馈包含敏感内容或超过大小限制，请修改后重试。","error");return}
+ if(!serverMode){if(!download(value))return;completed=done;announce("save-status",done?"已下载完成记录；请保留 feedback.json。":"已下载反馈文件；本页未写入工作空间。","success");return}
+ busy=true;renderRun();announce("save-status","正在保存…");
+ try{const response=await fetch("/feedback",{method:"POST",headers:{"Content-Type":"application/json","X-MobileWork-Token":payload.session.token},body:JSON.stringify(value),credentials:"omit"});const result=await response.json();if(!response.ok||result.saved!==true)throw new Error();completed=done;announce("save-status",done?"审阅已完成，反馈已保存到 feedback.json。":"反馈已保存到 feedback.json。","success")}
+ catch{announce("save-status","保存失败。请检查服务是否仍在运行，或导出反馈后重试。","error")}
+ finally{busy=false;renderRun()}
+}
+$("save").addEventListener("click",()=>save(completed));$("complete").addEventListener("click",()=>save(true));$("export").addEventListener("click",()=>{if(busy)return;if(download(feedbackData(completed)))announce("save-status","已下载反馈副本。","success")});
+const tabs=[$("review-tab"),$("benchmark-tab")];
+function tabChange(active){tabs.forEach((tab,i)=>{tab.setAttribute("aria-selected",String(i===active));tab.tabIndex=i===active?0:-1;$(tab.getAttribute("aria-controls")).hidden=i!==active})}
+tabs.forEach((tab,i)=>{tab.addEventListener("click",()=>tabChange(i));tab.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","Home","End"].includes(event.key)){event.preventDefault();const next=event.key==="Home"?0:event.key==="End"?1:1-i;tabChange(next);tabs[next].focus()}})});
+const benchmark=payload.benchmark;
+if(!benchmark)$("benchmark").append(node("p","未提供基准汇总。","muted"));else{
+ const coverage=benchmark.schema_version===2?benchmark.metadata?.completion:null;
+ const complete=Boolean(coverage&&benchmark.metadata?.complete===true);
+ $("benchmark").append(node("p",complete?"评测记录齐备。":coverage?"仍有缺失记录，见下列独立统计。":"旧版报告未核验运行完成与 Token，请重新采集。",complete?"success":"warning"));
+ if(coverage){const grid=node("div",undefined,"metrics");for(const [key,label] of [["execution","运行完成"],["grading","评分有效"],["tokens","Token 已采集"]]){const item=coverage[key]||{},metric=node("div",undefined,"metric");metric.append(node("span",label,"small muted"),node("strong",`${text(item.completed)}/${text(item.expected)}`));grid.append(metric)}$("benchmark").append(grid)}
+ const summary=benchmark.run_summary||{};
+ for(const [configuration,metrics] of Object.entries(summary)){
+  if(!metrics||typeof metrics!=="object"||configuration==="delta")continue;
+  const section=node("section",undefined,"configuration"),heading=node("div",undefined,"configuration-heading");
+  heading.append(node("h3",configuration),node("p",`评分覆盖率 ${typeof metrics.coverage==="number"?Math.round(metrics.coverage*100)+"%":"未提供"}`,"secondary"));section.append(heading);
+  if(metrics.status_counts)section.append(node("p",Object.entries(metrics.status_counts).map(([state,count])=>`${statusMap[state]?.[0]||state} ${text(count)}`).join(" · "),"small secondary"));
+  const grid=node("div",undefined,"metrics"),labels={pass_rate:"通过率",time_seconds:"用时 / 秒",tokens:"平均 Token",total_tokens:"平均 Token",passed:"通过数",failed:"失败数",total:"检查总数"};
+  for(const [key,value] of Object.entries(metrics)){
+   if(!value||typeof value!=="object"||!("mean" in value))continue;
+   const metric=node("div",undefined,"metric");
+   metric.append(node("span",labels[key]||key,"small muted"),node("strong",typeof value.mean==="number"?value.mean.toLocaleString("zh-CN",{maximumFractionDigits:3}):text(value.mean)),node("span",`样本 ${text(value.count)} · 缺失 ${text(value.missing)}`,"small secondary"));
+   if(key==="tokens")metric.append(node("span",`累计 Token ${coverage?text(value.sum):"未核验"}`,"small secondary"));
+   grid.append(metric);
+  }
+  if(!grid.children.length)grid.append(node("p","未提供可汇总指标。","muted"));section.append(grid);$("benchmark").append(section);
+ }
+ const detail=node("details");detail.append(node("summary","查看完整基准记录"),node("pre",JSON.stringify(benchmark,null,2)));$("benchmark").append(detail);
+}
+renderRun();
+</script>
+</body>
+</html>

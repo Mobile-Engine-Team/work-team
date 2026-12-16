@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>技能评估 · MobileWork</title>
+<style id="mobilework-report-style">__MOBILEWORK_STYLES__</style>
+<style>
+
+.query{display:grid;grid-template-columns:minmax(0,1fr) 176px;gap:var(--mw-space-6);padding-block:var(--mw-space-5);border-top:var(--mw-border-hairline) solid var(--mw-hairline)}
+.query:first-child{padding-top:0;border-top:0}.query:last-child{padding-bottom:0}.query .controls{display:flex;flex-direction:column;align-items:stretch;gap:var(--mw-space-2)}.query .remove{align-self:flex-end}
+.query-list{margin-top:var(--mw-space-6)}.query-help{max-width:80ch}.history-intro{margin-bottom:var(--mw-space-5)}.recommendation{border-top:var(--mw-border-hairline) solid var(--mw-hairline);padding-top:var(--mw-space-5);margin-top:var(--mw-space-5)}.recommendation h3{margin-bottom:var(--mw-space-3)}
+.iteration{border-top:var(--mw-border-hairline) solid var(--mw-hairline);padding-top:var(--mw-space-6);margin-top:var(--mw-space-6)}.iteration:first-child{padding-top:0;margin-top:0;border-top:0}.iteration>h3{margin-bottom:var(--mw-space-3)}.iteration details{margin-top:var(--mw-space-3)}.iteration .scroll table{min-width:560px}.iteration td:first-child{min-width:180px}
+@media(max-width:600px){.query{grid-template-columns:minmax(0,1fr);gap:var(--mw-space-3)}.query .controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:var(--mw-space-3)}.query .remove{margin:0}.query-list{margin-top:var(--mw-space-5)}}
+</style>
+</head>
+<body class="page-evaluation">
+<a class="skip" href="#main">跳到评估内容</a>
+<header class="workbench-header"><div class="wrap">
+<div class="brand-row"><img class="brand-operator" src="__MOBILEWORK_CHINA_MOBILE_LOGO__" width="93" height="36" alt="中国移动"><div class="product-brand"><span class="brand-product-mark" aria-hidden="true"><img src="__MOBILEWORK_PRODUCT_MARK__" width="32" height="32" alt="" decoding="async" draggable="false"></span><span class="brand">MobileWork</span><span class="workspace-label">技能工作台</span></div></div>
+<div class="page-heading"><div class="title-row"><h1 id="page-title">技能评估</h1><p class="skill-meta"><span class="small muted">技能</span><span id="skill-name"></span></p></div><p id="page-note" class="page-note"></p></div>
+</div></header>
+<main class="wrap workbench-main" id="main" tabindex="-1">
+<section id="queries" hidden aria-label="触发评估集"><section class="surface"><div class="section-heading"><div><h2>评估查询</h2><p id="query-count" class="secondary" aria-live="polite"></p></div><div class="actions"><button id="add-query" type="button">添加查询</button><button id="export-queries" class="primary" type="button">导出评估集</button></div></div><p id="query-help" class="small muted query-help">用真实用户需求描述查询，并标记预期行为。导出前检查空白、重复项和敏感内容；首尾空白不区分查询。</p><div id="query-list" class="query-list"></div><p id="query-status" class="status" role="status" aria-live="polite" aria-atomic="true"></p></section></section>
+<section id="history" hidden aria-label="技能描述优化历史"><section class="surface"><div class="section-heading"><h2>优化结果</h2><p id="evaluation-mode" class="secondary"></p></div><p id="evidence-note" class="small evidence-note history-intro"></p><div id="summary" class="metrics"></div><div class="recommendation"><h3>推荐描述</h3><pre id="best-description"></pre></div></section><section class="surface"><div class="section-heading"><h2>迭代记录</h2><span class="small muted">训练集与留出集分别展示</span></div><div id="iterations"></div></section></section>
+<p class="footer">MobileWork 技能工作台 · 离线快照；未执行或受阻的用例不会计为正确“不触发”。</p>
+</main>
+<script type="application/json" id="report-data">__MOBILEWORK_DATA__</script>
+<script id="app-script">
+"use strict";
+const payload=JSON.parse(document.getElementById("report-data").textContent),$=id=>document.getElementById(id);
+const text=value=>value===null||value===undefined?"未提供":String(value);
+// Match Python str.strip(): JS trim() omits U+001C-001F/U+0085 and removes U+FEFF.
+const pythonStrip=value=>value.replace(/^[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g,"");
+const node=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=text(value);if(cls)n.className=cls;return n};
+function announce(id,message,state="info"){const region=$(id);region.dataset.state=state;region.setAttribute("role",state==="error"?"alert":"status");region.setAttribute("aria-live",state==="error"?"assertive":"polite");region.textContent=message;}
+const statusLabels={pass:["通过","success"],fail:["失败","danger"],blocked:["受阻","warning"],timeout:["超时","warning"],"not run":["未运行","muted"]};
+function observation(result,mode){
+ if(mode==="routing_proxy")return typeof result.route_rate==="number"?`模拟选择率 ${text(result.route_rate)}`:result.routed===true?"模拟选择技能":result.routed===false?"模拟不选择技能":"模拟结果未提供";
+ if(mode==="observed_trigger")return typeof result.trigger_rate==="number"?`实际触发率 ${text(result.trigger_rate)}`:result.triggered===true?"已观察到加载":result.triggered===false?"完整事件中未加载":"真实触发未验证";
+ return "证据类型未提供";
+}
+function exportAllowed(items){
+ const rules=payload.client_scan;if(!rules)return false;
+ const patterns=rules.patterns.map(rule=>new RegExp(rule.source,rule.flags)),assignment=new RegExp(rules.assignment.source,rules.assignment.flags),placeholder=new RegExp(rules.placeholder.source,rules.placeholder.flags);
+ const check=input=>{if(patterns.some(pattern=>pattern.test(input)))return false;assignment.lastIndex=0;for(const hit of input.matchAll(assignment))if(!placeholder.test(hit[1])&&!/^(?:\{|\[|re\.compile|argparse\.|self\.|args\.)/.test(hit[1]))return false;return true};
+ return items.length<=1000&&new TextEncoder().encode(JSON.stringify(items)).length<=1048576&&items.every(item=>item.query.length<=16000&&check(item.query))&&check(JSON.stringify(items));
+}
+$("skill-name").textContent=payload.skill_name||"技能评估";
+if(payload.mode==="queries"){
+ $("queries").hidden=false;$("page-title").textContent="触发评估集审阅";$("page-note").textContent="编辑用户查询与预期触发行为，完成后导出 JSON 文件。";
+ let items=(payload.items||[]).map(row=>({query:String(row.query||""),should_trigger:row.should_trigger===true}));
+ const count=()=>{$("query-count").textContent=`共 ${items.length} 项 · 应触发 ${items.filter(x=>x.should_trigger).length} 项 · 不应触发 ${items.filter(x=>!x.should_trigger).length} 项`};
+ function render(){
+  $("query-list").replaceChildren();count();
+  if(!items.length)$("query-list").append(node("p","尚无评估查询，请添加第一项。","empty"));
+  items.forEach((item,i)=>{const row=node("section",undefined,"query"),field=node("div"),label=node("label",`查询 ${i+1}`),input=node("textarea");input.id="query-"+i;label.htmlFor=input.id;input.value=item.query;input.maxLength=16000;input.required=true;input.setAttribute("aria-describedby","query-help query-status");input.setAttribute("aria-invalid","false");input.addEventListener("input",()=>{item.query=input.value;input.setAttribute("aria-invalid","false");announce("query-status","评估集有更改，尚未导出。")});field.append(label,input);const controls=node("div",undefined,"controls"),decision=node("div"),choiceLabel=node("label","预期行为"),select=node("select");select.id="trigger-"+i;choiceLabel.htmlFor=select.id;for(const [value,name] of [["true","应触发"],["false","不应触发"]]){const option=node("option",name);option.value=value;select.append(option)}select.value=String(item.should_trigger);select.addEventListener("change",()=>{item.should_trigger=select.value==="true";count();announce("query-status","评估集有更改，尚未导出。")});const selectControl=node("div",undefined,"field-control");selectControl.append(select);decision.append(choiceLabel,selectControl);const remove=node("button","删除","remove quiet danger");remove.type="button";remove.setAttribute("aria-label",`删除查询 ${i+1}`);remove.addEventListener("click",()=>{items.splice(i,1);render();const target=$("query-"+Math.min(i,items.length-1))||$("add-query");target.focus();announce("query-status","已移除查询，尚未导出。")});controls.append(decision,remove);row.append(field,controls);$("query-list").append(row)})
+ }
+ $("add-query").addEventListener("click",()=>{items.push({query:"",should_trigger:true});render();$("query-"+(items.length-1)).focus()});
+ $("export-queries").addEventListener("click",()=>{
+  const data=items.map(x=>({query:pythonStrip(x.query),should_trigger:x.should_trigger})),seen=new Map(),duplicates=new Set();
+  let firstDuplicate=-1;
+  data.forEach((item,i)=>{if(item.query&&seen.has(item.query)){duplicates.add(seen.get(item.query));duplicates.add(i);if(firstDuplicate<0)firstDuplicate=i}else if(item.query)seen.set(item.query,i)});
+  const invalid=data.findIndex(x=>!x.query);
+  data.forEach((item,i)=>$("query-"+i).setAttribute("aria-invalid",String(!item.query||duplicates.has(i))));
+  if(!items.length||invalid>=0){announce("query-status","请先填写每项查询，再导出评估集。","error");if(invalid>=0)$("query-"+invalid).focus();return}
+  if(duplicates.size){const rows=[...duplicates].sort((a,b)=>a-b).map(i=>i+1).join("、");announce("query-status",`查询 ${rows} 内容重复；请修改或删除重复项，再导出。`,"error");$("query-"+firstDuplicate).focus();return}
+  if(!exportAllowed(data)){announce("query-status","评估集包含敏感内容或超过大小限制，请修改后重试。","error");return}
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const a=node("a");a.href=url;a.download="eval_set.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);announce("query-status","已下载 eval_set.json；请使用导出的文件运行评测。","success")
+ });render();
+}else{
+ $("history").hidden=false;$("page-title").textContent="技能描述优化";$("page-note").textContent="比较已完成的描述迭代，分别查看训练集与留出测试集表现。";
+ const data=payload.data||{},history=Array.isArray(data.history)?data.history:[];
+ const mode=data.mode;
+ $("evaluation-mode").textContent=mode==="routing_proxy"?"评测方式：路由模拟":mode==="observed_trigger"?"评测方式：真实触发观察":"评测方式：未提供";
+ $("evidence-note").textContent=mode==="routing_proxy"?"得分表示子智能体对技能选择的模拟判断；不证明 MobileWork 实际加载了技能，真实触发率未提供。":mode==="observed_trigger"?"仅完整、可核验的宿主事件可以计入真实触发指标；缺失事件或仅有子智能体自报时记录为受阻。":"未声明证据类型的历史记录不能用于证明真实触发。";
+ for(const [label,value] of [["迭代次数",history.length],["最佳训练得分",data.best_train_score??data.best_score],["最终留出得分",data.best_test_score]]){const metric=node("div",undefined,"metric");metric.append(node("span",label,"muted small"),node("strong",text(value)));$("summary").append(metric)}
+ $("best-description").textContent=data.best_description||"未提供推荐描述。";
+ if(!history.length)$("iterations").append(node("p","尚无迭代记录。","empty"));
+ history.forEach((attempt,i)=>{const section=node("section",undefined,"iteration");section.append(node("h3",`第 ${i+1} 次迭代`),node("pre",attempt.description||"未提供描述"));for(const [label,results] of [["训练集",attempt.train_results||attempt.results],["留出集",attempt.test_results]]){if(!Array.isArray(results))continue;const details=node("details");details.open=true;details.append(node("summary",`${label} · ${results.length} 项`));const table=node("table"),head=node("tr");for(const title of ["查询","预期","观察","结果"]){const th=node("th",title);th.scope="col";head.append(th)}const tableHead=node("thead");tableHead.append(head);table.append(tableHead);const body=node("tbody");for(const result of results){const tr=node("tr");const status=statusLabels[result.status]||statusLabels["not run"],cell=node("td");cell.append(node("span",status[0],"pill "+status[1]));tr.append(node("td",result.query),node("td",result.should_trigger===true?"应触发":result.should_trigger===false?"不应触发":"未提供"),node("td",observation(result,mode)),cell);body.append(tr)}table.append(body);const scroll=node("div",undefined,"scroll");scroll.tabIndex=0;scroll.setAttribute("role","region");scroll.setAttribute("aria-label",label+"评测详情，可横向滚动");scroll.append(table);details.append(scroll);section.append(details)}$("iterations").append(section)})
+}
+</script>
+</body>
+</html>

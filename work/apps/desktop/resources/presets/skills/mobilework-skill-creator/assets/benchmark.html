@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>技能基准对比 · MobileWork</title>
+<style id="mobilework-report-style">__MOBILEWORK_STYLES__</style>
+<style>
+
+.integrity-layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:var(--mw-space-4) var(--mw-space-6)}
+.integrity-layout h2{margin-bottom:var(--mw-space-2)}
+.benchmark-table{min-width:760px}.filter-field{width:200px}.table-caption{margin-block:var(--mw-space-3)}
+.completion-counts{margin-block:var(--mw-space-3)}.completion-counts .metric strong{font-size:var(--mw-font-size-lead)}
+.run-evidence{min-width:240px;max-width:360px}.run-evidence p{margin-bottom:var(--mw-space-2)}.run-evidence pre{margin-top:var(--mw-space-2)}
+@media(max-width:600px){.integrity-layout{grid-template-columns:minmax(0,1fr);gap:var(--mw-space-3)}}
+</style>
+</head>
+<body class="page-benchmark">
+<a class="skip" href="#main">跳到基准结果</a>
+<header class="workbench-header"><div class="wrap">
+<div class="brand-row"><img class="brand-operator" src="__MOBILEWORK_CHINA_MOBILE_LOGO__" width="93" height="36" alt="中国移动"><div class="product-brand"><span class="brand-product-mark" aria-hidden="true"><img src="__MOBILEWORK_PRODUCT_MARK__" width="32" height="32" alt="" decoding="async" draggable="false"></span><span class="brand">MobileWork</span><span class="workspace-label">技能工作台</span></div></div>
+<div class="page-heading"><div class="title-row"><h1>技能基准对比</h1><p class="skill-meta"><span class="small muted">技能</span><span id="skill-name"></span></p></div><p class="page-note">对比已记录的质量、用时与 token；缺失数据保持为空，不推算补齐。</p></div>
+</div></header>
+<main class="wrap workbench-main" id="main" tabindex="-1">
+<section class="surface integrity-layout" aria-labelledby="integrity-title"><div><h2 id="integrity-title">评测完整性</h2><p class="small muted">先检查覆盖范围，再比较指标</p></div><div><p id="completeness"></p><div id="completion-counts" class="metrics completion-counts"></div><p id="incomplete-reasons" class="small warning"></p><p class="small muted">本页汇总行为断言，不用于推断真实技能触发。Token 均值与累计只统计已核验的执行任务树；输入含缓存，输出含推理，分项不重复相加。</p></div></section>
+<section class="surface" aria-labelledby="metrics-title"><div class="section-heading"><h2 id="metrics-title">配置指标</h2><span class="small muted">均值 · 有效样本 · 缺失记录</span></div><div id="summary" class="summary"></div></section>
+<section class="surface" aria-labelledby="runs-title"><div class="toolbar"><div><h2 id="runs-title">运行明细</h2><p id="run-count" class="small muted table-caption" aria-live="polite"></p></div><div class="filter-field"><label for="configuration">筛选配置</label><div class="field-control"><select id="configuration"><option value="">全部配置</option></select></div></div></div><div class="scroll" tabindex="0" role="region" aria-label="运行明细，可横向滚动"><table class="benchmark-table"><thead><tr><th scope="col">用例</th><th scope="col">配置</th><th scope="col">状态</th><th scope="col">通过率</th><th scope="col">用时 / 秒</th><th scope="col">Token</th><th scope="col">采集与完成证据</th></tr></thead><tbody id="runs"></tbody></table></div></section>
+<section class="surface"><details><summary>查看完整基准记录</summary><pre id="raw"></pre></details></section>
+<p class="footer">MobileWork 技能工作台 · 受阻、超时与未运行分别记录，不计为成功。</p>
+</main>
+<script type="application/json" id="report-data">__MOBILEWORK_DATA__</script>
+<script id="app-script">
+"use strict";
+const payload=JSON.parse(document.getElementById("report-data").textContent),data=payload.benchmark||{},$=id=>document.getElementById(id);
+const text=value=>value===null||value===undefined?"未提供":String(value);
+const number=value=>typeof value==="number"&&Number.isFinite(value)?String(Math.round(value*1000)/1000):text(value);
+const node=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=text(value);if(cls)n.className=cls;return n};
+const statusMap={pass:["通过","success"],fail:["失败","danger"],blocked:["受阻","warning"],timeout:["超时","warning"],"not run":["未运行","muted"]};
+const labels={pass_rate:"通过率",time_seconds:"用时 / 秒",tokens:"平均 Token",total_tokens:"Token",passed:"通过数",failed:"失败数",total:"检查总数"};
+const reasonMap={"benchmark-plan-missing":"缺少派发前固定的运行清单","unpaired-runs":"部分运行缺少配对","execution-incomplete":"部分运行缺少宿主完成事件","grading-incomplete":"部分运行缺少有效评分","tokens-incomplete":"部分运行缺少已核验 Token","host-completion-missing":"未采集宿主完成事件","grading-missing":"未提供评分记录","grading-invalid-or-incomplete":"评分受阻、未完成或执行失败","legacy-token-unverified":"旧版 Token 未核验","token-unavailable":"计量来源未提供","token-partial":"计量记录不完整","token-blocked":"计量采集受阻"};
+const usageStates={recorded:"已核验",legacy_unverified:"旧版未核验",unavailable:"未采集",partial:"采集不完整",blocked:"采集受阻"};
+$("skill-name").textContent=payload.skill_name||data.metadata?.skill_name||"技能基准";$("raw").textContent=JSON.stringify(data,null,2);
+const currentSchema=data.schema_version===2;
+$("completeness").textContent=!currentSchema?"旧版评分标记保留；Token 与宿主完成事件尚未核验。":data.metadata?.complete===true?"评测记录齐备。":"评测记录尚未齐备，请查看以下覆盖情况与缺失原因。";
+$("completeness").className=currentSchema&&data.metadata?.complete===true?"success":"warning";
+for(const [key,label] of [["execution","运行完成"],["grading","评分有效"],["tokens","Token 已采集"]]){const count=currentSchema&&data.metadata?.completion?.[key],item=node("div",undefined,"metric");item.append(node("span",label,"small muted"),node("strong",count?`${text(count.completed)}/${text(count.expected)}`:"未核验"));$("completion-counts").append(item)}
+const incomplete=(data.metadata?.incomplete_reasons||[]).map(reason=>reasonMap[reason]||text(reason));if(data.metadata?.token_comparison?.excluded_pairs)incomplete.push(`Token 差值排除 ${data.metadata.token_comparison.excluded_pairs} 对缺少有效评分、计量证据或比较条件不一致的记录`);$("incomplete-reasons").textContent=incomplete.join("；");
+const summary=data.run_summary||{},configurations=Object.keys(summary).filter(key=>key!=="delta");
+for(const configuration of configurations){const metrics=summary[configuration];if(!metrics||typeof metrics!=="object")continue;const card=node("section",undefined,"configuration"),heading=node("div",undefined,"configuration-heading");heading.append(node("h3",configuration),node("p",`评分覆盖率 ${typeof metrics.coverage==="number"?Math.round(metrics.coverage*100)+"%":"未提供"}`,"secondary"));card.append(heading);if(metrics.status_counts)card.append(node("p",Object.entries(metrics.status_counts).map(([state,count])=>`${statusMap[state]?.[0]||state} ${text(count)}`).join(" · "),"small secondary"));const grid=node("div",undefined,"metrics");for(const [key,stat] of Object.entries(metrics)){if(!stat||typeof stat!=="object"||!("mean" in stat))continue;const item=node("div",undefined,"metric");item.append(node("span",labels[key]||key,"small muted"),node("strong",number(stat.mean)),node("span",`${key==="tokens"?"采集":"样本"} ${text(stat.count)} · 缺失 ${text(stat.missing)}`,"small secondary"));if(key==="tokens"){item.append(node("span",`累计 Token ${number(stat.sum)}`,"small secondary"));if(data.schema_version!==2||stat.legacy_unverified)item.append(node("span",data.schema_version!==2?"旧版指标未核验":`另有 ${stat.legacy_unverified} 条旧版记录未核验`,"small warning"))}grid.append(item)}if(!grid.children.length)grid.append(node("p","未提供可汇总指标。","muted"));card.append(grid);$("summary").append(card)}
+if(!configurations.length)$("summary").append(node("p","未提供配置汇总。","empty"));
+const runs=Array.isArray(data.runs)?data.runs:[],configs=[...new Set(runs.map(x=>String(x.configuration||"未提供")))];
+for(const name of configs){const option=node("option",name);option.value=name;$("configuration").append(option)}
+function evidence(run){const detail=node("details"),body=node("div",undefined,"run-evidence"),usage=run.usage,completion=run.execution?.completion;detail.append(node("summary","查看用量与完成证据"));body.append(node("p",`运行标识：${text(run.run_id)}`,"small secondary"),node("p",`Token：${usageStates[run.tokens_status]||"旧版未核验"}`));if(usage){body.append(node("p",`来源：${text(usage.source_kind)} · 范围：${text(usage.scope)} / ${text(usage.measurement_scope)}`,"small secondary"));for(const [key,label] of [["input_tokens","输入（含缓存）"],["output_tokens","输出（含推理）"],["cached_input_tokens","其中缓存读取"],["cache_write_input_tokens","其中缓存写入"],["reasoning_output_tokens","其中推理输出"],["total_tokens","总 Token"]])body.append(node("p",`${label}：${number(usage.totals?.[key])}`,"small"));if(usage.reason)body.append(node("p",`采集原因：${text(usage.reason)}`,"small warning"));body.append(node("p","任务计量证据","small secondary"),node("pre",JSON.stringify(usage.tasks||[],null,2)))}else body.append(node("p","缺少可追溯的 usage.json。","small warning"));if(completion)body.append(node("p",`宿主终态：${text(completion.status)}`,"small"),node("p",`开始：${text(completion.started_at)}\n结束：${text(completion.completed_at)}`,"small secondary"),node("pre",JSON.stringify(completion,null,2)));else body.append(node("p","未采集宿主完成事件。","small warning"));for(const reason of run.missing_reasons||[])body.append(node("p",reasonMap[reason]||text(reason),"small warning"));detail.append(body);return detail}
+function render(){const selected=$("configuration").value,visible=runs.filter(x=>!selected||String(x.configuration||"未提供")===selected);$("runs").replaceChildren();$("run-count").textContent=`显示 ${visible.length} 条运行记录`;for(const run of visible){const result=run.result||{},tr=node("tr"),state=statusMap[run.status]||[text(run.status),"muted"],status=node("td"),tokens=node("td"),proof=node("td");status.append(node("span",state[0],"pill "+state[1]));tokens.append(node("span",number(result.tokens)),node("p",usageStates[run.tokens_status]||"旧版未核验","small secondary"));proof.append(evidence(run));tr.append(node("td",run.eval_name||run.eval_id||"未提供"),node("td",run.configuration),status,node("td",number(result.pass_rate)),node("td",number(result.time_seconds)),tokens,proof);$("runs").append(tr)}if(!visible.length){const row=node("tr"),cell=node("td","暂无运行记录。","empty");cell.colSpan=7;row.append(cell);$("runs").append(row)}}
+$("configuration").addEventListener("change",render);render();
+</script>
+</body>
+</html>

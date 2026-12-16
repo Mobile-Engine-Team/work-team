@@ -21,10 +21,10 @@ docker compose --env-file /path/to/private.env -p workteam-online -f deploy/dock
 
 1. 在本机运行本分支的桌面端；原 macOS 入口仍是 `scripts/deploy desktop`。从菜单「服务器地址」设置 HTTPS 根地址（单机验收允许显式端口的 `http://127.0.0.1`），在原登录界面登录。macOS 留空仍可使用原有本地模式。
 2. 在执行电脑安装并配置 Mobile Coder。本机执行端登录后按设备偏好自动连接，也可在运行时页面手动启用。个人工作区的 Work 可绑定本人在线的 Mobile Coder。重新打开设置，点击「测试模型调用」验证已保存的模型。
-3. 团队看板由服务端模型对当前可见数据发起只读查询，并校验 A2UI 数据绑定和格式。Windows 源码启动方式如下（需要 Node、pnpm、Git Bash、Python、Go 1.26.9、Windows Electron 35.7.5 和原生 Mobile Coder）。在 Git Bash 运行：
+3. 团队看板由服务端模型对当前可见数据发起只读查询，并校验 A2UI 数据绑定和格式。Windows 源码启动方式如下（需要 Node.js 24、pnpm、Bun 1.3.14+、Git Bash、Python、Go 1.26.9、Windows Electron 35.7.5 和原生 Mobile Coder）。在 Git Bash 运行：
 
 ```sh
-pnpm install --frozen-lockfile && pnpm build
+pnpm install --frozen-lockfile && pnpm setup:work && pnpm build
 export PYTHONUTF8=1
 # 若 Windows 的 Python 命令名是 python，先执行以下两句
 python3() { python "$@"; }; export -f python3

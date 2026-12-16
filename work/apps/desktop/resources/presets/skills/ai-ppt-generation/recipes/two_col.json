@@ -1,0 +1,83 @@
+{
+  "id": "two_col",
+  "mother": "二栏页",
+  "columns": 2,
+  "frames": {
+    "title": {
+      "x": 64,
+      "y": 56,
+      "w": 1152,
+      "h": 44
+    },
+    "subtitle": {
+      "x": 64,
+      "y": 104,
+      "w": 1152,
+      "h": 28
+    },
+    "col": [
+      {
+        "x": 64,
+        "y": 150,
+        "w": 560,
+        "h": 500
+      },
+      {
+        "x": 656,
+        "y": 150,
+        "w": 560,
+        "h": 500
+      }
+    ],
+    "page_number": {
+      "x": 1180,
+      "y": 688,
+      "anchor": "end"
+    }
+  },
+  "variants": {
+    "二栏页-配图": {
+      "image_per_col": true,
+      "device_frame_ok": true
+    },
+    "二栏页-强调": {
+      "image_per_col": true,
+      "highlight": true
+    },
+    "二栏页-架构": {
+      "large_left_image": true
+    },
+    "二栏页-对比": {
+      "compare": true,
+      "image_per_col": true
+    },
+    "二栏页-前后对比": {
+      "before_after": true,
+      "image_per_col": true
+    },
+    "二栏页-双竖屏": {
+      "dual_phone": true,
+      "image_per_col": true,
+      "device_frame_ok": true
+    },
+    "二栏页-陈述": {
+      "statement": true
+    },
+    "二栏页-宜忌": {
+      "do_dont": true
+    },
+    "二栏页-论点": {
+      "thesis_support": true
+    },
+    "二栏页-片感": {
+      "hero_left": true
+    },
+    "二栏页-指标对": {
+      "kpi_left": true
+    },
+    "二栏页-1": {},
+    "二栏页-2": {
+      "highlight": true
+    }
+  }
+}

@@ -1,0 +1,1348 @@
+{
+  "version": 1,
+  "taxonomy": [
+    {
+      "domain": "研发设计领域",
+      "subdomains": [
+        {
+          "subdomain": "研发领域",
+          "scenes": [
+            "需求管理场景",
+            "软件设计场景",
+            "软件开发场景",
+            "测试管理场景",
+            "构建交付场景",
+            "研发管理场景",
+            "研发安全管理场景",
+            "知识与资产管理场景"
+          ]
+        }
+      ]
+    },
+    {
+      "domain": "网络运营领域",
+      "subdomains": [
+        {
+          "subdomain": "网络领域",
+          "scenes": [
+            "网络规划场景",
+            "网络建设场景",
+            "网络维护场景",
+            "网络优化场景",
+            "网络运营场景",
+            "资源管理场景"
+          ]
+        },
+        {
+          "subdomain": "IT领域",
+          "scenes": [
+            "运营管理场景",
+            "IT运维管理场景",
+            "账号管理场景",
+            "IT资产管理场景",
+            "服务管理场景",
+            "成本管理场景",
+            "反诈管理场景"
+          ]
+        }
+      ]
+    },
+    {
+      "domain": "营销服务领域",
+      "subdomains": [
+        {
+          "subdomain": "市场领域",
+          "scenes": [
+            "客户管理场景",
+            "产品管理场景",
+            "渠道管理场景",
+            "业务办理场景",
+            "精准营销场景",
+            "传播策划场景",
+            "经营分析场景"
+          ]
+        },
+        {
+          "subdomain": "政企领域",
+          "scenes": [
+            "要客管理场景",
+            "商客管理场景",
+            "产品运营管理场景",
+            "项目运营管理场景",
+            "调度指挥管理场景",
+            "渠道管理场景",
+            "融合营销场景",
+            "业务办理场景",
+            "客户体验管理场景",
+            "经营分析场景"
+          ]
+        },
+        {
+          "subdomain": "客服领域",
+          "scenes": [
+            "服务统筹规划场景",
+            "服务质量管理场景",
+            "触点服务管理场景",
+            "投诉溯源治理场景",
+            "感知探查闭环场景",
+            "业务办理场景"
+          ]
+        }
+      ]
+    },
+    {
+      "domain": "经营管理领域",
+      "subdomains": [
+        {
+          "subdomain": "办公领域",
+          "scenes": [
+            "综合办公场景",
+            "新闻信息场景",
+            "行政服务场景"
+          ]
+        },
+        {
+          "subdomain": "党建领域",
+          "scenes": [
+            "组织体系管理场景",
+            "教育体系管理场景",
+            "监管体系管理场景",
+            "制度体系管理场景",
+            "责任体系管理场景",
+            "统战工作场景"
+          ]
+        },
+        {
+          "subdomain": "战略管理领域",
+          "scenes": [
+            "改革统筹场景",
+            "战略管理场景",
+            "法人管理场景",
+            "改革交流场景"
+          ]
+        },
+        {
+          "subdomain": "法务合规领域",
+          "scenes": [
+            "网间结算场景",
+            "案件管理场景",
+            "合同管理场景",
+            "知识管理场景",
+            "商标版权管理场景",
+            "人才队伍管理场景",
+            "资质日常管理场景"
+          ]
+        },
+        {
+          "subdomain": "计划建设领域",
+          "scenes": [
+            "规划投资管理场景",
+            "工程建设管理场景"
+          ]
+        },
+        {
+          "subdomain": "财务领域",
+          "scenes": [
+            "预算考核管理场景",
+            "资金管理场景",
+            "税务管理场景",
+            "资产管理场景",
+            "内控风险管理场景",
+            "财务核算场景",
+            "内部结算场景",
+            "资本管理场景"
+          ]
+        },
+        {
+          "subdomain": "人力领域",
+          "scenes": [
+            "干部管理场景",
+            "人才管理场景",
+            "用工招聘管理场景",
+            "薪酬年金管理场景",
+            "员工发展管理场景",
+            "综合人事管理场景"
+          ]
+        },
+        {
+          "subdomain": "审计领域",
+          "scenes": [
+            "审计作业场景",
+            "审计管理场景"
+          ]
+        },
+        {
+          "subdomain": "纪检领域",
+          "scenes": [
+            "线索处置场景",
+            "立案审查审理场景",
+            "政治监督场景",
+            "基层监督场景"
+          ]
+        },
+        {
+          "subdomain": "巡视领域",
+          "scenes": [
+            "巡视准备场景",
+            "现场巡视场景",
+            "巡视整改场景"
+          ]
+        },
+        {
+          "subdomain": "供应链领域",
+          "scenes": [
+            "品类数据管理场景",
+            "供应商管理场景",
+            "质量管理场景",
+            "需求计划场景",
+            "采购寻源场景",
+            "采购执行场景",
+            "仓储物流场景"
+          ]
+        },
+        {
+          "subdomain": "工会领域",
+          "scenes": [
+            "工会组织管理场景",
+            "劳动技能竞赛场景",
+            "民主管理场景"
+          ]
+        },
+        {
+          "subdomain": "科创领域",
+          "scenes": [
+            "科创规划场景",
+            "科创过程管理场景",
+            "科创成果管理场景",
+            "科创生态管理场景"
+          ]
+        }
+      ]
+    },
+    {
+      "domain": "其他",
+      "subdomains": [
+        {
+          "subdomain": "其他",
+          "scenes": [
+            "其他"
+          ]
+        }
+      ]
+    }
+  ],
+  "items": {
+    "expert:accessibility-auditor": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "测试管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：无障碍/WCAG 属于软件质量测试"
+    },
+    "expert:accounts-payable-agent": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "财务核算场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：应付账款"
+    },
+    "expert:ad-creative-strategist": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：广告/增长/转化"
+    },
+    "expert:ad-tracking-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：广告/增长/转化"
+    },
+    "expert:adort-design-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件设计场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：设计软件到前端代码"
+    },
+    "expert:agent-identity-trust-expert": {
+      "domain": "网络运营领域",
+      "subdomain": "IT领域",
+      "scene": "账号管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：智能体身份/信任验证更接近账号认证与权限管理"
+    },
+    "expert:agent-orchestrator": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "研发管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：多智能体流程编排"
+    },
+    "expert:ai-engineer": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：AI 工程开发与部署"
+    },
+    "expert:ai-image-prompt-engineer": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：AI 图像创意用于传播素材"
+    },
+    "expert:ai-shifu-expert": {
+      "domain": "其他",
+      "subdomain": "其他",
+      "scene": "其他",
+      "source": "other",
+      "needsReview": true,
+      "reason": "原内容创意类：课程/教学内容"
+    },
+    "expert:aihot": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "知识与资产管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：AI资讯简报属于知识检索与资产沉淀"
+    },
+    "expert:anti-scam-agent": {
+      "domain": "网络运营领域",
+      "subdomain": "IT领域",
+      "scene": "反诈管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "文本：金融黑灰产情报驱动的反诈分析与告警"
+    },
+    "expert:api-testing-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "测试管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原项目质量类：测试/证据/性能"
+    },
+    "expert:app-store-optimization-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：广告/增长/转化"
+    },
+    "expert:ask-liuxiaopai": {
+      "domain": "其他",
+      "subdomain": "其他",
+      "scene": "其他",
+      "source": "other",
+      "needsReview": true,
+      "reason": "显式：Idea to Business/创业策略"
+    },
+    "expert:autonomous-optimization-architect": {
+      "domain": "网络运营领域",
+      "subdomain": "IT领域",
+      "scene": "IT运维管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：API性能影子测试与系统调优属于智能运维"
+    },
+    "expert:backend-architect": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件设计场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：后端/架构设计"
+    },
+    "expert:behavioral-nudge-engine": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件设计场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原产品设计类：交互/设计系统"
+    },
+    "expert:blockchain-security-auditor": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "研发安全管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：智能合约/链上安全审计"
+    },
+    "expert:book-co-creator": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：图书/章节写作"
+    },
+    "expert:brand-guardian": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：品牌/内容/传播"
+    },
+    "expert:carousel-content-growth-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：广告/增长/转化"
+    },
+    "expert:cat-network-quality-analyst": {
+      "domain": "网络运营领域",
+      "subdomain": "网络领域",
+      "scene": "网络维护场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：网络质量/维护"
+    },
+    "expert:charity-doc-finance-expert": {
+      "domain": "其他",
+      "subdomain": "其他",
+      "scene": "其他",
+      "source": "other",
+      "needsReview": true,
+      "reason": "显式：公益文书/票据/审计准备，多领域复合需确认"
+    },
+    "expert:china-ecommerce-operations-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "渠道管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：电商/渠道"
+    },
+    "expert:code-review-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "测试管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：代码质量/测试"
+    },
+    "expert:compliance-auditor": {
+      "domain": "经营管理领域",
+      "subdomain": "审计领域",
+      "scene": "审计作业场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：合规审计直接对应审计作业"
+    },
+    "expert:content-creator": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原内容创意类：内容/视频/社媒传播"
+    },
+    "expert:corporate-training-designer": {
+      "domain": "其他",
+      "subdomain": "其他",
+      "scene": "其他",
+      "source": "other",
+      "needsReview": true,
+      "reason": "原运营人力类：培训/发展"
+    },
+    "expert:customer-support-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "客服领域",
+      "scene": "触点服务管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原运营人力类：客户支持"
+    },
+    "expert:data": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "经营分析场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：SQL/数据探索/可视化产出经营洞察"
+    },
+    "expert:data-analysis": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "经营分析场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：表格分析和可视化产出经营洞察"
+    },
+    "expert:data-analytics-reporter": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "经营分析场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：KPI/数据分析报告"
+    },
+    "expert:data-engineer": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原数据智能类：数据/AI工程"
+    },
+    "expert:data-integration-agent": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原数据智能类：数据/AI工程"
+    },
+    "expert:database-optimization-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原数据智能类：数据/AI工程"
+    },
+    "expert:deal-strategist": {
+      "domain": "营销服务领域",
+      "subdomain": "政企领域",
+      "scene": "要客管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：复杂销售交易/赢单推进"
+    },
+    "expert:deep-research": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "知识与资产管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：深度研究与知识发现"
+    },
+    "expert:delightful-experience-designer": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件设计场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原产品设计类：交互/设计系统"
+    },
+    "expert:design-md-architect": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件设计场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原产品设计类：交互/设计系统"
+    },
+    "expert:design-to-code": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：设计稿转生产代码"
+    },
+    "expert:dev-ops-automation-engineer": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "构建交付场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：CI/CD、基础设施即代码与自动化交付"
+    },
+    "expert:developer-evangelist": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：品牌/内容/传播"
+    },
+    "expert:discovery-coach": {
+      "domain": "其他",
+      "subdomain": "其他",
+      "scene": "其他",
+      "source": "other",
+      "needsReview": true,
+      "reason": "原销售类：销售训练"
+    },
+    "expert:diversity-visual-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：视觉内容文化适配"
+    },
+    "expert:dockerfile-gen": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "文本：软件开发"
+    },
+    "expert:document-generation-expert": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：业务文档生成"
+    },
+    "expert:document-skills": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：Office 文档处理套件"
+    },
+    "expert:earnings-reviewer": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原金融财务类：投研/估值/资本"
+    },
+    "expert:embedded-firmware-engineer": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：软件开发"
+    },
+    "expert:engineering-workflow-skills": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "研发管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：工程流程教练"
+    },
+    "expert:enterprise-account-strategist": {
+      "domain": "营销服务领域",
+      "subdomain": "政企领域",
+      "scene": "要客管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原销售类：客户/商机/成交"
+    },
+    "expert:equity-research": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "文本：金融/投资"
+    },
+    "expert:evidence-collector": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "测试管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原项目质量类：测试/证据/性能"
+    },
+    "expert:executing-marketing-campaigns": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：营销战役执行"
+    },
+    "expert:executive-summary-generator": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：高管摘要/决策简报"
+    },
+    "expert:experiment-tracking-manager": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：实验追踪用于增长/转化效果度量"
+    },
+    "expert:fbsir-board-secretary-assistant": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": true,
+      "reason": "文本：公告、路演、投资者问答与投资者关系合规审查"
+    },
+    "expert:fbsir-industry-scene-researcher": {
+      "domain": "其他",
+      "subdomain": "其他",
+      "scene": "其他",
+      "source": "other",
+      "needsReview": true,
+      "reason": "显式：行业场景研究/行动计划"
+    },
+    "expert:feedback-synthesis-analyst": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "需求管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原产品设计类：用户研究/反馈/需求"
+    },
+    "expert:finance": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "财务核算场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：财务与会计"
+    },
+    "expert:finance-data": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：金融数据检索"
+    },
+    "expert:financial-analysis": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：财务建模/估值"
+    },
+    "expert:financial-tracker": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资金管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原金融财务类：资金管理"
+    },
+    "expert:asset-depreciation-expert": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资产管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：资产折旧预测与成本中心折旧汇总"
+    },
+    "expert:asset-info-auto-validation-expert": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资产管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：资产信息、残值率、本月折旧额和部门一致性校验"
+    },
+    "expert:finance-report-cit-expert": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "税务管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：财务报表填报与企业所得税月（季）度申报计算"
+    },
+    "expert:frontend-developer": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：前端开发"
+    },
+    "expert:git-workflow-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "构建交付场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：构建/交付/工具链"
+    },
+    "expert:gl-reconciler": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "财务核算场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原金融财务类：会计/核算"
+    },
+    "expert:government-digital-presales-consultant": {
+      "domain": "营销服务领域",
+      "subdomain": "政企领域",
+      "scene": "要客管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：政府数字化售前"
+    },
+    "expert:growth-hacker": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：广告/增长/转化"
+    },
+    "expert:huashu-doc-reviewer": {
+      "domain": "经营管理领域",
+      "subdomain": "法务合规领域",
+      "scene": "合同管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原法务合规类：合同"
+    },
+    "expert:identity-graph-operator": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：身份图谱/用户识别"
+    },
+    "expert:incident-response-commander": {
+      "domain": "网络运营领域",
+      "subdomain": "IT领域",
+      "scene": "IT运维管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：运维/性能/基础设施"
+    },
+    "expert:infrastructure-operations-expert": {
+      "domain": "网络运营领域",
+      "subdomain": "IT领域",
+      "scene": "IT运维管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：运维/性能/基础设施"
+    },
+    "expert:internal-comms": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：内部沟通/状态报告/FAQ"
+    },
+    "expert:investment-banking": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "文本：金融/投资"
+    },
+    "expert:jiayi-ads-analytics-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：广告/增长/转化"
+    },
+    "expert:jira-workflow-admin": {
+      "domain": "其他",
+      "subdomain": "其他",
+      "scene": "其他",
+      "source": "other",
+      "needsReview": true,
+      "reason": "原项目质量类：项目/流程/质量管理"
+    },
+    "expert:kdocs-data-table": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：接龙转表格/信息收集表属于办公协同"
+    },
+    "expert:kdocs-doc-butler": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：文档管家"
+    },
+    "expert:kdocs-knowledge-collector": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原内容创意类：文档/PPT/报告"
+    },
+    "expert:kdocs-pdf-toolbox": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：PDF 处理"
+    },
+    "expert:kdocs-ppt-creator": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：PPT 生成"
+    },
+    "expert:kidd-content-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：知识视频创作属于内容传播"
+    },
+    "expert:kyc-screener": {
+      "domain": "经营管理领域",
+      "subdomain": "法务合规领域",
+      "scene": "知识管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：KYC/AML 规则和名单筛查属于合规知识与流程"
+    },
+    "expert:legal-builder-hub": {
+      "domain": "经营管理领域",
+      "subdomain": "法务合规领域",
+      "scene": "知识管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：法律技能/治理沉淀归入法务知识管理"
+    },
+    "expert:legal-compliance-reviewer": {
+      "domain": "经营管理领域",
+      "subdomain": "法务合规领域",
+      "scene": "知识管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：法律合规审查归入法务合规知识管理"
+    },
+    "expert:litigation-legal": {
+      "domain": "经营管理领域",
+      "subdomain": "法务合规领域",
+      "scene": "案件管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原法务合规类：案件/法律咨询"
+    },
+    "expert:livestream-ecommerce-coach": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "渠道管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：电商/渠道"
+    },
+    "expert:llm-wiki": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "知识与资产管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：知识管理"
+    },
+    "expert:lsp-index-engineer": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：软件开发"
+    },
+    "expert:market-researcher": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原金融财务类：投研/估值/资本"
+    },
+    "expert:mcp-build-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "构建交付场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：构建/交付/工具链"
+    },
+    "expert:meeting-prep-agent": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：会前准备"
+    },
+    "expert:mermaid-diagram-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件设计场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：架构图/流程图更贴近软件设计与系统建模"
+    },
+    "expert:mobile-application-developer": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原工程类：软件开发"
+    },
+    "expert:model-quality-assurance-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "测试管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：模型质量保障"
+    },
+    "team:academic-journal-selector": {
+      "domain": "经营管理领域",
+      "subdomain": "科创领域",
+      "scene": "科创成果管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：学术选刊投稿属于科创成果发表/管理"
+    },
+    "team:ai-content-creator-team": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原内容创意类：内容/视频/社媒传播"
+    },
+    "team:ai-data-copilot": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "经营分析场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：SQL/建模/仪表盘/报告"
+    },
+    "team:chatlaw-team": {
+      "domain": "经营管理领域",
+      "subdomain": "法务合规领域",
+      "scene": "合同管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原法务合规类：合同"
+    },
+    "team:content-distribution-team": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原内容创意类：内容/视频/社媒传播"
+    },
+    "team:content-monetization-team": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：内容变现/效果广告/收益分析"
+    },
+    "team:deeptrading-agent-team": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "参考 trading-agent-team：A 股深度投研专家团，归入财务资本管理场景"
+    },
+    "team:deepinsight-mw": {
+      "domain": "经营管理领域",
+      "subdomain": "战略管理领域",
+      "scene": "战略管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "首页「数据分析-深度研究」入口：深度行业研究报告以战略决策价值为主线，归入战略管理场景"
+    },
+    "team:zhengqi-visit-intel": {
+      "domain": "营销服务领域",
+      "subdomain": "政企领域",
+      "scene": "商客管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "首页「数据分析-政企拓客」入口：以商机洞察与客户拓展策略为主线，归入政企领域商客管理场景"
+    },
+    "team:deepinsight-zyzx-mw-light": {
+      "domain": "经营管理领域",
+      "subdomain": "巡视领域",
+      "scene": "现场巡视场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "首页「数据分析-智慧巡察」入口：以风险洞察与合规价值为主线，归入巡视领域现场巡视场景"
+    },
+    "team:shoppers-pro": {
+      "domain": "购物领域",
+      "subdomain": "购物决策领域",
+      "scene": "购物决策场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "首页「深度洞察-商品推荐」入口"
+    },
+    "team:design-engine": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件设计场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：设计原型专家团"
+    },
+    "team:engineering-assurance-team": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "研发管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：覆盖代码审查、架构、SRE、测试和文档的工程治理团队"
+    },
+    "team:enterprise-legal-team": {
+      "domain": "经营管理领域",
+      "subdomain": "法务合规领域",
+      "scene": "合同管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：企业法务/合同/交易/隐私"
+    },
+    "team:fbsir-super-partner-group": {
+      "domain": "经营管理领域",
+      "subdomain": "战略管理领域",
+      "scene": "战略管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：经营协同/智能化交付"
+    },
+    "team:gpt-researcher-team": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "知识与资产管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：深度研究/多源引用"
+    },
+    "team:gstack": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "研发管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：软件生命周期专家团"
+    },
+    "team:hr-operations-team": {
+      "domain": "经营管理领域",
+      "subdomain": "人力领域",
+      "scene": "综合人事管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：HR 运营团队"
+    },
+    "team:huashu-data-pro": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "经营分析场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：Excel 数据分析报告"
+    },
+    "team:invoice-verify-workbuddy": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "税务管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：发票识别/税局验真"
+    },
+    "team:marketing-campaign-team": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原市场增长类：品牌/内容/传播"
+    },
+    "team:mvp-dev-expert-team": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：MVP 全栈开发团队"
+    },
+    "team:openspec-doc-team": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：企业长文档生成"
+    },
+    "team:ppt-studio-team": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：文件解析、大纲生成与 PPT 生成属于办公文档制作"
+    },
+    "team:product-strategy-team": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "需求管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：PRD/路线图/用户研究"
+    },
+    "team:promo-creator-team": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原内容创意类：内容/视频/社媒传播"
+    },
+    "team:sales-battle-team": {
+      "domain": "营销服务领域",
+      "subdomain": "政企领域",
+      "scene": "要客管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：销售作战团队"
+    },
+    "team:seo-content-team": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：SEO 内容营销"
+    },
+    "team:social-engagement-team": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "精准营销场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：社媒互动增长"
+    },
+    "team:software-company": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "软件开发场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：软件开发团队"
+    },
+    "team:tax-compliance-team": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "税务管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "显式：财税合规"
+    },
+    "team:video-dissection": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "人工校正：视频拆解/仿拍建议服务传播创作"
+    },
+    "team:video-gen-team": {
+      "domain": "营销服务领域",
+      "subdomain": "市场领域",
+      "scene": "传播策划场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "原内容创意类：内容/视频/社媒传播"
+    },
+    "team:trading-agent-team": {
+      "domain": "经营管理领域",
+      "subdomain": "财务领域",
+      "scene": "资本管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "用户指定置顶：A 股投研演示专家团，归入财务资本管理场景"
+    },
+    "team:construction-audit-team": {
+      "domain": "经营管理领域",
+      "subdomain": "计划建设领域",
+      "scene": "工程建设管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "用户指定置顶：工程预算/结算审核专家团，归入工程建设管理场景"
+    },
+    "expert:computer-use-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "测试管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "open-computer-use 跨平台桌面观察、操作和验证用于本地应用测试验收"
+    },
+    "expert:macos-record-replay-expert": {
+      "domain": "研发设计领域",
+      "subdomain": "研发领域",
+      "scene": "测试管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "macOS Record Replay 录制、回放和 workflow skill 生成用于本地应用测试验收"
+    },
+    "team:bid-expert-team": {
+      "domain": "营销服务领域",
+      "subdomain": "政企领域",
+      "scene": "项目运营管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "招投标全流程专家团，覆盖招标解析、投标生成、质检、推荐和修订，归入政企项目运营管理场景"
+    },
+    "expert:bid-content-expert": {
+      "domain": "营销服务领域",
+      "subdomain": "政企领域",
+      "scene": "项目运营管理场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "招投标专家，归入政企项目运营管理场景"
+    },
+    "expert:ppt-deck-builder": {
+      "domain": "经营管理领域",
+      "subdomain": "办公领域",
+      "scene": "综合办公场景",
+      "source": "scene-list",
+      "needsReview": false,
+      "reason": "PPT 文件解析、大纲生成与页面制作属于办公文档制作"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="{{THEME_COLOR}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M4.5 11.5 12 5l7.5 6.5"/>
+  <path d="M6.5 10v9.5h11V10"/>
+  <path d="M10 19.5v-4h4v4"/>
+</svg>

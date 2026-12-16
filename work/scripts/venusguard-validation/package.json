@@ -1,0 +1,9 @@
+{
+  "name": "mobilework-venusguard-validation",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.4.0",
+  "devDependencies": {
+    "@opencode-ai/plugin": "1.16.2"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "lib": [
+      "ES2023",
+      "ES2024.Promise",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "moduleResolution": "Bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@composer-icons/*": [
+        "../desktop/resources/icons/*"
+      ]
+    },
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": [
+      "vite/client",
+      "node"
+    ]
+  },
+  "include": [
+    "globals.d.ts",
+    "src/index.react.tsx",
+    "src/components/**/*",
+    "src/i18n/**/*",
+    "src/lib/**/*",
+    "src/overlay/**/*",
+    "src/react-app/**/*",
+    "src/app/lib/**/*",
+    "src/app/data/**/*",
+    "src/app/utils/**/*",
+    "src/app/constants.ts",
+    "src/app/types.ts",
+    "src/app/theme.ts",
+    "src/app/mcp.ts",
+    "vite.config.ts"
+  ],
+  // 测试文件交给 tsconfig.test.json（它带 bun:test 声明）。放在这里只会报
+  // 「Cannot find module 'bun:test'」，历史上是靠每个文件头一行 @ts-expect-error
+  // 压掉的——那行压制会连带掩盖 import 语句上的真实类型错误。
+  // exclude 只裁剪 include 的展开，不影响被生产代码 import 的文件；测试文件没有
+  // 生产入口，故不会漏检。
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ]
+}

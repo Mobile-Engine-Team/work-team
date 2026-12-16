@@ -1,0 +1,21 @@
+# deepinsight-zyzx-mw-light — MobileWork 智慧巡察轻量专家团
+
+# Research workspace (per-run state, intermediate artifacts)
+tmp/
+tmp-*/
+runs/
+.input*.json
+
+# Local notes / scratch
+*.tmp
+*.bak
+
+# Editor
+.vscode/
+.idea/
+.DS_Store
+
+# Local host configuration
+.opencode/.npmrc
+.opencode/openwork.json
+node_modules/

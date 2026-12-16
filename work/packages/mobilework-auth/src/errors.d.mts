@@ -1,0 +1,37 @@
+export type MobileworkAuthErrorCode =
+  | "NOT_LOGGED_IN"
+  | "TOKEN_EXPIRED"
+  | "UNKNOWN_SKILL"
+  | "SKILL_AUTH_NOT_DECLARED"
+  | "SKILL_DISABLED"
+  | "SKILL_PACKAGE_CHANGED"
+  | "SKILL_AUTH_RECONCILE_FAILED"
+  | "CATALOG_UNAVAILABLE"
+  | "CATALOG_INVALID"
+  | "SKILL_AUTH_DECLARATION_INVALID"
+  | "ENV_NOT_ALLOWED"
+  | "ENV_NOT_REGISTERED"
+  | "ENV_NAME_RETIRED"
+  | "ENV_PROVIDER_DISABLED"
+  | "IDENTITY_UNAVAILABLE"
+  | "IDENTITY_FIELD_MISSING"
+  | "CONFIG_ENDPOINT_INVALID"
+  | "CONFIG_FORBIDDEN"
+  | "CONFIG_NOT_CONFIGURED"
+  | "CONFIG_REQUEST_INVALID"
+  | "CONFIG_RATE_LIMITED"
+  | "CONFIG_REQUEST_TIMEOUT"
+  | "CONFIG_SERVICE_UNAVAILABLE"
+  | "CONFIG_RESPONSE_INVALID"
+  | "CONFIG_DECRYPT_FAILED"
+  | "AUTH_REQUEST_SUPERSEDED"
+  | "EXCHANGE_NOT_CONFIGURED"
+  | "EXCHANGE_FAILED"
+  | "ENV_UNRESOLVED";
+
+export class MobileworkAuthError extends Error {
+  readonly code: MobileworkAuthErrorCode;
+  constructor(code: MobileworkAuthErrorCode, message: string);
+}
+
+export function isMobileworkAuthError(error: unknown): error is MobileworkAuthError;

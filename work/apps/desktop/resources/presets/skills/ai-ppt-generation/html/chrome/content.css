@@ -1,0 +1,450 @@
+/* 画布 1280×720（与 themes / SPEC 一致）：
+ 顶栏 132（页题 top48）· 无 mist 底栏横框 · 槽高 548（底贴 680，页码单独 .page-no）·
+ 正文行高 1.6 · 四级阴影 · 图标线性/面型双轨。
+ 快速档仍用 data-mode="fast"（字号缩小）。 */
+html, body {
+ margin: 0;
+ width: 1280px;
+ height: 720px;
+ overflow: hidden;
+ background: #fff;
+}
+.slide {
+ position: relative;
+ width: 1280px;
+ height: 720px;
+ overflow: hidden;
+ background: #fff center / cover no-repeat;
+ font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", "Hiragino Sans GB", "STHeiti", "Songti SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Source Han Sans CN", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Droid Sans Fallback", "DengXian", "SimHei", "SimSun", sans-serif;
+ color: var(--ink);
+ line-height: var(--lh-body);
+
+ /* 结构 */
+ --slide-w: 1280px;
+ --slide-h: 720px;
+ --header-h: 132px;
+ --footer-h: 0px; /* 已取消底栏横框；页码仅用 .page-no */
+ --main-h: 548px; /* 槽顶 132 → 槽底 680 */
+
+ /* 行高（全局钉死；标题/KPI 用更紧的 token） */
+ --lh-body: 1.6;
+ --lh-title: 1.3;
+ --lh-tight: 1;
+
+ /* 颜色阶梯：深(--deep/--dark) → 主(--main) → 中(--accent) → 浅(--light) → 白(--mist*)。
+ 各模板下方覆盖；禁止把 deep/main/accent/light 压成同色。 */
+ --main: #1366EC;
+ --deep: #0B3F99;
+ --dark: var(--deep);
+ --accent: #4589F5;
+ --bright: var(--accent);
+ --light: #9FC4FC;
+ --sky: var(--light);
+ --mist: #F2F6FC;
+ --mist2: #DCE8FA;
+ --mist3: #F7FAFE;
+ --edge: #E2E8F0;
+ --edge2: #CBD5E1;
+ --ink: #1A1A2E;
+ --sub: #4A5568;
+ --muted: #718096;
+ --bg-gray: #F5F7FA;
+ --bg-secondary: #F5F7FA;
+ --bg-tertiary: #F0F4F8;
+
+ /* 字号（质量 ≥18；非 tech 页题 28pt≈37.33px；tech 壳内联 26pt；KPI 默认 48） */
+ --text-xs: 18px;
+ --text-sm: 20px;
+ --text-body: 22px;
+ --text-card-title: 24px;
+ --text-title: 37.33px; /* 28pt */
+ --text-kpi: 48px;
+
+ /* 圆角 / 间距 */
+ --radius-card: 13px;
+ --radius-md: 12px;
+ --radius-lg: 16px;
+ --space-gap: 24px;
+ --space-block: 32px;
+
+ /* 阴影 */
+ --shadow-sm: 0 2px 4px color-mix(in srgb, var(--main) 8%, transparent);
+ --shadow-md: 0 4px 12px color-mix(in srgb, var(--main) 12%, transparent);
+ --shadow-lg: 0 8px 24px color-mix(in srgb, var(--main) 15%, transparent);
+ --shadow-xl: 0 12px 32px color-mix(in srgb, var(--main) 20%, transparent);
+
+ /* 渐变：深→主→中→浅（立体；禁大面积单色平涂） */
+ --gradient-main: linear-gradient(145deg, var(--deep) 0%, var(--main) 42%, var(--accent) 72%, var(--light) 100%);
+ --gradient-deep: linear-gradient(160deg, var(--deep) 0%, var(--main) 100%);
+ --gradient-light: linear-gradient(135deg, var(--mist) 0%, var(--mist2) 100%);
+ --gradient-card: linear-gradient(135deg, var(--mist3) 0%, var(--mist2) 100%);
+}
+.slide[data-mode="fast"] {
+ /* 快速档画布同 720；token 仅缩字号（html2pptx 退路） */
+ --text-xs: 12px;
+ --text-sm: 14px;
+ --text-body: 12px;
+ --text-card-title: 16px;
+ --text-kpi: 48px;
+ --lh-body: 1.35;
+}
+/* 三模板色阶（深→主→中→浅→白）；旧六模板 id 兼容映射到最近套 */
+.slide[data-template="biz"],
+.slide[data-template="cmint"] {
+ --deep: #0A3D9E;
+ --dark: #0A3D9E;
+ --main: #1B6CFF;
+ --accent: #4A90FF;
+ --light: #9EC5FF;
+ --mist: #EEF4FF;
+ --mist2: #D6E6FF;
+ --mist3: #F5F9FF;
+}
+.slide[data-template="report"],
+.slide[data-template="simple"],
+.slide[data-template="cmext"] {
+ --deep: #0B3F99;
+ --dark: #0B3F99;
+ --main: #1366EC;
+ --accent: #4589F5;
+ --light: #9FC4FC;
+ --mist: #F2F6FC;
+ --mist2: #DCE8FA;
+ --mist3: #F7FAFE;
+}
+.slide[data-template="tech"] {
+ --deep: #0A4FA8;
+ --dark: #0A4FA8;
+ --main: #0972FF;
+ --accent: #4F96FD;
+ --light: #A8C9FF;
+ --mist: #F4F8FF;
+ --mist2: #DCE8FA;
+ --mist3: #F8FBFF;
+}
+.slide[data-template="cmit"] {
+ --deep: #005A9A;
+ --dark: #005A9A;
+ --main: #0070C0;
+ --accent: #00A0E9;
+ --light: #7DD3F5;
+ --mist: #EAF7FC;
+ --mist2: #CFEAF6;
+ --mist3: #F5FBFE;
+}
+.slide[data-template="beta"] {
+ --deep: #1A3A5F;
+ --dark: #1A3A5F;
+ --main: #2F6FB0;
+ --accent: #8AABC8;
+ --light: #C5D6E6;
+ --mist: #F1F4F7;
+ --mist2: #E2E9F0;
+ --mist3: #F7F9FB;
+}
+.slide[data-template="custom"] {
+ --deep: #1A1A1A;
+ --dark: #1A1A1A;
+ --main: #333333;
+ --accent: #666666;
+ --light: #AAAAAA;
+}
+.bg {
+ position: absolute;
+ inset: 0;
+ background: center / cover no-repeat;
+}
+.title {
+ position: absolute;
+ margin: 0;
+ font-weight: 700;
+ font-size: var(--text-title);
+ line-height: var(--lh-tight);
+ white-space: nowrap;
+ text-align: left;
+ z-index: 2;
+ font-family: "方正兰亭大黑简体", "Microsoft YaHei", "微软雅黑", "PingFang SC", "Hiragino Sans GB", "STHeiti", "Songti SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Source Han Sans CN", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Droid Sans Fallback", "DengXian", "SimHei", "SimSun", sans-serif;
+}
+/* 内容槽：顶栏下沿 → 页码带上沿（主区 548；页题 top48 / 槽顶 132，避顶栏叠压） */
+#slot {
+ position: absolute;
+ left: 48px;
+ width: 1184px;
+ top: 132px;
+ height: 548px;
+ z-index: 2;
+ overflow: hidden;
+ line-height: var(--lh-body);
+ color: var(--ink);
+}
+#slot p,
+#slot li,
+#slot td,
+#slot th,
+#slot span,
+#slot div {
+ line-height: inherit;
+}
+#slot h1,
+#slot h2,
+#slot h3,
+#slot h4,
+#slot .card-title,
+#slot [data-role="title"] {
+ line-height: var(--lh-title);
+}
+#slot .kpi,
+#slot [data-role="kpi"] {
+ line-height: var(--lh-tight);
+ font-size: var(--text-kpi);
+ font-weight: 800;
+}
+.page-no {
+ position: absolute;
+ right: 48px;
+ top: 688px;
+ font-size: 18px;
+ z-index: 3;
+ color: var(--muted);
+ font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", "Hiragino Sans GB", "STHeiti", "Songti SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Source Han Sans CN", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Droid Sans Fallback", "DengXian", "SimHei", "SimSun", sans-serif;
+ line-height: var(--lh-tight);
+}
+
+/* ---- 顶壳（质量）；底栏横框已取消，页码只保留 .page-no ----
+ 六模板内容页标题栏：禁止白底遮罩，透出页面底图。
+ cmext 页题白字，画在主色顶条上（见 §3.1）。 */
+.slide-header {
+ position: absolute;
+ left: 0;
+ top: 0;
+ width: 1280px;
+ height: var(--header-h);
+ z-index: 2;
+ background: transparent;
+ border-bottom: none;
+ box-sizing: border-box;
+}
+/* 页题左侧短竖线已取消（六模板统一，勿再画 .accent-bar） */
+.slide-header .accent-bar {
+ display: none;
+}
+/* beta：页题左侧三角（对标聚智 h1::before / 参考 PPT 条） */
+.slide-header .title-chevron {
+ display: none;
+ position: absolute;
+ left: 40px;
+ top: 48px;
+ width: 52px;
+ height: 44px;
+ z-index: 2;
+ pointer-events: none;
+}
+.slide[data-template="beta"] .slide-header .title-chevron {
+ display: block;
+}
+.slide[data-template="cmext"] .slide-header {
+ background: color-mix(in srgb, var(--main) 92%, #000);
+}
+.slide[data-template="cmext"] .title {
+ color: #ffffff !important; /* 压过写页误写的 color:var(--main) */
+}
+/* beta：内容底图为实色 content.png（#F1F4F7），与其它模板一样不透明全铺；
+ 禁止再把 .bg 设成 0.1，否则 html2pptx 只铺白底+浅影，肉眼仍是白底。 */
+.slide[data-template="beta"] {
+ background: #F1F4F7;
+}
+.slide[data-template="beta"] .bg {
+ background-color: #F1F4F7;
+ background-size: cover;
+ background-position: center;
+ opacity: 1;
+}
+
+/* ---- 卡片 / 阴影约定（OPT-TE-20：对齐 TE .card-blue / 白卡 / KPI·战略条）---- */
+.card,
+[data-card] {
+ background: var(--gradient-card);
+ border: 1px solid var(--edge);
+ border-radius: var(--radius-lg);
+ box-shadow: var(--shadow-md);
+}
+.card-white,
+[data-card="white"] {
+ background: #fff;
+ border: 1px solid var(--edge);
+ border-radius: var(--radius-lg);
+ box-shadow: var(--shadow-md);
+ color: var(--ink);
+}
+.card-blue,
+.card.solid,
+[data-card="blue"],
+[data-card="solid"] {
+ /* 主→中：与 KPI 深色带拉开阶梯，避免四色渐变在 PPTX 里糊成同一种蓝 */
+ background: linear-gradient(160deg, var(--main) 0%, var(--accent) 100%);
+ border: none;
+ color: #fff;
+ box-shadow: var(--shadow-xl);
+}
+.band-kpi,
+[data-band="kpi"] {
+ /* 深色实底：阶梯最深一档，模板差异最明显（tech 墨蓝 vs biz/report 宝蓝） */
+ background: var(--deep);
+ color: #fff;
+ border-radius: var(--radius-md);
+ box-shadow: var(--shadow-lg);
+}
+.band-focus,
+[data-band="focus"] {
+ /* 主→中→浅：底条走亮阶，和顶 KPI 深色对仗 */
+ background: linear-gradient(90deg, var(--main) 0%, var(--accent) 55%, var(--light) 100%);
+ color: #fff;
+ border-radius: var(--radius-md);
+ box-shadow: var(--shadow-lg);
+}
+
+/* ---- 卡头：图标在左、标题在右同一行（快速 layouts.mjs）---- */
+.card-head,
+[data-card-head] {
+ display: flex;
+ flex-direction: row;
+ align-items: center;
+ gap: 12px;
+ margin: 0 0 8px;
+}
+.card-head .icon-seat,
+[data-card-head] .icon-seat,
+.card-head [data-icon-seat],
+[data-card-head] [data-icon-seat] {
+ margin: 0 !important;
+ flex: none;
+}
+.card-head .card-title,
+[data-card-head] .card-title {
+ flex: 1;
+ min-width: 0;
+ margin: 0;
+ line-height: 1.3;
+}
+
+/* ---- 多论点圆点（正文写字面 •，不用 ::before，免 html2pptx 漏伪元素）---- */
+.point,
+[data-point] {
+ margin: 0 0 6px;
+ box-sizing: border-box;
+}
+.point:last-child,
+[data-point]:last-child {
+ margin-bottom: 0;
+}
+
+/* ---- 图标双轨（线性 stroke / 面型 fill）----
+ 浅卡：mist 座 + 线性描边图标（stroke=main, fill=none）
+ 实心卡：半透白座 + 白色线性或面型图标
+*/
+.icon-seat,
+[data-icon-seat] {
+ display: inline-flex;
+ width: 44px;
+ height: 44px;
+ border-radius: 12px;
+ background: var(--mist);
+ align-items: center;
+ justify-content: center;
+ flex: none;
+ position: relative;
+}
+.icon-seat svg,
+[data-icon-seat] svg {
+ width: 24px;
+ height: 24px;
+ stroke: var(--main);
+ fill: none;
+ stroke-width: 2;
+ stroke-linecap: round;
+ stroke-linejoin: round;
+}
+.icon-seat--fill svg,
+[data-icon-seat="fill"] svg {
+ fill: var(--main);
+ stroke: none;
+}
+.icon-seat--on-solid,
+.card.solid .icon-seat,
+[data-card="solid"] [data-icon-seat] {
+ background: rgba(255, 255, 255, 0.2);
+}
+.icon-seat--on-solid svg,
+.card.solid .icon-seat svg,
+[data-card="solid"] [data-icon-seat] svg {
+ stroke: #fff;
+}
+.card.solid .icon-seat--fill svg,
+[data-card="solid"] [data-icon-seat="fill"] svg {
+ fill: #fff;
+ stroke: none;
+}
+
+/* ---- OPT-TE-23：大图框 / 蒙版 / feature 行（对齐 TE ppt-slide，槽内用）---- */
+.img-frame,
+[data-img-frame] {
+ position: relative;
+ overflow: hidden;
+ border-radius: var(--radius-lg);
+ box-shadow: var(--shadow-lg);
+ background: var(--mist);
+}
+.img-frame img,
+[data-img-frame] img {
+ display: block;
+ width: 100%;
+ height: 100%;
+ object-fit: cover;
+ object-position: top center;
+}
+.img-mask,
+[data-img-mask] {
+ position: absolute;
+ inset: 0;
+ pointer-events: none;
+ background: linear-gradient(
+ 135deg,
+ color-mix(in srgb, var(--dark) 80%, transparent) 0%,
+ color-mix(in srgb, var(--dark) 20%, transparent) 100%
+ );
+}
+.feature-row,
+[data-feature-row] {
+ position: relative;
+ display: flex;
+ gap: 14px;
+ align-items: flex-start;
+ box-sizing: border-box;
+}
+.feature-num,
+[data-feature-num] {
+ flex: none;
+ width: 48px;
+ height: 48px;
+ border-radius: 12px;
+ background: var(--gradient-main);
+ color: #fff;
+ font-size: 22px;
+ font-weight: 800;
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ line-height: 1;
+}
+.feature-body,
+[data-feature-body] {
+ flex: 1;
+ min-width: 0;
+ background: #fff;
+ border: 1px solid var(--edge);
+ border-left: 4px solid var(--light);
+ border-radius: var(--radius-md);
+ padding: 12px 14px;
+ box-sizing: border-box;
+ box-shadow: var(--shadow-sm);
+}

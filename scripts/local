@@ -139,6 +139,7 @@ def prepare_checkout():
         shutil.copy2(lockfile,receipt)
     env = os.environ | {'PATH':os.pathsep.join((NODE, str(tool_dir/'node_modules/.bin'), PATH))}
     sp.run(['pnpm','install','--frozen-lockfile'],cwd=ROOT,env=env,check=True)
+    sp.run(['pnpm','setup:work'],cwd=ROOT,env=env,check=True)
     sp.run(['pnpm','build'],cwd=ROOT,env=env,check=True)
     sp.run([ROOT/'scripts/prepare-multica.sh'],env=env,check=True)
     print('部署就绪。运行 scripts/deploy desktop 打开桌面端，或 scripts/deploy open 打开浏览器。')

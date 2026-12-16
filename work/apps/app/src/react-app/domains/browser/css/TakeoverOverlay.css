@@ -1,0 +1,85 @@
+/* 接管与结束接管共用尺寸、定位和悬停效果。 */
+.floating-lock-btn {
+    position: absolute;
+    left: auto;
+    top: auto;
+    right: 20px;
+    bottom: 20px;
+    width: 44px;
+    height: 44px;
+    border-radius: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    cursor: grab;
+    opacity: 1;
+    background: var(--mw-brand);
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02), 0px 2px 4px 0px rgba(0, 0, 0, 0.02);
+    z-index: 2001;
+    transition: width 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55), background-color 0.3s;
+    color: white;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+    pointer-events: auto;
+    border: none;
+    padding: 0;
+}
+
+.floating-lock-btn.unlocked {
+    background: var(--mw-browser-takeover-active);
+    z-index: 10000;
+}
+
+/* 悬停时向右展开 - 点击期间禁用以防止布局偏移 */
+.floating-lock-btn:hover:not(.dragging):not(.clicking) {
+    width: 124px;
+    border-radius: 44px;
+}
+
+.floating-lock-btn.clicking {
+    transition: none !important;
+    width: 44px !important;
+}
+
+.floating-lock-btn.clicking .lock-text {
+    transition: none !important;
+}
+
+.floating-lock-btn.dragging {
+    transition: none !important;
+    cursor: grabbing;
+    width: 44px !important;
+}
+
+.floating-lock-btn.dragging .lock-text {
+    transition: none !important;
+}
+
+.floating-lock-btn .lock-icon-inner {
+    min-width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    pointer-events: none;
+}
+
+/* 文字默认在右侧显示 */
+.floating-lock-btn .lock-text {
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-10px);
+    transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+    font-size: 14px;
+    font-weight: 500;
+    padding-left: 8px;
+    pointer-events: none;
+}
+
+/* 悬停时显示文字 */
+.floating-lock-btn:hover:not(.dragging):not(.clicking) .lock-text {
+    opacity: 1;
+    transform: translateX(0);
+}

@@ -1,0 +1,24 @@
+shoppers-pro
+Copyright (c) 2026 China Mobile (MobileWork) / shoppers-pro contributors
+Licensed under the MIT License. See LICENSE.
+
+## Third-party / runtime dependencies
+
+This skill package is **documentation and workflow guidance only**.
+
+- It does **not** vendor npm/pip libraries inside the skill zip.
+- It does **not** require `pip install` / `npm install` to load the skill.
+- Search / shopping capabilities (built-in web search, optional host MCP such as
+  shopping search) are provided by the **host runtime** at execution time, not
+  shipped as third-party source inside this package.
+
+No additional third-party NOTICE entries are required for bundled code, because
+no third-party code is bundled.
+
+## Security packaging notes
+
+- Frontmatter declares `license: MIT` and `metadata.version`.
+- No plaintext credentials, OS keyring usage, or unversioned install commands
+  are specified by this skill.
+- External product/search URLs produced at runtime are user-facing result links
+  (e.g. marketplace search pages), not skill-load-time CDN script includes.

@@ -43,7 +43,7 @@ test('team default landing prefers team workspaces over Multica personal', async
 })
 
 test('personal embed runtime and preload exist for same-window work', async () => {
-  const embed = await readFile(join(root, '../work/apps/desktop/electron/personal-embed.mjs'), 'utf8')
+  const embed = await readFile(join(root, 'work/apps/desktop/electron/personal-embed.mjs'), 'utf8')
   assert.match(embed, /attachPersonalRuntime/)
   assert.match(embed, /openwork-server|cli\.ts/)
   const preload = await readFile(join(root, 'desktop/personal-preload.cjs'), 'utf8')

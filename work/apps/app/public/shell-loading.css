@@ -1,0 +1,17 @@
+/* 应用样式尚未加载时使用系统色，跟随 theme-boot 的 color-scheme；不复制品牌令牌。 */
+#shell-loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  background: Canvas;
+  color: CanvasText;
+  font: 500 20px system-ui, sans-serif;
+}
+
+#shell-loading progress {
+  width: 160px;
+  height: 6px;
+}

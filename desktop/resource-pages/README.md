@@ -1,6 +1,6 @@
 # 原生资源页面
 
-`domains/` 是从父目录 `work/apps/app/src/react-app/domains/` 迁入的技能、工具及其依赖，共 48 个源码文件。原版业务组件保持原样，版本和逐文件校验和见 `source-manifest.json`。
+`domains/` 是从 MobileWork 迁入的技能、工具及其依赖，共 48 个源码文件。原版业务组件保持原样，版本和逐文件校验和见 `source-manifest.json`。构建使用本仓库内的 `work/apps/app/`。
 
 `native-page.tsx` 把 `SkillsTabContent`、`ConnectorsTabContent` 直接挂载到当前工作台的 React 树中，共用路由和查询上下文。页面使用宿主的资源导航、搜索栏、浅色主题；不加载 `AppRoot`、专家模块总导航、iframe 或资源 BrowserView。
 

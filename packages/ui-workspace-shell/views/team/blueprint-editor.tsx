@@ -14,8 +14,8 @@ import { ProjectChangeDetails } from "./project-change-details";
 import { ProjectPlanning, ProjectStart } from "./project-planning";
 import { SidePanel } from "./work-tools";
 import { BlueprintCancellations } from "./blueprint-cancellation";
-import { useEffect, useRef, useState } from "react";
-import { Sparkles, Play, Plus, Undo2, Redo2, Maximize, LayoutGrid, Link2, History, Trash2, GitBranch, Save, Check, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Bot, CircleAlert, FileCheck, Sparkles, Play, Plus, Undo2, Redo2, Maximize, LayoutGrid, Link2, History, Trash2, GitBranch, Save, Check, UserRound, ZoomIn, ZoomOut } from "lucide-react";
 import { ApiError } from "@multica/core/api";
 import type {
   BlueprintDraft,
@@ -41,7 +41,10 @@ import {
   Textarea,
 } from "./ui";
 import { useTeamPeople } from "./tasks";
+import { useIssueDelivery } from "./issue-delivery";
+import { readTaskOwnerId } from "./task-roles";
 import {
+  blueprintCard,
   isNewerDraftRevision,
   describeChanges,
   emptyGraph,
@@ -99,6 +102,10 @@ export function BlueprintEditor({
   );
   const versions = versionsQuery.data?.versions || [],
     current = versions[0];
+  const startState = useTeamQuery(["blueprint", project.id, "start"], () =>
+    teamApi.getProjectStartState(project.id), !!current,
+  );
+  const arrowId = useId();
   const [draft, setDraft] = useState<BlueprintDraft | null>(null),
     [graph, setGraph] = useState<BlueprintGraph>(emptyGraph);
   const graphRef = useRef(graph);
@@ -204,6 +211,19 @@ export function BlueprintEditor({
   } : visiblePlan;
   const node = displayed.nodes.find((n) => n.id === selected),
     edge = displayed.edges.find((e) => e.id === edgeID);
+  const liveGates = !viewVersion && !previewGraph && !unpublished && !!current
+    && startState.data?.version === current.number;
+  const issuesById = new Map(issues.map(issue => [issue.id, issue]));
+  const nodesById = new Map(displayed.nodes.map(node => [node.id, node]));
+  const startById = new Map(liveGates ? startState.data?.items.map(item => [item.issue_id, item] as const) : []);
+  const selectedIssue = node && issuesById.get(node.issue_id);
+  const selectedOwner = selectedIssue && readTaskOwnerId(selectedIssue, "");
+  const selectedReason = node && startById.get(node.issue_id)?.reason;
+  const selectedDelivery = useIssueDelivery(node?.issue_id || "", !!selectedIssue && !viewVersion && !previewGraph);
+  const latestDelivery = selectedDelivery.data?.versions[0];
+  const deliveryLabel = latestDelivery?.decision === "approved" ? "验收通过"
+    : latestDelivery?.decision === "completed" ? "已完成交付"
+    : latestDelivery?.decision === "returned" ? "已打回" : "已提交交付";
   const focusedIssue = useRef<string | null>(null);
   const targetNode = focusIssue && displayed.nodes.find(n => n.issue_id === focusIssue);
   useEffect(() => {
@@ -479,7 +499,7 @@ export function BlueprintEditor({
     if (!canvas.current) return;
     const left = pan.x + n.position.x * zoom;
     const top = pan.y + n.position.y * zoom;
-    if (left < 0 || top < 0 || left + 260 * zoom > canvas.current.clientWidth || top + 140 * zoom > canvas.current.clientHeight) {
+    if (left < 0 || top < 0 || left + blueprintCard.width * zoom > canvas.current.clientWidth || top + blueprintCard.height * zoom > canvas.current.clientHeight) {
       setPan({x:40 - n.position.x * zoom, y:40 - n.position.y * zoom});
     }
   }
@@ -534,26 +554,27 @@ export function BlueprintEditor({
     setConnectFrom("");
   }
   function fit() {
-    const width = canvas.current?.clientWidth || 800,
-      height = canvas.current?.clientHeight || 600;
-    const maxX = Math.max(
-        500,
-        ...displayed.nodes.map((n) => n.position.x + 280),
-      ),
-      maxY = Math.max(300, ...displayed.nodes.map((n) => n.position.y + 150));
-    setZoom(
-      Math.min(
-        1.2,
-        Math.max(0.15, Math.min((width - 60) / maxX, (height - 60) / maxY)),
-      ),
-    );
-    setPan({ x: 20, y: 20 });
+    if (!canvas.current || !displayed.nodes.length) return;
+    const {clientWidth: width, clientHeight: height} = canvas.current;
+    const xs = displayed.nodes.map(n => n.position.x);
+    const ys = displayed.nodes.map(n => n.position.y);
+    const left = Math.min(...xs), top = Math.min(...ys);
+    const graphWidth = Math.max(...xs) - left + blueprintCard.width;
+    const graphHeight = Math.max(...ys) - top + blueprintCard.height;
+    const scale = Math.min(1.2, Math.max(0.15, Math.min((width - 56) / graphWidth, (height - 56) / graphHeight)));
+    setZoom(scale);
+    setPan({
+      x: Math.max(28, (width - graphWidth * scale) / 2) - left * scale,
+      y: Math.max(28, (height - graphHeight * scale) / 2) - top * scale,
+    });
   }
+  const hasNodes = displayed.nodes.length > 0;
+  const inspectorVisible = !!node || !!edge || editable;
   useEffect(()=>{
-    if(!previewGraph && !fullscreen)return;
+    if(!hasNodes || focusIssue) return;
     const frame=requestAnimationFrame(fit);
     return ()=>cancelAnimationFrame(frame);
-  },[previewGraph,fullscreen,sidechat]);
+  },[hasNodes,previewGraph,viewVersion,fullscreen,sidechat,focusIssue,inspectorVisible]);
   const action = useTeamAction(async (mode: string | {prompt:string}) => {
     if (mode === "rebase") {
       const base = baseRef.current;
@@ -690,7 +711,7 @@ export function BlueprintEditor({
           </span>
         </div>
         <div className="project-actions">
-          <Action onClick={()=>setFullscreen(value=>!value)}><Maximize size={15}/>{fullscreen ? "退出全屏" : "全屏放大画布"}</Action>
+          <Action primary={fullscreen} onClick={()=>setFullscreen(value=>!value)}><Maximize size={15}/>{fullscreen ? "退出全屏" : "全屏放大画布"}</Action>
           {!viewVersion && (
             <Action onClick={() => setStarting(true)}>
               <Play size={15} />
@@ -882,10 +903,10 @@ export function BlueprintEditor({
           <Action onClick={() => setConnectFrom("")}>{text("cancel")}</Action>
         </div>
       )}
-      <p className="project-helper">
+      {(boxSelect || multiSelected.length > 0) && <p className="project-helper">
         {text("project.multiSelectHint")}
         {multiSelected.length > 0 && ` · ${multiSelected.length}`}
-      </p>
+      </p>}
       <div className="project-editor-body">
         <div
           ref={canvas}
@@ -960,9 +981,9 @@ export function BlueprintEditor({
                   const x = n.position.x * zoom + pan.x,
                     y = n.position.y * zoom + pan.y;
                   return (
-                    x + 250 * zoom >= Math.min(box.x, box.endX) &&
+                    x + blueprintCard.width * zoom >= Math.min(box.x, box.endX) &&
                     x <= Math.max(box.x, box.endX) &&
-                    y + 130 * zoom >= Math.min(box.y, box.endY) &&
+                    y + blueprintCard.height * zoom >= Math.min(box.y, box.endY) &&
                     y <= Math.max(box.y, box.endY)
                   );
                 })
@@ -1001,30 +1022,33 @@ export function BlueprintEditor({
           >
             <svg className="project-edges" width="12000" height="12000">
               <defs>
-                <marker
-                  id="blueprint-arrow"
-                  viewBox="0 0 10 10"
-                  refX="9"
-                  refY="5"
-                  markerWidth="7"
-                  markerHeight="7"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 0 L 10 5 L 0 10 z" />
-                </marker>
+                {["normal", "selected", "locked"].map(tone => (
+                  <marker key={tone} id={`${arrowId}-${tone}`} className={`project-arrow-${tone}`}
+                    viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M 0 0 L 10 5 L 0 10 z" />
+                  </marker>
+                ))}
               </defs>
               {displayed.edges.map((e) => {
-                const a = displayed.nodes.find((n) => n.id === e.from),
-                  b = displayed.nodes.find((n) => n.id === e.to);
+                const a = nodesById.get(e.from), b = nodesById.get(e.to);
                 if (!a || !b) return null;
-                const x = a.position.x + 250,
-                  y = a.position.y + 65,
-                  bx = b.position.x,
-                  by = b.position.y + 65;
+                const sourceIssue = issuesById.get(a.issue_id);
+                const reason = startById.get(b.issue_id)?.reason;
+                const missing = e.requires_delivery && reason === `等待前置（缺件）：${sourceIssue?.title || a.title}`;
+                const label = missing ? "缺交付物 · 锁定" : e.requires_delivery ? "需交付文件" : "完成后推进";
+                const x = a.position.x + blueprintCard.width, bx = b.position.x;
+                const y = a.position.y + blueprintCard.height / 2, by = b.position.y + blueprintCard.height / 2;
+                const bend = Math.max(28, Math.min(100, Math.abs(bx - x) * 0.55));
+                const path = `M${x},${y} C${x + bend},${y} ${bx - bend},${by} ${bx},${by}`;
+                const textWidth = missing ? 96 : 74;
+                const compact = bx - x < textWidth + 6 && Math.abs(by - y) < blueprintCard.height + 25;
+                const width = compact ? 20 : textWidth;
+                const tone = missing ? "locked" : edgeID === e.id ? "selected" : "normal";
                 return (
                   <g
                     key={e.id}
                     className={edgeID === e.id ? "selected" : ""}
+                    data-locked={missing || undefined}
                     role="button"
                     tabIndex={0}
                     aria-label={`${a.title} → ${b.title}`}
@@ -1035,26 +1059,31 @@ export function BlueprintEditor({
                     }}
                     onClick={() => selectEdge(e.id)}
                   >
-                    <path
-                      className="edge-hit"
-                      d={`M${x},${y} C${x + 80},${y} ${bx - 80},${by} ${bx},${by}`}
-                    />
-                    <path
-                      className="edge-line"
-                      markerEnd="url(#blueprint-arrow)"
-                      d={`M${x},${y} C${x + 80},${y} ${bx - 80},${by} ${bx},${by}`}
-                    />
+                    <title>{label}{e.handoff && ` · ${e.handoff}`}</title>
+                    <path className="edge-hit" d={path}/>
+                    <path className="edge-line" markerEnd={`url(#${arrowId}-${tone})`} d={path}/>
+                    <g className="project-edge-badge" data-delivery={e.requires_delivery || undefined}
+                      transform={`translate(${(x + bx) / 2},${(y + by) / 2})`}>
+                      <rect x={-width / 2} y="-11" width={width} height="22" rx="11"/>
+                      <text textAnchor="middle" y="4">{compact ? (missing ? "!" : e.requires_delivery ? "件" : "→") : label}</text>
+                    </g>
                   </g>
                 );
               })}
             </svg>
             {displayed.nodes.map((n) => {
-              const issue = issues.find((i) => i.id === n.issue_id);
+              const issue = issuesById.get(n.issue_id);
+              const owner = issue && readTaskOwnerId(issue, "");
+              const output = n.requirements.match(/(?:^|[\n|｜])\s*(?:产出|输出|交付物)\s*[:：]\s*([^\n|｜]+)/u)?.[1]?.trim();
+              const deliverable = output ? `产出：${output}` : n.requirements.trim();
+              const ExecutorIcon = n.assignee_type === "agent" ? Bot : UserRound;
+              const reason = startById.get(n.issue_id)?.reason;
               return (
                 <article
                   key={n.id}
                   className={`project-node ${selected === n.id || multiSelected.includes(n.id) ? "selected" : ""} ${n.issue_id ? "" : "new"}`}
-                  style={{ left: n.position.x, top: n.position.y }}
+                  data-editable={editable || undefined}
+                  style={{ left: n.position.x, top: n.position.y, width: blueprintCard.width, height: blueprintCard.height }}
                   tabIndex={0}
                   onClick={(event) => {
                     if (event.shiftKey) {
@@ -1098,12 +1127,18 @@ export function BlueprintEditor({
                     </span>
                     {issue && <Status value={issue.status} label={issue.status === "blocked" ? "阻塞" : undefined} />}
                   </div>
-                  <strong>{n.title}</strong>
-                  <p>
-                    {text("project.assignee")}：
-                    {n.assignee_id ? people.name(n.assignee_id) : "无负责人"}
-                  </p>
-                  <p>{text("project.dueDate")}：{n.due_date || text("notSet")}</p>
+                  <strong title={n.title}>{n.title}</strong>
+                  {deliverable && <div className="project-node-output" title={deliverable}><FileCheck size={13}/><span>{deliverable}</span></div>}
+                  <div className="project-node-people">
+                    <span data-agent={n.assignee_type === "agent" || undefined} title={n.assignee_id ? people.name(n.assignee_id) : undefined}>
+                      <ExecutorIcon size={13}/>执行：{n.assignee_id ? people.name(n.assignee_id) : "未安排"}
+                    </span>
+                    {owner && <span title={people.name(owner)}>负责：{people.name(owner)}</span>}
+                  </div>
+                  <div className="project-node-footer">
+                    <span>截止 {n.due_date || "未设定"}</span>
+                    {reason === "前置已变更待复核" && <span className="project-node-alert"><CircleAlert size={12}/>待复核</span>}
+                  </div>
                   {editable && (
                     <button
                       className="project-link-handle"
@@ -1122,17 +1157,27 @@ export function BlueprintEditor({
             })}
           </div>
         </div>
-        <aside className="project-inspector" hidden={!node && !edge && !editable}>
+        <aside className="project-inspector" hidden={!inspectorVisible}>
           {node ? (
             <>
               <div className="project-inspector-title">
                 <h3>{text("project.taskDetails")}</h3>
-                {node.issue_id && (!viewVersion || issues.some(issue => issue.id === node.issue_id)) && (
+                <div className="project-actions">{node.issue_id && (!viewVersion || issues.some(issue => issue.id === node.issue_id)) && (
                   <Action onClick={() => onOpen(node.issue_id)}>
-                    {text("open")}
+                    打开任务
                   </Action>
                 )}
+                <Action onClick={()=>selectNode("")}>收起</Action></div>
               </div>
+              {selectedReason && /前置|复核/u.test(selectedReason) && (
+                <div className="project-inspector-state" data-tone="warning"><CircleAlert size={15}/>{selectedReason}</div>
+              )}
+              {latestDelivery && !viewVersion && !previewGraph && <div className="project-inspector-state"
+                data-tone={latestDelivery.decision === "approved" || latestDelivery.decision === "completed" ? "success" : undefined}>
+                <FileCheck size={15}/><div><strong>{deliveryLabel} · V{latestDelivery.version}</strong>
+                  {latestDelivery.attachments.length > 0 && <small>{latestDelivery.attachments.map(file => file.name).join("、")}</small>}
+                </div>
+              </div>}
               {!node.issue_id && (
                 <p className="project-notice">
                   {text("project.generatedOnPublish")}
@@ -1161,27 +1206,32 @@ export function BlueprintEditor({
                   </p>
                 </details>
               )}
-              <Field label={text("project.assignee")}>
-                <SearchPicker
-                  disabled={!editable}
-                  label={text("project.assignee")}
-                  searchLabel="搜索负责人"
-                  value={
-                    node.assignee_id
-                      ? `${node.assignee_type}:${node.assignee_id}`
-                      : "none"
-                  }
-                  options={people.assigneeOptions}
-                  onChange={(v) => {
-                    const [type, id] = v === "none" ? ["", ""] : v.split(":");
-                    patchNode({
-                      assignee_type: id ? type : "",
-                      assignee_id: id || "",
-                    });
-                  }}
-                />
-              </Field>
-              <p className="project-helper">{text("project.noDispatchHint")}</p>
+              <div className="project-inspector-people">
+                {selectedOwner && <Field label="负责人">
+                  <Input readOnly value={people.name(selectedOwner)}/>
+                </Field>}
+                <Field label="执行者">
+                  <SearchPicker
+                    disabled={!editable}
+                    label="执行者"
+                    searchLabel="搜索执行者"
+                    value={
+                      node.assignee_id
+                        ? `${node.assignee_type}:${node.assignee_id}`
+                        : "none"
+                    }
+                    options={people.assigneeOptions}
+                    onChange={(v) => {
+                      const [type, id] = v === "none" ? ["", ""] : v.split(":");
+                      patchNode({
+                        assignee_type: id ? type : "",
+                        assignee_id: id || "",
+                      });
+                    }}
+                  />
+                </Field>
+                {editable && <p className="project-helper">{text("project.noDispatchHint")}</p>}
+              </div>
               <Field label={text("project.dueDate")}>
                 <Input
                   type="date"

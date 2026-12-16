@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 760" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#334155"/>
+    </marker>
+    <marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#DC2626"/>
+    </marker>
+    <marker id="ag" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#16A34A"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="980" height="760" fill="#FFFFFF"/>
+  <text x="490" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">问题报告机制（离线诊断包）· MobileWork</text>
+  <text x="490" y="56" text-anchor="middle" font-size="13" fill="#64748B">真实会话遇非预期行为 → 一键采集（/sync/history + 抓取 + 环境）→ 脱敏打包 → 离线上报（仅产文件，不自动外发）。</text>
+
+  <!-- ===== Col 1: trigger ===== -->
+  <rect x="58" y="92" width="192" height="50" rx="9" fill="#EAF2FF" stroke="#0052D9" stroke-width="1.5"/>
+  <text x="154" y="113" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">用户</text>
+  <text x="154" y="131" text-anchor="middle" font-size="10.5" fill="#64748B">遇到非预期行为</text>
+
+  <rect x="58" y="176" width="192" height="50" rx="9" fill="#DBEAFE" stroke="#0052D9" stroke-width="1.6"/>
+  <text x="154" y="197" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">「上报问题」按钮</text>
+  <text x="154" y="215" text-anchor="middle" font-size="10.5" fill="#1E40AF">会话工具栏</text>
+
+  <rect x="58" y="260" width="192" height="80" rx="9" fill="#EAF2FF" stroke="#0052D9" stroke-width="1.4"/>
+  <text x="154" y="285" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">填写弹窗</text>
+  <text x="154" y="304" text-anchor="middle" font-size="10.5" fill="#64748B">现象 + 期望行为</text>
+  <text x="154" y="321" text-anchor="middle" font-size="10.5" fill="#64748B">勾选包含项 · 脱敏确认</text>
+
+  <path d="M154,142 L154,176" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+  <path d="M154,226 L154,260" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+
+  <!-- ===== Col 2: collectors ===== -->
+  <rect x="356" y="70" width="316" height="392" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="372" y="90" font-size="12.5" font-weight="700" fill="#475569">采集器（并行）</text>
+
+  <rect x="372" y="100" width="284" height="58" rx="9" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.6"/>
+  <text x="514" y="123" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">/sync/history → sync-history.json</text>
+  <text x="514" y="141" text-anchor="middle" font-size="10.5" fill="#B91C1C">⭐ 引擎真相源 · 可 sync.replay 复现</text>
+
+  <rect x="372" y="172" width="284" height="58" rx="9" fill="#EAF2FF" stroke="#0052D9" stroke-width="1.5"/>
+  <text x="514" y="195" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">session.messages(+children) → messages/</text>
+  <text x="514" y="213" text-anchor="middle" font-size="10.5" fill="#1E40AF">用户视角投影 · 抓取逻辑复用案例导出</text>
+
+  <rect x="372" y="244" width="284" height="58" rx="9" fill="#ECFDF5" stroke="#16A34A" stroke-width="1.5"/>
+  <text x="514" y="267" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">环境诊断 → env.json</text>
+  <text x="514" y="285" text-anchor="middle" font-size="10.5" fill="#15803D">app / opencode 版本 · OS · host runtime · 脱敏 config</text>
+
+  <rect x="372" y="316" width="284" height="52" rx="9" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="514" y="338" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">（可选）产物文件 → assets/</text>
+  <text x="514" y="355" text-anchor="middle" font-size="10" fill="#64748B">默认不含（可能含敏感）</text>
+
+  <rect x="372" y="382" width="284" height="52" rx="9" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="514" y="404" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">（可选）日志片段 → logs/</text>
+  <text x="514" y="421" text-anchor="middle" font-size="10" fill="#64748B">最近 server / app 日志</text>
+
+  <!-- fan-out from 弹窗 right (250,300) to each collector left -->
+  <g fill="none" stroke="#475569" stroke-width="1.5">
+    <path d="M250,300 C300,200 320,140 372,129" marker-end="url(#ar)"/>
+    <path d="M250,300 C310,250 330,210 372,201" marker-end="url(#a)"/>
+    <path d="M250,300 L372,273" marker-end="url(#ag)"/>
+    <path d="M250,300 C310,330 330,335 372,342" marker-end="url(#a)"/>
+    <path d="M250,300 C300,380 330,400 372,408" marker-end="url(#a)"/>
+  </g>
+
+  <!-- ===== Col 3: pack & download ===== -->
+  <rect x="724" y="196" width="208" height="60" rx="9" fill="#FFF7ED" stroke="#EA8C00" stroke-width="1.6"/>
+  <text x="828" y="220" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">脱敏处理</text>
+  <text x="828" y="238" text-anchor="middle" font-size="10.5" fill="#B45309">去 token / 密钥 / authorization</text>
+
+  <rect x="724" y="288" width="208" height="56" rx="9" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.6"/>
+  <text x="828" y="312" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">打包 ZIP（fflate）</text>
+  <text x="828" y="330" text-anchor="middle" font-size="10" fill="#3730A3">+ report.json（描述/元信息）</text>
+
+  <rect x="724" y="376" width="208" height="78" rx="9" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.6"/>
+  <text x="828" y="402" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">下载 ZIP（离线上报）</text>
+  <text x="828" y="421" text-anchor="middle" font-size="10.5" fill="#15803D">用户自行发送：邮件 / IM / 工单</text>
+  <text x="828" y="438" text-anchor="middle" font-size="10.5" fill="#15803D">不自动上传</text>
+
+  <!-- fan-in to 脱敏 left (724,226) -->
+  <g fill="none" stroke="#94A3B8" stroke-width="1.5">
+    <path d="M656,129 C700,160 705,200 724,218" marker-end="url(#a)"/>
+    <path d="M656,201 C695,210 705,216 724,224" marker-end="url(#a)"/>
+    <path d="M656,273 C695,255 705,240 724,232" marker-end="url(#a)"/>
+    <path d="M656,342 C695,300 705,260 724,238" marker-end="url(#a)"/>
+    <path d="M656,408 C700,340 705,270 724,244" marker-end="url(#a)"/>
+  </g>
+
+  <path d="M828,256 L828,288" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+  <path d="M828,344 L828,376" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+
+  <!-- ===== bottom note ===== -->
+  <rect x="58" y="500" width="874" height="120" rx="10" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="74" y="524" font-size="13" font-weight="700" fill="#0F172A">设计要点</text>
+  <text x="74" y="548" font-size="12" fill="#0F172A">· <tspan font-weight="700">为什么两者都要</tspan>：<tspan fill="#B91C1C" font-weight="700">/sync/history</tspan>=引擎真相源（含 UI 合并/丢弃的细节，可本地 sync.replay 完整复现）；<tspan fill="#1E40AF" font-weight="700">session.messages</tspan>=用户实际所见。</text>
+  <text x="74" y="568" font-size="12" fill="#0F172A">　两者 diff 正是「非预期行为」的黄金诊断信息——定位「看到的 vs 实际发生的」差异。</text>
+  <text x="74" y="590" font-size="12" fill="#0F172A">· <tspan font-weight="700">离线优先</tspan>：仅产出文件，不自动外发；<tspan font-weight="700">脱敏</tspan>后由用户自行发送。产物/日志默认不含，勾选才打包。</text>
+  <text x="74" y="610" font-size="12" fill="#0F172A">· <tspan font-weight="700">复用</tspan>：messages 抓取/脱敏/打包与「案例导出器」共用底层；区别 = 额外采 /sync/history 原始事件 + env，且<tspan font-weight="700">不产 turns（目的是诊断不是回放）</tspan>。</text>
+</svg>

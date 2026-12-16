@@ -1,0 +1,1 @@
+export { MAX_ACTIVE_AUTOMATION_JOBS, MAX_AUTOMATION_JOBS_PER_TIMEPOINT, AUTOMATION_TIMEPOINT_WINDOW_MS, validateAutomationTaskCountLimits, type AutomationTaskCountViolation } from "@openwork/types/automation-schedule";

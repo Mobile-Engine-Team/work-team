@@ -1,0 +1,12 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -246,6 +246,8 @@
+         model: Model;
+         provider: ProviderContext;
+         message: UserMessage;
++        /** 本次会话执行的权威 assistant；无持久化消息的内部 LLM 调用不携带。 */
++        assistant?: Extract<Message, { role: "assistant" }>;
+     }, output: {
+         headers: Record<string, string>;
+     }) => Promise<void>;

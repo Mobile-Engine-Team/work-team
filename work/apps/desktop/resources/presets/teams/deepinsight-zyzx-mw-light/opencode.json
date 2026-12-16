@@ -1,0 +1,23 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "subagent_depth": 1,
+  "agent": {
+    "build": {
+      "disable": true
+    },
+    "plan": {
+      "disable": true
+    }
+  },
+  "mcp": {
+    "search_bocha": {
+      "enabled": false
+    }
+  },
+  "permission": {
+    "todowrite": "deny",
+    "todoread": "deny",
+    "search_bocha_*": "deny"
+  },
+  "default_agent": "deepinsight-zyzx-light"
+}

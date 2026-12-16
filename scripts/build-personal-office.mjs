@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resourceSources } from './resource-source-resolver.mjs'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const work = resolve(root, '../work/apps/app')
+const work = resolve(root, 'work/apps/app')
 const mode = process.env.MOBILEWORK_ENV === 'uat' ? 'uat' : 'prod'
 process.env.MOBILEWORK_ENV = mode
 const loaded = await loadConfigFromFile({ command: 'build', mode }, resolve(work, 'vite.config.ts'))

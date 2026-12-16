@@ -1,0 +1,32 @@
+{
+  // 测试专用 typecheck。与 tsconfig.json 分家的原因：bun-types 会把 Bun 的全局
+  // 类型（fetch/Response/setTimeout 等）注入类型环境，而 apps/app 是浏览器代码，
+  // 生产路径应当只看 DOM 的那一套。合并成一份会让渲染层代码按 Bun 的形状被检查。
+  //
+  // 覆盖面：src/**/*.test.ts(x)（原先在 tsconfig.json 里，靠每个文件头的
+  // @ts-expect-error 压 bun:test 解析失败）+ scripts/** 与 tests/**（原先完全
+  // 不在任何 typecheck 范围内——实现改了签名、测试没跟进也不会报错）。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // types 与 tsconfig.json 保持一致，**刻意不加 bun-types**——`bun:test` 的声明
+    // 由 bun-test.d.ts 单文件引入，理由见该文件头注。
+    "types": ["vite/client", "node"],
+    // scripts/ 下的 bun 脚本按 bun 的解析规则写 `import "./x.ts"`。bun 原生支持，
+    // tsc 需显式放行；本配置 noEmit，不存在产物里残留 .ts 后缀的问题。
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "globals.d.ts",
+    "bun-test.d.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "scripts/**/*",
+    "tests/**/*"
+  ],
+  // 必须显式覆盖：extends 会继承 tsconfig.json 的 exclude（那里排掉了
+  // src/**/*.test.ts 交给本配置），而 exclude 优先于 include —— 不覆盖的话这里
+  // 反而一个 src 下的测试都检查不到。
+  // *.probe.tsx 是手工复现脚本（不是测试，由对应的 *.test.ts 以子进程跑），
+  // 它们刻意把 data-testid 传给 Radix 原语，不属于可类型化的测试面。
+  "exclude": ["scripts/**/*.probe.tsx"]
+}

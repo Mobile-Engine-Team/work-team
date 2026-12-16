@@ -1,0 +1,1165 @@
+/* ======================================================
+   Color Variables (标准色定义)
+====================================================== */
+
+:root {
+  /* 背景色 */
+  --color-bg-white: #FFFFFF;
+  --color-bg-light: #F1F4F7;
+  --color-bg-medium: #E1E6EB;
+  
+  /* 文本色 */
+  --color-text-primary: #000000;
+  
+  /* 渐进色（深到浅） */
+  --color-gradient-1: #1A3A5F;  /* 深蓝 */
+  --color-gradient-2: #2F6FB0;  /* 主蓝 */
+  --color-gradient-3: #5A8EC6;  /* 中蓝 */
+  --color-gradient-4: #8AABC8;  /* 浅蓝 */
+  --color-gradient-5: #C5D8EA;  /* 淡蓝 */
+  
+  /* 图表色 */
+  --color-chart-primary: #2F6FB0;   /* 主蓝 */
+  --color-chart-light: #8AABC8;     /* 浅蓝 */
+  --color-chart-mist: #9BC4CB;      /* 水雾蓝 */
+  --color-chart-green: #A3D977;     /* 春芽绿 */
+  --color-chart-gray-blue: #6B8FAF; /* 中灰蓝 */
+  --color-chart-accent: #F5A623;    /* 强调色 */
+  --color-chart-variant: #9A7BB5;   /* 差异化色 */
+}
+
+/* ======================================================
+   Global
+====================================================== */
+
+body {
+    margin: 0;
+    padding: 0;
+    background: var(--color-bg-white);
+    font-family:
+      "Microsoft YaHei",
+      "PingFang SC",
+      "Source Han Sans SC",
+      "Noto Sans CJK SC",
+      Arial,
+      sans-serif;
+  }
+  
+  .slide {
+    width: 1280px;
+    height: 720px;
+    margin: 0 auto 40px auto;
+    background: var(--color-bg-light);
+    box-sizing: border-box;
+    position: relative;
+    overflow: hidden;
+  }
+  
+  /* ======================================================
+     Cover Slide (封面页)
+  ====================================================== */
+  
+  .cover {
+    background: var(--color-bg-white);
+    position: relative;
+    overflow: hidden;
+  }
+  
+  /* 背景图层（使用伪元素） */
+  .cover::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 75%;
+    background-image: url('./beta_static/background.png');
+    background-size: cover;
+    background-position: center;
+    opacity: 0.6;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* 三角形1：右下浅蓝色（最底层 z-index: 1） */
+  .cover::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 360px;
+    background: var(--color-gradient-4);
+    clip-path: polygon(0 50%, 0 100%, 100% 100%, 100% 0);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* 三角形2：左下深蓝色（在title的stacking context中）*/
+  .cover-title::before {
+    content: "";
+    position: absolute;
+    bottom: -90px;
+    right: -30px;
+    width: 1280px;
+    height: 320px;
+    background: var(--color-chart-primary);
+    clip-path: polygon(0 0, 100% 100%, 0 100%);
+    z-index: -2;
+    pointer-events: none;
+  }
+  
+  /* 三角形3：右侧白色（在title的stacking context中，高于深蓝色）*/
+  .cover-title::after {
+    content: "";
+    position: absolute;
+    bottom: -90px;
+    right: -30px;
+    width: 1280px;
+    height: 360px;
+    background: var(--color-bg-white);
+    clip-path: polygon(0 100%, 100% 100%, 100% 0);
+    z-index: -1;
+    pointer-events: none;
+  }
+  
+  /* 日期 - 绝对定位在左下角，层级最高 */
+  .cover-date {
+    position: absolute;
+    bottom: 120px;
+    left: 60px;
+    z-index: 10;
+    font-size: 44px;
+    font-weight: bold;
+    color: white;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+  }
+  
+  /* 标题 - 绝对定位在右下角，层级最高 */
+  .cover-title {
+    position: absolute;
+    right: 30px;
+    bottom: 90px;
+    z-index: 10;
+    font-size: 44px;
+    font-weight: bold;
+    color: var(--color-chart-primary);
+    line-height: 1.5;
+    text-align: right;
+    max-width: 42%;  /* 限制最大宽度，超出自动换行 */
+  }
+  
+  /* 副标题 - 绝对定位在标题下方，层级最高 */
+  .cover-subtitle {
+    position: absolute;
+    right: 30px;
+    bottom: 50px;
+    z-index: 10;
+    font-size: 28px;
+    font-weight: bold;
+    color: var(--color-text-primary);
+    text-align: right;
+  }
+  
+  /* ======================================================
+     Content
+  ====================================================== */
+  
+  .content {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 32px 40px;
+    box-sizing: border-box;
+    gap: 20px;
+  }
+
+  /* ======================================================
+     Title
+  ====================================================== */
+  
+  h1 {
+    font-size: 36px;
+    font-weight: bold;
+    line-height: 1.5;
+    position: relative;
+    padding-left: 80px;
+  }
+  
+  /* 所有h1左侧的蓝色三角形装饰 */
+  h1::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 30px 0 30px 60px;
+    border-color: transparent transparent transparent var(--color-chart-primary);
+  }
+
+  p {
+    font-size: 18px;
+    line-height: 1.5;
+  }
+
+  h1,
+  p,
+  .insight,
+  .summary-text,
+  .quote {
+    flex-shrink: 0;
+  }
+  
+  /* ======================================================
+     Card Grid (通用卡片网格系统)
+  ====================================================== */
+  
+  .card-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-auto-rows: 1fr;
+    gap: 24px;
+  }
+  
+  /* 卡片网格列数配置 */
+  .card-grid--2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .card-grid--3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  
+  .card-grid--4 {
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+  }
+  
+  /* 卡片项 */
+  .card-item {
+    background: var(--color-bg-white);
+    border-radius: 12px;
+    padding: 32px 24px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  
+  /* 顶部装饰条 */
+  .card-item::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+  }
+  
+  .card-item--1::before {
+    background: var(--color-chart-primary);
+  }
+  
+  .card-item--2::before {
+    background: var(--color-chart-mist);
+  }
+  
+  .card-item--3::before {
+    background: var(--color-chart-green);
+  }
+  
+  /* 卡片图标 */
+  .card-icon {
+    width: 80px;
+    height: 80px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  
+  .card-icon svg,
+  .card-icon img,
+  .card-icon i {
+    width: 50px;
+    height: 50px;
+    object-fit: contain;
+  }
+  
+  .card-item--1 .card-icon {
+    background: rgba(47, 111, 176, 0.1);
+    color: var(--color-chart-primary);
+  }
+  
+  .card-item--2 .card-icon {
+    background: rgba(155, 196, 203, 0.1);
+    color: var(--color-chart-mist);
+  }
+  
+  .card-item--3 .card-icon {
+    background: rgba(163, 217, 119, 0.1);
+    color: var(--color-chart-green);
+  }
+  
+  /* 卡片标题 */
+  .card-title {
+    font-size: 24px;
+    font-weight: bold;
+    text-align: center;
+    line-height: 1.3;
+    color: var(--color-text-primary);
+  }
+  
+  .card-item--1 .card-title {
+    color: var(--color-chart-primary);
+  }
+  
+  .card-item--2 .card-title {
+    color: var(--color-chart-mist);
+  }
+  
+  .card-item--3 .card-title {
+    color: var(--color-chart-green);
+  }
+  
+  /* 卡片内容区 */
+  .card-content {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    flex: 1;
+  }
+  
+  /* 卡片章节 */
+  .card-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .card-section-title {
+    font-size: 20px;
+    font-weight: bold;
+    color: var(--color-text-primary);
+  }
+  
+  .card-section-desc {
+    font-size: 18px;
+    line-height: 1.6;
+    color: var(--color-text-primary);
+  }
+  
+  /* ======================================================
+     Insight
+  ====================================================== */
+  
+  .insight {
+    position: relative;
+    padding: 18px 22px 26px 32px;
+    background: var(--color-bg-medium);
+    border-radius: 12px;
+    font-size: 18px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+  
+  .insight::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 10px;
+    background: var(--color-chart-primary);
+  }
+  
+  .insight strong {
+    font-weight: 700;
+  }
+
+  /* 强调色文本样式 */
+  .highlight {
+    color: var(--color-chart-accent);
+    font-weight: bold;
+  }
+  
+  /* 简单文本总结样式*/
+  .summary-text {
+    font-size: 28px;
+    line-height: 1.4;
+    font-weight: 700;
+    color: var(--color-chart-primary);
+    text-align: center;
+  }
+  
+  /* 带引号的引用框样式*/
+  .quote {
+    position: relative;
+    padding: 20px;
+    background: var(--color-chart-primary);
+    border-radius: 25px;
+    font-size: 20px;
+    /* font-weight: bold; */
+    line-height: 1.8;
+    color: white;
+  }
+  
+  /* 左上角引号装饰 */
+  .quote::before {
+    content: "";
+    position: absolute;
+    left: 60px;
+    top: -20px;
+    width: 36px;
+    height: 36px;
+    
+    /* 使用mask代替background-image，路径相对于CSS文件位置 */
+    -webkit-mask: url('./static/quotes.svg') no-repeat center;
+    -webkit-mask-size: contain;
+    mask: url('./static/quotes.svg') no-repeat center;
+    mask-size: contain;
+    background-color: var(--color-gradient-4); 
+  }
+  
+  
+  /* ======================================================
+     Feature Grid (class 驱动核心)
+  ====================================================== */
+  
+  .feature-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+  
+    display: grid;
+    grid-auto-rows: 1fr;
+    position: relative;
+  }
+  
+  /* ======================================================
+     Grid Columns
+  ====================================================== */
+  
+  /* 1 宫格 */
+  .feature-grid--1 {
+    grid-template-columns: 1fr;
+  }
+  
+  /* 2 宫格（一行两列） */
+  .feature-grid--2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  /* 3 宫格（一行三列） */
+  .feature-grid--3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  
+  /* 4 宫格（2 × 2） */
+  .feature-grid--4 {
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+  }
+  
+  /* ======================================================
+     Feature Item
+  ====================================================== */
+  
+  .feature-item {
+    position: relative;
+    box-sizing: border-box;
+  
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  
+    overflow: hidden;
+  }
+  
+  /* ======================================================
+     Padding by grid size
+  ====================================================== */
+  
+  .feature-grid--1 .feature-item,
+  .feature-grid--2 .feature-item {
+    padding: 32px 36px;
+  }
+  
+  .feature-grid--3 .feature-item {
+    padding: 24px 20px;
+  }
+  
+  .feature-grid--4 .feature-item {
+    padding: 26px 24px;
+  }
+  
+  /* ======================================================
+     Divider Lines — PPT 风（全贯通）
+  ====================================================== */
+  
+  /* ---------- 2 宫格 ---------- */
+  /* 中间竖线 */
+  
+  .feature-grid--2
+  > .feature-item:nth-child(1)::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 1px;
+    background: rgba(0,0,0,.12);
+  }
+  
+  /* ---------- 3 宫格 ---------- */
+  /* 前两列竖线 */
+  
+  .feature-grid--3
+  > .feature-item:nth-child(-n + 2)::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 1px;
+    background: rgba(0,0,0,.12);
+  }
+  
+  /* ---------- 4 宫格 ---------- */
+  /* 第一行横线 */
+  
+  .feature-grid--4
+  > .feature-item:nth-child(-n + 2)::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: rgba(0,0,0,.12);
+  }
+  
+  /* 每行第一列竖线 */
+  
+  .feature-grid--4
+  > .feature-item:nth-child(odd)::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 1px;
+    background: rgba(0,0,0,.12);
+  }
+  
+  /* ======================================================
+     Img & Text
+  ====================================================== */
+  
+  .feature-img {
+    flex-shrink: 0;
+  
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .feature-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  
+  .feature-icon {
+    flex-shrink: 0;
+  
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .feature-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .feature-icon svg,
+  .feature-icon i {
+   width: 60%;
+   height: 60%;
+   object-fit: contain;
+   color: var(--color-chart-primary);
+ }
+
+  /* SVG图标使用深蓝色（适用于直接内嵌的SVG）*/
+  /* .feature-img svg {
+    width: 100%;
+    height: 100%;
+    stroke: var(--color-chart-primary);
+    fill: none;
+  } */
+  
+  /* SVG图标通过img标签引入时，使用CSS filter实现颜色转换为color-chart-primary (#2F6FB0) */
+  /* .feature-img img[src$=".svg"] { */
+  img[src$=".svg"] {
+    filter: brightness(0) saturate(100%) invert(28%) sepia(95%) saturate(1200%) hue-rotate(185deg) brightness(95%) contrast(92%);
+  }
+  
+  .feature-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 30px 10px 0px 0px;
+  }
+  
+  .feature-title {
+    font-size: 20px;
+    font-weight: bold;
+    text-align: center;
+  }
+  
+  .feature-desc {
+    font-size: 18px;
+    line-height: 1.5;
+    color: black;
+  }
+  
+  /* ======================================================
+     2 / 3 宫格：纵向居中（img 上 text 下）
+  ====================================================== */
+  .feature-grid--2 .feature-item {
+    flex-direction: column;
+  }
+
+  .feature-grid--3 .feature-item {
+    flex-direction: column;
+  }
+  
+  .feature-grid--4 .feature-title {
+    text-align: left;
+  }
+  /* ======================================================
+    img 大小规定
+  ====================================================== */
+  .feature-grid--2 .feature-img {
+    width: 90%;
+    height: 320px;
+  }
+
+  .feature-grid--3 .feature-img {
+    width: 90%;
+    height: 180px;
+  }
+
+  .feature-grid--4 .feature-icon {
+    height: 80%;
+    aspect-ratio: 1 / 1; /* aspect-ratio: 1 / 1; */
+  }
+
+  /* ======================================================
+     Chart / Canvas 特殊保护
+  ====================================================== */
+  
+  .feature-item:has(canvas),
+  .feature-item:has(svg) {
+    padding: 0 !important;
+    gap: 0 !important;
+    align-items: stretch;
+  }
+  
+  /* ======================================================
+     Table
+  ====================================================== */
+  .table {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+  }  
+
+  .row {
+    flex: 1; /* 让行高均分 */
+    display: grid;
+    grid-template-columns: 1.6fr;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+
+  .cell {
+    padding: 16px;
+    font-size: 18px;
+    text-align: center;
+    border-bottom: 1px solid rgba(0,0,0,0.1);
+    border-right: 1px solid rgba(0,0,0,0.1);
+
+    /* 防止单词过长导致边框线向外移动 */
+    overflow-wrap: break-word; 
+    word-break: break-word; 
+  }
+  
+  .row > .cell:last-child {
+    border-right: none;
+  }
+  
+  .row-head .cell {
+    font-size: 22px;
+    font-weight: bold;
+    background: rgba(47, 111, 176, 0.2);
+  }
+  
+  .col-head {
+    font-weight: bold;
+  }
+  
+  /* 隔行底色（跳过表头） */
+  .row:not(.head):nth-child(odd) {
+    background: rgba(0,0,0,0.03);
+  }
+  
+  /* ======================================================
+     Timeline Evolution (时间轴演进图)
+  ====================================================== */
+  
+  .timeline-evolution {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 40px;
+    padding: 40px 60px;
+    box-sizing: border-box;
+  }
+  
+  /* 箭头时间轴 */
+  .timeline-arrow-bar {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 80px;
+  }
+  
+  .timeline-arrow-item {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: bold;
+    color: white;
+    position: relative;
+    clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 50%, calc(100% - 30px) 100%, 0 100%, 30px 50%);
+  }
+  
+  /* 第一个箭头：左边是直角 */
+  .timeline-arrow-item:first-child {
+    clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 50%, calc(100% - 30px) 100%, 0 100%);
+  }
+  
+  /* 只有一个箭头时：两边都是直角 */
+  .timeline-arrow-item:only-child {
+    clip-path: none;
+  }
+  
+  /* 渐变色彩方案 - 支持1-5个节点 */
+  .timeline-arrow-item:nth-child(1) { background: var(--color-gradient-1); }
+  .timeline-arrow-item:nth-child(2) { background: var(--color-gradient-2); }
+  .timeline-arrow-item:nth-child(3) { background: var(--color-gradient-3); }
+  .timeline-arrow-item:nth-child(4) { background: var(--color-gradient-4); }
+  .timeline-arrow-item:nth-child(5) { background: var(--color-gradient-5); }
+  
+  /* 卡片区域 */
+  .timeline-cards {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 40px;
+    align-items: start;
+  }
+  
+  .timeline-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    text-align: center;
+  }
+  
+  /* 图标容器 */
+  .timeline-icon {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    /* border: 3px solid #333; */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: white;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  
+  /* 图标样式 - 支持不同类型 */
+  .timeline-icon img {
+    width: 60%;
+    height: 60%;
+    object-fit: contain;
+  }
+  
+  .timeline-icon svg {
+    width: 60%;
+    height: 60%;
+  }
+  
+  .timeline-icon i {
+    font-size: 48px;
+    color: black;
+  }
+  
+  /* 图标颜色渐变 - 设置图标颜色 */
+  .timeline-cards > .timeline-card:nth-child(1) .timeline-icon { color: var(--color-gradient-1); }
+  .timeline-cards > .timeline-card:nth-child(2) .timeline-icon { color: var(--color-gradient-2); }
+  .timeline-cards > .timeline-card:nth-child(3) .timeline-icon { color: var(--color-gradient-3); }
+  .timeline-cards > .timeline-card:nth-child(4) .timeline-icon { color: var(--color-gradient-4); }
+  .timeline-cards > .timeline-card:nth-child(5) .timeline-icon { color: var(--color-gradient-5); }
+  
+  /* 卡片标题 */
+  .timeline-card-title {
+    font-size: 22px;
+    font-weight: bold;
+    color: var(--color-text-primary);
+    line-height: 1.3;
+  }
+  
+  /* 卡片描述 */
+  .timeline-card-desc {
+    font-size: 18px;
+    line-height: 1.6;
+    color: black;
+  }
+  
+  /* 响应式调整 - 3个节点时放大 */
+  .timeline-cards:has(.timeline-card:nth-child(3):last-child) .timeline-icon {
+    width: 120px;
+    height: 120px;
+  }
+  
+  .timeline-cards:has(.timeline-card:nth-child(3):last-child) .timeline-card-title {
+    font-size: 24px;
+  }
+  
+  .timeline-cards:has(.timeline-card:nth-child(3):last-child) .timeline-card-desc {
+    font-size: 18px;
+  }
+  
+  /* 6个节点时缩小 */
+  .timeline-cards:has(.timeline-card:nth-child(6)) .timeline-icon {
+    width: 80px;
+    height: 80px;
+  }
+  
+  .timeline-cards:has(.timeline-card:nth-child(6)) .timeline-card-title {
+    font-size: 18px;
+  }
+  
+  .timeline-cards:has(.timeline-card:nth-child(6)) .timeline-card-desc {
+    font-size: 14px;
+  }
+
+  /* ======================================================
+     Bar (条状视图)
+  ====================================================== */
+  
+  .bar-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 20px 0;
+  }
+  
+  /* 条容器 - 浅蓝色背景 */
+  .bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    background: var(--color-gradient-4);
+    padding: 40px;
+  }
+  
+  /* 单个条项 */
+  .bar-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    z-index: 2;
+  }
+  
+  /* 圆形图标容器 - 白色背景 */
+  .bar-icon {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  
+  /* SVG图标 - 深蓝色 */
+  /* .bar-icon svg {
+    width: 70px;
+    height: 70px;
+    stroke: var(--color-chart-primary);
+    fill: var(--color-chart-primary);
+  } */
+
+  .bar-icon img
+   {
+    width: 60%;
+    height: 60%;
+    object-fit: contain;
+  }
+
+  .bar-icon svg,
+  .bar-icon i
+  {
+   width: 60%;
+   height: 60%;
+   object-fit: contain;
+   color: var(--color-chart-primary);
+ }
+  
+  /* 条标签 - 白色文字 */
+  .bar-title {
+    font-size: 24px;
+    font-weight: bold;
+    color: white;
+    letter-spacing: 1px;
+  }
+    
+  /* 条描述容器 */
+  .bar-descriptions {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px 40px;
+    padding: 0 40px;
+  }
+  
+  /* 单个条描述 */
+  .bar-desc {
+    font-size: 18px;
+    line-height: 1.8;
+    color: black;
+    text-align: center;
+  }
+  
+
+  /* ======================================================
+     Two Column with Connector (两栏连接线布局)
+  ====================================================== */
+  
+  .two-column-container {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 240px;
+    padding: 0px 60px;
+    position: relative;
+  }
+  
+  /* 单列项 */
+  .column-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 30px;
+    text-align: center;
+  }
+  
+  /* 图标容器 */
+  .column-icon {
+    width: 120px;
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  
+  .column-icon svg {
+    width: 100%;
+    height: 100%;
+    stroke: var(--color-chart-primary);
+  }
+
+  .column-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    /* filter: brightness(0) invert(1); */
+  }
+  
+  /* 列标题 */
+  .column-title {
+    font-size: 22px;
+    font-weight: bold;
+    color: var(--color-text-primary);
+    text-align: center;
+  }
+  
+  /* 文字内容 */
+  .column-text {
+    font-size: 18px;
+    line-height: 1.8;
+    color: black;
+    text-align: justify;
+  }
+  
+  /* 连接线 - 斜线 */
+  .connector-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+    /* 使用 SVG 作为背景，确保打印时粗细和颜色一致 */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cline x1='35%25' y1='100%25' x2='70%25' y2='0%25' stroke='%232F6FB0' stroke-width='2'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    background-position: center;
+    /* 确保打印时颜色正确 */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ======================================================
+     Print
+  ====================================================== */
+  
+  @media print {
+    .slide {
+      page-break-after: always;
+    }
+  }
+  
+  @page {
+    size: 1280px 720px;
+    margin: 0;
+  }
+
+  /* ======================================================
+     Loading Animation (加载动画)
+     用于图表/图片/图标在处理过程中的占位显示
+  ====================================================== */
+
+  /* 加载动画关键帧 */
+  @keyframes ppt-loading-spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  @keyframes ppt-loading-pulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+
+  /* 图表容器加载状态 - 当图表容器有文本内容且未被ECharts初始化时 */
+  .feature-item[id$="-chart"]:not(:has(canvas)):not(:has(svg)):not(:empty) {
+    position: relative;
+    color: transparent !important; /* 隐藏描述文字 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .feature-item[id$="-chart"]:not(:has(canvas)):not(:has(svg)):not(:empty)::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
+    border: 4px solid var(--color-bg-medium);
+    border-top-color: var(--color-chart-primary);
+    border-radius: 50%;
+    animation: ppt-loading-spin 1s linear infinite;
+  }
+
+  /* 图片占位符加载状态 - 当img src为空时 */
+  /* 方案1：使用 :has() 选择器（现代浏览器支持） */
+  .feature-img:has(img[src=""]),
+  .feature-img:has(img:not([src])) {
+    position: relative;
+    background: var(--color-bg-medium);
+    border-radius: 8px;
+  }
+
+  .feature-img:has(img[src=""])::after,
+  .feature-img:has(img:not([src]))::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
+    border: 3px solid var(--color-bg-white);
+    border-top-color: var(--color-chart-primary);
+    border-radius: 50%;
+    animation: ppt-loading-spin 1s linear infinite;
+    z-index: 1;
+  }
+
+  /* 方案2：备用方案 - 直接给空src的img添加样式 */
+  /* img不支持伪元素，但可以设置背景作为占位 */
+  .feature-img img[src=""],
+  .feature-img img:not([src]) {
+    background: var(--color-bg-medium);
+    border-radius: 8px;
+    /* 不完全隐藏，保留元素尺寸以便显示父元素的加载动画 */
+    opacity: 0.01;
+  }
+
+  /* 图标占位符加载状态 */
+  /* 使用 .icon-placeholder class 标识未处理的图标 */
+  /* 因为 lucide.createIcons() 会修改空的 data-lucide 属性 */
+  .icon-placeholder {
+    display: inline-block;
+    position: relative;
+    width: 50px;
+    height: 50px;
+  }
+
+  .icon-placeholder::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    border: 3px solid var(--color-bg-medium);
+    border-top-color: var(--color-chart-primary);
+    border-radius: 50%;
+    animation: ppt-loading-spin 1s linear infinite;
+  }
+  

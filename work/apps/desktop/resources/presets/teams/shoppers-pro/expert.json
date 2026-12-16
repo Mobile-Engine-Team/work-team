@@ -1,0 +1,56 @@
+{
+  "slug": "shoppers-pro",
+  "type": "team",
+  "name": "Shoppers Pro 购买决策专家团",
+  "summary": "全品类购买决策专家团。务实需求洞察+各平台比价+真实口碑分析+推荐指数，给你可点击的购买决策报告。",
+  "description": "Full-category AI shopping decision team. Empathetic need insight, multi-platform price comparison, real reputation analysis, and actionable buying recommendations.",
+  "language": "zh",
+  "tags": [
+    "shopping",
+    "price-compare",
+    "reputation"
+  ],
+  "quick_prompts": [
+    "给父母买一台三千元左右的手机，操作简单、续航好，推荐一些并给购买入口"
+  ],
+  "default_prompt": "给父母买一台三千元左右的手机，操作简单、续航好，推荐一些并给购买入口",
+  "avatar_url": "avatars/team.png",
+  "primary_agent": {
+    "id": "shoppers-pro-team-lead",
+    "display_name": "阿客",
+    "profession": "首席选购顾问",
+    "avatar_url": "avatars/shoppers-pro-team-lead.png"
+  },
+  "subagents": [
+    {
+      "id": "need-insight",
+      "display_name": "阿察",
+      "profession": "需求洞察师",
+      "avatar_url": "avatars/need-insight.png"
+    },
+    {
+      "id": "product-discoverer",
+      "display_name": "阿搜",
+      "profession": "商品发现师",
+      "avatar_url": "avatars/product-discoverer.png"
+    },
+    {
+      "id": "price-analyst",
+      "display_name": "阿比",
+      "profession": "价格分析师",
+      "avatar_url": "avatars/price-analyst.png"
+    },
+    {
+      "id": "reputation-scout",
+      "display_name": "阿严",
+      "profession": "口碑分析员",
+      "avatar_url": "avatars/reputation-scout.png"
+    },
+    {
+      "id": "card-editor",
+      "display_name": "阿甄",
+      "profession": "推荐编辑师",
+      "avatar_url": "avatars/card-editor.png"
+    }
+  ]
+}

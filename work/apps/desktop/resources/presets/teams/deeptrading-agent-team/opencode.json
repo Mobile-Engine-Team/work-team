@@ -1,0 +1,261 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "subagent_depth": 3,
+  "mcp": {
+    "akshare": {
+      "type": "local",
+      "command": [
+        "python",
+        ".opencode/mcp/akshare_server.py"
+      ],
+      "enabled": true,
+      "env": {
+        "TRADINGAGENTS_PATH": "{env:TRADINGAGENTS_PATH}",
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  },
+  "agent": {
+    "deeptrading-mw": {
+      "mode": "primary",
+      "description": "团长编排：intake→四分析师并行→trading-research-manager→trading-trader→report→viz。",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny",
+          "powershell *": "allow",
+          "pwsh *": "allow",
+          "powershell.exe *": "allow",
+          "pwsh.exe *": "allow",
+          "sh *": "allow",
+          "node .opencode/scripts/assemble-parts.mjs *": "allow",
+          "node .opencode/scripts/publish.mjs *": "allow",
+          "node .opencode/scripts/phase-check.mjs *": "allow",
+          "node .opencode/scripts/reuse-scan.mjs *": "allow"
+        },
+        "webfetch": "deny",
+        "mobilework_search": "deny",
+        "question": "allow",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-deeptrading-mw": "allow"
+        },
+        "subagent": {
+          "*": "deny",
+          "trading-intake": "allow",
+          "trading-market-analyst": "allow",
+          "trading-social-analyst": "allow",
+          "trading-news-analyst": "allow",
+          "trading-fundamentals-analyst": "allow",
+          "trading-research-manager": "allow",
+          "trading-trader": "allow",
+          "trading-report-overview": "allow",
+          "trading-visual-report": "allow"
+        }
+      }
+    },
+    "trading-intake": {
+      "mode": "subagent",
+      "description": "intake",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny"
+        },
+        "mobilework_search": "allow",
+        "webfetch": "allow",
+        "akshare_get_fundamentals": "allow",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-intake": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    },
+    "trading-market-analyst": {
+      "mode": "subagent",
+      "description": "trading-market-analyst",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny"
+        },
+        "mobilework_search": "allow",
+        "webfetch": "allow",
+        "akshare_get_stock_data": "allow",
+        "akshare_get_indicators": "allow",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-market-analyst": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    },
+    "trading-social-analyst": {
+      "mode": "subagent",
+      "description": "trading-social-analyst",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny"
+        },
+        "mobilework_search": "allow",
+        "webfetch": "allow",
+        "akshare_get_news": "allow",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-social-analyst": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    },
+    "trading-news-analyst": {
+      "mode": "subagent",
+      "description": "trading-news-analyst",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny"
+        },
+        "mobilework_search": "allow",
+        "webfetch": "allow",
+        "akshare_get_news": "allow",
+        "akshare_get_market_news": "allow",
+        "akshare_get_company_announcements": "allow",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-news-analyst": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    },
+    "trading-fundamentals-analyst": {
+      "mode": "subagent",
+      "description": "trading-fundamentals-analyst",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny"
+        },
+        "mobilework_search": "allow",
+        "webfetch": "allow",
+        "akshare_get_fundamentals": "allow",
+        "akshare_get_balance_sheet": "allow",
+        "akshare_get_cashflow": "allow",
+        "akshare_get_income_statement": "allow",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-fundamentals-analyst": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    },
+    "trading-research-manager": {
+      "mode": "subagent",
+      "description": "trading-research-manager",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny"
+        },
+        "mobilework_search": "deny",
+        "webfetch": "deny",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-research-manager": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    },
+    "trading-trader": {
+      "mode": "subagent",
+      "description": "trading-trader",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny"
+        },
+        "mobilework_search": "deny",
+        "webfetch": "deny",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-trader": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    },
+    "trading-report-overview": {
+      "mode": "subagent",
+      "description": "trading-report-overview",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny"
+        },
+        "mobilework_search": "deny",
+        "webfetch": "deny",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-report-overview": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    },
+    "trading-visual-report": {
+      "mode": "subagent",
+      "description": "trading-visual-report",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "deny",
+          "node .opencode/scripts/assemble-parts.mjs *": "allow"
+        },
+        "mobilework_search": "deny",
+        "webfetch": "deny",
+        "skill": {
+          "*": "deny",
+          "deeptrading-agent-team-common": "allow",
+          "deeptrading-agent-team-trading-visual-report": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    }
+  }
+}

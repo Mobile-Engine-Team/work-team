@@ -1,0 +1,7 @@
+[run]
+branch = true
+parallel = true
+patch = subprocess
+relative_files = true
+source =
+    $MOBILEWORK_COVERAGE_SOURCE

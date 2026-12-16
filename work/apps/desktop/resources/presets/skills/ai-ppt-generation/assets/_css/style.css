@@ -1,0 +1,362 @@
+body {
+    margin: 0;
+    padding: 0;
+    font-family: "微软雅黑", "Microsoft YaHei", sans-serif;
+    background: white;
+    counter-reset: page;
+    }
+    
+    /* 每页全局样式 */
+    .slide {
+    position: relative;
+    /* cmit 内容页：title/subtitle/content/page-number 垂直堆叠；
+       timeline 页不套 content，timeline-evolution 作为 flex 子项占满中间空间 */
+    display: flex;
+    flex-direction: column;
+    overflow: hidden; /* 防 .subtitle 负 margin 露出 slide 外 */
+    width: 1280px;
+    height: 720px;
+    margin: 0 auto 40px auto;
+    background-image: url("slide_background.png");
+    background-size: cover;
+    background-position: center;
+    padding: 40px;
+    box-sizing: border-box;
+    page-break-after: always;
+    }
+    
+    /* 首页和尾页特定样式 */
+    .cover-container {
+        width: 100%;
+        height: 55%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 200px;
+    }
+    
+    /* 首页主标题和尾页结语 */
+    .cover-title {
+        font-size: 36pt;
+        color:rgb(0, 112, 191);
+        font-weight: bold;
+        text-shadow: 1px 1px 3px rgba(0,0,0,0.1);
+        text-align: center;
+        width: 100%;
+        margin-bottom: 80px;
+    }
+    
+    /* 首页副标题，如公司、部门、汇报人等 */
+    .cover-subtitle {
+        font-size: 18pt;
+        color: rgb(58, 61, 58);
+        text-align: center;
+        width: 100%;
+    }
+    
+    /* 首页日期 */
+    .cover-date {
+        font-size: 16pt;
+        color: rgb(58, 61, 58);
+        text-align: center;
+        width: 100%;
+        margin-top: 80px;           
+    }
+    
+    /* 内页标题 */
+    .title {
+    font-size: 28pt;
+    font-weight: bold;
+    color: rgb(0, 112, 191);
+    text-align: left;
+    }
+    
+    /* 内页内容简介 */
+    .subtitle {
+    display: block;
+    width: calc(100% + 80px);
+    margin-left: -40px;
+    margin-top: 25px;
+    margin-bottom: 10px;
+    padding: 10px 40px;
+    background-color: rgb(245, 249, 252);
+    color: rgb(0, 112, 191);
+    font-size: 16pt;
+    font-weight: bold;
+    text-align: left;
+    box-sizing: border-box;
+    }
+    
+    /* 内页内容区域 */
+    .content {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: space-between;
+    /* .slide 改 flex column 后，content 需占满中间空间、把 page-number 推到底部 */
+    flex: 1;
+    min-height: 0;
+    }
+    
+    /* 内页目录样式 */
+    .toc {
+        flex: 1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100%;
+      }
+      
+      .toc-list {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 65%;
+        width: 100%;
+        align-items: center;
+      }
+      
+      .toc-list li {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        width: 50%;
+      }
+      
+      .toc-list .num {
+        color: white;
+        font-size: 28px;
+        font-weight: bold;
+        text-align: center;
+        background-color: rgb(128, 128, 128);
+        width: 100px;
+        padding: 10px 0;
+        border-radius: 4px;
+        margin-right: 20px; 
+      }
+      
+      .toc-list .text {
+        color: white;
+        font-size: 28px;
+        font-weight: bold;
+        text-align: center;
+        background-color: rgb(128, 128, 128);
+        width: 500px;
+        padding: 10px 0;
+        border-radius: 4px;
+      }
+      
+      .toc-list li.current .num,
+      .toc-list li.current .text {
+        background-color: rgb(0, 112, 192);
+      }
+    
+    
+    /* 内页文本栏样式 */
+    .column {
+    background-color: rgba(255, 255, 255, 0.9);
+    border: 1px solid #ccc;
+    padding: 20px;
+    box-sizing: border-box;
+    position: relative;
+    margin-top: 30px;
+    }
+    
+    /* 文本栏标题 */
+    .column-title {
+    background-color: #0070c0;
+    color: white;
+    font-size: 14pt;
+    font-weight: bold;
+    padding: 5px 15px;
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 70%;
+    text-align: center;
+    box-sizing: border-box;
+    z-index: 10; /* 确保标题在最上层 */
+    }
+    
+    /* 横向双栏布局 */
+    .hstack-double {
+        flex-wrap: nowrap;
+    }
+
+    .hstack-double .column {
+        flex: 1 1 calc(48% - 10px);
+        max-width: calc(48% - 10px);
+        height: 440px;
+    }
+
+    .hstack-double .image-container {
+        flex: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 440px;
+        max-width: calc(48% - 10px);
+        padding-top: 15px;
+      }
+      
+    .hstack-double .vstack {
+        flex: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        height: 440px;
+        min-width: calc(48% - 10px); 
+    }
+    
+    /* 横向三栏布局 */
+    .hstack-triple > .column,
+    .hstack-triple > .vstack {
+    flex: 1 1 calc(31% - 7px);
+    max-width: calc(31% - 7px);
+    height: 440px;
+    }
+    
+    /* 横向四栏布局 */
+    .hstack-quad > .column,
+    .hstack-quad > .vstack {
+    flex: 1 1 calc(23% - 5px);
+    max-width: calc(23% - 5px);
+    }
+    
+    /* 纵向布局 */
+    .vstack > .column,
+    .vstack > .highlight-box {
+        flex: 1;
+        max-width: 100%;
+        display: flex;
+        flex-direction: column;
+        height: 210px;
+    }
+    
+    /* 表格样式 */
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 20px 0;
+    }
+    th {
+        font-size: 14pt;
+        background-color: #0070c0;
+        color: white;
+        padding: 12px;
+        text-align: center;
+    }
+    td {
+        font-size: 12pt;
+        padding: 12px;
+        border-bottom: 1px solid #ddd;
+    }
+    tr:nth-child(even) {
+        background-color: rgb(245, 249, 252);
+    }
+    
+    /* 文本栏内容小标题 */
+    .item-title {
+    font-size: 12pt;
+    font-weight: bold;
+    margin-top: 10px;
+    }
+    
+    /* 文本栏内容正文 */
+    .text-gray {
+    color: rgb(58, 61, 58);
+    font-size: 12pt;
+    line-height: 1.5;
+    margin-top: 10px;
+    }
+    
+    /* 关键数据、结论等使用强调样式 */
+    .red {
+    color: rgb(192, 0, 0) !important;
+    font-weight: bold;
+    }
+    
+    .highlight-box {
+        font-size: 12pt;
+        color: rgb(58, 61, 58);
+        background: rgb(245, 249, 252);
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px dashed #0070c0;
+        margin: 10px 0 0 0;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    
+    .image {
+        max-width: 100%; 
+        max-height: 100%; 
+        object-fit: contain;
+        display: block; 
+        margin: 10px auto; 
+    }
+    
+    /* 页码 */
+    .page-number { 
+    position: absolute;
+    bottom: 20px;
+    right: 30px;
+    font-size: 10pt;
+    color: rgb(140, 193, 33);
+    }
+    
+    @media print {
+        .slide {
+        page-break-after: always;
+        }
+    }
+    
+    @page {
+        size: 1280px 720px;
+        margin: 0;
+    }
+/* 时序演进页（2026-07-11，简化版 timeline：水平时间线 + 圆点 + 年份 + 描述）*/
+.timeline { display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; position: relative; margin: 60px 40px 20px; height: 55%; }
+.timeline::before { content: ''; position: absolute; top: 20px; left: 8%; right: 8%; height: 4px; background: #0070C0; z-index: 0; }
+.timeline-node { flex: 1; display: flex; flex-direction: column; align-items: center; position: relative; z-index: 1; padding: 0 15px; }
+.timeline-dot { width: 42px; height: 42px; border-radius: 50%; background: #0070C0; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; margin-bottom: 15px; border: 3px solid white; box-shadow: 0 0 0 2px #0070C0; }
+.timeline-year { font-size: 20px; font-weight: bold; color: #0070C0; margin-bottom: 8px; }
+.timeline-desc { font-size: 14px; color: #333; text-align: center; line-height: 1.5; }
+
+/* cmit 图标样式（v5 验证，2026-07-11 恢复——svg.lucide 垂直居中 + column-title flex/nowrap）*/
+.column-title { display: flex; align-items: center; justify-content: center; gap: 12px; white-space: nowrap; line-height: 1; }
+svg.lucide { width: 1em; height: 1em; vertical-align: middle; color: inherit; }
+.column-title svg.lucide { width: 1em; height: 1em; }
+.column-title { width: 85%; }
+
+/* 时序演进页-beta完整版（2026-07-11，适配 cmit #0070C0）*/
+.timeline-evolution { width: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 30px; padding: 20px 60px; box-sizing: border-box; }
+.timeline-arrow-bar { display: flex; align-items: center; gap: 0; height: 80px; }
+.timeline-arrow-item { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: bold; color: white; clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 50%, calc(100% - 30px) 100%, 0 100%, 30px 50%); }
+.timeline-arrow-item:first-child { clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 50%, calc(100% - 30px) 100%, 0 100%); }
+.timeline-arrow-item:only-child { clip-path: none; }
+.timeline-arrow-item:nth-child(1) { background: #0070C0; }
+.timeline-arrow-item:nth-child(2) { background: #2E8BC0; }
+.timeline-arrow-item:nth-child(3) { background: #5B9BD5; }
+.timeline-arrow-item:nth-child(4) { background: #7BB3E0; }
+.timeline-arrow-item:nth-child(5) { background: #9EC0E5; }
+.timeline-cards { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 40px; align-items: start; }
+.timeline-card { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.timeline-icon { width: 100px; height: 100px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: white; flex-shrink: 0; overflow: hidden; border: 3px solid #0070C0; }
+.timeline-card:nth-child(1) .timeline-icon { border-color: #0070C0; } .timeline-card:nth-child(1) .timeline-icon svg { color: #0070C0; }
+.timeline-card:nth-child(2) .timeline-icon { border-color: #2E8BC0; } .timeline-card:nth-child(2) .timeline-icon svg { color: #2E8BC0; }
+.timeline-card:nth-child(3) .timeline-icon { border-color: #5B9BD5; } .timeline-card:nth-child(3) .timeline-icon svg { color: #5B9BD5; }
+.timeline-card:nth-child(4) .timeline-icon { border-color: #7BB3E0; } .timeline-card:nth-child(4) .timeline-icon svg { color: #7BB3E0; }
+.timeline-card:nth-child(5) .timeline-icon { border-color: #9EC0E5; } .timeline-card:nth-child(5) .timeline-icon svg { color: #9EC0E5; }
+.timeline-icon svg { width: 60%; height: 60%; }
+.timeline-card-title { font-size: 22px; font-weight: bold; color: #0070C0; line-height: 1.3; }
+.timeline-card-desc { font-size: 16px; line-height: 1.6; color: #333; }
+
+/* variant-card/bar（简化版，避免负 margin/calc 致 html2pptx 渲染异常，2026-07-11）*/
+.variant-card .column { background: #f5f9fc; border: 1px solid #dce6f0; border-radius: 10px; padding: 16px; }
+.variant-card .column-title { position: static; top: auto; left: auto; transform: none; width: 100%; margin: 0 0 14px 0; border-radius: 10px 10px 0 0; }
+.variant-bar .column { border-left: 6px solid #0070c0; background: #fafbfd; padding: 16px 16px 16px 20px; }
+.variant-bar .column-title { position: static; top: auto; left: auto; transform: none; width: 100%; background: none; color: #0070c0; text-align: left; padding: 0 0 8px 0; border-bottom: 2px solid #0070c0; border-radius: 0; margin: 0 0 10px 0; }

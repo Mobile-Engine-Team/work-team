@@ -1,0 +1,58 @@
+{
+  "id": "biz",
+  "name": "云感亮蓝",
+  "css": "cmint_style.css",
+  "canvas": {
+    "width": 1280,
+    "height": 720
+  },
+  "font_family": "Microsoft YaHei, 微软雅黑, sans-serif",
+  "colors": {
+    "bg": "#FFFFFF",
+    "deep": "#0A3D9E",
+    "primary": "#1B6CFF",
+    "accent": "#4A90FF",
+    "light": "#9EC5FF",
+    "secondary_accent": "#22CFFF",
+    "text": "#181818",
+    "text_secondary": "#828282",
+    "text_muted": "#999999",
+    "panel": "#EEF4FF",
+    "panel_medium": "#D6E6FF",
+    "border": "#C5D8F5",
+    "red": "#C00000",
+    "white": "#FFFFFF",
+    "toc_active": "#0A3D9E"
+  },
+  "type": {
+    "title": 36,
+    "subtitle": 16,
+    "body": 14,
+    "column_title": 16,
+    "page_number": 14,
+    "cover_title": 56,
+    "toc_item": 26
+  },
+  "chrome": {
+    "margin_x": 40,
+    "margin_y": 40,
+    "title_y": 56,
+    "content_y": 132,
+    "content_h": 548,
+    "footer_y": 680
+  },
+  "assets": {
+    "cover": "assets/biz/cover.png",
+    "end": "assets/biz/end.png",
+    "content_bg": null,
+    "toc": "assets/biz/toc.png"
+  },
+  "_asset_notes": "内容页无旧六模板底图；用 colors.panel（封面浅色）作实色底。",
+  "features": {
+    "toc": false,
+    "lit_toc": true,
+    "chapter": false,
+    "toc_per_page": 10
+  },
+  "base": "cmint"
+}

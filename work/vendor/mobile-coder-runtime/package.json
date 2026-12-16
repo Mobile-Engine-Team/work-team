@@ -1,0 +1,24 @@
+{
+  "name": "mobilework-mc-sdk-chat-probe",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.4.0",
+  "scripts": {
+    "serve": "bun serve.ts",
+    "probe": "bun probe.ts",
+    "check:boot": "bun boot-check.ts",
+    "check:chat": "bun check-chat.ts",
+    "check:desktop": "bun check-desktop.ts",
+    "check:types": "node check-types.mjs"
+  },
+  "dependencies": {
+    "@mobile-coder/engine": "file:../mobile-coder/mobile-coder-engine-0.1.2.tgz",
+    "@mobile-coder/plugin": "file:../mobile-coder/mobile-coder-plugin-0.1.2.tgz",
+    "@mobile-coder/sdk": "file:../mobile-coder/mobile-coder-sdk-0.1.2.tgz",
+    "@mobile-coder/skill-creator": "file:../mobile-coder/mobile-coder-skill-creator-0.1.2.tgz",
+    "@mobile-coder/telemetry": "file:../mobile-coder/mobile-coder-telemetry-0.1.2.tgz",
+    "@mobile-coder/util": "file:../mobile-coder/mobile-coder-util-0.1.2.tgz",
+    "jsonc-parser": "3.3.1",
+    "@openwork/mobilework-paths": "file:../../packages/mobilework-paths"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "types": ["bun-types", "node"]
+  },
+  "include": ["src"],
+  // 下列独立入口直接 import packages/* 的 TS 源码（rootDir 之外，tsc 无法
+  // emit），由 build 脚本里的 bun build 单独编译成自包含产物。
+  "exclude": [
+    "src/service/prompt-enhancement-entry.ts",
+    "node_modules",
+    "dist",
+    "src/mobilecoder-plugins/maf-shield.ts",
+    "src/mobilecoder-plugins/mobilework-auth.ts"
+  ]
+}

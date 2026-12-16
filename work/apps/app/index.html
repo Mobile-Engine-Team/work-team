@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>%VITE_MOBILEWORK_PRODUCT_NAME%</title>
+
+    <link rel="icon" type="image/png" href="/mobilework-logo.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script src="/theme-boot.js"></script>
+    <link rel="stylesheet" href="/shell-loading.css" />
+  </head>
+  <!--
+    spellcheck="false": MobileWork 桌面端默认关闭拼写检查。
+    1) 大量技术性内容（产品错误码如 MW101050060、版本号、JSON 段、JWT 串等）会
+       触发 Chromium 内置 spellcheck 的误报红下划线；2) 产品 AI 改写/补全承担
+       英文辅助职责,spellcheck 不再必要;3) 屏幕阅读器不依赖 spellcheck 属性。
+       单元素需要开启时在该元素上单独加 spellCheck={true},祖先关闭不阻断。
+  -->
+  <body class="bg-dls-surface text-dls-text mac:bg-transparent" spellcheck="false">
+    <div id="root">
+      <!-- 在应用脚本加载前提供首屏；React 首次挂载会整体替换。 -->
+      <main id="shell-loading" role="status" aria-busy="true" aria-label="%VITE_MOBILEWORK_PRODUCT_NAME%">
+        <span>%VITE_MOBILEWORK_PRODUCT_NAME%</span>
+        <progress aria-label="%VITE_MOBILEWORK_PRODUCT_NAME%"></progress>
+      </main>
+    </div>
+    <script type="module" src="/src/index.react.tsx"></script>
+  </body>
+</html>

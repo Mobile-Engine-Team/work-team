@@ -1,18 +1,18 @@
 # macOS 本机部署
 
-从组织私有仓库克隆后，在仓库目录执行。需要 Git、Python 3.9+ 和 Homebrew。首次准备通过 GitHub、npm 和 Go 模块代理下载公开依赖。
+从组织私有仓库克隆后，在仓库目录执行。需要 Git、Python 3.9+ 和 Homebrew。首次准备通过 GitHub、npm 和 Go 模块代理下载公开依赖。桌面默认连接 `127.0.0.1:8080`，请先按 [Docker API 部署说明](../deploy/docker/README.md#服务端)启动本机服务。
 
 ```sh
-brew install node@24 go postgresql@18 pgvector
+brew install node@24 bun go postgresql@18 pgvector
 ./scripts/deploy setup
 ./scripts/deploy desktop
 ```
 
-`setup` 校验 PostgreSQL 的 pgvector，安装锁定的 DSH 及工作台依赖，重建本产品使用的 Multica API、迁移工具和执行端。浏览器插件从当前工作区源码编译；不需要另一个源码仓库。详见 [部署依赖来源](../deploy/README.md)。
+`setup` 校验 PostgreSQL 的 pgvector，安装锁定的 DSH、工作台及内嵌 MobileWork 依赖，并从本仓库构建渲染插件、个人办公服务、Multica API、迁移工具和执行端。详见 [部署依赖来源](../deploy/README.md)。
 
 `model` 在终端隐式读取自己的 DeepSeek API Key，写入 `.local/standalone/model.private.json`。内置 Work 对话、A2UI 查询与视图刷新，以及新启用的本机 Pi 执行端使用这份配置。真实调用由试用者在界面主动发起。更换 Key 后先运行 `./scripts/deploy stop`，再打开客户端并重新启用执行端。省略此步时可以体验登录、工作区、任务及收件箱等协作功能。 [DeepSeek 配置说明](https://api-docs.deepseek.com/zh-cn/api_samples/chat_curl/)
 
-`desktop` 构建并打开原生 `.app`；它只指向本机当前 checkout，不是跨机器分发包。`open` 启动本产品的 PostgreSQL、Multica API 和 DSH Host，然后用默认浏览器打开登录页。注册新账号后，在「协作空间 → 运行时」启用本机执行端，再选择 Pi 新建智能体。可用智能体上的「测试模型调用」核对配置，随后把任务分派给它。若安装了 Codex，可在 Codex 智能体的模型设置里登录，授权保存于该执行端资料。
+`desktop` 构建并打开使用当前 checkout 的原生 `.app`。`open` 启动 DSH Host，然后用默认浏览器打开登录页。使用 `WORKBENCH_REMOTE_API=local ./scripts/deploy open` 可在浏览器模式下同时启动本机 PostgreSQL 和 Multica API。注册新账号后，在「协作空间 → 运行时」启用本机执行端，再选择 Pi 新建智能体。可用智能体上的「测试模型调用」核对配置，随后把任务分派给它。若安装了 Codex，可在 Codex 智能体的模型设置里登录，授权保存于该执行端资料。
 
 ## 内置 Work 与 Mobile Coder 执行器
 

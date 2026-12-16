@@ -1,0 +1,486 @@
+{
+  "slug": "deeptrading-agent-team",
+  "version": "2.1.0",
+  "type": "team",
+  "name": "DeepTrading Agent Team 财经分析专家团",
+  "summary": "A 股深度投研专家团：团长编排标的确认、四大分析师（自带研究循环）、研究经理、独立交易员、七章报告、可视化与 PDF。",
+  "description": "行为与产物契约以本包团长阶段 0→8 与 skills 为准（mobilework_search/webfetch + 可选 AkShare，workspace 落盘，HTML 模板渲染 + 无头浏览器 PDF）。研究经理与交易员保持独立。",
+  "language": "zh",
+  "tags": [
+    "a-share-research",
+    "deeptrading-agent-team",
+    "swarm-orchestration"
+  ],
+  "quick_prompts": [
+    "请对中国移动（600941）进行深度投研，重点关注其 AI、数字化与智能办公相关业务布局，并给出今日操作建议与主要风险提示。",
+    "帮我研究一下宁德时代最近怎么样，给出明确操作方向与可视化报告。"
+  ],
+  "default_prompt": "请对中国移动（600941）进行深度投研，重点关注其 AI、数字化与智能办公相关业务布局，并给出今日操作建议与主要风险提示。",
+  "common_skills": [
+    "deeptrading-agent-team-common"
+  ],
+  "skills": [
+    {
+      "name": "deeptrading-agent-team-common",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-deeptrading-mw",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-intake",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-market-analyst",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-social-analyst",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-news-analyst",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-fundamentals-analyst",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-research-manager",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-trader",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-report-overview",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    },
+    {
+      "name": "deeptrading-agent-team-trading-visual-report",
+      "origin": "uploaded",
+      "edit_policy": "preserved"
+    }
+  ],
+  "package_resources": [
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-common/SKILL.md",
+      "kind": "text",
+      "sha256": "1fd7cc39ecc520a06cfc06149456acfe67fe6592fe98f31bfe728e2b38dce664"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-deeptrading-mw/SKILL.md",
+      "kind": "text",
+      "sha256": "7b9581e2b5f7c402f2394e4a04b355a8799e6532c4222f9e32b090226c806d24"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-intake/SKILL.md",
+      "kind": "text",
+      "sha256": "271ffd2738a0b7020d5622e458ff0603b3e8e4da9b2c84019710db7db0dbefe6"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-market-analyst/SKILL.md",
+      "kind": "text",
+      "sha256": "a7b19dd8db53018b379ee2cc298e7bcbbad33707e3dadc93efec7f59a18eed51"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-social-analyst/SKILL.md",
+      "kind": "text",
+      "sha256": "29fc818bbe3f2c225c377546042cd21e9a2eee6bb524c977cccf37963c08cce9"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-news-analyst/SKILL.md",
+      "kind": "text",
+      "sha256": "cd6989acc9e87ddfe055e11ba3f036aec13469b401055854da8797d2db8b0f1c"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-fundamentals-analyst/SKILL.md",
+      "kind": "text",
+      "sha256": "b841e8b1f9aa78dd7526585ac88a1c6dc778e558e0f15c56805b528aed6d5903"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-research-manager/SKILL.md",
+      "kind": "text",
+      "sha256": "89f681a24897db4651164ccf5dbc42aa7a3f431375e154eed73c57b34cd59deb"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-trader/SKILL.md",
+      "kind": "text",
+      "sha256": "ce7986605f3c01c145e63371b7a7b4b8528f89e43ece45da095bb8f02c266278"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-report-overview/SKILL.md",
+      "kind": "text",
+      "sha256": "92d6f154e986cfe0f90906f6f80baec2079b23cc5aed8c6b0a74a3507aef7c5c"
+    },
+    {
+      "path": ".opencode/skills/deeptrading-agent-team-trading-visual-report/SKILL.md",
+      "kind": "text",
+      "sha256": "a0d32de484c79555d81a79847d4f2b1c7e8a4328eef22acae5fa80f18680e16c"
+    }
+  ],
+  "primary_agent": {
+    "id": "deeptrading-mw",
+    "name": "DeepTrading Lead",
+    "display_name": "财经分析专家团主理人",
+    "profession": "A 股深度投研蜂群编排专家",
+    "description": "按本团阶段流程编排：intake→四分析师并行→trading-research-manager→trading-trader→trading-report-overview→trading-visual-report；含 cite 后处理、HTML 渲染与 PDF 导出。",
+    "mode": "primary",
+    "color": "#D7263D",
+    "max_turns": 150,
+    "responsibilities": [
+      "创建 workspace 与 00-input.json。",
+      "调度 trading-intake；歧义时 question HITL；单维度直调路由。",
+      "同消息并行四大分析师；串行 trading-research-manager → trading-trader → trading-report-overview → trading-visual-report。",
+      "完成 cite 后处理、HTML 渲染、PDF 导出、50-stats.json 与交付。"
+    ],
+    "route_triggers": [
+      "用户要求对一只 A 股做深度研究、个股报告、投资决策或可视化研报时触发。"
+    ],
+    "workflow": [
+      "trading-intake → 01-intake.json",
+      "并行四分析师 → 10/11/12/13-*-report.md",
+      "trading-research-manager → 20-research-plan.md",
+      "trading-trader → 21-trader-plan.md",
+      "trading-report-overview → 30-final-report.md；团长 cite 后处理",
+      "trading-visual-report → 35-visual-report.json；团长渲染 40-report.html + 45-report.pdf"
+    ],
+    "quality_gates": [
+      "归一化 ticker 与 company_name 必须贯穿后续 Task prompt。",
+      "四分析师报告须含 <cite> 与 meta.high_quality_urls；失败可重试 1 次。",
+      "研究经理前 3 段须有明确操作建议；交易方案须含仓位/止盈止损。",
+      "30-final-report.md 七章齐全且含免责声明；40-report.html 可打开；PDF 失败不阻塞交付。"
+    ],
+    "handoff_contract": "向用户交付：核心结论与操作方向、workspace 路径、30-final-report.md、40-report.html、各分项报告路径；登记最终交付文件。",
+    "avatar_url": "avatars/deeptrading-mw.png"
+  },
+  "subagents": [
+    {
+      "id": "trading-intake",
+      "name": "信息确认员",
+      "display_name": "信息确认员 · 阿核",
+      "profession": "入口检索与标的归一化专家",
+      "description": "用 mobilework_search/webfetch（或 AkShare 概况）识别 6 位代码与简称，写出 01-intake.json。",
+      "mode": "subagent",
+      "color": "#0EA5E9",
+      "max_turns": 50,
+      "responsibilities": [
+        "从用户输入识别/验证 A 股 ticker 与公司简称。",
+        "检索公司背景，写入 intake_context（事实带 URL）。",
+        "歧义时标记 is_ambiguous 并给出 clarification_question/options。"
+      ],
+      "route_triggers": [
+        "每轮分析开始、需要确认标的或获取背景上下文时触发。"
+      ],
+      "workflow": [
+        "提取线索 → 搜索/AkShare 验证 → 写 01-intake.json → 简短回报。"
+      ],
+      "quality_gates": [
+        "ticker 必须为真实可验证的 6 位 A 股代码；禁止编造。"
+      ],
+      "avatar_url": "avatars/trading-intake.png"
+    },
+    {
+      "id": "trading-market-analyst",
+      "name": "市场分析专家",
+      "display_name": "市场分析专家 · 阿波",
+      "profession": "技术指标与量价结构分析专家",
+      "description": "自带研究循环（生成查询→检索质控→覆盖度自检），产出 10-market-report.md（K线/均线/MACD/RSI/支撑阻力）。",
+      "mode": "subagent",
+      "color": "#2563EB",
+      "max_turns": 80,
+      "responsibilities": [
+        "自己完成检索与质控：AkShare 优先、URL 质量分层、引用自检。",
+        "自查领域必需数据点，仅致命缺口补搜第 2 轮（最多 2 轮）。",
+        "合成市场技术面专题报告与 meta.json。",
+        "给出明确方向性观点，不写买卖指令。"
+      ],
+      "route_triggers": [
+        "团长分派市场技术分析时触发。"
+      ],
+      "workflow": [
+        "生成查询 → 检索质控（AkShare 优先）→ 覆盖度自检 → 可选补搜 → 写 10-market-report.md。"
+      ],
+      "quality_gates": [
+        "标题规范；含指标表与价位表；事实带 <cite>URL</cite>；meta 含 high_quality_urls。"
+      ],
+      "avatar_url": "avatars/trading-market-analyst.png"
+    },
+    {
+      "id": "trading-social-analyst",
+      "name": "舆情分析专家",
+      "display_name": "舆情分析专家 · 阿言",
+      "profession": "社媒叙事与投资者情绪分析专家",
+      "description": "自带研究循环，产出 11-sentiment-report.md。",
+      "mode": "subagent",
+      "color": "#7C3AED",
+      "max_turns": 80,
+      "responsibilities": [
+        "自己完成舆情维度检索与质控（股吧/雪球补抓最多 2 次 webfetch）。",
+        "合成情绪/叙事/风险提示报告与 meta.json。"
+      ],
+      "route_triggers": [
+        "团长分派舆情分析时触发。"
+      ],
+      "workflow": [
+        "查询 → 检索质控 → 覆盖度自检 → 写 11-sentiment-report.md。"
+      ],
+      "quality_gates": [
+        "标题规范；含 <cite>；meta.high_quality_urls ≥ 5。"
+      ],
+      "avatar_url": "avatars/trading-social-analyst.png"
+    },
+    {
+      "id": "trading-news-analyst",
+      "name": "新闻分析专家",
+      "display_name": "新闻分析专家 · 阿讯",
+      "profession": "公告新闻与政策事件分析专家",
+      "description": "自带研究循环，产出 12-news-report.md。",
+      "mode": "subagent",
+      "color": "#059669",
+      "max_turns": 80,
+      "responsibilities": [
+        "自己完成新闻/公告/政策检索与质控（AkShare 三工具优先）。",
+        "合成事件时间线与影响评估报告与 meta.json。"
+      ],
+      "route_triggers": [
+        "团长分派新闻公告分析时触发。"
+      ],
+      "workflow": [
+        "查询 → 检索质控 → 覆盖度自检 → 写 12-news-report.md。"
+      ],
+      "quality_gates": [
+        "标题规范；含 <cite>；meta.high_quality_urls ≥ 6。"
+      ],
+      "avatar_url": "avatars/trading-news-analyst.png"
+    },
+    {
+      "id": "trading-fundamentals-analyst",
+      "name": "基本面分析专家",
+      "display_name": "基本面分析专家 · 阿基",
+      "profession": "财报估值与商业质量分析专家",
+      "description": "自带研究循环，产出 13-fundamentals-report.md。",
+      "mode": "subagent",
+      "color": "#D97706",
+      "max_turns": 80,
+      "responsibilities": [
+        "自己完成财务/估值/业务质量检索与质控（AkShare 三表+概况优先）。",
+        "合成基本面专题报告与 meta.json。"
+      ],
+      "route_triggers": [
+        "团长分派基本面分析时触发。"
+      ],
+      "workflow": [
+        "查询 → 检索质控 → 覆盖度自检 → 写 13-fundamentals-report.md。"
+      ],
+      "quality_gates": [
+        "标题规范；含关键财务数据与 <cite>；meta.high_quality_urls ≥ 5。"
+      ],
+      "avatar_url": "avatars/trading-fundamentals-analyst.png"
+    },
+    {
+      "id": "trading-research-manager",
+      "name": "投资决策经理",
+      "display_name": "投资决策经理 · 阿理",
+      "profession": "多维证据合成与交易执行裁决专家",
+      "description": "综合四份分析师报告写出 20-research-plan.md（研究经理；不含交易员）。",
+      "mode": "subagent",
+      "color": "#DC2626",
+      "max_turns": 60,
+      "responsibilities": [
+        "读 10/11/12/13 报告，写 20-research-plan.md。",
+        "前 3 段给出明确加仓/持有/减仓/观望/回避。"
+      ],
+      "route_triggers": [
+        "四大分析师产物就绪、需要投资与交易决策时触发。"
+      ],
+      "workflow": [
+        "读四份报告 → 写 20-research-plan.md → 回报。"
+      ],
+      "quality_gates": [
+        "标题与明确操作建议符合本角色契约。"
+      ],
+      "avatar_url": "avatars/trading-research-manager.png"
+    },
+    {
+      "id": "trading-trader",
+      "name": "交易执行专家",
+      "display_name": "交易执行专家",
+      "profession": "可执行交易方案与风控专家",
+      "description": "基于研究建议与四份报告写出 21-trader-plan.md（交易员，独立席位）。",
+      "mode": "subagent",
+      "color": "#B91C1C",
+      "max_turns": 50,
+      "responsibilities": [
+        "读 20-research-plan.md 与四分析师报告。",
+        "写 21-trader-plan.md（仓位/价格/风控）。"
+      ],
+      "route_triggers": [
+        "研究经理产物就绪后由团长触发。"
+      ],
+      "workflow": [
+        "读前置报告 → 写交易方案 → 回报。"
+      ],
+      "quality_gates": [
+        "前 3 段明确动作；含仓位与止盈止损；禁止无阈值空话。"
+      ],
+      "avatar_url": "avatars/trading-trader.png"
+    },
+    {
+      "id": "trading-report-overview",
+      "name": "报告撰写专家",
+      "display_name": "报告撰写专家 · 阿汇",
+      "profession": "七章通俗总报告写作专家",
+      "description": "汇总前置报告撰写面向非专业读者的七章总报告 30-final-report.md。",
+      "mode": "subagent",
+      "color": "#0F766E",
+      "max_turns": 60,
+      "responsibilities": [
+        "读 intake + 四分析师 + 研究/交易方案，写七章 30-final-report.md。",
+        "第七章含明确投资建议表述与免责声明；保留 <cite>。"
+      ],
+      "route_triggers": [
+        "研究经理产物就绪、需要总报告时触发。"
+      ],
+      "workflow": [
+        "收齐前置 md → 撰写七章 → 落盘 30-final-report.md。"
+      ],
+      "quality_gates": [
+        "标题规范；七章齐全；含免责声明；默认汉字数目标 ≥ 8000（可由团长指定 target_hanzi）。"
+      ],
+      "avatar_url": "avatars/trading-report-overview.png"
+    },
+    {
+      "id": "trading-visual-report",
+      "name": "可视化专家",
+      "display_name": "可视化专家 · 阿绘",
+      "profession": "结构化可视化与图表编排专家",
+      "description": "基于总报告产出 35-visual-report.json（图表/数据卡/表格 block），供团长渲染 HTML 与 PDF。",
+      "mode": "subagent",
+      "color": "#9333EA",
+      "max_turns": 50,
+      "responsibilities": [
+        "读 30-final-report.md 与 meta，输出可视化 JSON 骨架（占位符 __CHx_y__）。",
+        "保证含足够 chart/stat_grid/table block；不编造无法支撑的数据。"
+      ],
+      "route_triggers": [
+        "总报告就绪后由团长触发。"
+      ],
+      "workflow": [
+        "读总报告 → 设计七章可视化结构 → 写 35-visual-report.json。"
+      ],
+      "quality_gates": [
+        "合法 JSON；尽量 ≥4 个 chart、≥3 个 stat_grid；失败时禁止降级单 section，修正重写或由团长重派整体重生成。"
+      ],
+      "avatar_url": "avatars/trading-visual-report.png"
+    }
+  ],
+  "workflows": [
+    {
+      "name": "DeepTrading 蜂群投研",
+      "trigger": "用户要求对一只 A 股做深度投研时触发。",
+      "phases": [
+        {
+          "name": "入口确认",
+          "agent": "trading-intake",
+          "input": "用户标的/日期",
+          "expected_output": "01-intake.json",
+          "acceptance": [
+            "产出可用 ticker；歧义 HITL"
+          ]
+        },
+        {
+          "name": "四大分析师并行",
+          "agents": [
+            "trading-market-analyst",
+            "trading-social-analyst",
+            "trading-news-analyst",
+            "trading-fundamentals-analyst"
+          ],
+          "input": "ticker、trade_date、intake_brief、workspace_dir",
+          "expected_output": "10/11/12/13-*-report.md + meta",
+          "acceptance": [
+            "非空且含 <cite>"
+          ]
+        },
+        {
+          "name": "研究经理",
+          "agent": "trading-research-manager",
+          "input": "四份分析报告",
+          "expected_output": "20-research-plan.md",
+          "acceptance": [
+            "明确操作建议"
+          ]
+        },
+        {
+          "name": "交易员",
+          "agent": "trading-trader",
+          "input": "研究建议 + 四份报告",
+          "expected_output": "21-trader-plan.md",
+          "acceptance": [
+            "明确动作 + 仓位风控"
+          ]
+        },
+        {
+          "name": "七章总报告",
+          "agent": "trading-report-overview",
+          "input": "前置报告",
+          "expected_output": "30-final-report.md",
+          "acceptance": [
+            "七章 + 免责声明"
+          ]
+        },
+        {
+          "name": "可视化",
+          "agent": "trading-visual-report",
+          "input": "30-final-report.md",
+          "expected_output": "35-visual-report.json → 40-report.html → 45-report.pdf",
+          "acceptance": [
+            "HTML 可打开；PDF 失败不阻塞交付"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "单维度直调",
+      "trigger": "用户明确只看单一维度（只看技术面/基本面/新闻/舆情）且未要求投资决策或完整报告时触发。",
+      "phases": [
+        {
+          "name": "入口确认",
+          "agent": "trading-intake",
+          "input": "用户标的/日期",
+          "expected_output": "01-intake.json",
+          "acceptance": [
+            "产出可用 ticker；歧义 HITL"
+          ]
+        },
+        {
+          "name": "单分析师直调",
+          "agents": [
+            "trading-market-analyst | trading-social-analyst | trading-news-analyst | trading-fundamentals-analyst（按用户指定维度选一）"
+          ],
+          "input": "ticker、trade_date、intake_brief、workspace_dir",
+          "expected_output": "对应维度的 10/11/12/13-*-report.md + meta",
+          "acceptance": [
+            "报告即最终产物，原样返回 + 精简交付清单；用户追问操作建议时从 trading-research-manager 续跑完整链"
+          ]
+        }
+      ]
+    }
+  ],
+  "avatar_url": "avatars/deeptrading-agent-team.png"
+}

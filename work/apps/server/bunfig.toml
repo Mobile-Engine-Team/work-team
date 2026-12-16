@@ -1,0 +1,5 @@
+# 测试预加载：把 cwd 切到一次性临时目录，避免服务端运行期状态（连接器 run log 等）
+# 写进包目录/仓库。见 src/test-preload.ts 的说明。
+# 注意：`[test]` 段只作用于 `bun test`，`bun run` / `bun src/...` 不受影响。
+[test]
+preload = ["./src/test-preload.ts"]

@@ -1,0 +1,7 @@
+interface:
+  display_name: "GitHub Skill"
+  short_description: "Interact with GitHub using the `gh` CLI"
+  default_prompt: "使用 $github 按照“GitHub Skill”的说明完成当前任务。"
+  icon_small: "./assets/icon-small.svg"
+  icon_large: "./assets/icon-large.svg"
+  brand_color: "#168EFB"

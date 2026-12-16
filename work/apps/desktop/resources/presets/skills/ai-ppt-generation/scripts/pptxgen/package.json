@@ -1,0 +1,10 @@
+{
+  "name": "aippt-pptxgen-fast",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OPT-TE-05 fast-deck PptxGenJS builder for ai-ppt-generation",
+  "type": "module",
+  "dependencies": {
+    "pptxgenjs": "^3.12.0"
+  }
+}

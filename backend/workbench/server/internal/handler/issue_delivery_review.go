@@ -16,6 +16,19 @@ import (
 	"github.com/multica-ai/multica/server/pkg/protocol"
 )
 
+const freshAgentOutputSQL = `EXISTS (
+  SELECT 1 FROM attachment a
+  JOIN LATERAL jsonb_array_elements(issue_delivery_files(i.id)) f ON f->>'id'=a.id::text
+  WHERE a.issue_id=i.id AND a.workspace_id=i.workspace_id AND a.comment_id IS NOT NULL
+  AND a.uploader_type='agent' AND a.uploader_id=CASE WHEN i.assignee_type='squad'
+    THEN (SELECT leader_id FROM squad WHERE id=i.assignee_id AND workspace_id=i.workspace_id)
+    ELSE i.assignee_id END
+  AND a.created_at>coalesce((SELECT max(submitted_at) FROM issue_delivery_review WHERE issue_id=i.id),'-infinity')
+) AND NOT EXISTS (
+  SELECT 1 FROM agent_task_queue q WHERE q.issue_id=i.id AND q.trigger_comment_id IS NULL
+  AND q.status NOT IN ('completed','failed','cancelled')
+)`
+
 func (h *Handler) IssueDeliveryReview(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.benchAccess(w, r)
 	if !ok {
@@ -35,7 +48,10 @@ func (h *Handler) IssueDeliveryReview(w http.ResponseWriter, r *http.Request) {
 		var payload json.RawMessage
 		err := h.DB.QueryRow(ctx, `SELECT jsonb_build_object(
 			'required',i.review_required, 'mustReview',issue_requires_review(i),
-			'owner',coalesce(i.owner_member_id=$3,false),
+			 'owner',coalesce(i.owner_member_id=$3,false),
+      'canAcceptAgentOutput',coalesce(i.owner_member_id=$3 AND i.assignee_type IN ('agent','squad')
+        AND i.status='in_progress' AND blueprint_prerequisite_reason(i.id,i.workspace_id,i.project_id)=''
+        AND `+freshAgentOutputSQL+`,false),
 			'canConfigure',coalesce(i.owner_member_id=$3,false) OR EXISTS(SELECT 1 FROM project p
 				WHERE p.id=i.project_id AND p.workspace_id=i.workspace_id AND p.lead_type='member' AND p.lead_id=$3),
 			'canReopen',i.status='done' AND (coalesce(i.owner_member_id=$3,false) OR EXISTS(SELECT 1 FROM project p
@@ -173,8 +189,25 @@ func (h *Handler) IssueDeliveryReview(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, err = tx.Exec(ctx, `UPDATE issue SET review_required=$2,review_configured_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1`, issue.ID, *req.Required, m.UserID)
-	case "submit":
-		if executorType != "member" || (executor.Valid && executor != m.UserID) || (!executor.Valid && owner != m.UserID) {
+	case "submit", "accept_agent_output":
+		accepting := req.Action == "accept_agent_output"
+		if accepting {
+			if owner != m.UserID || (executorType != "agent" && executorType != "squad") {
+				writeError(w, http.StatusForbidden, "只有当前负责人可接收智能体交付")
+				return
+			}
+			var eligible bool
+			if err := tx.QueryRow(ctx, `SELECT `+freshAgentOutputSQL+`
+        AND blueprint_prerequisite_reason(i.id,i.workspace_id,i.project_id)=''
+        FROM issue i WHERE i.id=$1`, issue.ID).Scan(&eligible); err != nil {
+				roomError(w, err)
+				return
+			}
+			if status != "in_progress" || !eligible {
+				writeError(w, http.StatusConflict, "请确认有可接收的最新智能体产出、前置已就绪且运行已结束")
+				return
+			}
+		} else if executorType != "member" || (executor.Valid && executor != m.UserID) || (!executor.Valid && owner != m.UserID) {
 			writeError(w, http.StatusForbidden, "只有当前任务执行者可提交交付")
 			return
 		}
@@ -184,7 +217,7 @@ func (h *Handler) IssueDeliveryReview(w http.ResponseWriter, r *http.Request) {
 		}
 		next = "done"
 		audit = "completed"
-		if required || pendingReview.Valid {
+		if accepting || required || pendingReview.Valid {
 			next = "in_review"
 			audit = ""
 		}

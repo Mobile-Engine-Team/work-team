@@ -1,0 +1,9 @@
+packed_at=2026-10-24T15:57:07
+version=v2.0.5
+target=mobile-work
+skill_name=ai-ppt-generation
+author=黄彩云
+files=321
+bytes_uncompressed=
+install_project=.mobile-coder/skills/ai-ppt-generation/
+install_global=~/.config/mobile-coder/skills/ai-ppt-generation/

@@ -1378,24 +1378,6 @@ html[data-mw-theme="dark"] .v3-side-actions .v3-side-send:disabled {
 .team-timeline .team-reply-target {display:flex;align-items:center;gap:12px;padding:0 16px;}
 .team-timeline .team-reply-target>.team-reply-context {flex:1;}
 
-/* Project task documents keep delivery prerequisites visible above activity. */
-.v3-issue-detail[data-project-document=true] .v3-issue-scroll .project-task-context {display:grid;gap:14px;margin:14px 0 24px;}
-.v3-issue-detail[data-project-document=true] .v3-issue-scroll .project-task-handoff {display:grid;gap:10px;padding:14px 16px;background:var(--mw-home-pane);border:1px solid var(--mw-divider);border-radius:10px;}
-.v3-issue-detail[data-project-document=true] .project-task-handoff h3 {font-size:14px;font-weight:600;color:var(--mw-gray-1);}
-.v3-issue-detail[data-project-document=true] .project-task-handoff ul {gap:8px;}
-.v3-issue-detail[data-project-document=true] .project-task-handoff li {padding:0;}
-.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-composer {min-height:184px;padding:14px 16px 10px;}
-.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-comment-editor {min-height:92px;max-height:130px;padding:18px 20px;}
-.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-editor-placeholder {left:20px;top:18px;}
-.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-composer-footer {min-height:54px;margin-top:8px;padding:10px 18px;}
-.v3-issue-detail[data-project-document=true] .v3-issue-inspector {padding-top:22px;}
-.v3-issue-detail[data-project-document=true] .v3-issue-inspector>button[aria-label="发起会话"] {min-height:71px;}
-.v3-issue-detail[data-project-document=true] .v3-issue-fields>h2 {margin:0 0 7px;}
-.v3-issue-detail[data-project-document=true] .v3-issue-inspector .team-two-fields>label:has(.v3-property-date) {min-height:44px;height:44px;}
-.v3-issue-detail[data-project-document=true] .v3-issue-fields>.v3-inspector-section {margin-top:12px;}
-.v3-issue-detail[data-project-document=true] .v3-issue-fields>.v3-inspector-section+.v3-inspector-section {margin-top:20px;}
-.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-mention-container {display:none;}
-
 .v3-issue-detail .v3-issue-id {min-height:28px;gap:9px}
 .v3-issue-detail .v3-issue-id .team-status {border-radius:999px;background:var(--mw-row-active-bg);color:var(--mw-brand);padding:4px 8px}
 .v3-issue-detail .v3-issue-scroll h1 {margin:6px 0;font-size:20px;line-height:1.35}
@@ -1425,7 +1407,6 @@ html[data-mw-theme="dark"] .v3-side-actions .v3-side-send:disabled {
 .v3-issue-detail .v3-fixed-comment .team-comment-editor {min-height:56px;padding:6px 4px}
 .v3-issue-detail .v3-fixed-comment .team-editor-placeholder {top:6px;left:4px}
 .v3-issue-detail .v3-fixed-comment .team-composer-footer {min-height:38px;margin:0;padding:3px 6px}
-.v3-issue-detail[data-project-document=true] .v3-fixed-comment .team-mention-container {display:flex}
 @media(min-width:761px) {
   .team-root .wb-main > .team-content:has(.v3-issue-detail) {display:flex;flex-direction:column;min-height:0;overflow:hidden}
   .v3-issue-detail {flex:1;min-height:0;height:auto}
@@ -1868,13 +1849,28 @@ html[data-mw-theme="dark"] .v4-config-sidechat :is(.v3-side-turn-user,.v3-side-a
 @media(min-width:1001px){.team-root .mw-blueprint[data-fullscreen][data-sidechat] {padding-right:var(--mw-sidechat-width)}}
 
 /* Task document: review, dependencies, and discussion are separate surfaces. */
-.v3-issue-scroll .v4-task-background {background:light-dark(#f5f3ff,#2d253d);border-color:light-dark(#ddd6fe,#514166)}
-.v3-issue-scroll .v4-task-background summary {color:light-dark(#6d28d9,#d5b5ff)}
-.v3-issue-scroll .project-task-context {margin:12px 0;background:light-dark(#f8fafc,#1f242d);border-color:light-dark(#dbe6f0,#343d4d)}
-.v3-issue-scroll .project-task-context>summary {flex-wrap:wrap}
-.v3-issue-scroll .project-task-handoff[data-kind=upstream] {background:light-dark(#ecfdf5,#18312a);border-color:light-dark(#bbf7d0,#315c4c)}
-.v3-issue-scroll .project-task-handoff[data-kind=materials] {background:light-dark(#eff6ff,#1d2e44);border-color:light-dark(#bfdbfe,#364e68)}
-.v3-issue-scroll .project-task-handoff[data-kind=downstream] {background:light-dark(#fff7ed,#352819);border-color:light-dark(#fed7aa,#684d30)}
+.v3-issue-scroll .v4-task-background,
+.v3-issue-scroll .project-task-context {background:light-dark(#f8fafc,#20252e);border-color:light-dark(#e7ebf0,#343d4d);margin:8px 0;padding:7px 10px;border-radius:10px}
+.v4-task-background > summary {min-height:21px;flex-wrap:wrap;gap:7px}
+.v4-task-background > summary small {margin-left:auto;text-align:right;font-size:11px}
+.v4-task-background > summary::after {margin-left:4px}
+.v4-task-background > p {margin:7px 0 0;padding:6px 9px;font-size:12px;line-height:1.45}
+.v3-issue-detail .v3-issue-scroll .v3-issue-brief {margin:22px 0 8px;font-size:14px;line-height:1.55}
+.v3-issue-brief .team-input-files:empty {display:none}
+.v3-issue-scroll .project-task-context {display:grid;gap:8px}
+.project-task-context>header {display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:13px;min-height:29px}
+.project-task-context>header small {font-size:12px;color:var(--mw-gray-3)}
+.project-task-context>header button {margin-inline-start:auto;padding:4px 9px;color:var(--mw-brand);background:var(--mw-row-active-bg);border:1px solid var(--mw-row-active-border);border-radius:999px;font-size:12px}
+.project-task-context>header button:hover {border-color:var(--mw-brand)}
+.v3-issue-scroll .project-task-handoff {gap:4px;padding:2px 0 4px;border:0;background:none}
+.v3-issue-scroll .project-task-handoff h3 {font-size:12px;font-weight:600;color:var(--mw-gray-2)}
+.v3-issue-scroll .project-task-handoff ul {gap:5px}
+.v3-issue-scroll .project-task-handoff li {display:flex;align-items:center;justify-content:space-between;gap:4px 8px;padding:5px 9px;border:1px solid var(--mw-divider);border-radius:7px;background:var(--mw-surface,#fff)}
+.v3-issue-scroll .project-task-handoff li>div {display:grid;min-width:0}
+.v3-issue-scroll .project-task-handoff li[data-ready=true] {background:light-dark(#f2fcf7,#20342d);border-color:light-dark(#d6efe2,#325043)}
+.v3-issue-scroll .project-task-handoff[data-kind=downstream] li {background:light-dark(#fffaf2,#332a1e);border-color:light-dark(#f8ebd5,#55462e)}
+.v3-issue-scroll .v4-lineage-tag {white-space:nowrap;padding:0 7px;border-radius:5px;color:light-dark(#20824d,#99d8ae);background:light-dark(#e8f7ee,#254034)}
+.v4-lineage-file {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .v3-issue-scroll .v4-task-outputs {padding:0;overflow:hidden}
 .v4-task-outputs>header {display:flex;align-items:center;gap:7px;padding:12px 15px;font-size:13px;font-weight:650;border-bottom:1px solid var(--mw-divider)}
 .v4-task-outputs>header>small {background:var(--mw-row-active-bg);color:var(--mw-brand);border-radius:6px;padding:1px 6px}
@@ -1903,3 +1899,55 @@ html[data-mw-theme="dark"] .v4-config-sidechat :is(.v3-side-turn-user,.v3-side-a
 .v4-discussion-thread .v3-comment-affordances {margin-top:6px}
 .v4-discussion-thread .v3-comment-more {inset-inline-end:12px;top:11px}
 .v4-discussion-thread .team-prose {font-size:13px}
+
+/* Task detail: the same document and inspector layout from either entry point. */
+.v3-issue-detail .v3-issue-id {height:auto;min-height:29px;flex-wrap:wrap}
+.v3-issue-id :is(.v4-task-prerequisite,.v4-task-executing) {display:inline-flex;align-items:center;padding:3px 8px;border:1px solid light-dark(#f4d792,#685329);border-radius:999px;font-size:11px;font-weight:600;background:light-dark(#fff8e9,#372e19);color:light-dark(#8f610c,#f0d192)}
+.v3-issue-id .v4-task-prerequisite[data-ready=true] {background:light-dark(#e7f3ff,#253c54);border-color:light-dark(#9fd0ff,#486a90);color:light-dark(#1761b2,#a0cbff)}
+.v3-issue-id .v4-task-executing {background:light-dark(#f4edff,#35274d);border-color:light-dark(#dbbdff,#624585);color:light-dark(#7732c6,#ddbdff)}
+.v3-issue-scroll>.v4-issue-review:empty {display:none}
+.v3-issue-scroll>.v4-issue-review:not([data-pending=true]):has(>.v4-task-execution-card) {border:0;background:none;padding:0}
+.v4-task-execution-card {margin:8px 0 12px;padding:12px 14px 10px;border:1px solid light-dark(#cde6ff,#3f586f);border-radius:10px;background:light-dark(#edf7ff,#1d3147);font-size:12px}
+.v4-task-execution-card p {display:flex;align-items:center;gap:7px;margin:0 0 10px;line-height:1.55}
+.v4-task-execution-card p>svg {flex:none}
+.v4-task-stage-actions {display:flex;flex-wrap:wrap;gap:7px}
+.v4-task-stage-actions button {font-size:12px}
+.v4-task-stage-actions button:last-child {background:transparent;border-color:transparent;box-shadow:none}
+.v4-task-stage-actions button:disabled {opacity:.64}
+.v4-task-summary>span[data-automated=true] {background:light-dark(#eef6ff,#233952);border-color:light-dark(#d3e7ff,#3c5876)}
+.v4-task-summary>span[data-automated=true] :is(strong, svg) {color:var(--mw-brand)}
+.v4-task-summary>button>span {max-width:33ch}
+.v3-issue-detail .v4-task-assignment {display:grid;gap:24px;min-height:310px;padding:24px 10px 28px;border:1px solid light-dark(#d2e7ff,#3a516e);border-radius:9px;background:light-dark(#f3f8fd,#222e3f)}
+.v3-issue-detail .v4-task-assignment .team-field {grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;padding:0;margin:0}
+.v3-issue-detail .v4-task-assignment :is(.team-field,.v3-issue-executor)>span {display:flex;align-items:center;gap:6px;color:var(--mw-gray-2);font-size:12px}
+.v3-issue-detail .v4-task-assignment .v3-issue-executor {align-content:start;padding:0;gap:6px}
+.v4-task-review-setting {align-self:end;font-size:12px}
+.v4-task-review-setting label {display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid light-dark(#d2e7ff,#3a516e);border-radius:6px;background:light-dark(#eef6ff,#27394e)}
+.v4-task-review-setting input {flex:none;margin:0}
+.v3-issue-inspector>.v3-issue-source {margin:0 0 10px;padding:0 12px 12px}
+.v3-issue-inspector .v3-issue-fields>h2 {margin:0 0 6px}
+.v3-issue-detail .v3-fixed-comment {padding-top:8px;border-top:1px solid var(--mw-divider)}
+.v3-issue-detail .v3-fixed-comment .team-composer {min-height:111px;border-color:light-dark(#dce3ea,#384454);background:var(--mw-surface,#fff);padding:5px 11px}
+.v3-issue-detail .v3-fixed-comment .team-comment-editor {min-height:56px;max-height:115px}
+.v3-fixed-comment .team-mention-container:empty {display:none}
+.v4-comment-task-reference {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:7px 0;padding:6px 9px;background:var(--mw-row-active-bg);border:1px solid var(--mw-row-active-border);border-radius:7px;color:var(--mw-brand);text-align:left}
+.v4-comment-task-reference small:last-child {color:var(--mw-gray-3)}
+.v4-comment-task-reference:hover {border-color:var(--mw-brand)}
+@media(max-width:760px) {
+  .v3-issue-detail .v4-task-assignment {min-height:0;gap:12px;padding-block:12px}
+}
+
+.v3-issue-scroll .v4-task-background > p {margin-bottom:0}
+.v3-issue-scroll .v4-task-stage-actions>button:first-child {background:var(--mw-surface,#fff)}
+.v3-issue-scroll .v4-task-stage-actions>button:first-child:disabled {opacity:1;color:var(--mw-gray-3)}
+.v3-issue-scroll .v4-task-stage-actions>button:last-child {background:none;box-shadow:none}
+.v3-issue-detail .v3-issue-source h3 {font-size:12px;font-weight:400}
+
+.v3-issue-detail .v3-issue-brief {padding-bottom:13px}
+.v3-issue-brief .team-settings-section {margin:0}
+.v3-issue-brief .v3-description-tools {position:absolute;inset:auto 0 -10px auto;opacity:0;transition:opacity .12s}
+.v3-issue-brief:is(:hover,:focus-within) .v3-description-tools {opacity:1}
+.v3-issue-toolbar>.v4-patrol-toggle {padding:5px 9px;border:1px solid var(--mw-divider);border-radius:7px;color:var(--mw-gray-2)}
+@media (hover:none) {
+  .v3-issue-brief .v3-description-tools {position:static;opacity:1}
+}

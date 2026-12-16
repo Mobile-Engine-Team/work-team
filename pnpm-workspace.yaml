@@ -2,6 +2,7 @@ packages:
   - 'packages/*'
   - 'desktop/renderer/vendor/*'
 allowBuilds:
+  '@scarf/scarf': false
   core-js: false
   cpu-features: false
   esbuild: true

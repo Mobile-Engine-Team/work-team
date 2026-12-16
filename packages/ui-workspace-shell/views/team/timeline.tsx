@@ -30,9 +30,11 @@ export function TimelineComposer({
   entries,
   people,
   runs,
-  heading, children, subscription, fileInput, sections, activityContext, linkedActivityCount = 0, sectionId = "activity", onSectionChange, patrol,
+  heading, children, subscription, fileInput, taskReferences, onOpenTask, sections, activityContext, linkedActivityCount = 0, sectionId = "activity", onSectionChange, patrol,
 }: {
   heading?: string;
+  taskReferences?: Issue[];
+  onOpenTask?: (issue: Issue) => void;
   children?: ReactNode;
   subscription?: ReactNode;
   activityContext?: ReactNode;
@@ -290,6 +292,11 @@ export function TimelineComposer({
         const parent = entry.parent_id ? byId.get(entry.parent_id) : undefined;
         const comment = entry.type === "comment" && !entry.deleted_at ? commentRows.data?.find(c => c.id === entry.id) : undefined;
         const replyTo = () => { setReply(entry); editor.current?.focus(); };
+        const referenced = !entry.deleted_at && onOpenTask && taskReferences?.length
+          ? [...new Set((entry.content || "").match(/#\d+\b/g))].flatMap(id => {
+              const task = taskReferences.find(task => `#${task.number}` === id);
+              return task ? [task] : [];
+            }) : [];
         const commentContent = entry.type === "comment" ? (
           <>
             {sourceRun && <CommentExecution run={sourceRun}/>}
@@ -321,6 +328,9 @@ export function TimelineComposer({
                 }
               />
             )}
+            {referenced.map(task => <button type="button" className="v4-comment-task-reference" key={task.id}
+              onClick={() => onOpenTask?.(task)}><small>{task.identifier}</small><strong>{task.title}</strong>
+              <small>{text(`status.${task.status}`)}</small></button>)}
             <div className="team-comment-files">
               {entry.attachments?.map((f) => (
                 archived ? <ArchiveCommentFile key={f.id} file={f} /> : <FileButton key={f.id} file={f} />
@@ -424,7 +434,7 @@ export function TimelineComposer({
         )}
         <div className="team-editor-wrap">
           <MentionEditor
-            placeholder={detail ? "留下评论…" : undefined}
+            placeholder={detail ? taskReferences?.length ? `留下评论…（输入 #${issue.number} 可引用关联任务）` : "留下评论…" : undefined}
             editorRef={editor}
             disabled={send.isPending}
             onChange={(value) => {
@@ -457,10 +467,10 @@ export function TimelineComposer({
           disabled={send.isPending}
         >
           <div className="team-mention-container">
-            <Action aria-label="提及成员、智能体或小队" onClick={() => {setMentionQuery("");setMenu(!menu);}}>
+            {!detail && <Action aria-label="提及成员、智能体或小队" onClick={() => {setMentionQuery("");setMenu(!menu);}}>
               <AtSign size={16} />
-              {!detail && text("mention")}
-            </Action>
+              {text("mention")}
+            </Action>}
             {menu && (
               <div
                 className="team-mention-menu"
@@ -494,11 +504,10 @@ export function TimelineComposer({
               </div>
             )}
           </div>
-          <ComposerEmojiButton
-            compact={detail}
+          {!detail && <ComposerEmojiButton
             disabled={send.isPending}
             onPick={(emoji) => editor.current?.insertText(emoji)}
-          />
+          />}
           {detail && <small className="v3-comment-shortcut">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+"} Enter 发送</small>}
           <Action
             primary

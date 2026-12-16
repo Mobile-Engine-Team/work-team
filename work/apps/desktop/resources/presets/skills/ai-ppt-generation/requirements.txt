@@ -1,0 +1,11 @@
+python-pptx==1.0.2
+Pillow==12.3.0
+XlsxWriter==3.2.9
+beautifulsoup4==4.15.0
+# PDF 解析用客户端 bundled pdfplumber（markitdown[pdf] 依赖，MIT）——不随包分发依赖
+# docx：标准库 OOXML（docx_ooxml.py），正文优先引擎 read_document；禁止 pip install python-docx
+openpyxl==3.1.5
+httpx==0.28.1
+# Dev / CI (optional)
+pytest==9.1.1
+pre-commit==4.6.1

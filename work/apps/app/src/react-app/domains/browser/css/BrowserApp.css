@@ -1,0 +1,1002 @@
+.browser-app {
+  container: browser-chrome / inline-size;
+  --browser-tab-width: 108px;
+  --tab-active-bg: #ffffff;
+  --tab-hover-bg: #e8eaed;
+  --tab-text: #3c4043;
+  --input-bg: #f1f3f4;
+  --input-focus-bg: #ffffff;
+  --input-border-focus: #1a73e8;
+  --icon-color: #5f6368;
+  --icon-hover-bg: rgba(32, 33, 36, 0.08);
+  --browser-status-success: color-mix(in srgb, var(--mw-success) 50%, var(--mw-gray-1));
+  --browser-status-warning: color-mix(in srgb, var(--mw-warning) 60%, var(--mw-gray-1));
+  --browser-status-danger: color-mix(in srgb, var(--mw-danger) 75%, var(--mw-gray-1));
+  --browser-status-info: color-mix(in srgb, var(--mw-brand) 65%, var(--mw-gray-1));
+}
+
+.browser-status-icon[data-tone="success"] { --browser-status-color: var(--browser-status-success); }
+.browser-status-icon[data-tone="warning"] { --browser-status-color: var(--browser-status-warning); }
+.browser-status-icon[data-tone="danger"] { --browser-status-color: var(--browser-status-danger); }
+.browser-status-icon[data-tone="info"] { --browser-status-color: var(--browser-status-info); }
+
+.browser-status-icon[data-tone],
+.browser-status-icon[data-tone]:hover,
+.browser-status-icon[data-tone]:disabled,
+.browser-status-icon[data-tone]:disabled:hover {
+  color: var(--browser-status-color, var(--icon-color));
+}
+
+.browser-loading-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--mw-home-pane, var(--background));
+    color: var(--muted-foreground, var(--icon-color));
+    font-size: 13px;
+    z-index: 2;
+}
+
+.browser-loading-state svg { width: 18px; height: 18px; animation: tab-loading-spin 0.8s linear infinite; }
+
+webview[data-content-painted="true"] + .browser-loading-state:not(.browser-loading-state-starting) {
+    display: none;
+}
+
+.browser-loading-state-starting {
+    box-sizing: border-box;
+    flex-direction: column;
+    padding: 24px;
+    text-align: center;
+}
+
+.browser-startup-spinner {
+    display: block;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    color: var(--mw-brand);
+    background: conic-gradient(from 90deg, transparent, currentColor);
+    mask-image: radial-gradient(farthest-side, transparent calc(100% - 3px), currentColor calc(100% - 2.5px));
+    animation: tab-loading-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .browser-startup-spinner {
+        animation: none;
+    }
+}
+
+.browser-loading-state-starting .browser-loading-title {
+    color: var(--mw-gray-2);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 22px;
+}
+
+.browser-loading-description {
+    color: var(--mw-gray-4);
+    font-size: 12px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+.browser-startup-view .browser-content { position: relative; }
+
+.browser-app {
+  font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  cursor: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.browser-interaction-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+.browser-app .browser-input-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 1900;
+  background: transparent;
+  pointer-events: auto;
+  cursor: not-allowed !important;
+  outline: none;
+}
+
+.browser-control-error {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  right: 16px;
+  z-index: 2002;
+  background: var(--mw-gray-9);
+  color: var(--mw-gray-1);
+  padding: 8px;
+}
+
+/* 标签页区域 */
+.browser-tabs-container {
+  position: relative;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  flex: 0 0 35px;
+  height: 35px;
+  padding: 2.5px 8px;
+  background-color: transparent;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+@container browser-chrome (min-width: 768px) {
+  .browser-tabs-container {
+    --browser-tab-width: 180px;
+  }
+}
+
+.browser-tabs-scroll {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  width: fit-content;
+  min-width: 0;
+  max-width: calc(100% - 26px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 100%;
+  gap: 4px;
+}
+/* 隐藏滚动条 */
+.browser-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.browser-tab {
+  position: static;
+  display: flex;
+  align-items: center;
+  width: var(--browser-tab-width);
+  min-width: 44px;
+  max-width: var(--browser-tab-width);
+  height: 30px;
+  box-sizing: border-box;
+  padding: 5px 4px;
+  gap: 20px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--mw-gray-2);
+  background: transparent;
+  border: 1px solid var(--mw-gray-7);
+  border-radius: 4px;
+  opacity: 1;
+  cursor: pointer;
+  transition: background-color 0.1s;
+  user-select: none;
+  flex: 1 1 var(--browser-tab-width);
+  overflow: hidden;
+}
+
+.browser-tab:not(:last-child)::after {
+  content: none;
+}
+
+.browser-tab:hover:not(.active) {
+  background-color: transparent;
+}
+
+.browser-tab.active {
+  background: var(--mw-gray-8);
+  color: var(--mw-gray-2);
+  font-weight: 400;
+  height: 30px;
+  margin-bottom: 0;
+  box-shadow: none;
+  border: none;
+}
+
+/* 内部内容包装器用于适当的间距 */
+.tab-content {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tab-default-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.tab-favicon {
+  display: flex;
+  align-items: center;
+  color: var(--icon-color);
+  opacity: 0.8;
+}
+.tab-favicon svg {
+  width: 10px;
+  height: 10px;
+}
+
+.tab-loading-icon {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border: 1.5px solid rgba(95, 99, 104, 0.35);
+  border-top-color: var(--browser-status-info);
+  border-radius: 50%;
+  box-sizing: border-box;
+  animation: tab-loading-spin 0.8s linear infinite;
+}
+
+@keyframes tab-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tab-title {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: -1px;
+  min-width: 0;
+}
+
+.tab-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: background-color 0.2s, opacity 0.2s;
+}
+
+.browser-tab.active .tab-close,
+.browser-tab:hover .tab-close {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.tab-close img {
+  width: 6px;
+  height: 6px;
+}
+
+.tab-close:hover {
+  background-color: var(--mw-gray-6);
+  cursor: pointer;
+}
+
+.new-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  height: 30px;
+  box-sizing: border-box;
+  border: none;
+  background-color: transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--mw-gray-2);
+  margin-left: 0;
+  margin-bottom: 0;
+  flex: 0 0 24px;
+  padding: 0;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  position: relative;
+  z-index: 20;
+  transition: all 0.2s ease;
+}
+.new-tab-btn img {
+  width: 10px;
+  height: 10px;
+}
+
+.new-tab-btn:hover {
+  background-color: var(--mw-gray-8);
+  color: var(--mw-gray-2);
+  cursor: pointer;
+}
+
+.new-tab-btn:active {
+  transform: none;
+  background-color: var(--mw-gray-7);
+}
+
+/* 窗口控制按钮（最大化/恢复） */
+.window-control-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: none;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--icon-color);
+  margin-left: 2px;
+  margin-bottom: 2px;
+  flex-shrink: 0; /* 防止被压缩 */
+}
+.window-control-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.window-control-btn:hover {
+  background-color: var(--icon-hover-bg);
+  cursor: pointer;
+}
+
+/*  spacer 用于将窗口控制按钮推到最右边 */
+.window-controls-spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 工具栏区域 */
+.browser-toolbar {
+  position: relative;
+  flex: 0 0 38px;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 2px 10px 4px;
+  box-sizing: border-box;
+  background-color: transparent;
+  border-bottom: none;
+  gap: 8px;
+  z-index: 100;
+}
+
+.nav-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--icon-color);
+  transition: background-color 0.1s;
+  padding: 0;
+}
+.nav-btn:hover {
+  background-color: var(--mw-gray-8);
+  color: #202124;
+  cursor: pointer;
+}
+
+.nav-btn:disabled:hover {
+  background-color: transparent;
+}
+
+.nav-btn:active {
+  background-color: var(--mw-gray-7);
+}
+
+/* 地址栏 */
+.address-bar {
+  flex: 1 1 440px;
+  display: flex;
+  align-items: center;
+  min-width: 98px;
+}
+
+.url-input-wrapper {
+  position: static;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px 0 12px;
+  gap: 8px;
+  flex-grow: 1;
+  background: var(--mw-gray-9);
+  border: none;
+  border-radius: 132px;
+  opacity: 1;
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.url-input-wrapper:focus-within {
+  background-color: var(--mw-gray-9);
+  box-shadow: none;
+}
+
+.url-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin-right: 0;
+  color: var(--icon-color);
+}
+.url-icon:disabled,
+.url-icon:disabled:hover {
+  background: none;
+  cursor: default !important;
+}
+
+.url-icon img {
+  display: block;
+  transform: translateY(2px);
+}
+
+.url-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  outline: none;
+  font-size: 13px;
+  color: var(--mw-gray-2);
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  line-height: 32px;
+}
+
+.url-input::placeholder {
+  color: var(--mw-gray-4);
+  opacity: 1;
+}
+
+.browser-zoom-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  cursor: default;
+}
+
+.browser-zoom-indicator img {
+  width: 12px;
+  height: 12px;
+}
+
+.browser-zoom-indicator[data-no-icon] {
+  flex-basis: 0;
+  width: 0;
+}
+
+.browser-menu,
+.browser-downloads {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.menu-button,
+.download-button {
+  position: relative;
+  z-index: 200;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.menu-button svg,
+.browser-menu-item svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.download-button img {
+  position: relative;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+}
+
+.browser-menu-item img.browser-menu-item-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  filter: none;
+}
+
+.browser-menu-item:not(:hover):not(.selected):not([aria-current="page"]) img.browser-menu-item-icon {
+  filter: none;
+}
+
+.download-button.downloading {
+  color: #1890FF;
+}
+
+.download-button.download-completed {
+  background: #EDF3FF;
+}
+
+.download-button.download-completed:not(.downloading) {
+  color: #1890FF;
+}
+
+.download-button:not(.downloading):not(.download-completed):hover {
+  background: var(--mw-gray-8);
+}
+
+.download-progress-ring {
+  position: absolute;
+  inset: 1px;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.download-progress-ring::after {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: #ffffff;
+  content: '';
+}
+
+.browser-menu-popup {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 200;
+  width: 144px;
+  min-width: 144px;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--tab-hover-bg);
+  border-radius: 8px;
+  background: var(--tab-active-bg);
+  box-shadow: 0 4px 12px rgba(60, 64, 67, 0.2);
+}
+
+.browser-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
+  gap: 12px;
+  border: 0;
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--tab-text);
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.browser-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+}
+
+.browser-menu-item:hover,
+.browser-menu-item[data-highlighted] {
+  background: #E5F3FF;
+  color: var(--mw-brand);
+}
+
+.browser-menu-item:hover img.browser-menu-item-icon,
+.browser-menu-item[data-highlighted] img.browser-menu-item-icon,
+.browser-menu-item.selected img.browser-menu-item-icon,
+.browser-menu-item[aria-current="page"] img.browser-menu-item-icon {
+  filter: brightness(0) saturate(100%) invert(44%) sepia(94%) saturate(2301%) hue-rotate(190deg) brightness(103%) contrast(101%);
+}
+
+.browser-menu-item.selected,
+.browser-menu-item.selected:hover,
+.browser-menu-item.selected[data-highlighted],
+.browser-menu-item[aria-current="page"],
+.browser-menu-item[aria-current="page"]:hover,
+.browser-menu-item[aria-current="page"][data-highlighted] {
+  background: #E5F3FF;
+  color: var(--mw-brand);
+}
+
+@keyframes browser-download-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 内容区域 */
+.browser-content {
+  flex: 1 1 auto;
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.browser-error-page {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 48px 32px;
+  box-sizing: border-box;
+  background: var(--mw-surface);
+  color: var(--mw-gray-2);
+}
+
+.browser-error-icon {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 20px;
+}
+
+.browser-error-content {
+  flex: 0 0 auto;
+  width: fit-content;
+  max-width: min(480px, 100%);
+  min-width: 0;
+  margin: auto;
+  text-align: left;
+}
+
+.browser-error-content h1 {
+  margin: 0 0 20px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--mw-gray-1);
+}
+
+.browser-error-url {
+  margin: 0 0 20px;
+  color: var(--mw-gray-2);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.browser-error-message {
+  margin: 0 0 12px;
+  color: var(--mw-gray-3);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.browser-error-code {
+  margin: 0 0 20px;
+  color: var(--mw-gray-2);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.browser-certificate-error-page .browser-error-message {
+  margin-bottom: 24px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.browser-error-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0 0;
+  color: var(--mw-gray-3);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.browser-error-note img {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.browser-error-note span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.browser-error-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 4px;
+  background: var(--mw-brand);
+  color: var(--primary-foreground);
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer !important;
+}
+
+.browser-error-retry img {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.browser-error-retry:hover {
+  background: var(--mw-brand-dark);
+}
+
+.browser-empty-state {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-bottom: 72px;
+  box-sizing: border-box;
+  background: #ffffff;
+  pointer-events: none;
+  user-select: none;
+}
+
+.browser-empty-icon {
+  width: 148px;
+  height: 120px;
+  flex: 0 0 auto;
+}
+
+.browser-empty-text {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--mw-gray-4);
+}
+
+.browser-error-retry:active {
+  background: var(--mw-brand-dark);
+}
+
+/* 悬浮展开按钮 */
+.floating-expand-btn {
+  position: fixed;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  background-color: transparent; /* Remove background */
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: none; /* Remove shadow */
+  z-index: 1000;
+  color: var(--icon-color);
+  transition: transform 0.2s, background-color 0.2s;
+}
+
+.floating-expand-btn:hover {
+  background-color: rgba(255, 255, 255, 0.8); /* Add light background on hover */
+  transform: scale(1.1);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.floating-expand-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+
+/* 全局锁定状态：禁用所有交互，锁定按钮除外 */
+.interaction-locked.browser-toolbar {
+  pointer-events: none !important;
+  /* 可选：视觉反馈 */
+  /* opacity: 0.8; */
+}
+
+/* 锁定状态：阻止 webview 交互 - 使用覆盖层代替 */
+.interaction-locked.browser-content {
+  pointer-events: none !important;
+}
+
+/* 锁定状态的外部覆盖层 - 覆盖整个 browser-app 以阻止所有交互，包括键盘 */
+.interaction-locked::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1000;
+  background: transparent;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+/* WebView 应该继承 cursor 和 pointer-events 设置 */
+webview {
+  cursor: inherit !important;
+  pointer-events: auto !important;
+}
+
+/* 强制所有元素使用正常光标和 pointer-events */
+.browser-app * {
+  cursor: auto !important;
+}
+
+/* 为可交互元素保留手型光标 */
+.browser-app button,
+.nav-btn,
+.new-tab-btn,
+.window-control-btn,
+.tab-close {
+  cursor: pointer !important;
+}
+
+/* 确保锁定按钮和展开按钮始终可点击 - 在覆盖层之上 */
+.floating-lock-btn,
+.floating-expand-btn {
+  pointer-events: auto !important;
+  z-index: 2001 !important;
+  cursor: pointer !important;
+}
+
+/* 锁定状态的中心消息覆盖层 */
+.center-message-overlay {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1999; /* Below the lock button but above webview content */
+  pointer-events: none; /* Allow clicks to pass through */
+  text-align: center;
+}
+
+.center-message-content {
+  background: transparent; /* Transparent background */
+  color: white; /* Default white text */
+  padding: 20px 40px;
+  border-radius: 0; /* Remove rounded corners */
+  font-size: 18px;
+  font-weight: 500;
+  box-shadow: none; /* Remove shadow/border effect */
+  backdrop-filter: none; /* Remove blur effect */
+  white-space: nowrap;
+
+  /* 自动调整文本颜色以与背景形成对比 */
+  mix-blend-mode: difference; /* 使文本显示为背景的反色 */
+  filter: invert(1); /* 反转颜色以提高可见性 */
+}
+
+/* 右键菜单 */
+.browser-context-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: transparent;
+}
+
+.custom-context-menu {
+  display: flex;
+  width: 136px;
+  height: 114px;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(23, 26, 29, 0.14);
+  user-select: none;
+}
+
+.custom-context-menu .menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 26px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0 10px;
+  gap: 8px;
+  color: #383C40;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  text-align: left;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.custom-context-menu .menu-item img {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.custom-context-menu .menu-item:hover,
+.custom-context-menu .menu-item:focus-visible,
+.custom-context-menu .menu-item:active {
+  background: #E5F3FF;
+  color: #1890FF;
+}
+
+.custom-context-menu .menu-item:hover img,
+.custom-context-menu .menu-item:focus-visible img,
+.custom-context-menu .menu-item:active img {
+  filter: brightness(0) saturate(100%) invert(44%) sepia(94%) saturate(2301%) hue-rotate(190deg) brightness(103%) contrast(101%);
+}
+
+.custom-context-menu .menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.custom-context-menu .menu-item:disabled:hover,
+.custom-context-menu .menu-item:disabled:active {
+  background: transparent;
+  color: #383C40;
+}
+
+.custom-context-menu .menu-item:disabled:hover img,
+.custom-context-menu .menu-item:disabled:active img {
+  filter: none;
+}
+.browser-security-label {
+    flex-shrink: 0;
+    color: var(--mw-gray-2);
+    font-size: 13px;
+    white-space: nowrap;
+}

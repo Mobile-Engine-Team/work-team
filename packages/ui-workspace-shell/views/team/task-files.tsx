@@ -264,11 +264,13 @@ export function TaskArtifacts({
   inputs,
   runs,
   hideOutputHeading,
+  flatVersions,
 }: {
   entries: TimelineEntry[];
   inputs: Attachment[];
   runs: AgentTask[];
   hideOutputHeading?: boolean;
+  flatVersions?: boolean;
 }) {
   const outputs = collectDeliverableFiles(entries);
   return (
@@ -296,7 +298,7 @@ export function TaskArtifacts({
                 <FileButton file={file} />
                 <div className="team-output-meta">
                   <span>{(file.size_bytes / 1024).toFixed(1)} KB</span>
-                  <span>v{version}</span>
+                  <span>v{file.filename.match(/[_ -]v(\d+(?:\.\d+)*)(?=\.[^.]+$|$)/i)?.[1] ?? version}</span>
                   {comment?.actor_name && <span>{comment.actor_name}</span>}
                 </div>
                 {comment && (
@@ -318,6 +320,7 @@ export function TaskArtifacts({
               </article>
             );
           };
+          if (flatVersions) return output.versions.map((file,index) => renderVersion(file,index+1));
           return (
             <div className="team-output-group" key={output.key}>
               {renderVersion(output.latest, output.versions.length)}
@@ -335,7 +338,7 @@ export function TaskArtifacts({
           );
         })}
       </section>
-      <section className="team-artifacts">
+      {(!flatVersions || inputs.length > 0) && <section className="team-artifacts">
         <h3>{text("inputs")}</h3>
         {inputs.map((f) => (
           <div className="team-output" key={f.id}>
@@ -343,7 +346,7 @@ export function TaskArtifacts({
           </div>
         ))}
         {!inputs.length && <small>{text("noInputs")}</small>}
-      </section>
+      </section>}
     </>
   );
 }

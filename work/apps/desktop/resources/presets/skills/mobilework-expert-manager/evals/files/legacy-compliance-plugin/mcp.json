@@ -1,0 +1,10 @@
+{
+  "policy": {
+    "type": "remote",
+    "url": "https://policy.example.invalid/mcp",
+    "headers": {
+      "Authorization": "<CONFIGURE_LOCALLY>"
+    },
+    "enabled": false
+  }
+}

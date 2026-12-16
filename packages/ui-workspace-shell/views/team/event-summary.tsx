@@ -52,7 +52,11 @@ export function EventSummary({
       </span>
     );
   }
-  if (action === "status_changed")
+  if (action === "delivery_updated" && value("filename"))
+    summary = `更新交付物《${value("filename")}》`;
+  else if (action === "created" && value("project_title"))
+    summary = `创建任务并关联至《${value("project_title")}》，指定${name?.(value("owner_id")) || "未分配"}负责、${name?.(value("executor_id")) || "未分配"}执行`;
+  else if (action === "status_changed")
     summary = `${text("state")}: ${status("from") || "?"} → ${status("to") || "?"}`;
   else if (
     [

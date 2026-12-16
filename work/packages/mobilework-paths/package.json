@@ -1,0 +1,94 @@
+{
+  "name": "@openwork/mobilework-paths",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "jsonc-parser": "^3.2.1"
+  },
+  "exports": {
+    "./skill-policy": {
+      "types": "./skill-policy.d.ts",
+      "default": "./skill-policy.mjs"
+    },
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.mjs"
+    },
+    "./constants": {
+      "types": "./constants.d.ts",
+      "default": "./constants.mjs"
+    },
+    "./workdir-ownership": {
+      "types": "./workdir-ownership.d.ts",
+      "default": "./workdir-ownership.mjs"
+    },
+    "./config": {
+      "types": "./config.d.ts",
+      "default": "./config.mjs"
+    },
+    "./opencode-registry": {
+      "types": "./opencode-registry.d.ts",
+      "default": "./opencode-registry.mjs"
+    },
+    "./opencode-seed": {
+      "types": "./opencode-seed.d.ts",
+      "default": "./opencode-seed.mjs"
+    },
+    "./directory-identity": {
+      "types": "./directory-identity.d.ts",
+      "default": "./directory-identity.mjs"
+    },
+    "./opencode-env": {
+      "types": "./opencode-env.d.ts",
+      "default": "./opencode-env.mjs"
+    },
+    "./response-model": {
+      "types": "./response-model.d.ts",
+      "default": "./response-model.mjs"
+    },
+    "./engine-trace-registry": {
+      "types": "./engine-trace-registry.d.ts",
+      "default": "./engine-trace-registry.mjs"
+    },
+    "./model-source": {
+      "types": "./model-source.d.ts",
+      "default": "./model-source.mjs"
+    },
+    "./skill-entry": {
+      "types": "./skill-entry.d.ts",
+      "default": "./skill-entry.mjs"
+    }
+  },
+  "files": [
+    "skill-policy.mjs",
+    "skill-policy.d.ts",
+    "index.mjs",
+    "index.d.ts",
+    "constants.mjs",
+    "constants.d.ts",
+    "model-source.mjs",
+    "model-source.d.ts",
+    "workdir-ownership.mjs",
+    "workdir-ownership.d.ts",
+    "config.mjs",
+    "config.d.ts",
+    "opencode-registry.mjs",
+    "opencode-registry.d.ts",
+    "opencode-seed.mjs",
+    "opencode-seed.d.ts",
+    "directory-identity.mjs",
+    "directory-identity.d.ts",
+    "opencode-env.mjs",
+    "opencode-env.d.ts",
+    "response-model.mjs",
+    "response-model.d.ts",
+    "engine-trace-registry.mjs",
+    "engine-trace-registry.d.ts",
+    "skill-entry.mjs",
+    "skill-entry.d.ts"
+  ],
+  "scripts": {
+    "test": "node --test skill-entry.test.mjs skill-policy.test.mjs paths.test.mjs account-paths.test.mjs dependency-boundary.test.mjs directory-identity.test.mjs opencode-registry.test.mjs opencode-seed.test.mjs opencode-env.test.mjs constants.test.mjs response-model.test.mjs workdir-ownership.test.mjs engine-trace-registry.test.mjs model-source.test.mjs"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "productVersion": "JZA-MW-2026.02.01",
+  "version": "2026.2.1-32",
+  "releaseSequence": 32,
+  "versionCode": 32,
+  "appCode": "mobilework-uat",
+  "gitSha": "ba20ff705",
+  "gitShaFull": "ba20ff70559fb941646b799bc49664bd96e72389",
+  "buildEpoch": "1793507907820",
+  "buildId": "JZA-MW-2026.02.01+ba20ff705",
+  "tagName": null,
+  "dirty": false,
+  "os": "darwin",
+  "arch": "arm64",
+  "source": "build-stamp",
+  "disableDevTools": false,
+  "presetModel": false,
+  "packagedCdpAllowed": true,
+  "buildEnv": "uat",
+  "packageType": "dmg"
+}

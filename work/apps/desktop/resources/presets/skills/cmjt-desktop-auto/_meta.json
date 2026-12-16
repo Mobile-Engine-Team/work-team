@@ -1,0 +1,119 @@
+{
+  "name": "cmjt-desktop-auto",
+  "version": "0.1.0",
+  "description": "Cross-platform desktop automation CLI tool for AI Agents",
+  "license": "MIT",
+  "entry_point": "python -m cmjt_desktop_auto",
+  "permissions": [
+    "clipboardRead",
+    "clipboardWrite",
+    "mouseControl",
+    "keyboardControl",
+    "screenCapture",
+    "networkAccess",
+    "fileSystemWrite",
+    "subprocessExecution"
+  ],
+  "supported_platforms": [
+    "windows",
+    "linux"
+  ],
+  "backends": {
+    "windows": "uiautomation (UIA3)",
+    "linux": "AT-SPI2"
+  },
+  "commands": [
+    "snapshot",
+    "click-index",
+    "click-desc",
+    "selector-info",
+    "click",
+    "double-click",
+    "right-click",
+    "type-text",
+    "press",
+    "screenshot",
+    "wait",
+    "status",
+    "stop",
+    "window list",
+    "window active",
+    "window activate",
+    "window close",
+    "window minimize",
+    "window maximize",
+    "mouse move",
+    "mouse down",
+    "mouse up",
+    "mouse scroll",
+    "config init",
+    "config show",
+    "config path"
+  ],
+  "dependencies": {
+    "windows": [
+      {
+        "License": "Apache 2.0",
+        "Name": "uiautomation",
+        "Version": "2.0.29"
+      },
+      {
+        "License": "MIT-CMU",
+        "Name": "pillow",
+        "Version": "12.3.0"
+      },
+      {
+        "License": "Apache-2.0 AND MIT",
+        "Name": "aiohttp",
+        "Version": "3.14.3"
+      },
+      {
+        "License": "BSD-3-Clause",
+        "Name": "psutil",
+        "Version": "7.2.2"
+      },
+      {
+        "License": "BSD-3-Clause",
+        "Name": "click",
+        "Version": "8.4.2"
+      },
+      {
+        "License": "BSD License",
+        "Name": "PyGetWindow",
+        "Version": "0.0.9"
+      }
+    ],
+    "linux": [
+      {
+        "License": "Apache-2.0 AND MIT",
+        "Name": "aiohttp",
+        "Version": "3.14.3"
+      },
+      {
+        "License": "BSD-3-Clause",
+        "Name": "psutil",
+        "Version": "7.2.2"
+      },
+      {
+        "License": "BSD-3-Clause",
+        "Name": "click",
+        "Version": "8.4.2"
+      },
+      {
+        "License": "MIT-CMU",
+        "Name": "pillow",
+        "Version": "12.3.0"
+      },
+      {
+        "License": "GNU Lesser General Public License v3 (LGPLv3)",
+        "Name": "pynput",
+        "Version": "1.8.2"
+      },
+      {
+        "License": "GNU Lesser General Public License v2 or later (LGPLv2+)",
+        "Name": "python-xlib",
+        "Version": "0.33"
+      }
+    ]
+  }
+}

@@ -1,0 +1,214 @@
+.turbo/
+node_modules/
+apps/desktop/dist-electron/
+apps/desktop/.electron-dist/
+apps/desktop/.electron-dist.stamp
+# 测试/调试用的临时落盘目录（仓库规定不写 /tmp，改为工作区内临时目录）：跑测试会重新生成
+apps/desktop/outputs/
+apps/desktop/scripts/.cmit-runtime-test-*/
+packages/*/node_modules/
+apps/*/node_modules/
+.next/
+out/
+dist/
+packages/*/dist/
+apps/*/dist/
+tmp/
+
+# Local git worktrees
+_worktrees/
+.worktrees/
+
+# Desktop sidecars
+apps/desktop/resources/sidecars/
+apps/desktop/server/
+
+# Temporary directories used only by the explicit Windows Recorder importer.
+apps/desktop/resources/windows/sop-recorder/.win32-x64-staging-*/
+apps/desktop/resources/windows/sop-recorder/win32-x64.previous/
+# UOS recorder dependencies and inventories are reproducibly generated on Linux.
+apps/desktop/resources/linux/sop-recorder/linux-x64/runtime/
+apps/desktop/resources/linux/sop-recorder/linux-x64/manifest.json
+apps/desktop/resources/linux/sop-recorder/.linux-x64-staging-*/
+apps/desktop/resources/linux/sop-recorder/linux-x64.previous/
+
+# Pre-installed opencode plugin deps (built by prepare-opencode-plugin-seed.mjs)
+apps/desktop/resources/opencode-plugin-seed/
+apps/desktop/resources/opencode-plugin-seed/.mobilework-plugin-seed-version
+apps/desktop/resources/presets/.mobilework-presets-bundle
+apps/desktop/resources/sidecar-archives/
+apps/desktop/resources/resource-archives/
+
+# Optional offline models.dev catalog (models.dev api.json). Provided at packaging
+# time; bundled by electron-after-pack → OPENCODE_MODELS_PATH. Large data file.
+
+# Generated at package time by scripts/release/build-stamp.mjs
+apps/desktop/resources/build-info.json
+
+# 构建期由 scripts/electron-builder-run.mjs 生成：extends electron-builder.yml，
+# 只覆盖版本相关的键（extraMetadata.version / shortVersionWindows / buildVersion）。
+apps/desktop/electron-builder.generated.json
+# Linux 分流打包（scripts/linux-install-archives.mjs）生成的两份完整配置：
+# AppImage 散文件版 + deb/rpm 压缩包版。
+apps/desktop/electron-builder.generated.appimage.json
+apps/desktop/electron-builder.generated.linux-packages.json
+
+# 构建期由 scripts/linux-preinstall.mjs 按 MOBILEWORK_ENV 物化的 Linux 安装前脚本
+# (prod = /opt/MobileWork / uat = /opt/MobileWork UAT)。同一文件名在两个环境取值不同，
+# 提交任何一份都会让另一次构建静默清错环境的进程，故只留模板：
+# apps/desktop/build/linux-preinstall.template.sh。
+apps/desktop/build/linux-preinstall.sh
+apps/desktop/build/linux-before-remove.sh
+apps/desktop/build/linux-after-install.generated.sh
+# 构建期由 scripts/electron-build.mjs / electron-builder-run.mjs 按 MOBILEWORK_ENV 生成
+# （NSIS 卸载路径宏，prod/uat 取值不同）。不跟踪，避免打包后工作树变脏或把某一环境的路径提交进去。
+apps/desktop/build/installer-env.nsh
+
+# 构建期由 scripts/electron-build.mjs 按 MOBILEWORK_ENV 物化的应用图标三件套
+# (prod = 顶层正式版 / uat = icons/uat)。electron-builder.yml 的 mac|win|linux.icon
+# 只认这个固定路径，源文件都在版本控制里，这里是派生产物。
+apps/desktop/resources/icons/app/
+
+# Env
+.env
+.env.*
+!.env.example
+# The migration-release fragment is committed only on the tagged
+# migration-release commit and removed by 03-post-migration-cleanup.mjs.
+# Allow git to see it so `cut-migration-release` can commit it.
+!.env.migration-release
+
+# Auth backend address is non-secret and must ship baked into the build,
+# so the per-environment env fragments are tracked (vite build mode 由
+# apps/app/scripts/build.mjs 按 MOBILEWORK_ENV 选择）。Local overrides use .env*.local.
+!apps/app/.env.prod
+!apps/app/.env.uat
+!apps/app/.env.development
+
+# Bun build artifacts
+*.bun-build
+apps/server/cli
+
+# pnpm store (created by Docker volume mounts)
+.pnpm-store/
+
+# OS
+.DS_Store
+._*
+
+# OpenCode mirror
+vendor/opencode/
+
+# OpenCode local deps
+.opencode/node_modules/
+.opencode/bun.lock
+
+# OpenWork workspace-local artifacts
+.agents/
+# The expanded Windows Recorder is a hash-inventoried binary package; nested
+# dependency metadata such as FastAPI's .agents directory is part of that package.
+!apps/desktop/resources/windows/sop-recorder/win32-x64/
+!apps/desktop/resources/windows/sop-recorder/win32-x64/**
+.codex-artifacts/
+.codex/config.toml
+.opencode/openwork/
+.opencode/agents/openwork.md
+.opencode/openwork.json
+opencode.jsonc
+mobilework.jsonc
+.vercel
+.env*.local
+# Desktop 运行时配置按环境分流：地址非密且必须 baked 进安装包，所以 prod/uat 两份
+# 都入库；个人覆盖写 .env.prod.local / .env.uat.local（仍被上面的 .env*.local 忽略）。
+# 旧的 apps/desktop/.env.demo.local 已被 .env.prod 取代，不再入库（仅作本地回落）。
+!apps/desktop/.env.prod
+!apps/desktop/.env.uat
+!apps/desktop/.env.demo.local.example
+.claude/*
+.serena/
+.superpowers/
+.security
+transcript-analysis
+# Eval runner output
+evals/results/
+
+# Local temporary artifacts
+.playwright-cli/
+.playwright-mcp/
+.tmp/
+output/
+outputs/git-origin-rdcloud-config.md
+
+# Python auth service artifacts
+__pycache__/
+*.pyc
+python-auth/*.db
+
+# WorkBuddy
+.workbuddy/
+
+# UI 性能测试报告输出（evals/perf）
+perf-results/
+
+# 回归测试运行产物（evals/regression）
+evals/regression/results/
+
+# 案例导出工具自动下载的 Node 运行时（scripts/case-export）
+scripts/case-export/.runtime/
+
+# Search dev/temporary inputs and generated resource stay local.
+# Public release settings are versioned; credentials are fetched after login.
+/apps/desktop/mobilework-search.*.local.json
+/apps/desktop/resources/mobilework-search.config.json
+/apps/desktop/resources/skill-config/
+
+# 服务端运行期状态（连接器 run log / 连接存储等）：workspaceRoot 就是包目录时
+# 会被测试写进仓库（2026-09-18：apps/server/.mobilework/connector/runs.json 曾被误提交，
+# 之后的每次连接器测试都会脏工作树）。测试应改用临时目录，这里只兜底。
+/apps/server/.mobilework/
+# Dev 模式运行时数据根（连接器运行记录等本地状态，勿提交）
+/apps/desktop/.mobilework/
+
+# ---- hotfix/moma-trace-id-otel 本地开发资料（勿提交）----
+# MobileOPS Agent Grafana(LGTM) 部署包（815MB docker 镜像 tar + compose，同事提供）
+/mobileops-lgtm/
+# 本次开发的调研/实验产物：opencode 与上游 otel 插件源码、OTLP 本地捕获器、开发文档
+/outputs/opencode-src/
+/outputs/otel-plugin-src/
+/outputs/otlp-capture/
+/outputs/moma-trace-id/
+# 新引擎验证的账户、密钥、日志与运行状态只保存在本机。
+/outputs/mc-sdk-chat-model.json
+/outputs/mc-sdk-chat-home/
+/outputs/mc-sdk-desktop/
+/outputs/mc-sdk-engine/
+/outputs/vault-check/
+/outputs/mc-sdk-system-test/
+
+# 本轮隔离测试的实际模型、服务端凭据与引擎数据只留本机。
+/outputs/windows-engine-r2-private/
+/outputs/windows-engine-r2-api/private/
+/apps/desktop/build/installer-sandbox.nsh
+/apps/desktop/resources/mobile-coder-sandbox/
+/outputs/mc-sdk-sandbox-private/
+
+# 引擎发布目录由 vendor 原包生成，禁止提交重复副本与本地验证数据。
+/apps/desktop/resources/mobile-coder-runtime/
+/apps/desktop/resources/mobile-coder/
+/apps/desktop/resources/.mobile-coder-node-modules/
+/apps/desktop/resources/.mobile-coder-native-stage/
+/apps/desktop/resources/presets/skills/wiki-query/scripts/.cache/
+/outputs/mc-sdk-*/
+/outputs/mc-sdk-*.json
+/outputs/mc-sdk-*.mjs
+/outputs/mc-sdk-*.ts
+/outputs/windows-package-logs/
+/outputs/competition-*/
+/outputs/windows-engine-r2-api/
+
+# 沙箱是完整供方构建输入，二进制、数据库和配置必须随分支交付。
+!/vendor/mobile-coder-sandbox/
+!/vendor/mobile-coder-sandbox/**
+
+# 本地双架构打包的工具、源码快照和原生依赖缓存。
+/apps/desktop/.mac-build/

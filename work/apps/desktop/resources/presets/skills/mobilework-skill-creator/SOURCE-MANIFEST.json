@@ -1,0 +1,281 @@
+{
+  "schema_version": 1,
+  "scope": "分发文件；不含本清单自身、tests、缓存和临时产物；evals 仅包含生成器所需 evals/evals.json 配方。",
+  "files": {
+    "agents/analyzer.md": {
+      "sha256": "7d6855c76bdfe63feba5087915ae9d41af004f16661d8b6b27702fa9e57874d0",
+      "bytes": 1556,
+      "origin": "MobileWork 技能工作台 Token 采集与完整性更新（2026-10-06）"
+    },
+    "agents/comparator.md": {
+      "sha256": "ffe3ab89c67b430f8b96ad3c4e9166e662b5f75fe37c9f39569a646a8a74ce1b",
+      "bytes": 788,
+      "origin": "MobileWork 工作台 HTML 改版及既有独立实现"
+    },
+    "agents/description-optimizer.md": {
+      "sha256": "4c4b18d54a050a71a1d5ee9d74f8708d2c1656fcb2404781316a728cc45c8b3e",
+      "bytes": 2187,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "agents/description-reviewer.md": {
+      "sha256": "360bf3485aa00247b93ba19075e2fbcd5cbaad68a924d3e5a7714e89a4eccc12",
+      "bytes": 2341,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "agents/executor.md": {
+      "sha256": "381d8b201bf4115a6b6e8519de52d8ea7bafc1bc3d65cf6d1d7376106e7edfcb",
+      "bytes": 1738,
+      "origin": "MobileWork 技能工作台 Token 采集与完整性更新（2026-10-06）"
+    },
+    "agents/grader.md": {
+      "sha256": "1d8aa7451169d5ae379d7d454a9b11ef5c24dae3329ec651bfb9fd0070499a05",
+      "bytes": 1331,
+      "origin": "MobileWork 工作台 HTML 改版及既有独立实现"
+    },
+    "agents/openai.yaml": {
+      "sha256": "2e51216db9995e685cb51ee3dfc80b5c66372c41ec2f8fccb491ab74d16e06b9",
+      "bytes": 408,
+      "origin": "MobileWork 工作台 HTML 改版及既有独立实现"
+    },
+    "agents/trigger-evaluator.md": {
+      "sha256": "e56ec0b76740591d9ef4ff533080a48464faa4dc0a93b458d6a623d4fefbb992",
+      "bytes": 1972,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "assets/benchmark.html": {
+      "sha256": "7184c8b4a71c0fdc8e0386f5f649d5f132494c32129885a3eb0ee6fca0bfd21f",
+      "bytes": 11486,
+      "origin": "MobileWork 技能工作台 Token 采集与完整性更新（2026-10-06）"
+    },
+    "assets/china-mobile-logo.png": {
+      "sha256": "99afb2fb734998278de327f5f6e3a4039df5f2509294ea95c4a2c0e5e9881315",
+      "bytes": 7683,
+      "origin": "mobilework-design-system 原始品牌资源；来源与使用范围见 provenance.json"
+    },
+    "assets/eval_review.html": {
+      "sha256": "deda3b1bad9df637ec7c4d3aea77b02678e462dc98ebd4989975b8010f8e0dfa",
+      "bytes": 13412,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "assets/icon-large.svg": {
+      "sha256": "8847244b583441e7ff42058b460c94341ca587c017998d8afaaeff9b6f54e1a3",
+      "bytes": 542,
+      "origin": "MobileWork 工作台 HTML 改版及既有独立实现"
+    },
+    "assets/icon-small.svg": {
+      "sha256": "7435677644000edf7e39a50eca2fb75f1bf5c8303952cde57b30f0a19e27d891",
+      "bytes": 542,
+      "origin": "MobileWork 工作台 HTML 改版及既有独立实现"
+    },
+    "assets/mobilework-product-icon.png": {
+      "sha256": "746d22647741c9701256f32a0385169b801728cc43e19ddbf1f5b8906a7e6717",
+      "bytes": 19365,
+      "origin": "mobilework-design-system 原始品牌资源；来源与使用范围见 provenance.json"
+    },
+    "assets/mobilework-report.css": {
+      "sha256": "f6e84a46b24aedeea3322d7a899cdde9d4c42742914d2a7dde073ec7eb0bf2fa",
+      "bytes": 14505,
+      "origin": "MobileWork 工作台独立实现及本轮品牌页头改动"
+    },
+    "eval-viewer/generate_review.py": {
+      "sha256": "208d24c5972735c6159ff131532e682be5251011ec34400b0e85cdcb039b3fbb",
+      "bytes": 3427,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "eval-viewer/viewer.html": {
+      "sha256": "7c8625e45d847dab0c750e9d4c374c40c12b05bb57a341de543a0142b508a1a3",
+      "bytes": 19101,
+      "origin": "MobileWork 技能工作台 Token 采集与完整性更新（2026-10-06）"
+    },
+    "evals/evals.json": {
+      "sha256": "b96fad7ad7c65851bf80114a7bdbf6b0ae24529dc8fec7b357820fb98ae43d3e",
+      "bytes": 3732,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "provenance.json": {
+      "sha256": "d46b8b444a70eb7a4edb9ca3aab09fea71a233fde8ffc47574de918f0d52b2ea",
+      "bytes": 5883,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "references/evaluation-workflow.md": {
+      "sha256": "bf8cec4253e07f9f9ba27508fbdfbd29b7988f0cfc61830b576446d39863a7b7",
+      "bytes": 9717,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "references/mobilework-delivery.md": {
+      "sha256": "30c421acdaad95b33f3b1f4ec6059c3089fc7ce973d8b4a003bf85c9447695b5",
+      "bytes": 2499,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）；本轮保留许可证的交付修复（2026-10-10）；保留既有来源记录"
+    },
+    "references/mobilework-task.md": {
+      "sha256": "209d599e601bdfe95870936cc14d4f6d843109a8a4f4d10260233a94dec89b30",
+      "bytes": 10724,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "references/openai-yaml.md": {
+      "sha256": "188f37242b03e76b4b334fdf502f02e929cc61f75f3671f32fdd6c7387056816",
+      "bytes": 2341,
+      "origin": "MobileWork 技能创建器展示元数据续做流程修复（2026-10-15）"
+    },
+    "references/platforms.md": {
+      "sha256": "79a136bfdb2dfe4ab7642621788f068792208ac1c1bbd3a3623f43f8a0d302ea",
+      "bytes": 4826,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "references/schemas.md": {
+      "sha256": "56fea506446179ae607d261d5163efa923458f7ce214d02f7007568d3367e4d6",
+      "bytes": 15351,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "references/security.md": {
+      "sha256": "fdfc59025ca731bcbd3adc95a164d7468497884e863cbacd0b5e62a2711ab695",
+      "bytes": 8567,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "references/usage.md": {
+      "sha256": "78c2036e1ba7eb1f3720a1ab2ae3bfe4ae41f1fa62dbeca9d10bc820f6e74b70",
+      "bytes": 10711,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/__init__.py": {
+      "sha256": "f47387e8c6e68fe77b9ddbc35d0cac6aefa40e860391158fa273dd19f7a3864e",
+      "bytes": 58,
+      "origin": "MobileWork 工作台 HTML 改版及既有独立实现"
+    },
+    "scripts/aggregate_benchmark.py": {
+      "sha256": "c65c6d5545f844d059e61bf6ed65fd23b9a25d0a13bf6c94c4e9a1a03bff4cdf",
+      "bytes": 25328,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/cli_support.py": {
+      "sha256": "fc5b37df1586d5c444684093252a19c98f62046ce32d5bbc6f2393c09fbb54c4",
+      "bytes": 1482,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/collect_usage.py": {
+      "sha256": "13049a7079324cf92f074125c8faa888d26477e460623953f34107267f4cfa49",
+      "bytes": 5570,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/filesystem.py": {
+      "sha256": "793b057b23fb593f6b5f6b102c2a926a4f6915f067eba3f86eedf6e2030f2f4f",
+      "bytes": 259,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/fs_posix.py": {
+      "sha256": "0967b556a7516fa12a03cfaf05b7764fc59d89232bc0df761928864b6d582b25",
+      "bytes": 5030,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/fs_types.py": {
+      "sha256": "75e66df3f078d3dc7f1af82846000849ded5d5f3abfd585e10eb51aadb716338",
+      "bytes": 228,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/fs_windows.py": {
+      "sha256": "bb8d649e1b3995126a67ea01ac1294beb50cae4fb3d8f5dccd601f170e158e7a",
+      "bytes": 25081,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/generate_eval_inputs.py": {
+      "sha256": "0ec5858ba8573be1fa87d8095e6029368036f2b54afbd57ed7c92fe3845f19b9",
+      "bytes": 9081,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/generate_openai_yaml.py": {
+      "sha256": "24104fbfd0d7e1bb484b1e09045877fdf184fb9095fe0027ec0fe13a59bed605",
+      "bytes": 6471,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/generate_report.py": {
+      "sha256": "afb88bfcf82a2061a2c37a96c08b24dc2b39d5f3580a2f55b274bba553fdbf2d",
+      "bytes": 3641,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/host_tasks.py": {
+      "sha256": "05feedcfc17a2ec1d1afaf06290e2c0aed8d3e553aec95d8daa13682539dec9c",
+      "bytes": 41130,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "scripts/improve_description.py": {
+      "sha256": "ffe620e94e48c708a975f38cf2d706dac95389bce97152b702c854d7ee603fdc",
+      "bytes": 4047,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "scripts/init_skill.py": {
+      "sha256": "f11c958227440dcadaf63810d223ff0567224dc54bc9f525ad7a1836a62ea702",
+      "bytes": 6199,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/install_skill.py": {
+      "sha256": "35647bef178f3531a6e31da2003a217e11eb3f0a6cc61c8ce710607f67908545",
+      "bytes": 7655,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/package_skill.py": {
+      "sha256": "66f72b89c06b36fcf76965377589022880ce78e0fffe3422d76954c5189ee292",
+      "bytes": 3138,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/preflight.py": {
+      "sha256": "5b3f26403e616c7442e0e8855f4aa1588aa18c70dd4e7461dcaa5d7d32f7b633",
+      "bytes": 2115,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/quick_validate.py": {
+      "sha256": "570eadcfed95b610d303e7996ebb62d86ca3416be5d12f8a05e86a260dca8605",
+      "bytes": 1993,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/reporting.py": {
+      "sha256": "ded3179db1f418a258461291f5dc010f00a1ae7759bfe3f9a3251b4cbf82e73d",
+      "bytes": 28963,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/run_eval.py": {
+      "sha256": "fadee15cd38707e2f314e0ba63a596b5c504d2c8cfa7ba11647133301c3ee830",
+      "bytes": 3186,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "scripts/run_loop.py": {
+      "sha256": "c4e6f1c7a76927d04fa7fa6b454539769e03df6873c0f6ffcb9595ea7af4ad17",
+      "bytes": 40051,
+      "origin": "本机 MobileWork 技能创建器描述链提示注入加固（2026-10-09）"
+    },
+    "scripts/safety.py": {
+      "sha256": "9b14e7aace0b3348804c51207262230c8d581d27591128ad3591a9adae1e755d",
+      "bytes": 26703,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）；本轮保留许可证的交付修复（2026-10-10）；保留既有来源记录"
+    },
+    "scripts/skill_metadata.py": {
+      "sha256": "00b4d0c436360214ea9246a0807f70f7a8ae22bbe0f10f87d47fa4dd85dd0494",
+      "bytes": 12514,
+      "origin": "MobileWork 技能创建器展示元数据续做流程修复（2026-10-15）"
+    },
+    "scripts/usage.py": {
+      "sha256": "f276d5368834c2fb8a5a3cde2701d7a219f339fb3f5ef3c0ef6ff33646148a28",
+      "bytes": 36986,
+      "origin": "MobileWork 技能创建器跨平台与可靠性修复（2026-10-08）"
+    },
+    "scripts/utils.py": {
+      "sha256": "4b89c81b7b2f6152da71a512369fcb497d86695ee8ac787a7f968ef59a3a1d7d",
+      "bytes": 357,
+      "origin": "MobileWork 工作台 HTML 改版及既有独立实现"
+    },
+    "SKILL.md": {
+      "sha256": "a4af72fef57145ce07b159329ee28ffa169850784f29ed2af8bb5507f802bf6d",
+      "bytes": 10911,
+      "origin": "MobileWork 技能创建器展示元数据续做流程修复（2026-10-15）"
+    },
+    "LICENSE.txt": {
+      "bytes": 11546,
+      "sha256": "52b223c318576d65c32f70cb745f31352730e9f4c2c2c2570a66ce700f4f5a64",
+      "origin": "按批准计划保留仓库预置 mobilework-skill-creator 的许可证原字节（2026-10-10）"
+    },
+    "LICENSE.zh-CN.txt": {
+      "bytes": 9310,
+      "sha256": "0c9d96934dedc84c243cf6b6800957cce67f199fd8049840ff5c8d56e68a6f26",
+      "origin": "按批准计划保留仓库预置 mobilework-skill-creator 的许可证原字节（2026-10-10）"
+    }
+  }
+}

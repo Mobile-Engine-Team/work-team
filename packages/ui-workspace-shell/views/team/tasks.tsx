@@ -1,6 +1,7 @@
 import { TaskBlockReasonDialog, taskBlockReason } from "./task-block-reason";
-import { IssueDeliveryActions, IssueDeliveryHistory, useIssueDelivery } from "./issue-delivery";
+import { IssueDeliveryActions, IssueDeliveryHistory, IssueReviewSetting, useIssueDelivery } from "./issue-delivery";
 import { TaskRunMetrics } from "./task-run-metrics";
+import { TaskCancellation } from "./blueprint-cancellation";
 import { Progress } from "./progress";
 import { useQuery } from "@tanstack/react-query";
 import { CollapsibleMessage } from "./collapsible-message";
@@ -47,6 +48,7 @@ import {
 import { IssueExecutionStatus } from "./execution-status";
 import {
   locate,
+  isActiveRun,
   personalRuns,
   sharedTimeline,
 } from "./relations";
@@ -60,7 +62,7 @@ import {IssueFollowup, IssueRunHistory} from "./issue-followup";
 import { SidebarResize, useSidebarWidth } from "../workbench/sidebar-resize";
 import { SidePanel } from "./work-tools";
 import { IssueSource, useIssueSource } from "./rooms";
-import { TaskProjectContext, TaskRequirements } from "./project-task-context";
+import { TaskProjectContext, TaskRequirements, useTaskProjectContext } from "./project-task-context";
 import { FileButton, TaskArtifacts, UploadFiles, RunList } from "./task-files";
 import { archivedTaskSubscribers, setArchivedTaskPreference, archivedTaskTimeline, readArchivedTask, updateArchivedTask } from "./task-history";
 import { memberOptionLabel, memberPrimary } from "./member-display";
@@ -835,6 +837,8 @@ export function TaskDetail({ id }: { id: string }) {
   const issue = useTeamQuery([archived ? "archived-issue" : "issue", id], () =>
     archived ? readArchivedTask(workspace.id, id) : teamApi.getIssue(id),
   );
+  const lineage = useTaskProjectContext(issue.data, !archived);
+  const stopRun = useTeamAction((runId: string) => teamApi.cancelTask(id, runId));
   const sourceProject = useTeamQuery(
     ["project", issue.data?.project_id],
     () => teamApi.getProject(issue.data!.project_id!),
@@ -931,9 +935,19 @@ export function TaskDetail({ id }: { id: string }) {
   const item = issue.data;
   const visibleRuns = personalRuns(runs.data || [], user.id);
   const visibleEntries = sharedTimeline(timeline.data || [], visibleRuns);
+  const deliverablesCount = collectDeliverableFiles(visibleEntries).reduce((sum, file) => sum + file.versions.length, 0);
+  const automated = item.assignee_type === "agent" || item.assignee_type === "squad";
+  const activeRun = visibleRuns.find(run => isActiveRun(run) && !run.trigger_comment_id);
+  const executing = !archived && automated && item.status === "in_progress";
+  const prereq = delivery?.prerequisiteReviewId ? "前置已变更待复核"
+    : delivery?.prerequisiteReason || lineage.prerequisites === "waiting" ? "前置条件：待就绪"
+    : lineage.prerequisites === "ready" && delivery ? "前置条件：已就绪" : null;
   const base = "/team/" + workspace.slug;
   const listUrl = base+"?"+(location.state?.taskListSearch || "view=tasks");
   const projectUrl = base+"?view=projects&project="+item.project_id;
+  const openBlueprint = () => navigate(projectUrl+"&section=blueprint&focusIssue="+item.id);
+  const openReferencedTask = (task:Issue) => navigate(`${base}/issue/${task.id}${task.project_id ? `?project=${task.project_id}&section=tasks` : ""}`,
+    {state:{taskIds: lineage.live.data?.map(i=>i.id)}});
   const fromProject = !!item.project_id && detailParams.has("project");
   const originQuery = new URLSearchParams(location.state?.directorySearch ?? "");
   const originAgent = detailParams.get("fromAgent"), originSquad = detailParams.get("fromSquad");
@@ -991,13 +1005,13 @@ export function TaskDetail({ id }: { id: string }) {
     (n) => n.issue_id === id && !n.read && AGENT_ALERT_TYPES.has(String(n.type)),
   );
   return (
-    <section className="v3-issue-detail" aria-label="任务详情" data-project-document={fromProject}>
+    <section className="v3-issue-detail" aria-label="任务详情">
       <nav className="v3-issue-toolbar">
         <button aria-label={fromSquad?"返回小队":fromAgent?"返回智能体":fromProject?"返回项目":"返回看板"} onClick={()=>navigate(backUrl)}><ChevronLeft size={17}/></button>
         <span className="v3-issue-breadcrumb">{sourceProject.data?.title || "任务"}<ChevronRight size={12}/><strong>{item.identifier} {item.title}</strong></span>
         {sourceRoute && <button onClick={()=>navigate(sourceRoute)}>{text("backToPersonal")}</button>}
         {fromProject && <button onClick={()=>navigate(listUrl)}>{text("backToTasks")}</button>}
-        {!!item.project_id && <button className="v4-task-blueprint" title="在蓝图中定位" onClick={()=>navigate(projectUrl+"&section=blueprint&focusIssue="+item.id)}>
+        {!!item.project_id && <button className="v4-task-blueprint" title="在蓝图中定位" onClick={openBlueprint}>
           <GitBranch size={14}/><span>在蓝图中定位</span>
         </button>}
         {patrol.control}
@@ -1039,6 +1053,8 @@ export function TaskDetail({ id }: { id: string }) {
       <div className="v3-issue-columns" data-inspector-open={true} data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
         <div className="v3-issue-main"><TimelineComposer key={item.id} heading="盖楼讨论与动态时间线" runs={visibleRuns} issue={item} entries={visibleEntries} people={people}
           patrol={patrol}
+          taskReferences={lineage.live.data}
+          onOpenTask={openReferencedTask}
           fileInput={deliveryFile}
           subscription={<div className="v3-subscribers">
             {notice && <button className="v3-reply-indicator" onClick={() => {
@@ -1059,8 +1075,13 @@ export function TaskDetail({ id }: { id: string }) {
           <div className="v3-issue-id">
             <FileText size={13}/>任务 <small>{item.identifier}</small>
             <Status value={item.status} label={options.find(option => option.value === item.status)?.label}/>
+            {prereq && <span className="v4-task-prerequisite" data-ready={prereq === "前置条件：已就绪"} title={delivery?.prerequisiteReason}>{prereq}</span>}
+            {executing && <span className="v4-task-executing">{activeRun && activeRun.status !== "running" ? "智能体等待执行" : "智能体执行中"}</span>}
           </div>
-          {!archived && <IssueDeliveryActions key={item.id} id={item.id} status={item.status} hasProject={!!item.project_id}/>}
+          {!archived && <IssueDeliveryActions key={item.id} id={item.id} status={item.status} hasProject={!!item.project_id}
+            execution={executing ? {executor:people.name(item.assignee_id),owner:people.name(ownerMemberId),
+              hasRun:!!activeRun, stopping:stopRun.isPending, error:stopRun.error,
+              onStop:activeRun ? ()=>stopRun.mutate(activeRun.id) : undefined} : undefined}/>}
           {editingTitle ? <Input className="v3-issue-inline-title" aria-label="编辑任务标题" autoFocus value={title} onChange={e=>setTitle(e.target.value)}
             onKeyDown={e=>{
               if(e.nativeEvent.isComposing)return;
@@ -1071,12 +1092,12 @@ export function TaskDetail({ id }: { id: string }) {
             : <h1 aria-label={item.title}><button aria-label="编辑任务标题" onClick={()=>{discardTitle.current=false;setEditingRevision(item.revision);setTitle(item.title);setEditingTitle(true);}}>{item.title}</button></h1>}
           <div className="v4-task-summary" aria-label="任务分工与来源">
             <span><UserRound size={13}/>负责人 <strong>{ownerMemberId ? people.name(ownerMemberId) : "未分配"}</strong></span>
-            <span><UserRound size={13}/>执行者 <strong>{item.assignee_id ? people.name(item.assignee_id) : "未分配"}</strong></span>
-            <span><FileText size={13}/>交付物 <strong>{timeline.isSuccess ? `${collectDeliverableFiles(visibleEntries).length} 份` : "—"}</strong></span>
+            <span data-automated={automated}>{automated ? <Bot size={13}/> : <UserRound size={13}/>}执行者 <strong>{item.assignee_id ? people.name(item.assignee_id) : "未分配"}</strong></span>
+            <span><FileText size={13}/>交付物 <strong>{timeline.isSuccess ? `${deliverablesCount} 份` : "—"}</strong></span>
             {!archived && <IssueSource data={source} mode="summary" />}
           </div>
           {source.backgroundSummary && <details className="v4-task-deliverables v4-task-background" open>
-            <summary><BookOpen size={15}/>立项背景摘要</summary>
+            <summary><BookOpen size={15}/>立项背景摘要<small>群聊转任务时自动固化，确保下游协作者无须翻群也能看清前因后果</small></summary>
             <p>{source.backgroundSummary}</p>
           </details>}
           <section className="v3-issue-brief">
@@ -1095,6 +1116,8 @@ export function TaskDetail({ id }: { id: string }) {
                   <FileButton key={a.id} file={a}/>
                 ))}
             </div>
+            <IssueFollowup issue={item} part="links"
+              onAttach={archived ? undefined : () => taskFile.current?.click()} attaching={uploadTaskFiles.isPending}/>
           </section>
           {!archived && <>
             <input type="file" hidden multiple ref={taskFile} onChange={event => {
@@ -1104,18 +1127,17 @@ export function TaskDetail({ id }: { id: string }) {
             }}/>
             <Failure error={uploadTaskFiles.error}/>
           </>}
-          <IssueFollowup issue={item} part="links"
-            onAttach={archived ? undefined : () => taskFile.current?.click()} attaching={uploadTaskFiles.isPending}/>
-          {!archived && item.project_id && <TaskProjectContext issue={item}/>}
+          {!archived && item.project_id && <TaskProjectContext issue={item} data={lineage} openBlueprint={openBlueprint}/>}
           <section className="v4-task-deliverables v4-task-outputs">
-            <header><FileText size={15}/>交付物清单 <small>{collectDeliverableFiles(visibleEntries).length}</small>
+            <header><FileText size={15}/>交付物清单 <small>{deliverablesCount}</small>
               {!archived && <button type="button" disabled={uploadTaskFiles.isPending} title="添加到评论，发送后计入交付物" onClick={() => deliveryFile.current?.click()}>上传交付物</button>}
             </header>
             <TaskArtifacts
               runs={visibleRuns}
               entries={visibleEntries}
               hideOutputHeading
-              inputs={attachments.data?.filter((a) => !a.comment_id && !receipts.some(receipt => receipt.attachmentId === a.id)) || []}
+              inputs={[]}
+              flatVersions
             />
             {!archived && <Failure error={deliveryError}/>}
             {receipts.length > 0 && <section className="team-artifacts">
@@ -1142,7 +1164,7 @@ export function TaskDetail({ id }: { id: string }) {
                 projectId: sourceProject.data?.id,
                 projectTitle: sourceProject.data?.title,
                 hasBackground: !!source.backgroundSummary,
-                deliveries:timeline.isSuccess ? collectDeliverableFiles(visibleEntries).length : undefined,
+                deliveries:timeline.isSuccess ? deliverablesCount : undefined,
               }}
               close={() => setChatIssueId("")}/>
           </>}
@@ -1166,7 +1188,8 @@ export function TaskDetail({ id }: { id: string }) {
             {blockIssueId === item.id && <TaskBlockReasonDialog onClose={() => setBlockIssueId(undefined)}
               onSave={block_reason => update.mutateAsync({ patch: { status: "blocked", block_reason } })}/>}
           </Field>
-          <Field label="负责人">
+          <div className="v4-task-assignment">
+          <Field label={<><UserRound size={13}/>负责人</>}>
             <Picker
               label="负责人"
               value={ownerValue}
@@ -1181,7 +1204,7 @@ export function TaskDetail({ id }: { id: string }) {
             />
           </Field>
           <div className="v3-issue-executor">
-            <span>执行者</span>
+            <span>{automated ? <Bot size={13}/> : <UserRound size={13}/>}执行者</span>
             <div className="v3-issue-executor-controls">
               <Picker
                 label="执行者"
@@ -1196,7 +1219,10 @@ export function TaskDetail({ id }: { id: string }) {
                 onClick={() => changeExecutor(ownerValue)}>同负责人</button>
             </div>
           </div>
+          {!archived && <IssueReviewSetting id={item.id} status={item.status} automated={automated}/>}
+          </div>
           <TaskProperties issue={item}/>
+          {!archived && <TaskCancellation id={id}/>}
           {!archived && <details className="v3-inspector-section"><summary>唤醒与提醒</summary><IssueFollowup key={item.id} issue={item} part="actions" activePanel={followupPanel} onPanelChange={setFollowupPanel}/></details>}
           <details className="v3-inspector-section v3-inspector-log"><summary>执行日志</summary>
           <section className="v3-inspector-execution" aria-label="执行记录">

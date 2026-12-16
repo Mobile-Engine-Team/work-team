@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "subagent_depth": 5,
+  "permission": {
+    "search_bocha_*": "deny"
+  },
+  "mcp": {
+    "search_bocha": {
+      "enabled": false
+    }
+  }
+}

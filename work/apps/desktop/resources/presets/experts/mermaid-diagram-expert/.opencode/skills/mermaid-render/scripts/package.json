@@ -1,0 +1,10 @@
+{
+  "name": "mermaid-render-scripts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mermaid diagram rendering scripts",
+  "type": "commonjs",
+  "dependencies": {
+    "beautiful-mermaid": "^1.1.3"
+  }
+}

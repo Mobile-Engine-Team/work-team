@@ -1,0 +1,125 @@
+/* 数智员工域的组件级样式与配色 token，由员工模块组件引入。
+
+   参数表格规则必须留在「无层」位置(不要包进 @layer):Tailwind v4 把工具类放进
+   @layer utilities,无层样式优先级高于任何有层样式,这才是下面这些规则能压过
+   shadcn Table 基类 border-b / p-3 的原因 —— 不是靠源码顺序。 */
+
+@layer components {
+  .mw-staff-content {
+    container: mw-staff-content / inline-size;
+  }
+
+  /* 搜索框按实际剩余宽度收缩，避免其内容最小宽度把控件推到左侧 Tab 上。 */
+  .mw-staff-search {
+    min-width: 0;
+  }
+
+  /* 我的数智员工：单智能体与 RPA 列表共用列数，最小窗口两列，宽窗口三列。 */
+  .mw-staff-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (min-width: 64rem) {
+    .mw-staff-card-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+}
+
+/* 按内容区宽度适配侧栏展开与收起；窄窗保留搜索和员工类型选择。 */
+@container mw-staff-content (width < 60rem) {
+  .mw-staff-status-filter {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   配色 token(工作输入弹窗 + 手动触发状态提示弹窗共用)
+
+   :root 与 [data-theme="dark"] 特异性相同(都是 0,1,0,都命中 <html>),谁在后面
+   谁生效 —— 所以这两块的先后顺序是承重的,深色必须写在浅色之后,不能拆开放到
+   不同文件里,以免引入顺序变化让浅色值反过来盖掉深色值。
+
+   只在深色定义、浅色靠 shadcn 基类兜底的有 9 个(surface/title/elevated/
+   header-bg/field-bg/header-text/body-text/count-bg/count-text),调用点必须写
+   dark: 前缀;两边都有值的 5 个(grid-line/cancel-bg/cancel-hover/cancel-border/
+   scrollbar)调用点写一次即可。
+   --------------------------------------------------------------------------- */
+:root {
+  --mw-summon-progress-end: #18baff;
+  --mw-work-input-grid-line: #edeff3;
+  --mw-work-input-cancel-bg: #ffffff;
+  --mw-work-input-cancel-hover: var(--mw-hover);
+  --mw-work-input-cancel-border: var(--mw-gray-6);
+  --mw-work-input-scrollbar: #eff3f8;
+}
+
+[data-theme="dark"] {
+  --mw-work-input-surface: #3a3b3f;
+  --mw-work-input-title: #f9fafc;
+  /* 抬升色:表头底 / 参数值列控件底 / 网格线 / 取消按钮底共用一个值。 */
+  --mw-work-input-elevated: #4b4c50;
+  --mw-work-input-header-bg: var(--mw-work-input-elevated);
+  --mw-work-input-field-bg: var(--mw-work-input-elevated);
+  --mw-work-input-grid-line: var(--mw-work-input-elevated);
+  --mw-work-input-cancel-bg: var(--mw-work-input-elevated);
+  --mw-work-input-cancel-hover: #56575b;
+  --mw-work-input-cancel-border: transparent;
+  --mw-work-input-header-text: #f9fafc;
+  --mw-work-input-body-text: #cad0d6;
+  --mw-work-input-count-bg: #7c8085;
+  --mw-work-input-count-text: #f9fafc;
+  /* 比抬升色再亮一档,滑块才能从表头/控件底上分出来。 */
+  --mw-work-input-scrollbar: #5b5c60;
+}
+
+/* 参数表格:只要行线 + 外框,不要列间竖线。所有单元格只画上下边(border-block),
+   左右边只给每行首/末单元格,于是内部列之间无竖线而外框左右两条仍在。
+   用 :first-child/:last-child 而非写死列号,因为「替换」列由 showReplaceColumn
+   动态增减,末列不固定。 */
+.mw-work-input-table {
+  border-collapse: collapse;
+}
+.mw-work-input-table tr {
+  border: 0;
+}
+.mw-work-input-table th,
+.mw-work-input-table td {
+  border: 0;
+  border-block: 1px solid var(--mw-work-input-grid-line);
+}
+.mw-work-input-table th:first-child,
+.mw-work-input-table td:first-child {
+  border-inline-start: 1px solid var(--mw-work-input-grid-line);
+}
+.mw-work-input-table th:last-child,
+.mw-work-input-table td:last-child {
+  border-inline-end: 1px solid var(--mw-work-input-grid-line);
+}
+
+/* 46 = 8*2 + 30:改行高就得同步改下面的内边距和 workInput.tsx 里 FIELD_CLASS /
+   文件参数容器的 h-[30px],三处咬死。tr 的 height 是最小高度,参数值列冒出校验
+   提示时该行会自然变高,这是想要的。 */
+.mw-work-input-table tbody tr {
+  height: 46px;
+}
+.mw-work-input-table tbody td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+/* 参数表格滚动容器的滚动条。只用 ::-webkit-scrollbar 一套,不要加
+   scrollbar-width/scrollbar-color —— Chromium 121+ 一旦见到标准属性就整体忽略
+   webkit 伪元素,混写会让这里的 8px 和圆角失效。Electron 全是 Chromium,不需要
+   标准属性兜底。 */
+.mw-work-input-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.mw-work-input-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.mw-work-input-scroll::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: var(--mw-work-input-scrollbar);
+}

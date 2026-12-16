@@ -1,0 +1,61 @@
+{
+  "id": "report",
+  "name": "产品亮蓝",
+  "css": "yingxiao_style.css",
+  "canvas": {
+    "width": 1280,
+    "height": 720
+  },
+  "font_family": "Microsoft YaHei, 微软雅黑, sans-serif",
+  "colors": {
+    "bg": "#FFFFFF",
+    "deep": "#0B3F99",
+    "primary": "#1366EC",
+    "accent": "#4589F5",
+    "light": "#9FC4FC",
+    "secondary_accent": "#2995FF",
+    "text": "#181818",
+    "text_secondary": "#333333",
+    "text_muted": "#7F7F7F",
+    "panel": "#F2F6FC",
+    "panel_medium": "#DCE8FA",
+    "border": "#C8D7EF",
+    "green_soft": "#98C69C",
+    "blue_soft": "#98C0E5",
+    "teal_soft": "#97C7C1",
+    "red": "#C00000",
+    "orange": "#ED7D31",
+    "white": "#FFFFFF"
+  },
+  "type": {
+    "title": 36,
+    "subtitle": 16,
+    "body": 14,
+    "column_title": 16,
+    "page_number": 14,
+    "cover_title": 56
+  },
+  "chrome": {
+    "margin_x": 40,
+    "margin_y": 40,
+    "title_y": 78,
+    "content_y": 160,
+    "content_h": 520,
+    "footer_y": 680,
+    "content_dy": 36
+  },
+  "assets": {
+    "cover": "assets/report/cover.png",
+    "end": "assets/report/end.png",
+    "content_bg": null,
+    "toc": "assets/report/toc.png"
+  },
+  "_asset_notes": "内容页无旧六模板底图；用 colors.panel（封面浅色）作实色底。",
+  "features": {
+    "toc": false,
+    "lit_toc": true,
+    "chapter": false,
+    "toc_per_page": 10
+  },
+  "base": "simple"
+}

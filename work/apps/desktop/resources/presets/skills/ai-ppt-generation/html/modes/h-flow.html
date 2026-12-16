@@ -1,0 +1,49 @@
+<!-- OPT-TE-23 / OPT-TE-32：节点高 160–220；禁止 height:100%+space-between 空井；末卡 .card-blue。
+     箭头：用 SVG line + marker-end（html2pptx → 原生 OOXML 箭头，PPTX 对齐 HTML）。
+     禁 CSS border 三角 / 无杆 tip——转换引擎会改几何，成片与 HTML 不一致。
+     间隙 G≥28（五步）；线从卡右缘+4 接到下一卡左缘-4，y=卡高/2。 -->
+<div style="position:relative;width:1184px;height:548px;font-family:'Microsoft YaHei','微软雅黑','PingFang SC','Hiragino Sans GB','STHeiti','Songti SC','Noto Sans CJK SC','Noto Sans SC','Source Han Sans SC','Source Han Sans CN','WenQuanYi Micro Hei','WenQuanYi Zen Hei','Droid Sans Fallback','DengXian','SimHei','SimSun',sans-serif">
+  <div class="card-white" data-card="white" style="position:absolute;left:0px;top:40px;width:268px;height:200px;padding:14px 16px;box-sizing:border-box">
+    <b style="display:inline-block;width:36px;height:36px;border-radius:18px;background:var(--main);color:#fff;text-align:center;line-height:36px;font-size:16px">01</b>
+    <h3 style="margin:10px 0 0;font-size:22px;color:var(--dark)">步骤</h3>
+    <div style="margin:8px 0;width:40px;height:5px;border-radius:3px;background:var(--main)"></div>
+    <p style="margin:0;font-size:18px;line-height:1.45;color:var(--ink)">要点一</p>
+    <p style="margin:6px 0 0;font-size:18px;line-height:1.45;color:var(--sub)">要点二</p>
+  </div>
+  <div class="card-white" data-card="white" style="position:absolute;left:304px;top:40px;width:268px;height:200px;padding:14px 16px;box-sizing:border-box">
+    <b style="display:inline-block;width:36px;height:36px;border-radius:18px;background:var(--main);color:#fff;text-align:center;line-height:36px;font-size:16px">02</b>
+    <h3 style="margin:10px 0 0;font-size:22px;color:var(--dark)">步骤</h3>
+    <div style="margin:8px 0;width:40px;height:5px;border-radius:3px;background:var(--main)"></div>
+    <p style="margin:0;font-size:18px;line-height:1.45;color:var(--ink)">要点一</p>
+    <p style="margin:6px 0 0;font-size:18px;line-height:1.45;color:var(--sub)">要点二</p>
+  </div>
+  <div class="card-white" data-card="white" style="position:absolute;left:608px;top:40px;width:268px;height:200px;padding:14px 16px;box-sizing:border-box">
+    <b style="display:inline-block;width:36px;height:36px;border-radius:18px;background:var(--main);color:#fff;text-align:center;line-height:36px;font-size:16px">03</b>
+    <h3 style="margin:10px 0 0;font-size:22px;color:var(--dark)">步骤</h3>
+    <div style="margin:8px 0;width:40px;height:5px;border-radius:3px;background:var(--main)"></div>
+    <p style="margin:0;font-size:18px;line-height:1.45;color:var(--ink)">要点一</p>
+    <p style="margin:6px 0 0;font-size:18px;line-height:1.45;color:var(--sub)">要点二</p>
+  </div>
+  <div class="card-blue" data-card="solid" style="position:absolute;left:912px;top:40px;width:272px;height:200px;padding:14px 16px;box-sizing:border-box">
+    <b style="display:inline-block;width:36px;height:36px;border-radius:18px;background:#fff;color:var(--main);text-align:center;line-height:36px;font-size:16px">04</b>
+    <h3 style="margin:10px 0 0;font-size:22px;color:#fff">步骤</h3>
+    <div style="margin:8px 0;width:40px;height:5px;border-radius:3px;background:#fff"></div>
+    <p style="margin:0;font-size:18px;line-height:1.45;color:rgba(255,255,255,.95)">要点一</p>
+    <p style="margin:6px 0 0;font-size:18px;line-height:1.45;color:rgba(255,255,255,.9)">要点二</p>
+  </div>
+  <svg data-shape="arrow" style="position:absolute;left:0px;top:40px;width:1184px;height:200px;pointer-events:none;overflow:visible" viewBox="0 0 1184 200" aria-hidden="true">
+    <defs>
+      <marker id="hflow-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+        <polygon points="0,0 6,3 0,6" fill="var(--main)"/>
+      </marker>
+    </defs>
+    <line x1="272" y1="100" x2="300" y2="100" stroke="var(--main)" stroke-width="3" stroke-linecap="round" marker-end="url(#hflow-arrow)"/>
+    <line x1="576" y1="100" x2="604" y2="100" stroke="var(--main)" stroke-width="3" stroke-linecap="round" marker-end="url(#hflow-arrow)"/>
+    <line x1="880" y1="100" x2="908" y2="100" stroke="var(--main)" stroke-width="3" stroke-linecap="round" marker-end="url(#hflow-arrow)"/>
+  </svg>
+  <div data-band="focus" style="position:absolute;left:0;top:268px;width:1184px;height:56px;display:flex;align-items:center;padding:0 18px;box-sizing:border-box;font-size:20px;color:#fff">流程结论</div>
+  <div data-band="bottom" style="position:absolute;left:0;top:340px;width:1184px;height:192px;padding:16px 18px;box-sizing:border-box;background:linear-gradient(90deg,var(--mist),var(--mist3));border-radius:12px">
+    <b style="font-size:22px;color:var(--dark)">补充说明</b>
+    <p style="margin:10px 0 0;font-size:20px;line-height:1.6;color:var(--ink)">用源句填满本区，避免流程区下方空井。</p>
+  </div>
+</div>

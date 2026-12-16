@@ -1,0 +1,57 @@
+{
+  "_comment": "无头浏览器的唯一发现清单。python（host_runtime.py）与 node（slide-audit/slide-audit.mjs）共用这一份：新增/调整候选路径或启动参数只改这里，不要在两侧各写一套。环境变量可用 ${VAR} 形式，缺失时该条候选直接跳过。",
+  "env": [
+    "CHROME_PATH"
+  ],
+  "commands": [
+    "chrome",
+    "chrome.exe",
+    "msedge",
+    "msedge.exe",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+    "microsoft-edge",
+    "microsoft-edge-stable",
+    "deepin-browser",
+    "kylin-browser"
+  ],
+  "paths": {
+    "win32": [
+      "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+      "${LOCALAPPDATA}\\Microsoft\\Edge\\Application\\msedge.exe",
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+      "${LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe"
+    ],
+    "darwin": [
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+      "/Applications/Chromium.app/Contents/MacOS/Chromium"
+    ],
+    "linux": [
+      "/usr/bin/google-chrome",
+      "/usr/bin/google-chrome-stable",
+      "/usr/bin/chromium",
+      "/usr/bin/chromium-browser",
+      "/usr/bin/microsoft-edge",
+      "/usr/bin/microsoft-edge-stable",
+      "/opt/google/chrome/chrome",
+      "/usr/lib/chromium/chromium",
+      "/usr/lib/chromium-browser/chromium-browser",
+      "/snap/bin/chromium",
+      "/snap/bin/google-chrome",
+      "/usr/bin/deepin-browser",
+      "/opt/apps/org.deepin.browser/files/bin/deepin-browser",
+      "/opt/apps/cn.google.chrome/files/chrome",
+      "/usr/bin/kylin-browser",
+      "/opt/apps/com.kylin.browser/files/kylin-browser"
+    ]
+  },
+  "sandbox_flags_non_windows": [
+    "--no-sandbox",
+    "--disable-dev-shm-usage"
+  ]
+}

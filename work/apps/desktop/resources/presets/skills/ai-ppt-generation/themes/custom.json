@@ -1,0 +1,51 @@
+{
+  "id": "custom",
+  "name": "自定义（文字风格）",
+  "canvas": {
+    "width": 1280,
+    "height": 720
+  },
+  "font_family": "Microsoft YaHei, 微软雅黑, sans-serif",
+  "colors": {
+    "bg": "#FFFFFF",
+    "primary": "#333333",
+    "accent": "#555555",
+    "secondary_accent": "#888888",
+    "text": "#24303E",
+    "text_secondary": "#5D6B7A",
+    "text_muted": "#969696",
+    "panel": "#F5F6F8",
+    "panel_medium": "#EEEEEE",
+    "border": "#E0E0E0",
+    "white": "#FFFFFF",
+    "deep": "#222222"
+  },
+  "type": {
+    "title": 36,
+    "subtitle": 16,
+    "body": 14,
+    "column_title": 16,
+    "page_number": 14,
+    "cover_title": 48
+  },
+  "chrome": {
+    "margin_x": 48,
+    "margin_y": 48,
+    "title_y": 48,
+    "content_y": 132,
+    "content_h": 548,
+    "footer_y": 680,
+    "content_dy": 0
+  },
+  "assets": {
+    "cover": null,
+    "content_bg": null,
+    "end": null
+  },
+  "features": {
+    "toc": false,
+    "lit_toc": true,
+    "chapter": false,
+    "toc_per_page": 10
+  }
+}

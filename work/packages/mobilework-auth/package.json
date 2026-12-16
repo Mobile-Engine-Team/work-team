@@ -1,0 +1,45 @@
+{
+  "name": "@openwork/mobilework-auth",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./identity": {
+      "types": "./src/identity.d.mts",
+      "default": "./src/identity.mjs"
+    },
+    "./errors": {
+      "types": "./src/errors.d.mts",
+      "default": "./src/errors.mjs"
+    },
+    "./config-crypto": {
+      "types": "./src/config-crypto.d.mts",
+      "default": "./src/config-crypto.mjs"
+    }
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@openwork/mobilework-paths": "workspace:*",
+    "@openwork/types": "workspace:*",
+    "yaml": "^2.6.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "bun-types": "^1.3.6",
+    "tsup": "^8.5.0",
+    "typescript": "^5.6.3"
+  }
+}

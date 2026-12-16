@@ -1,0 +1,48 @@
+diff --git a/src/session/llm.ts b/src/session/llm.ts
+--- a/src/session/llm.ts
++++ b/src/session/llm.ts
+@@ -36,6 +36,8 @@ export namespace LLM {
+ 
+   export type StreamInput = {
+     user: Message.UserInfo
++    // 会话执行由 SessionProcessor 提供；标题等无持久化 assistant 的内部调用不携带。
++    assistant?: Message.AssistantInfo
+     sessionID: string
+     /** Actual immediate parent session, never the parent user message ID. */
+     parentSessionID?: string
+@@ -239,10 +241,13 @@ export namespace LLM {
+         "chat.headers",
+         {
+           sessionID: input.sessionID,
+-          agent: input.agent,
++          agent: input.agent.id,
+           model: input.model,
+           provider,
+           message: input.user,
++          // MobileWork：工具参数体积过大，钩子只透出本轮提供给模型的工具名。
++          tools: Object.keys(tools),
++          assistant: input.assistant,
+         },
+         {
+           headers: {},
+diff --git a/src/session/processor.ts b/src/session/processor.ts
+--- a/src/session/processor.ts
++++ b/src/session/processor.ts
+@@ -316,7 +316,7 @@ export namespace SessionProcessor {
+         completedToolcalls[toolCallID] = updated as Message.ToolPart
+         return true
+       },
+-      async process(streamInput: LLM.StreamInput) {
++      async process(streamInput: Omit<LLM.StreamInput, "assistant">) {
+         log.info("process")
+         needsCompaction = false
+         compactionReason = undefined
+@@ -331,7 +331,7 @@ export namespace SessionProcessor {
+             let reasoningMap: Record<string, Message.ReasoningPart> = {}
+ 
+             // 调用大模型
+-            const stream = await LLM.stream(streamInput)
++            const stream = await LLM.stream({ ...streamInput, assistant: input.assistantInfo })
+ 
+             for await (const value of stream.fullStream) {
+               input.abort.throwIfAborted()

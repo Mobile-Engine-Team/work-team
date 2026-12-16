@@ -1,0 +1,27 @@
+{
+  "agent": {
+    "mermaid-diagram-expert": {
+      "mode": "primary",
+      "description": "Mermaid diagram design and rendering expert - writes Mermaid code from natural language, renders beautiful SVG/ASCII diagrams with 15+ professional themes, supports 6 diagram types with advanced layout engine",
+      "permission": {
+        "read": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "allow",
+          "git status*": "allow",
+          "git diff*": "allow"
+        },
+        "webfetch": "allow",
+        "skill": {
+          "*": "deny",
+          "mermaid-diagram-expert-common": "allow",
+          "mermaid-diagram-expert-mermaid-diagram-expert": "allow",
+          "mermaid-render": "allow"
+        },
+        "subagent": {
+          "*": "deny"
+        }
+      }
+    }
+  }
+}

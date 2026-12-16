@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "pipeline": "deepinsight-zyzx-mw-light",
+  "layer_1": {
+    "agent": "deepinsight-zyzx-light",
+    "mode": "primary",
+    "hidden": false
+  },
+  "nodes": [
+    {
+      "node": "planning",
+      "agent": "zyzx-query-planner",
+      "order": 1,
+      "optional": false
+    },
+    {
+      "node": "local_research",
+      "agent": "zyzx-local-researcher",
+      "order": 2,
+      "optional": false
+    },
+    {
+      "node": "consolidation",
+      "agent": "zyzx-problem-consolidator",
+      "order": 3,
+      "optional": true,
+      "parallel_group": "synthesis",
+      "requires": [
+        "requirements.needs_consolidation != false"
+      ]
+    },
+    {
+      "node": "outline",
+      "agent": "zyzx-outline-architect",
+      "order": 3,
+      "optional": false,
+      "parallel_group": "synthesis"
+    },
+    {
+      "node": "writing",
+      "agent": "zyzx-report-writer",
+      "order": 4,
+      "optional": false
+    },
+    {
+      "node": "visualization",
+      "agent": "zyzx-viz",
+      "order": 5,
+      "optional": false,
+      "orchestrator_dispatched": true,
+      "condition": "after_final_markdown_validation_zyzx_viz_calls_report_render_skill",
+      "failure_allows_fallback": true,
+      "artifacts": [
+        "50-final-report.visual.json",
+        "30-report.html",
+        "30-report.pdf"
+      ]
+    },
+    {
+      "node": "web_research",
+      "agent": "zyzx-web-researcher",
+      "optional": true,
+      "third_layer_tools": [
+        "mobilework_search"
+      ],
+      "requires": [
+        "input.allow_external=true",
+        "explicit_sanitized_public_queries"
+      ]
+    }
+  ],
+  "execution_policy": {
+    "delivery": [
+      "markdown",
+      "html",
+      "pdf"
+    ],
+    "final_artifact": "50-final-report.md",
+    "html_artifact": "30-report.html",
+    "pdf_artifact": "30-report.pdf",
+    "pdf_failure_policy": "degrade_to_markdown_html_with_recorded_reason",
+    "state": "01-run-state.json",
+    "raw_material_cache": "once_per_source",
+    "parallel_wave_size": 5,
+    "max_attempts_per_segment": 1,
+    "research_rounds": 1,
+    "reflection_agent": false,
+    "evidence_review_agent": false,
+    "visualization_agent": true,
+    "model_overrides": false,
+    "default_network": false,
+    "word_count_ceiling": null,
+    "failure_policy": "single_pass_local_repair_then_partial_forward",
+    "host_timeout_required_for_blocking_tasks": false,
+    "deadline_mode": "advisory",
+    "material_submission": "normalize_and_preserve",
+    "synthesis_mode": "parallel",
+    "evidence_join": "before_writing",
+    "native_todo_list": false,
+    "worker_dispatch": "layer_1_only",
+    "task_advisory_seconds": {
+      "planning": 600,
+      "local_research": 600,
+      "web_research": 600,
+      "consolidation": null,
+      "outline": null,
+      "writing": null
+    },
+    "host_cancellation": "confirmed_failure_or_explicit_cancellation",
+    "requirements_before_planning": true,
+    "completed_stage_replay": false,
+    "consolidation_mode": "planning_decides",
+    "writing_dispatch": "parallel_multi_chapter_batches",
+    "web_research": {
+      "provider": "mobilework_search",
+      "allowed_engines": [
+        "mobilework_search"
+      ],
+      "query_scope": "sanitized_public_queries_only",
+      "query_dispatch": "all_queries_in_one_parallel_tool_round",
+      "max_rounds": 1,
+      "webfetch_calls": 0,
+      "persist_rejection_details": false
+    },
+    "context": {
+      "mode": "relevance_scoped_not_artificially_tiny",
+      "hard_byte_caps": false,
+      "carry_full_requirements": true
+    }
+  },
+  "edges": [
+    [
+      "planning",
+      "local_research"
+    ],
+    [
+      "local_research",
+      "consolidation"
+    ],
+    [
+      "outline",
+      "writing"
+    ],
+    [
+      "writing",
+      "markdown_assembly"
+    ],
+    [
+      "markdown_assembly",
+      "visualization"
+    ],
+    [
+      "local_research",
+      "outline"
+    ],
+    [
+      "consolidation",
+      "writing"
+    ]
+  ],
+  "host_entry": {
+    "agent": "deepinsight-zyzx-light",
+    "role": "direct_orchestrator"
+  }
+}
