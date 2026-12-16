@@ -1,3 +1,4 @@
+import { TeamProviders } from "./team-providers";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -28,9 +29,10 @@ const mcpAvailability = {
 export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: User }) {
   const [params,setParams] = useSearchParams();
   const navigate = useNavigate();
-  const section = resolveLibrarySection(params.get("section"));
   const current = params.get("scope");
   const scope = current==="market" ? "market" : current==="personal" || !workspace ? "personal" : "team";
+  const requested = resolveLibrarySection(params.get("section"));
+  const section = requested==="providers" && scope!=="team" ? "tools" : requested;
   const teams = useQuery({queryKey:["team","workspaces"],queryFn:()=>teamApi.listWorkspaces()});
   const [newTool,setNewTool] = useState(false);
   const [editTool,setEditTool] = useState<string>();
@@ -56,7 +58,7 @@ export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: 
       agentsBySkill.set(skill.id,mounts);
     }
   }
-  const tools = useQuery({queryKey:["team",workspace?.id,"library","mcp"],queryFn:()=>teamApi.listWorkspaceMcpServers(workspace!.id),enabled:scope==="team"});
+  const tools = useQuery({queryKey:["team",workspace?.id,"library","mcp"],queryFn:()=>workspace ? teamApi.listWorkspaceMcpServers(workspace.id) : Promise.resolve([]),enabled:scope==="team"});
   const needle = search.trim().toLowerCase();
   const visibleTools = tools.data?.filter(tool=>tool.name.toLowerCase().includes(needle));
   const visibleSkills = skills.data?.filter(skill=>[skill.name,skill.description].some(text=>text?.toLowerCase().includes(needle)));
@@ -137,7 +139,7 @@ export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: 
           </label>
           <span>{user.name}{self ? " · " + ({owner:"所有者",admin:"管理员",member:"成员"}[self.role] || "成员") : ""}{canManage && "（可维护团队库）"}</span>
         </div>}
-        {scope==="team" && canManage && <div className="v4-library-manage">
+        {scope==="team" && section!=="providers" && canManage && <div className="v4-library-manage">
           {section==="tools" ? <button className="lib-primary" onClick={()=>{
             const open = !newTool || Boolean(editTool);
             resetConnection();
@@ -169,12 +171,13 @@ export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: 
     <div className="v4-library-sections" role="tablist" aria-label="能力类别">
       <button role="tab" aria-selected={section==="tools"} onClick={()=>{setSearch("");set("section","tools")}}><Plug size={16}/>{scope==="personal" ? "工具与 MCP" : "共享工具与外部服务"} {scope==="team" && tools.data && <b>{tools.data.length}</b>}</button>
       <button role="tab" aria-selected={section==="skills"} onClick={()=>{setSearch("");set("section","skills")}}><Zap size={16}/>专业技能 {scope==="team" && skills.data && <b>{skills.data.length}</b>}</button>
+      {scope==="team" && <button role="tab" aria-selected={section==="providers"} onClick={()=>{setSearch("");set("section","providers")}}><Cloud size={16}/>大模型供应商</button>}
       <label className="v4-library-search"><Search size={16}/><input type="search"
-        aria-label={section==="tools" ? "搜索工具或服务" : "搜索技能"}
-        placeholder={section==="tools" ? (scope==="personal" ? "搜索工具或服务…" : "搜索团队共享工具或服务…") : "搜索技能名称或用途…"}
+        aria-label={section==="providers" ? "搜索供应商或模型" : section==="tools" ? "搜索工具或服务" : "搜索技能"}
+        placeholder={section==="providers" ? "搜索供应商、模型或 ID…" : section==="tools" ? (scope==="personal" ? "搜索工具或服务…" : "搜索团队共享工具或服务…") : "搜索技能名称或用途…"}
         value={search} onChange={event=>setSearch(event.target.value)}/></label>
     </div>
-    {scope==="team" ? <div className="v4-library-catalog">
+    {scope==="team" && section==="providers" && workspace ? <TeamProviders key={workspace.id} workspaceId={workspace.id} manage={canManage} search={search}/> : scope==="team" ? <div className="v4-library-catalog">
       <Failure error={teams.error || members.error || skills.error || tools.error || importSkill.error || saveConnection.error}/>
       {newTool && canManage && section==="tools" && <form className="v4-library-tool-form" aria-label={editTool ? "替换连接配置" : "添加工具连接"} onSubmit={event=>{event.preventDefault();saveConnection.mutate()}}>
         <label>连接名称<input value={toolName} onChange={event=>setToolName(event.target.value)} required maxLength={80} pattern="[A-Za-z0-9_\-]+" title="可使用英文字母、数字、连字符和下划线"/></label>

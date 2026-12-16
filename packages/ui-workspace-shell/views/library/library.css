@@ -1153,3 +1153,26 @@
   background: light-dark(#effbf4, var(--mw-success-normal-bg));
   color: light-dark(#178148, var(--mw-success-normal));
 }
+.team-providers .provider-model { display:flex; align-items:center; gap:10px; padding-block:10px; border-top:1px solid var(--mw-gray-7); font-size:13px; }
+.team-providers .provider-model span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.team-providers .provider-model small { display:block; color:var(--mw-gray-3); }
+.team-providers .provider-model button,.team-providers footer button { color:var(--mw-brand); }
+.team-providers button:disabled { opacity:.5; }
+.team-providers p { overflow-wrap:anywhere; font-size:13px; color:var(--mw-gray-3); }
+.team-providers .v4-library-tool-form select { height:36px; border:1px solid var(--mw-gray-7); border-radius:8px; padding:0 8px; }
+.team-providers .v4-library-tool-form input[type=checkbox] { width:15px; height:15px; }
+
+.team-providers .provider-model-section {margin-top:8px;border:1px solid var(--mw-divider);border-radius:8px}
+.team-providers .provider-model-section>summary {list-style:none;display:flex;align-items:center;gap:7px;padding:9px 11px;cursor:pointer;font-size:13px;font-weight:600}
+.team-providers .provider-model-section>summary::-webkit-details-marker {display:none}
+.team-providers .provider-model-section:not([open])>summary>svg {rotate:-90deg}
+.team-providers .provider-model-section>summary small {background:var(--mw-row-active-bg);color:var(--mw-brand);padding:1px 6px;border-radius:6px}
+.provider-model-list {padding:0 11px}
+.provider-search {display:flex;align-items:center;gap:7px;padding:6px 8px;margin:4px 0 8px;border:1px solid var(--mw-divider);border-radius:7px;color:var(--mw-gray-3)}
+.provider-search input {width:100%;min-width:0;background:transparent}
+.provider-pages {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--mw-divider);font-size:12px}
+.provider-pages button {color:var(--mw-brand)}
+.provider-pages button:disabled {opacity:.5}
+.provider-notice {color:var(--mw-brand)}
+.provider-privacy {color:var(--mw-gray-3)}
+.team-providers .v4-library-tool-form textarea {min-width:0;resize:vertical;padding:8px;border:1px solid var(--mw-divider);border-radius:6px}

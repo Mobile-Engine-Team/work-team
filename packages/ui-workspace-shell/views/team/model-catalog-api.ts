@@ -131,3 +131,27 @@ export function deleteModelEntry(workspaceId: string, id: string) {
 export function pruneStaleRuntimes(workspaceId: string) {
   return request(workspaceId, "/runtimes/prune-stale", PruneSchema, {});
 }
+
+export function updateModelProvider(workspaceId: string, id: string, input: {
+  name: string; kind: ModelProviderKind; baseUrl: string; apiKey: string;
+}) {
+  return request(workspaceId, `/model-providers/${id}`, ProviderSchema, {
+    name: input.name, kind: input.kind, base_url: input.baseUrl, api_key: input.apiKey,
+  }, "PUT");
+}
+
+export function checkCatalogModel(workspaceId:string, id:string) {
+  return request(workspaceId, `/models/${id}/check`, StatusSchema, {});
+}
+
+export function importModelEntries(
+  workspaceId: string,
+  providerId: string,
+  entries: {modelId:string; name:string}[],
+  enabled: boolean,
+) {
+  return request(workspaceId, "/models", z.object({added:z.number(), skipped:z.number()}), {
+    provider_id: providerId, enabled,
+    models: entries.map(({modelId,name})=>({model_id:modelId,name})),
+  });
+}

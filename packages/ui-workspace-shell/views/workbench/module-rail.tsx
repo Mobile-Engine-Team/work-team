@@ -160,7 +160,7 @@ export function ModuleRail({
           body: JSON.stringify({ action: "team:personalHide", payload: {} }),
         })
           .catch(() => undefined)
-          .finally(() => open(`${teamBase ? `/team/${teamBase}` : "/team"}?view=library&section=skills${teamBase ? "" : "&scope=personal"}`));
+          .finally(() => open(teamBase ? `/team/${teamBase}?view=library&section=tools` : "/team?view=library&section=skills&scope=personal"));
       },
     },
   ];

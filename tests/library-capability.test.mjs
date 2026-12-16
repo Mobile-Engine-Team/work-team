@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-test('module rail opens library with skills section', async () => {
+test('module rail opens shared tools for teams and personal skills without a team', async () => {
   const rail = await readFile(join(root, 'packages/ui-workspace-shell/views/workbench/module-rail.tsx'), 'utf8')
-  assert.match(rail, /view=library&section=skills/)
+  assert.match(rail, /view=library&section=tools/)
+  assert.match(rail, /view=library&section=skills&scope=personal/)
   assert.match(rail, /view === "library"/)
   assert.doesNotMatch(rail, /view=agents/)
 })
@@ -31,7 +32,7 @@ test('library view uses a single rail and hides personal BrowserView', async () 
   assert.match(workbench, /view!=="inbox"&&!isLibrary&&!collapsed&&<aside/)
   const rail = await readFile(join(root, 'packages/ui-workspace-shell/views/workbench/module-rail.tsx'), 'utf8')
   assert.match(rail, /team:personalHide/)
-  assert.match(rail, /finally\(\(\) => open\(`\/team\/\$\{resourceBase\}\?view=library/)
+  assert.match(rail, /finally\(\(\) => open\(teamBase \? `\/team\/\$\{teamBase\}\?view=library/)
   const personalWork = await readFile(join(root, 'desktop/personal-work.mjs'), 'utf8')
   assert.match(personalWork, /allowShow/)
   assert.match(personalWork, /showGeneration/)
@@ -42,6 +43,7 @@ test('library sections are local (no embedPath)', async () => {
   const sections = await readFile(join(root, 'packages/ui-workspace-shell/views/library/sections.ts'), 'utf8')
   assert.match(sections, /id: "skills"/)
   assert.match(sections, /id: "tools"/)
+  assert.match(sections, /id: "providers"/)
   assert.doesNotMatch(sections, /id: "(knowledge|models|memory)"/)
   assert.doesNotMatch(sections, /embedPath/)
   assert.doesNotMatch(sections, /\/experts\/skills/)
