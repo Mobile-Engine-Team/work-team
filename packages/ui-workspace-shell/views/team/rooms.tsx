@@ -1,3 +1,4 @@
+import {InviteCard} from "./invite-card";
 import {ConversationManagement,ConversationInformation,ConversationProject} from "./conversation-people";
 import { TeamMarkdown } from "./markdown";
 import {
@@ -7,7 +8,6 @@ import {
   useComposerMaxChars,
 } from "./collapsible-answer";
 import { ConversationComposer, ConversationTools, ConversationSendGlyph } from "./conversation-composer";
-import { ComposerPromptCards, resolvePromptPhase } from "./composer-prompt-cards";
 import {Download, MessageCircle, MessageSquare, Network, ListTodo, Users as MemberIcon, ZoomIn, ZoomOut} from "lucide-react";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { ArrowLeft, ArrowUpRight, AtSign, Bot, ChevronRight, Copy, CornerDownRight, FileText, Folder, Link2, Pencil, Plus, Search, Settings, Users, X } from "../icons";
@@ -19,7 +19,7 @@ import {prepareMentionAgents} from "./mention-runtime";
 import {executionErrorMessage} from "./execution-error";
 import {useRoomRead} from "./room-read";
 import {MessageReceipts} from "./room-receipts";
-import {ComposerEmojiButton, isEmojiStickerMessage} from "./emoji-picker";
+import {isEmojiStickerMessage} from "./emoji-picker";
 import {locate, messageExcerpt} from "./relations";
 import {readAttachment} from "../workbench/composer-files";
 import { SidePanel } from "./work-tools";
@@ -235,11 +235,12 @@ async function copyText(value:string){
   await navigator.clipboard.writeText(value);
 }
 
-const conversationTaskPrompt="@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。";
+const conversationTaskPrompt="@团队助手 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。";
+const taskStatus:Record<string,string>={backlog:"待规划",todo:"待办",in_progress:"进行中",in_review:"待验收",done:"已完成",blocked:"已阻塞",cancelled:"已取消",canceled:"已取消"};
 const proposalPrefix="room-task-proposal:";
 const proposalSchema=z.object({title:z.string().min(1).max(400),description:z.string().min(1).max(36000)});
 function roomTaskProposal(content:string,answer:string|undefined){
-  if(content.trim().split("\n",1)[0].trim().toLowerCase()!==conversationTaskPrompt.toLowerCase() || !answer?.startsWith(proposalPrefix))return;
+  if(content.trim().split("\n",1)[0].trim().replace(/^@work /i,"@团队助手 ").toLowerCase()!==conversationTaskPrompt.toLowerCase() || !answer?.startsWith(proposalPrefix))return;
   try {return proposalSchema.safeParse(JSON.parse(answer.slice(proposalPrefix.length))).data;}catch{return;}
 }
 
@@ -253,7 +254,7 @@ const Detail = Room.extend({
   revision: z.number(),
   owner_id: z.string(),
   project_title: z.string().nullable(),
-  linked_tasks: z.array(z.object({id:z.string(),title:z.string(),manual:z.boolean().optional()})),
+  linked_tasks: z.array(z.object({id:z.string(),title:z.string(),identifier:z.string().optional(),status:z.string().optional(),owner:z.string().nullish(),executor:z.string().nullish(),manual:z.boolean().optional()})),
   members: z.array(z.string()),
   work_hosts: z.array(z.object({user_id:z.string(),name:z.string(),online:z.boolean().optional()})).optional(),
   member_presence: z.record(z.string(), z.object({real_name:z.string().optional(),online:z.boolean().optional()})).optional(),
@@ -284,6 +285,7 @@ const Detail = Room.extend({
       hidden: z.boolean().optional(),
       created_at: z.string(),
       filename: z.string(),
+      upgraded:z.boolean().optional(),
       invited: z.array(z.string()).optional(),
       reply_to: z.object({id:z.string(),sender_id:z.string(),content:z.string(),name:z.string().nullish()}).nullable().optional(),
       files:z.array(z.object({id:z.string(),filename:z.string()})),
@@ -531,15 +533,23 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const members = useTeamQuery(["members"], () =>
     teamApi.listMembers(workspace.id),
   );
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [management,setManagement]=useState<"" | "members" | "settings">("");
-  const settings=management === "settings";
+  const settings=Boolean(management);
+  const [confirmLeave,setConfirmLeave]=useState(false);
+  const leave = useTeamAction(async () => {
+    await request(workspace.id,"/rooms/"+id,IDSchema,{leave:true},"PUT");
+    back();
+  });
   const [linkPicker,setLinkPicker]=useState(false);
   const detachIssue=useTeamAction((issue:string)=>request(workspace.id,`/rooms/${id}/tasks/${issue}`,roomIssueLinkResult,undefined,"DELETE"));
   const [nextTitle,setNextTitle]=useState("");
   const [composingTitle,setComposingTitle]=useState(false);
   const projects=useTeamQuery(["projects"],()=>teamApi.listProjects(),settings);
   const [newProject,setNewProject]=useState("");
+  const [confirmInvite,setConfirmInvite]=useState<{names:string;accept:()=>void} | null>(null);
+  const [linksOpen,setLinksOpen]=useState(false);
+  const [pendingNames,setPendingNames]=useState("");
   const [invitee,setInvitee]=useState("");
   type Participant = {id:string; name:string; agent:boolean; workHost?:string};
   const [removeTarget,setRemoveTarget]=useState<Participant|null>(null);
@@ -682,21 +692,32 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   }
   const inviteKey=draftKey+":invites";
   const inviteSchema=z.object({id:z.string().uuid(),name:z.string(),insert:z.string(),kind:z.enum(["member","squad"])}).array();
-  const [invites,setInvites]=useState(()=>{
+  const [chosenInvites,setInvites]=useState(()=>{
     try{return inviteSchema.parse(JSON.parse(sessionStorage.getItem(inviteKey)||"[]"))}catch{return []}
   });
+  const invites=[...chosenInvites];
+  // A typed, unambiguous mention follows the same confirmation path as a picker selection.
+  for(const match of content.matchAll(/(?:^|\s)@([^\s@，。！？,:：!；;、]+)/gu)) {
+    const token=match[1];
+    if(/^(?:work|团队助手)$/i.test(token))continue;
+    const matches=members.data?.filter(m=>m.name===token || m.email===token);
+    if(matches?.length!==1)continue;
+    const peer=matches[0];
+    if(room.data?.members.includes(peer.user_id) || invites.some(item=>item.id===peer.user_id))continue;
+    invites.push({kind:"member",id:peer.user_id,name:memberPrimary(peer) || peer.email,insert:token});
+  }
   const saveInvites=(value:typeof invites)=>{
     setInvites(value);
     if(value.length) sessionStorage.setItem(inviteKey,JSON.stringify(value));else sessionStorage.removeItem(inviteKey);
   };
-  const retainedInvites=(value:string)=>invites.filter(invite=>{
+  const retainedInvites=(value:string)=>chosenInvites.filter(invite=>{
     const token="@"+invite.insert;
     return value.split(token).slice(1).some(tail=>!tail || /^[\s@，。！？,:：!；;、]/.test(tail));
   });
   const setContent=(value:string)=>{
     setDraft(value);
     const retained=retainedInvites(value);
-    if(retained.length!==invites.length) saveInvites(retained);
+    if(retained.length!==chosenInvites.length) saveInvites(retained);
     // Keep the agent pinned by "reply to AI"; only clear free @-selection when the mention disappears.
     if(target && !replyTo?.agent && !value.includes("@"+target.name))selectTarget(null);
     if(value) sessionStorage.setItem(draftKey,value);
@@ -706,7 +727,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     const onFill = (event: Event) => {
       const text = (event as CustomEvent<{ text?: string }>).detail?.text;
       if (!text) return;
-      setContent(text);
+      setContent(content.trim() ? `${content}\n${text}` : text);
       requestAnimationFrame(() => {
         const el = input.current;
         if (!el) return;
@@ -716,15 +737,16 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     };
     window.addEventListener(SIDECHAT_FILL_COMPOSER, onFill);
     return () => window.removeEventListener(SIDECHAT_FILL_COMPOSER, onFill);
-  }, [draftKey, invites, target, replyTo]);
+  }, [draftKey, content, chosenInvites, target, replyTo]);
   const [task, setTask] = useState<{ msg: string; description: string; title?:string } | null>(null);
   const [outgoing, setOutgoing] = useState<{ id: string; content: string } | null>(null);
-  const send = useTeamAction(async () => {
+  useEffect(()=>setPendingNames(""),[content,files,target,replyTo,chosenInvites]);
+  const send = useTeamAction(async (mode: "new" | "current") => {
     if (composerOverLimit(content, composerMax)) throw Error(`消息超过 ${composerMax} 字上限，请删减后再发送`);
     const trigger = replyTo?.agent || target;
     await prepareMentionAgents(workspace.id,user.id,[...(trigger ? [{kind:"agent",id:trigger.id}] : []),...invites.filter(i=>i.kind==="squad")]);
     const attachments = await Promise.all(files.map(file=>readAttachment(file,file.name)));
-    const key=draftKey+":pending";
+    const key=draftKey+(mode==="new" ? ":new-pending" : ":pending");
     // An explicitly selected agent or reply also carries the mention in the message.
     const body = trigger ? withAgentMention(content, trigger) : content;
     const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([body,attachments,trigger?.id||"",replyTo?.id||"",...invites.map(i=>[i.kind,i.id])])))),b=>b.toString(16).padStart(2,"0")).join("");
@@ -735,9 +757,19 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     // Keep the draft and attachment queue until the server acknowledges it.
     // The response may be lost after commit; an identical retry must retain
     // both its content and request ID across a reload.
-    setOutgoing({ id: messageKey, content: body });
+    if(mode==="current") setOutgoing({ id: messageKey, content: body });
     try {
-      await request(workspace.id, "/rooms/" + id + "/messages", IDSchema, {
+      if(mode==="new") {
+        // Reuse only the roster. Never forward a reply reference or history to a new room.
+        const created=await request(workspace.id,"/rooms",IDSchema,{
+          kind:"group",source_room_id:id,title:`与 ${pendingNames} 的协作群`.slice(0,100),
+          content:body,files:attachments,request_id:messageKey,
+          members:invites.filter(i=>i.kind==="member").map(i=>i.id),
+          squad_ids:invites.filter(i=>i.kind==="squad").map(i=>i.id),
+          agent_ids:trigger ? [trigger.id] : [],first_agent_id:trigger?.id,
+        });
+        navigate(`?view=rooms&room=${created.id}`);
+      } else await request(workspace.id, "/rooms/" + id + "/messages", IDSchema, {
         content: body,
         files: attachments,
         agent_id: trigger?.id,
@@ -750,7 +782,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       setFiles([]);setFileError("");
       clearReply();
       sessionStorage.removeItem(key);
-      await room.refetch();
+      if(mode==="current") await room.refetch();
     } finally {
       setOutgoing(null);
     }
@@ -826,7 +858,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const memberSummary=room.data.members.length+joinedAgents.length+workParticipants.length;
   const placeholder=isDirect
     ? `发送消息给 ${memberPrimary(directPeer) || "对方"}…`
-    : "发送消息，@成员或@全体成员协作，@智能体或任务";
+    : "发送消息，@成员协作，@智能体参与工作";
   const ownWorkHosted=workHosts.some(host=>host.user_id===user.id);
   const ownWork=!!workAgent && !ownWorkHosted ? workAgent : undefined;
   const memberAgentName=(agent:typeof availableAgents[number])=>{
@@ -840,10 +872,12 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   };
   const addInvitee=()=>{
     const agent=invitee.startsWith("agent:") ? availableAgents.find(row=>row.id===invitee.slice(6) && !row.builtin) : undefined;
-    if(invitee && (!invitee.startsWith("agent:") || agent)) configure.mutate({add:agent ? {id:agent.id,name:memberAgentName(agent),agent:true} : {id:invitee,name:participantName(invitee),agent:false}});
+    if(!invitee || (invitee.startsWith("agent:") && !agent)) return;
+    const add=agent ? {id:agent.id,name:memberAgentName(agent),agent:true} : {id:invitee,name:memberPrimary(members.data?.find(m=>m.user_id===invitee))||"所选成员",agent:false};
+    setConfirmInvite({names:add.name,accept:()=>configure.mutate({add})});
   };
   const openSettings=(next: "members" | "settings")=>{
-    if(management===next){setManagement("");return;}
+    if(management){setManagement("");return;}
     const current=room.data;
     openedRoom.current={revision:current.revision,title:current.title,project:current.project_id || "",members:current.members};
     setPanel("");setMention("");setManagement(next);setInvitee("");setNewProject("");setComposingTitle(false);setNextTitle(current.title);setRemoveTarget(null);setLinkPicker(false);detachIssue.reset();configure.reset();
@@ -866,6 +900,10 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     issue:undefined as undefined|{id:string;title:string},
   };
   const mentionOptions = [
+    ...(isDirect && (mention==="all" || mention==="agents") ? [{
+      id:"__work__",kind:"work" as const,name:"Work · 团队助手",insert:"Work",joined:true,
+      detail:"仅在当前会话中回复",agent:undefined,issue:undefined,
+    }] : []),
     ...((mention==="all"||mention==="people") && room.data.kind==="group" ? [everyoneOption] : []),
     ...(mention==="all"||mention==="people" ? [...people].sort((a,b)=>Number(room.data.members.includes(b.user_id))-Number(room.data.members.includes(a.user_id))).map(m=>{
       const display=presence[m.user_id]?.real_name?.trim() || memberPrimary(m) || m.email;
@@ -917,6 +955,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     const value=prefix+content.slice(end);
     setContent(value);
     if(option.agent) selectTarget(option.agent);
+    if(option.kind==="work")selectTarget(null);
     if((option.kind==="member"||option.kind==="squad") && !option.joined) saveInvites([...retainedInvites(value).filter(i=>i.kind!==option.kind || i.id!==option.id),{id:option.id,name:option.name,insert:option.insert,kind:option.kind}]);
     setMention("");
     requestAnimationFrame(()=>{el?.focus();el?.setSelectionRange(prefix.length,prefix.length)});
@@ -936,10 +975,18 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       return true;
     }
     if(e.key==="Enter"&&!e.shiftKey){
+      if(e.currentTarget===input.current && /^(work|团队助手)$/i.test(mentionTerm)) {setMention("");return false;}
       e.preventDefault();const option=mentionOptions[mentionIndex];if(option)chooseMention(option);return true;
     }
     return false;
   }
+  const draftTask=(description:string)=>{
+    setMention("");clearReply();selectTarget(null);
+    const prior=content.trim();
+    const context=prior && !prior.startsWith(conversationTaskPrompt) && prior!==description.trim() ? prior+"\n" : "";
+    setContent(conversationTaskPrompt+"\n"+context+description.trim());
+    requestAnimationFrame(()=>input.current?.focus());
+  };
   const openMention=(kind:"people"|"agents"|"tasks")=>{
     mentionRange.current=null;setMentionTerm("");setMentionIndex(0);setMention(mention===kind?"":kind);requestAnimationFrame(()=>mentionBox.current?.querySelector("input")?.focus());
   };
@@ -954,15 +1001,24 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     <section className={"v3-room"+(panel || management ? " room-with-panel" : "")}>
       <div className="room-main">
       <ConversationHeader title={room.data.title} badge={isDirect ? "私聊" : "群聊"} panel={panel} onPanel={togglePanel}
-        mode={patrol.control}
+        project={room.data.project_id && <><button className="room-project" onClick={()=>navigate(`?view=projects&project=${room.data.project_id}`)}><Folder size={14}/><span>{room.data.project_title || "所属项目"}</span></button><ChevronRight size={13}/></>}
+        mode={<><button type="button" className="room-link-toggle" aria-label="关联任务" title="关联任务" aria-expanded={linksOpen && !!room.data.linked_tasks.length} onClick={()=>room.data.linked_tasks.length ? setLinksOpen(!linksOpen) : openSettings("settings")}><Link2 size={15}/><span>关联任务（{room.data.linked_tasks.length}）</span></button>{patrol.control}</>}
         actions={<>
-        <button aria-label="查看参与成员" className="room-people" aria-expanded={management === "members"} onClick={()=>openSettings("members")}>
+        <button aria-label="查看参与成员" className="room-people" title={[...visibleMembers.map(m=>participantName(m.user_id)),...workParticipants.map(host=>host.name),...joinedAgents.map(memberAgentName)].join("、")} aria-expanded={settings} onClick={()=>openSettings("members")}>
           <span>{visibleMembers.slice(0,3).map(m=>{const label=memberPrimary(m)||m.name||"";return <i key={m.id} data-tone={avatarTone(label)}>{label.slice(0,1)}</i>;})}{[...workParticipants,...joinedAgents].slice(0,Math.max(0,3-visibleMembers.length)).map(agent=><i key={"hostId" in agent ? agent.hostId : agent.id}><img src={workAvatar} alt=""/></i>)}</span>{memberSummary}
         </button>
         <button aria-label="会话设置" aria-expanded={settings} onClick={()=>openSettings("settings")}><Settings size={17}/></button>
       </>}/>
       <Failure error={patrol.error}/>
-      {!!room.data.linked_tasks.length && <nav className="room-linked" aria-label="关联任务"><span>关联任务</span>{room.data.linked_tasks.map(t=><button key={t.id} onClick={()=>openIssue(t.id)}><ListTodo size={14}/>{t.title}<ChevronRight size={12}/></button>)}</nav>}
+      {!!room.data.linked_tasks.length && <nav className={"room-linked"+(linksOpen?" is-expanded":"")} aria-label="关联任务">
+        <span>{linksOpen ? `本群关联任务（${room.data.linked_tasks.length} 项实时状态）` : "关联任务"}{linksOpen && <button aria-label="收起关联任务" onClick={()=>setLinksOpen(false)}><X size={14}/></button>}</span>
+        <div className="room-linked-grid">{room.data.linked_tasks.map(t=>{
+          const state=t.status && (taskStatus[t.status] || t.status);
+          return <button key={t.id} data-status={t.status} onClick={()=>openIssue(t.id)}>{linksOpen ? <>
+            <strong>{t.identifier}</strong><span>{state}</span><b>{t.title}</b><small>负责：{t.owner || "未指定"} · 执行：{t.executor || "未指定"}</small>
+          </> : <><ListTodo size={14}/>{t.identifier} {t.title}{state && `（${state}）`}</>}</button>;
+        })}</div>
+      </nav>}
       <div className="room-history" ref={history} onScroll={e=>{const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<90;}}>
       {!room.data.messages.length&&!outgoing&&<Empty>暂无消息</Empty>}
       {hiddenCount > 0 && (
@@ -975,13 +1031,21 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           还有 {hiddenCount} 条更早的消息，点击加载
         </button>
       )}
-      {visibleMessages.map((m) => {
+      {visibleMessages.map((m,index) => {
+        const background = m.upgraded || m.invited?.length ? allMessages.slice(0,hiddenCount+index)
+          .filter(row=>!row.hidden && row.content.trim()).slice(-3).map(row=>({
+            id:row.id,name:participantName(row.sender_id),text:row.content.slice(0,100),answer:row.work?.answer?.slice(0,140),
+          })) : [];
         const proposal=roomTaskProposal(m.content,m.work?.answer);
         const silentRelay = !!m.hidden;
         const agentBusy = silentRelay && m.agent && !m.agent.answer && m.agent.status !== "failed" && m.agent.status !== "completed";
         return (
           <MessageBoundary key={m.id}>
           <Fragment>
+          {!!background.length && <div className="room-background"><strong>前文背景摘要</strong>
+            {background.map(row=><div key={row.id}>{row.name}：{row.text}{row.answer && <div>团队助手：{row.answer}</div>}</div>)}
+          </div>}
+          {m.upgraded && <p className="room-system-message">已升级为群聊（新成员可查看完整历史记录）</p>}
           {!!m.invited?.length && <p className="room-system-message">{participantName(m.sender_id)} 邀请 {m.invited.join("、")} 加入会话</p>}
           {agentBusy && <p className="room-system-message">自动任务执行中…</p>}
           {!silentRelay && <article
@@ -1007,8 +1071,8 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
                 onClick={()=>beginReply({id:m.id,content:m.content,label:participantName(m.sender_id)})}><CornerDownRight size={14}/><span>回复</span></button>
               {!!m.content && <button type="button" className="room-message-action" title="复制消息" aria-label="复制消息"
                 onClick={()=>void copyText(m.content)}><Copy size={14}/></button>}
-              <button type="button" className="room-message-action" title="将此消息整理为任务" aria-label="将此消息整理为任务"
-                onClick={() => setTask({msg:m.id,description:""})}><ListTodo size={14}/></button>
+              <button type="button" className="room-message-action room-save-task" title="将此消息整理为任务" aria-label="将此消息整理为任务"
+                onClick={() => setTask({msg:m.id,description:""})}><ListTodo size={14}/>沉淀到任务</button>
             </div>
             {patrol.findings?.[m.id] && <WorkHelpFinding analysis={patrol.findings[m.id]} onDismiss={() => patrol.dismiss.mutate(m.id)}/>}
             {patrol.sync?.filter(finding => finding.sourceId === m.id).map(finding => <WorkSyncFinding key={finding.id} roomId={id} finding={finding}
@@ -1119,28 +1183,20 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         </article>
       )}
       </div><div className="room-composer-wrap">
-      {!replyTo && (
-        <ComposerPromptCards
-          variant="room"
-          phase={resolvePromptPhase(room.data.messages.length > 0 || !!outgoing, !!content.trim())}
-          draft={content}
-          disabled={send.isPending}
-          onPick={(prompt)=>{
-            setContent(prompt);
-            requestAnimationFrame(()=>{
-              const el=input.current;
-              el?.focus();
-              el?.setSelectionRange(el.value.length, el.value.length);
-            });
-          }}
-        />
-      )}
+      {pendingNames && <InviteCard names={pendingNames} mode={isDirect ? "upgrade" : "invite"} pending={send.isPending}
+        onCancel={()=>{setPendingNames("");send.reset();input.current?.focus()}}
+        onNew={()=>send.mutate("new")} onConfirm={()=>send.mutate("current")}/>}
       <ConversationComposer as="form" className="room-composer"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!send.isPending && !overLimit && (content.trim() || files.length)) send.mutate();
+          if (send.isPending || overLimit || (!content.trim() && !files.length)) return;
+          const names=invites.map(i=>i.name);
+          if(target && !availableAgents.some(a=>a.id===target.id && a.joined)) names.push(target.name);
+          if(names.length) setPendingNames(names.join("、"));
+          else send.mutate("current");
         }}
       >
+        {content.startsWith(conversationTaskPrompt) && <div className="room-reply-draft">本条调用 · 团队助手<button type="button" aria-label="取消任务草拟" onClick={()=>setContent(content.slice(conversationTaskPrompt.length).trimStart())}><X size={14}/></button></div>}
         {replyTo && <div className="room-reply-draft" role="status">
           <i><CornerDownRight size={14}/></i>
           <span><strong>回复 {replyTo.label}{replyTo.agent?" · 将继续调用":""}</strong>{replyTo.content || "附件"}</span>
@@ -1181,22 +1237,8 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           if(files.length+added.length>4 || added.some(f=>f.size>3*1024*1024)){setFileError("每条消息最多四个附件，单个文件上限 3 MB");return}
           setFiles([...files,...added]);setFileError("");
         }}/></label>
-      <ComposerEmojiButton disabled={send.isPending} onPick={(emoji)=>{
-        const el=input.current;
-        const start=el?.selectionStart ?? content.length;
-        const end=el?.selectionEnd ?? start;
-        const next=content.slice(0,start)+emoji+content.slice(end);
-        setContent(next);
-        requestAnimationFrame(()=>{
-          const node=input.current;
-          const at=start+emoji.length;
-          node?.focus();
-          node?.setSelectionRange(at,at);
-        });
-      }}/>
       <button type="button" disabled={send.isPending} data-room-mention-trigger aria-label="提及成员" title="提及成员" onClick={()=>openMention("people")}><AtSign size={16}/><span>成员</span></button>
       <button type="button" disabled={send.isPending} data-room-mention-trigger aria-label="智能体" title={isMixed ? "提及智能体" : "加入智能体协作"} onClick={()=>openMention("agents")}><Bot size={16}/><span>智能体</span></button>
-      <button type="button" disabled={send.isPending} data-room-mention-trigger aria-label="提及任务" title="提及任务" onClick={()=>openMention("tasks")}><ListTodo size={16}/><span>任务</span></button>
       <button type="button" disabled={send.isPending} onClick={() => {
         setMention("");
         const prompt=conversationTaskPrompt;
@@ -1211,21 +1253,29 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         <nav aria-label="协作者类型">{([['all','全部'],['people','成员'],['agents','智能体'],['tasks','任务']] as const).map(([kind,label])=><button key={kind} type="button" aria-pressed={mention===kind} onClick={()=>{setMention(kind);setMentionIndex(0);}}>{label}</button>)}</nav>
         <div id="room-mention-options" className="room-mention-options" role="listbox" aria-label="协作者">
           {mentionOptions.map((option,i)=>{
-            const status=option.kind==="everyone" ? option.detail : option.joined ? "已在会话" : option.kind==="member" ? "发送后邀请加入" : option.kind==="squad" ? "小队 · 邀请全队加入" : option.kind==="task" ? "插入任务卡片" : option.agent?.builtin ? "我的 Work 助手 · 邀请加入" : "智能体 · 邀请加入";
+            const status=option.kind==="everyone" || option.kind==="work" ? option.detail : option.joined ? "已在会话" : option.kind==="member" ? "发送后邀请加入" : option.kind==="squad" ? "小队 · 邀请全队加入" : option.kind==="task" ? "插入任务卡片" : option.agent?.builtin ? "我的 Work 助手 · 邀请加入" : "智能体 · 邀请加入";
             const hint=option.kind==="member" && option.detail ? option.detail.replace(/ · 在线$/,"") : "";
             return <button key={option.kind+":"+option.id} type="button" role="option" aria-selected={mentionIndex===i} onMouseEnter={()=>setMentionIndex(i)} onMouseDown={e=>e.preventDefault()} onClick={()=>chooseMention(option)}>
-            {option.kind==="everyone" ? <Users size={16}/> : option.kind==="agent" ? <Bot size={16}/> : option.kind==="squad" ? <Network size={16}/> : option.kind==="task" ? <ListTodo size={16}/> : <i className="room-avatar" data-tone={avatarTone(option.name)}>{option.name.slice(0,1)}</i>}
+            {option.kind==="everyone" ? <Users size={16}/> : option.kind==="agent" || option.kind==="work" ? <Bot size={16}/> : option.kind==="squad" ? <Network size={16}/> : option.kind==="task" ? <ListTodo size={16}/> : <i className="room-avatar" data-tone={avatarTone(option.name)}>{option.name.slice(0,1)}</i>}
             <span>{option.kind==="everyone" ? "@全体成员" : option.name}<small>{option.kind==="everyone" ? status : hint ? `${hint} · ${status}` : status}</small></span>
           </button>;})}
           {!mentionOptions.length && <p>{mention==="tasks" ? "没有可提及的任务" : "没有可提及的协作者"}</p>}
         </div><Failure error={agents.error || members.error || squads.error || mentionTasks.error}/>
         <footer>发送后邀请加入 · 其他成员的 Work 助手需由本人邀请</footer>
       </div>}
-      </ConversationComposer>{!!invites.length && <div className="room-invite-summary" role="status">发送后邀请 {invites.map(i=>i.name).join("、")} 加入当前会话。新成员可以查看历史消息和附件。</div>}<div className="room-caption"><span>{isDirect ? "仅参与者可见" : "@成员 / @全体成员协作，@智能体或任务"}</span><span className="room-caption-meta"><ComposerCharHint value={content} max={composerMax}/><span>Enter 发送 · Shift Enter 换行</span></span></div></div>
+      </ConversationComposer><div className="room-caption"><span>{isDirect ? "仅参与者可见" : "@成员协作，@智能体参与工作"}</span><span className="room-caption-meta">{overLimit && <ComposerCharHint value={content} max={composerMax}/>}<span>Enter 发送 · Shift Enter 换行</span></span></div></div>
       <Failure error={send.error || download.error || retryWork.error || confirmProposal.error} /></div>
-      {panel==="search" && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}/>}
+      {panel==="search" && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}
+        onMessage={message=>{
+          followLatest.current=false;
+          if (message===scrollTo) locate("msg-"+message);
+          else setParams(previous=>{const next=new URLSearchParams(previous);next.set("message",message);return next},{replace:true});
+        }}/>}
       {panel==="work" && <SidePanel key={id} ws={workspace.id} kind="room" id={id}
-        context={{ title: room.data.title, label: isDirect ? "成员私聊" : "群聊" }}
+        context={{ title: room.data.title, label: isDirect ? "成员私聊" : "群聊",
+          links:room.data.linked_tasks.map(t=>({id:t.id,label:`${t.identifier || t.title} · ${t.status && taskStatus[t.status] || "查看任务"}`,open:()=>openIssue(t.id)})),
+          pills:[`${isDirect ? "私聊" : "群聊"}：${room.data.title}`,`消息 ${allMessages.length} 条`,`关联任务 ${room.data.linked_tasks.length} 项（实时状态）`] }}
+        onDraftTask={lastMessage ? draftTask : undefined}
         close={()=>setPanel("")}/>}
       {management && <ConversationManagement settings={settings} close={()=>{setManagement("");setPanel("");}}>
         {settings && <>
@@ -1234,13 +1284,14 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           <ConversationProject value={room.data.project_id||""} projects={projects.data?.projects||[]} disabled={!canEdit||projects.isPending||configure.isPending}
             onChange={project=>configure.mutate({project})} newProject={newProject} onNewProject={canEdit?setNewProject:undefined} onCreate={()=>configure.mutate({createProject:newProject.trim(),title:nextTitle})}/>
         </>}
-        <section><h3><MemberIcon size={16}/>参与成员<small>{memberSummary}</small></h3>
+        <section><h3><MemberIcon size={16}/>参与成员<small>{memberSummary}{!isDirect && " · 群聊"}</small></h3>
+          {!isDirect && <div className="room-history-notice"><strong>群成员与历史记录说明</strong><p>拉入新成员后，默认可查看本会话完整历史消息和附件。</p></div>}
           <div className="room-member-list">{(members.data || []).filter(m=>room.data.members.includes(m.user_id)).map(m=>{
             const display=presence[m.user_id]?.real_name?.trim() || memberPrimary(m) || m.email;
             const username=memberSecondary({...m, real_name: presence[m.user_id]?.real_name || m.real_name});
             return <div key={m.id}>
             <i className={"room-avatar"+(presence[m.user_id]?.online?" is-online":"")} data-tone={avatarTone(display)}>{display.slice(0,1)}</i>
-            <span>{display}<small>{presence[m.user_id]?.online?"在线 · ":""}协作成员{username?` · ${username}`:""}</small></span>
+            <span>{display}{m.user_id===user.id && "（你）"}<small>{presence[m.user_id]?.online?"在线 · ":""}协作成员{username?` · ${username}`:""}</small></span>
             {canEdit && room.data.kind==="group" && m.user_id!==user.id && <button aria-label={"移除 "+display} onClick={()=>setRemoveTarget({id:m.user_id,name:display || "成员",agent:false})}><X size={14}/></button>}
           </div>;})}
           {workParticipants.map(host=><div key={"work:"+host.hostId}>
@@ -1253,7 +1304,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           </div>)}
           {joinedAgents.map(agent=><div key={agent.id}>
             <i className={"room-avatar"+(agent.online?" is-online":"")}><img src={workAvatar} alt=""/></i>
-            <span>{memberAgentName(agent)}<small>{agent.online?"在线 · ":""}智能体{nicknames[agent.id]?` · 原名 ${agent.label || agent.name}`:""}</small></span>
+            <span>{memberAgentName(agent)}<small>{agent.online?"在线 · ":""}专职智能体{nicknames[agent.id]?` · 原名 ${agent.label || agent.name}`:""}</small></span>
             {canEdit && room.data.kind==="group" && <>
               <button aria-label={"设置昵称 "+memberAgentName(agent)} title="设置昵称" onClick={()=>setNickEdit({id:agent.id,name:agent.label || agent.name,value:nicknames[agent.id] || agent.nickname || ""})}><Pencil size={14}/></button>
               <button aria-label={"移除 "+memberAgentName(agent)} onClick={()=>setRemoveTarget({id:agent.id,name:memberAgentName(agent),agent:true})}><X size={14}/></button>
@@ -1262,10 +1313,10 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           {canEdit && room.data.kind==="group" && <div className="room-setting-inline">
             <Picker label="邀请空间成员" value={invitee} onChange={setInvitee} options={[{value:"",label:"邀请空间成员"},...(members.data || []).filter(m=>!room.data.members.includes(m.user_id)).map(m=>({value:m.user_id,label:(presence[m.user_id]?.real_name?.trim() || memberPrimary(m))+" · "+m.email})),
               ...availableAgents.filter(agent=>!agent.builtin && !agent.joined).map(agent=>({value:"agent:"+agent.id,label:memberAgentName(agent)}))]}/>
-            <Action disabled={!invitee || configure.isPending} onClick={addInvitee}>邀请</Action></div>}
+            <Action disabled={!invitee || configure.isPending} onClick={addInvitee}>拉入</Action></div>}
           {room.data.kind==="group" && <>
             {ownWork && <button className="room-setting-action" disabled={bringWork.isPending || configure.isPending}
-              onClick={()=>bringWork.mutate()}>
+              onClick={()=>setConfirmInvite({names:"我的 Work 助手",accept:()=>bringWork.mutate()})}>
               <i className="room-avatar"><img src={workAvatar} alt=""/></i>带入我的 Work 助手<Plus size={14}/>
             </button>}
             {ownWorkHosted && <button className="room-setting-action" disabled={leaveWork.isPending || configure.isPending}
@@ -1273,6 +1324,10 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
               <i className="room-avatar"><img src={workAvatar} alt=""/></i>移除我的 Work 助手<X size={14}/>
             </button>}
             <p className="room-invite-hint">每位成员可以带入或移除自己的 Work 助手。加入会话后，所有人都可以 @ 它。</p>
+            <button type="button" className="room-setting-action room-leave-action"
+              disabled={room.data.members.length < 2 || leave.isPending || configure.isPending}
+              title={room.data.members.length < 2 ? "群聊至少需保留一位成员" : undefined}
+              onClick={()=>{leave.reset();setConfirmLeave(true)}}>自行退群（收回本群历史查看权并隐藏提醒）</button>
           </>}
           {nickEdit && <Modal title="设置智能体昵称" onClose={()=>setNickEdit(null)}>
             <p>仅在本会话中展示。原名：{nickEdit.name}</p>
@@ -1289,9 +1344,9 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           </Modal>}
           <Failure error={configure.error || bringWork.error || leaveWork.error || projects.error || members.error || agents.error}/>
         </section>
-        {settings && <section><h3><Link2 size={16}/>关联任务</h3>
+        {settings && <section><h3><Link2 size={16}/>从此会话创建的任务</h3>
           {room.data.linked_tasks.map(t=><div key={t.id} className="room-setting-task-row">
-            <a className="room-setting-task" href={`#/team/${workspace.slug}/issue/${t.id}`}>{t.title}<ArrowUpRight size={13}/></a>
+            <a className="room-setting-task" href={`#/team/${workspace.slug}/issue/${t.id}`}>{t.identifier} {t.title}<ArrowUpRight size={13}/></a>
             {canEdit && t.manual && <button type="button" aria-label={"解除关联 "+t.title} title="解除关联" disabled={detachIssue.isPending} onClick={()=>detachIssue.mutate(t.id)}><X size={14}/></button>}
           </div>)}
           {canEdit && <button type="button" className="room-setting-action" onClick={()=>setLinkPicker(true)}>关联已有任务<Plus size={14}/></button>}
@@ -1300,6 +1355,17 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           {canEdit && linkPicker && <RoomIssuePicker room={id} linked={room.data.linked_tasks.map(task=>task.id)} onClose={()=>setLinkPicker(false)}/>}
         </section>}
       </ConversationManagement>}
+      {confirmLeave && <Modal title="确认退出群聊" onClose={()=>{if(!leave.isPending)setConfirmLeave(false)}}>
+        <p>退出「{room.data.title}」后，你将不再能查看群聊历史、附件或收到本群提醒。</p>
+        {canEdit && <p>本群的管理权限将交给仍在群内的一位成员。</p>}
+        <Failure error={leave.error}/>
+        <div className="team-actions"><Action disabled={leave.isPending} onClick={()=>setConfirmLeave(false)}>取消</Action>
+          <Action primary disabled={leave.isPending} onClick={()=>leave.mutate()}>确认退群</Action></div>
+      </Modal>}
+      {confirmInvite && <Modal title={isDirect ? "确认升级为群聊" : "确认拉入群聊"} onClose={()=>setConfirmInvite(null)}>
+        <p>即将邀请 <strong>{confirmInvite.names}</strong> 加入「{room.data.title}」。新成员可以查看完整历史消息和附件。</p>
+        <div className="team-actions"><Action onClick={()=>setConfirmInvite(null)}>取消</Action><Action primary onClick={()=>{setConfirmInvite(null);confirmInvite.accept()}}>确认邀请</Action></div>
+      </Modal>}
       {task && <RoomTaskComposer message={task.msg} title={task.title} description={task.description} projectID={room.data.project_id}
         direct={room.data.kind === "direct"} onClose={() => setTask(null)} onCreated={(id, keepOpen) => {
           if (!keepOpen) { setTask(null); openIssue(id); }

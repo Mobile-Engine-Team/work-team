@@ -11,7 +11,7 @@ export function mentionTargets(prompt: string, directory: MentionTarget[]): Ment
     const rest = prompt.slice(pattern.lastIndex);
     const matches = (label: string) => rest.startsWith(label) && (!rest.slice(label.length) || /^[\s，。！？、,;:：；!?]/u.test(rest.slice(label.length)));
     const choice = choices.find(item => matches(item.label));
-    if (!choice && matches("Work")) { pattern.lastIndex += 4; continue; }
+    if (!choice && /^(work|团队助手)(?=$|[\s，。！？、,;:：；!?])/iu.test(rest)) { pattern.lastIndex += 4; continue; }
     if (!choice) throw Error("请从伙伴菜单选择当前工作区的成员、智能体或小队。");
     if (choices.some(item => item.label === choice.label && (item.target.id !== choice.target.id || item.target.kind !== choice.target.kind)))
       throw Error("有多个伙伴使用此名称，请使用成员账号或为智能体设置不同名称。");

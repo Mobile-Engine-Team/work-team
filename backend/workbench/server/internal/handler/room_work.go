@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -30,9 +31,13 @@ FROM next,collaboration_message m,collaboration_room r WHERE w.message_id=next.m
 
 const conversationTaskPrompt = "@Work 请分析当前会话记录，提炼可执行事项，创建任务并关联到本会话。"
 
+var roomWorkMention = regexp.MustCompile(`(?i)(^|[[:space:]　])@(work|团队助手)([[:space:]　\p{P}]|$)`)
+
+func namesRoomWork(body string) bool { return roomWorkMention.MatchString(body) }
+
 func isConversationTaskPrompt(prompt string) bool {
 	first, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
-	return strings.EqualFold(strings.TrimSpace(first), conversationTaskPrompt)
+	return strings.EqualFold(strings.Replace(strings.TrimSpace(first), "@团队助手 ", "@Work ", 1), conversationTaskPrompt)
 }
 
 func (h *Handler) proposeRoomTask(ctx context.Context, m db.Member, input, prompt string) (string, error) {
@@ -139,7 +144,7 @@ func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room 
 			if recentErr != nil {
 				err = recentErr
 			} else {
-				answer, err = h.workText(session, ws, "你是群聊中的 Work。根据可见群聊记录与当前消息回答。人对人普通消息不会自动召唤你。", "当前群聊的可见记录：\n"+recent, prompt)
+				answer, err = h.workText(session, ws, "你是会话中的 Work。根据可见会话记录与当前消息回答。人对人普通消息不会自动召唤你。", "当前会话的可见记录：\n"+recent, prompt)
 			}
 		}
 	} else {

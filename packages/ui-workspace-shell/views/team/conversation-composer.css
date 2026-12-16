@@ -124,3 +124,37 @@ button:disabled>.mw-composer-send-glyph {filter:brightness(0);opacity:.35;}
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose :is(th,td) { padding: 8px 12px; border: 1px solid var(--mw-divider); text-align: left; }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose blockquote { padding-left: 14px; border-left: 3px solid var(--mw-divider); color: var(--mw-gray-3); }
 :is(.wb-conversation,.v3-room,.v3-agent-chat,.v3-side-chat,.team-timeline) .team-prose a { color: var(--mw-brand); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Room messages use the available column; only the composer is width limited. */
+.v3-room .room-main .room-history {padding:8px 22px}
+.v3-room .room-history .room-message>header {margin-bottom:3px}
+.v3-room .room-history .room-message time {font-size:10px;line-height:20px}
+.v3-room .room-history .room-message-body .team-prose {font-size:13.5px;line-height:1.45}
+.v3-room .room-history .room-message-body .team-prose p {line-height:inherit;margin:0}
+.v3-room .room-message-foot {margin-top:6px}
+.v3-room .room-main .room-composer-wrap {padding:4px max(18px,calc((100% - var(--conversation-column))/2)) 8px}
+.v3-room .room-composer.mw-conversation-composer {min-height:149px}
+.v3-room .room-composer.mw-conversation-composer > textarea,
+.wb-conversation .mw-conversation-composer.wb-composer > textarea {height:84px;min-height:84px}
+.wb-conversation .mw-conversation-composer.wb-composer .wb-composer-scope {margin:0;min-height:39px;padding:5px 25px;background:var(--mw-gray-9);border-radius:0 0 20px 20px}
+.wb-conversation .room-main .room-history {padding-inline:22px}
+.team-root .room-header-actions .room-people i,.team-root .room-avatar,.team-root .room-send {border-radius:50%}
+
+.wb-conversation .room-main > .v4-privacy-card {margin-inline:max(var(--conversation-gutter),calc((100% - var(--conversation-column))/2))}
+.team-root .v4-privacy-card {box-sizing:border-box;flex:none;max-height:48vh;overflow:auto;overflow-wrap:anywhere;margin-bottom:12px;padding:14px 16px;border:1px solid #b7dcff;border-radius:12px;background:linear-gradient(#f4faff,#fff);box-shadow:0 6px 20px #1890ff1a;color:#383c40;font:14px/21px 'PingFang SC',sans-serif}
+.v4-privacy-card>header,.v4-privacy-card>header strong,.v4-privacy-actions,.v4-privacy-alert-box {display:flex;align-items:center;gap:8px}
+.v4-privacy-card>header {justify-content:space-between;margin-bottom:8px}
+.v4-privacy-card>header strong {gap:7px;color:#121314}
+.v4-privacy-card>header button {background:none;border:0;padding:0;display:flex;color:inherit}
+.v4-privacy-card .v4-privacy-alert-box {margin-bottom:10px;padding:9px 12px;border:1px solid #ffd591;border-radius:8px;background:#fff7e6;color:#ad4e00;font:12.5px/1.45 'PingFang SC',sans-serif}
+.v4-privacy-alert-box svg {flex:none;color:#fa8c16}
+.team-root .v4-privacy-card>p {margin:0 0 10px;font-size:13px;line-height:1.55;color:inherit}
+.team-root .v4-privacy-card>ul {margin:0 0 12px;padding-left:18px;display:grid;gap:4px;font-size:12.5px;line-height:20px;list-style:disc}
+.v4-privacy-actions {justify-content:flex-end;flex-wrap:wrap}
+.team-root .v4-privacy-actions button {height:34px;padding:0 14px;border-radius:7px;border:1px solid #dce1e6;font:500 13px/1.5 'PingFang SC',sans-serif;background:white;color:#383c40}
+.team-root .v4-privacy-actions button:first-child {color:#7c8085;background:transparent;border-color:transparent}
+.team-root .v4-privacy-actions button:last-child {color:white;background:#1890ff;border-color:#1890ff}
+.v4-privacy-actions button:enabled:hover {filter:brightness(.95)}
+.team-root .room-main .v4-privacy-card>p,.team-root .wb-home .v4-privacy-card>p {font:400 13px/1.55 'PingFang SC',sans-serif;margin:0 0 10px;color:#383c40}
+.team-root .v4-privacy-card>ul {list-style:none}
+.team-root .room-main .mw-conversation-tools button.wb-send {border-radius:50%}

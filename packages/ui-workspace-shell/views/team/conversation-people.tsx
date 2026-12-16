@@ -9,18 +9,17 @@ export function ConversationPeople({name, agent, onClick, open, disabled}: {name
   </button>;
 }
 
-export function ConversationMemberList({name,agent,children}: {name:string; agent:string;children?:ReactNode}) {
-  return <section><h3><Users size={16}/>参与成员<small>1 位成员 · 1 位智能体</small></h3>
-    <div className="room-member-list"><div><i className="room-avatar">{name.slice(0,1)}</i><span>{name}<small>协作成员</small></span></div>
-      <h4 className="room-member-category">智能体 · 1</h4>
-      <div><i className="room-avatar"><img src={workAvatar} alt=""/></i><span>{agent}<small>智能体</small></span></div>
+export function ConversationMemberList({name,agent,children,agentRole="专职智能体"}: {name:string; agent:string;children?:ReactNode;agentRole?:string}) {
+  return <section><h3><Users size={16}/>参与成员<small>2</small></h3>
+    <div className="room-member-list"><div><i className="room-avatar">{name.slice(0,1)}</i><span>{name}（你）<small>协作成员</small></span></div>
+      <div><i className="room-avatar"><img src={workAvatar} alt=""/></i><span>{agent}<small>{agentRole}</small></span></div>
     </div>{children}
   </section>;
 }
 
 export function ConversationManagement({settings,close,children,className=""}: {settings?:boolean; close:()=>void; children:ReactNode;className?:string}) {
   const title=settings ? "会话设置" : "参与成员";
-  return <aside className={"room-management "+className} role="dialog" aria-label={title}>
+  return <aside className={"room-management "+className} role="dialog" aria-label={title} onKeyDown={event=>{if(event.key==="Escape"&&!event.defaultPrevented&&!event.nativeEvent.isComposing){event.stopPropagation();close();}}}>
     <header><h2>{title}</h2><button aria-label={"关闭"+title} onClick={close}><X size={16}/></button></header>
     <div className="room-management-scroll">{children}</div>
   </aside>;

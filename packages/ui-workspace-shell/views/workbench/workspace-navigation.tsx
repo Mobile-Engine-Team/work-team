@@ -14,6 +14,7 @@ import { request, StatusSchema } from "./api";
 import { rememberTeamRoute } from "./team-route";
 
 const itemSchema = z.object({
+  room_kind:z.string().nullish(),
   id: z.string(), title: z.string(), kind: z.enum(["issue", "room", "agent", "work"]),
   project_id: z.string().nullable(), project_title: z.string().nullable(),
   related: z.boolean(), status: z.string(), unread: z.number(), tag: z.string(),
@@ -112,7 +113,7 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
     const label=item.title+(item.unread?"，"+item.unread+" 条未读":"")+(item.pinned?"，已置顶":"");
     const allowMenu=options?.allowMenu!==false && item.kind!=="issue";
     const busy=pinAction.isPending||renameAction.isPending||archiveAction.isPending;
-    const kindLabel=item.kind==="room"?"群聊":item.kind==="work"?"团队助手":item.kind==="agent"?"智能体":"";
+    const kindLabel=item.kind==="room"?(item.room_kind==="direct"?"私聊":"群聊"):item.kind==="work"?"团队助手":item.kind==="agent"?"智能体":"";
     return <div key={item.kind+item.id} className={"mw-nav-item"+(item.pinned?" is-pinned":"")}>
       <button type="button" className="mw-nav-row" data-kind={item.kind} title={label}
         aria-label={kindLabel?label+"，"+kindLabel:label}

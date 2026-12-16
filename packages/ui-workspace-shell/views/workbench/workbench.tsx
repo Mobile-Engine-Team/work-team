@@ -1,3 +1,4 @@
+import {InviteCard} from "../team/invite-card";
 import {useConversationMentions} from "../team/conversation-mentions";
 import { ConversationViewCard, ConversationViewPreview } from "./conversation-view-preview";
 import { TeamMarkdown } from "../team/markdown";
@@ -40,12 +41,11 @@ import {
   Plus, CirclePlus,
   Folder,
   Users,
-  TriangleAlert,
   ArrowUp,
   ArrowLeft,
   RefreshCw,
   ExternalLink,
-  Trash2, Settings, ListTodo, Bot,
+  Trash2, Settings, ListTodo,
 } from "lucide-react";
 import { useTeam, useTeamQuery, text, teamApi } from "../team/client";
 import { Action, Failure, Modal } from "../team/ui";
@@ -362,7 +362,7 @@ export function WorkbenchShell({
       input.style.maxHeight = `${limit}px`;
       input.style.height = "0px";
       const fullHeight = input.scrollHeight;
-      input.style.height = `${Math.max(input.closest(".wb-home") ? 109 : 115, Math.min(fullHeight, limit))}px`;
+      input.style.height = `${Math.max(input.closest(".wb-home") ? 109 : input.closest(".wb-conversation") ? 84 : 115, Math.min(fullHeight, limit))}px`;
       setCanExpandComposer(fullHeight > normalLimit);
     };
     resize();
@@ -501,6 +501,7 @@ export function WorkbenchShell({
   };
   const composerVisible = view === "workbench" && !issueId && !pinID;
   const scopeProjects = useTeamQuery(["projects"], () => teamApi.listProjects(), composerVisible);
+  useEffect(()=>setRoomInvite(null),[draft, uploads, composerScope.projectId]);
   const projectUnavailable = !!composerScope.projectId &&
     !scopeProjects.data?.projects.some(p => p.id === composerScope.projectId);
   const sourceUnavailable = !!sourcePin && !source && !conversation && !storedSelection.success && selection?.key !== composerScopeKey;
@@ -616,8 +617,11 @@ export function WorkbenchShell({
         const mentioned=mentionTargets(prompt,partnerDirectory);
         if(mentioned.length){
           const selection = JSON.stringify([prompt, inputKey, projectId, mentioned.map(t=>[t.kind,t.id]), conversation || ""]);
-          if (conversation && (!options?.invite || roomInvite?.draftKey !== draftKey || roomInvite.routing !== selection)) {
+
+          if (!options?.invite || roomInvite?.draftKey !== draftKey || roomInvite.routing !== selection) {
             const card = {draftKey, routing:selection, targets:mentioned};
+            if(!conversation){setRoomInvite(card);return;}
+            setBoardPreview(null);
             try {
               const {share_preview:preview} = await request(workspace.id,
                 "/conversations/"+encodeURIComponent(conversation)+"?share_preview=true",
@@ -640,16 +644,16 @@ export function WorkbenchShell({
           await prepareMentionAgents(workspace.id,user.id,mentioned);
           sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:conversation||"",prompt,inputKey,routing}));
           const room=await request(workspace.id,"/rooms",IDSchema,{
-            kind: conversation || mentioned.some(t=>t.kind!=="member") || mentioned.length!==1 ? "group" : "direct",
+            kind:"group", include_work:true,
             members:mentioned.filter(t=>t.kind==="member").map(t=>t.id),
             agent_ids:mentioned.filter(t=>t.kind==="agent").map(t=>t.id),
             squad_ids:mentioned.filter(t=>t.kind==="squad").map(t=>t.id),
             first_agent_id:mentioned.find(t=>t.kind==="agent")?.id,
-            title:(sourceConversation && (conversationName?.trim() || data.conversations.find(c=>c.id===sourceConversation)?.title) || mentioned.map(t=>t.aliases?.[0]||t.label).join("、")).slice(0,100),
+            title:(sourceConversation && (conversationName?.trim() || data.conversations.find(c=>c.id===sourceConversation)?.title) || `与 ${mentioned.map(t=>t.label).join("、")} 的协作群`).slice(0,100),
             request_id:key,
             content:prompt,
             files,
-            project_id:conversation ? "" : (projectId||""),
+            project_id:projectId||"",
             ...(sourceConversation ? {source_conversation_id:sourceConversation, share_history:true, share_history_revision:historyRevision} : {}),
           });
           setRoomInvite(null);
@@ -658,7 +662,7 @@ export function WorkbenchShell({
           await refreshNavigation();
           return;
         }
-        if(!prompt.includes("@Work"))throw Error("请选择当前工作区中可见的成员。");
+        if(!/@(?:work|团队助手)(?=$|[\s，。！？、,;:：；!?])/iu.test(prompt))throw Error("请选择当前工作区中可见的成员。");
       }
       // Team chat does not need a model, but a Work request must not create an
       // empty conversation when the service is still warming or unconfigured.
@@ -1014,7 +1018,7 @@ export function WorkbenchShell({
               title={data?.conversations.find(value => value.id === conversation)?.title || "Work"}
               panel={openConversationPanel === "search" || openConversationPanel === "work" ? openConversationPanel : ""}
               actions={<>
-                <ConversationPeople name={selfLabel} agent="Work" open={openConversationPanel==="members"} onClick={()=>setConversationPanel(openConversationPanel==="members" ? null : {id:conversation,panel:"members"})}/>
+                <ConversationPeople name={selfLabel} agent="团队助手" open={openConversationPanel==="settings"} onClick={()=>setConversationPanel(openConversationPanel==="settings" ? null : {id:conversation,panel:"settings"})}/>
                 <button type="button" aria-label="会话设置" title="会话设置" aria-expanded={openConversationPanel==="settings"} onClick={()=>setConversationPanel(openConversationPanel==="settings" ? null : {id:conversation,panel:"settings"})}><Settings size={17}/></button>
                 {conversationBoards.length > 0 && <button type="button" aria-label="视图预览" title="视图预览" aria-expanded={!!selectedBoard}
                   onClick={() => selectedBoard ? setBoardPreview(null) : openBoard(conversationBoards.at(-1)!.id)}><PanelsTopLeft size={17}/></button>}
@@ -1101,7 +1105,7 @@ export function WorkbenchShell({
                   {data?.messages.map((m) => (
                     <section key={m.id} id={"work-message-"+m.id} tabIndex={-1}>
                       <div className="wb-user-turn"><header><strong>{selfLabel}</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-question"><TeamMarkdown content={m.prompt} images={false}/>{m.files?.map(f=><button key={f.id} onClick={()=>to({view:"files",file:f.id})}><Paperclip size={14}/>{f.filename}</button>)}</div></div>
-                      <div className="wb-assistant-turn"><header><img src={workAvatar} alt=""/><strong>Work</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-assistant-body">
+                      <div className="wb-assistant-turn"><header><img src={workAvatar} alt=""/><strong>团队助手</strong><time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time></header><div className="wb-assistant-body">
                       {m.status === "running" && (
                         <div className="wb-progress" role="status" aria-live="polite">
                           <span className="wb-progress-live">
@@ -1174,28 +1178,14 @@ export function WorkbenchShell({
               )}
             </div>
             {roomInvite?.draftKey === draftKey && (
-              <section className="wb-composer v4-room-invite" role="region" aria-label="升级为协作群">
-                <header><h2><Users size={15}/>升级为协作群</h2>
-                  <button type="button" aria-label="取消升级" disabled={send.isPending} onClick={() => {setRoomInvite(null);send.reset();composerInput.current?.focus();}}><X size={15}/></button>
-                </header>
-                <p className="v4-room-invite-warning"><TriangleAlert size={14} aria-hidden="true"/><strong>新拉入群的成员，可看到本对话的全部历史消息</strong></p>
-                <div className="v4-room-invite-body">
-                  <p>即将邀请 <strong>{roomInvite.targets.map(target => target.label).join("、")}</strong> 加入当前对话并原地升级为协作群。</p>
-                  {roomInvite.preview?.excerpt && <blockquote><strong>最近讨论</strong><p>{roomInvite.preview.excerpt}</p></blockquote>}
-                  {!!roomInvite.preview?.sources?.length && <p className="v4-room-invite-warning">
-                    <span><strong>引用私密群聊：{roomInvite.preview.sources.map(source=>source.title).join("、")}</strong>
-                      。确认后，新参与者可看到对话中的相关引用。</span>
-                  </p>}
-                  <p>若前序对话含有不便公开的内容，可另开新群。</p>
-                </div>
+              <InviteCard mode="upgrade" names={roomInvite.targets.map(target=>target.label).join("、")}
+                pending={send.isPending} blocked={!!conversation && !roomInvite.preview}
+                onCancel={()=>{setRoomInvite(null);send.reset();composerInput.current?.focus();}}
+                onNew={()=>send.mutate({invite:"new"})} onConfirm={()=>send.mutate({invite:"share"})}>
+                {!!roomInvite.preview?.sources?.length && <p role="alert">引用私密群聊：{roomInvite.preview.sources.map(source=>source.title).join("、")}。确认后，新参与者可看到对话中的相关引用。</p>}
                 {roomInvite.previewError && <p role="alert">{roomInvite.previewError}</p>}
                 <Failure error={send.error}/>
-                <div className="team-actions">
-                  <Action variant="ghost" disabled={send.isPending} onClick={() => {setRoomInvite(null);send.reset();composerInput.current?.focus();}}>取消</Action>
-                  <Action disabled={send.isPending} onClick={() => send.mutate({invite:"new"})}>另开新群</Action>
-                  <Action primary disabled={send.isPending || !roomInvite.preview} onClick={() => send.mutate({invite:"share"})}>确认升级</Action>
-                </div>
-              </section>
+              </InviteCard>
             )}
             {!pinID && (
               <ConversationComposer
@@ -1224,7 +1214,7 @@ export function WorkbenchShell({
                   ref={composerInput}
                   aria-label={text("wb.placeholder")}
                   value={draft}
-                  placeholder={home ? "今天帮你做些什么？输入 @ 可拉同事或智能体协作" : text("wb.placeholder")}
+                  placeholder={home || isPrivateWork ? "今天帮你做些什么？输入 @ 可拉同事或智能体协作" : text("wb.placeholder")}
                   onChange={(e) => {
                     setDraft(e.target.value);
                     if(home || isPrivateWork)composerMentions.read(e.currentTarget);
@@ -1260,20 +1250,20 @@ export function WorkbenchShell({
                 )}
                 <ConversationTools className="wb-composer-actions">
                   <button type="button" aria-label="选择附件" onClick={()=>selectFiles.current?.click()}><Plus size={17}/></button>
-                  {home&&<button type="button" aria-label="选择伙伴" aria-expanded={composerMentions.open} data-guide-target="mention" onClick={showPartners}><AtSign size={17}/></button>}
-                  {isPrivateWork&&<><button type="button" className="mw-composer-action" aria-label="提及成员" onClick={()=>composerMentions.show("member")}><AtSign size={16}/>成员</button><button type="button" className="mw-composer-action" aria-label="智能体" onClick={()=>composerMentions.show("agent")}><Bot size={16}/>智能体</button><button type="button" className="mw-composer-action" onClick={prepareTask}><ListTodo size={15}/>转为任务</button></>}
+                  {(home || isPrivateWork) && <button type="button" aria-label="选择伙伴" aria-expanded={composerMentions.open} data-guide-target="mention" onClick={showPartners}><AtSign size={17}/></button>}
+                  {isPrivateWork && <button type="button" className="mw-composer-action" onClick={prepareTask}><ListTodo size={15}/>转为任务</button>}
                   <button className="wb-send" aria-label={text("wb.send")} data-guide-target={home?"send":undefined} disabled={!canSend}><ConversationSendGlyph/></button>
                 </ConversationTools>
                 {composerMentions.menu}
                 </HomeComposerBody>
-                {!isPrivateWork && <div data-guide-target={home?"scope":undefined}><WorkScopePicker key={composerScopeKey} value={composerScope} onChange={selectScope}
+                <div data-guide-target={home?"scope":undefined}><WorkScopePicker key={composerScopeKey} value={composerScope} onChange={selectScope}
                   projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending}
-                  error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} teamHome={home} /></div>}
-                {(!home || overLimit) && <div className="wb-composer-caption"><ComposerCharHint value={draft} max={composerMax}/></div>}
+                  error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} teamHome={home || isPrivateWork} /></div>
+                {((!home && !isPrivateWork) || overLimit) && <div className="wb-composer-caption"><ComposerCharHint value={draft} max={composerMax}/></div>}
                 {!isPrivateWork && (runtimeNotice || data?.mock) && <small className="wb-model-status" role="status">{runtimeNotice || "Work · Mock 模型适配器"}</small>}
               </ConversationComposer>
             )}
-            {isPrivateWork&&<div className="mw-work-caption"><span>{runtimeNotice || "与 Work 一起工作"}</span><span>Enter 发送 · Shift Enter 换行</span></div>}
+            {isPrivateWork&&<div className="mw-work-caption"><span>{runtimeNotice || "团队助手与你一起，把想法变成成果"}</span><span>Enter 发送 · Shift Enter 换行</span></div>}
             {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与团队助手一起工作</span><i/><button onClick={showPartners}><Users size={15}/>@ 伙伴，原地升级为群聊<ChevronRight size={12}/></button></div>}
             {homePrompts}
             </div>
@@ -1299,30 +1289,29 @@ export function WorkbenchShell({
             </ConversationViewPreview>}
             {isPrivateWork && openConversationPanel === "search" && <RoomSearch key={conversation} ws={workspace.id} id={conversation}
               contextKind="workbench" close={() => setConversationPanel(null)}
-              privateMessages={(data?.messages ?? []).map(message => ({id:message.id,title:message.prompt,kind:"message"}))}
+              privateMessages={[
+                ...(data?.messages ?? []).map(message=>({id:message.id,title:message.prompt,kind:"message" as const})),
+                ...(conversationSettings.data?.tasks ?? []).map(task=>({id:task.id,title:task.title,kind:"issue" as const})),
+              ]}
               onMessage={id => {
                 const entry = document.getElementById("work-message-" + id);
                 entry?.scrollIntoView({block:"center"}); entry?.focus({preventScroll:true});
               }} openIssue={id => navigate("/team/"+workspace.slug+"/issue/"+id)} />}
             {isPrivateWork && openConversationPanel === "work" && <SidePanel key={conversation} ws={workspace.id} id={conversation}
-              kind="workbench"
+              kind="workbench" onReply={text=>{prefill(draft.trim()?`${draft}\n${text}`:text);requestAnimationFrame(()=>composerInput.current?.focus())}}
               context={{ title: conversationName || data?.conversations.find(value=>value.id===conversation)?.title || "Work" }}
               close={() => setConversationPanel(null)}/>}
-            {isPrivateWork && (openConversationPanel === "members" || openConversationPanel === "settings") && <ConversationManagement settings={openConversationPanel==="settings"} close={()=>setConversationPanel(null)}>
-              {openConversationPanel==="settings" && <>
-                <ConversationInformation title={conversationName??data?.conversations.find(value=>value.id===conversation)?.title??"Work"}
-                  onTitleChange={setConversationName} onSave={()=>{if(conversationName?.trim()&&conversationName.trim()!==conversationSettings.data?.title&&!renameConversation.isPending)renameConversation.mutate();}}
-                  disabled={renameConversation.isPending} hint="仅你可以打开私聊" onCopy={()=>void navigator.clipboard.writeText(location.href)}/>
-                <ConversationProject value={composerScope.projectId} projects={scopeProjects.data?.projects||[]} disabled={scopeProjects.isPending||createSettingsProject.isPending}
-                  onChange={projectId=>selectScope({...composerScope,projectId})} newProject={settingsProject} onNewProject={setSettingsProject} onCreate={()=>createSettingsProject.mutate()}/>
-              </>}
-              <ConversationMemberList name={selfLabel} agent="Work">{openConversationPanel==="settings"&&<button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);composerMentions.show("member");}}>邀请成员<Plus size={14}/></button>}</ConversationMemberList>
-              {openConversationPanel==="settings" && <>
-                <section><h3><ListTodo size={16}/>从此会话创建的任务</h3>{conversationSettings.data?.tasks.map(task=><button type="button" className="room-setting-task" key={task.id} onClick={()=>navigate(`/team/${workspace.slug}/issue/${task.id}`)}>{task.title}</button>)}
+            {isPrivateWork && openConversationPanel === "settings" && <ConversationManagement settings close={()=>setConversationPanel(null)}>
+              <ConversationInformation title={conversationName??data?.conversations.find(value=>value.id===conversation)?.title??"Work"}
+                onTitleChange={setConversationName} onSave={()=>{if(conversationName?.trim()&&conversationName.trim()!==conversationSettings.data?.title&&!renameConversation.isPending)renameConversation.mutate();}}
+                disabled={renameConversation.isPending} hint="仅你可以打开私聊" onCopy={()=>void navigator.clipboard.writeText(location.href)}/>
+              <ConversationProject value={composerScope.projectId} projects={scopeProjects.data?.projects||[]} disabled={scopeProjects.isPending||createSettingsProject.isPending}
+                onChange={projectId=>selectScope({...composerScope,projectId})} newProject={settingsProject} onNewProject={setSettingsProject} onCreate={()=>createSettingsProject.mutate()}/>
+              <ConversationMemberList name={selfLabel} agent="团队助手" agentRole="云端默认助手"><p className="room-invite-hint">添加伙伴会升级为群聊，受邀者将看到当前会话历史。升级前需确认。</p><button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);composerMentions.show("member");}}>邀请成员<Plus size={14}/></button></ConversationMemberList>
+              <section><h3><ListTodo size={16}/>从此会话创建的任务</h3>{conversationSettings.data?.tasks.map(task=><button type="button" className="room-setting-task" key={task.id} onClick={()=>navigate(`/team/${workspace.slug}/issue/${task.id}`)}>{task.title}</button>)}
                   <button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);prepareTask();}}>将讨论整理为任务<Plus size={14}/></button></section>
-                <details className="mw-conversation-config"><summary>Work 配置</summary><WorkScopePicker value={composerScope} onChange={selectScope} projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending} error={scopeProjects.error} unavailable={projectUnavailable || sourceUnavailable}/></details>
-                <Failure error={renameConversation.error||createSettingsProject.error||conversationSettings.error}/>
-              </>}
+              <details className="mw-conversation-config"><summary>Work 配置</summary><WorkScopePicker value={composerScope} onChange={selectScope} projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending} error={scopeProjects.error} unavailable={projectUnavailable || sourceUnavailable}/></details>
+              <Failure error={renameConversation.error||createSettingsProject.error||conversationSettings.error}/>
             </ConversationManagement>}
           </div>
         )}

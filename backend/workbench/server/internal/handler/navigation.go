@@ -15,7 +15,7 @@ func (h *Handler) Navigation(w http.ResponseWriter, r *http.Request) {
 	_, _ = h.DB.Exec(r.Context(), `UPDATE member SET last_seen_at=now() WHERE id=$1`, m.ID)
 	var data json.RawMessage
 	err := h.DB.QueryRow(r.Context(), `WITH rooms AS (
-		SELECT r.id,r.title,r.project_id,r.owner_id,r.created_at`+visibleRoom+`
+		SELECT r.id,r.title,r.kind,r.project_id,r.owner_id,r.created_at`+visibleRoom+`
 		  AND NOT EXISTS(SELECT 1 FROM navigation_archive a WHERE a.workspace_id=$1 AND a.user_id=$2 AND a.item_kind='room' AND a.item_id=r.id)
 	), linked AS (
 		SELECT msg.room_id,s.issue_id,i.project_id FROM rooms r
@@ -62,9 +62,11 @@ func (h *Handler) Navigation(w http.ResponseWriter, r *http.Request) {
 				SELECT 1 FROM agent_invocation_target t WHERE t.agent_id=a.id AND (t.target_type='workspace' OR (t.target_type='member' AND t.target_id=$2)))))
 	) SELECT coalesce(jsonb_agg(to_jsonb(items)||jsonb_build_object(
 			'project_title',p.title,
+			'room_kind',room.kind,
 			'pinned',pin.item_id IS NOT NULL
 		) ORDER BY pin.item_id IS NOT NULL DESC,pin.pinned_at DESC NULLS LAST,latest DESC,items.kind,items.id),'[]')
 	FROM items
+	LEFT JOIN rooms room ON items.kind='room' AND room.id=items.id
 	LEFT JOIN project p ON p.id=items.project_id AND p.workspace_id=$1
 	LEFT JOIN navigation_pin pin ON pin.workspace_id=$1 AND pin.user_id=$2 AND pin.item_kind=items.kind AND pin.item_id=items.id`, m.WorkspaceID, m.UserID, m.Role).Scan(&data)
 	if err != nil {

@@ -58,6 +58,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		ProjectID            string   `json:"project_id"`
 		SourceRoom           string   `json:"source_room_id,omitempty"`
 		SourceConversation   string   `json:"source_conversation_id,omitempty"`
+		IncludeWork          bool     `json:"include_work,omitempty"`
 		ShareHistory         bool     `json:"share_history,omitempty"`
 		ShareHistoryRevision string   `json:"share_history_revision,omitempty"`
 		Squads               []string `json:"squad_ids,omitempty"`
@@ -334,11 +335,13 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if sourceConv.Valid && !openedExisting {
+	if (sourceConv.Valid || body.IncludeWork && body.Kind == "group") && !openedExisting {
 		if _, err = h.ensureWorkRoomAgent(ctx, tx, m.WorkspaceID, id, m.ID); err != nil {
 			roomError(w, err)
 			return
 		}
+	}
+	if sourceConv.Valid && !openedExisting {
 		if err = h.copyWorkHistoryToRoom(ctx, tx, m, id, history); err != nil {
 			roomError(w, err)
 			return
@@ -429,12 +432,22 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
         'agent_nicknames',(SELECT coalesce(jsonb_object_agg(ra.agent_id::text, ra.nickname),'{}')
             FROM collaboration_room_agent ra WHERE ra.room_id=r.id AND btrim(ra.nickname)<>''),
         'project_title',(SELECT p.title FROM project p WHERE p.id=r.project_id AND p.workspace_id=r.workspace_id),
-        'linked_tasks',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'manual',EXISTS(SELECT 1 FROM room_issue_link WHERE room_id=r.id AND issue_id=i.id)) ORDER BY i.number),'[]')
-            FROM issue i WHERE i.workspace_id=r.workspace_id AND i.id IN (
+        'linked_tasks',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'identifier',ws.issue_prefix||'-'||i.number::text,'status',i.status,
+              'owner',coalesce(nullif(own.real_name,''),ou.name),
+              'executor',coalesce(nullif(ex.real_name,''),eu.name,ag.name),
+              'manual',EXISTS(SELECT 1 FROM room_issue_link WHERE room_id=r.id AND issue_id=i.id)) ORDER BY i.number),'[]')
+            FROM issue i JOIN workspace ws ON ws.id=i.workspace_id
+            LEFT JOIN member own ON own.user_id=i.owner_member_id AND own.workspace_id=i.workspace_id
+            LEFT JOIN "user" ou ON ou.id=own.user_id
+            LEFT JOIN member ex ON i.assignee_type='member' AND ex.user_id=i.assignee_id AND ex.workspace_id=i.workspace_id
+            LEFT JOIN "user" eu ON eu.id=ex.user_id
+            LEFT JOIN agent ag ON i.assignee_type='agent' AND ag.id=i.assignee_id AND ag.workspace_id=i.workspace_id
+            WHERE i.workspace_id=r.workspace_id AND i.id IN (
               SELECT s.issue_id FROM issue_message_source s JOIN collaboration_message cm ON cm.id=s.message_id WHERE cm.room_id=r.id
               UNION SELECT s.issue_id FROM room_task_receipt s JOIN collaboration_message cm ON cm.id=s.message_id WHERE cm.room_id=r.id
               UNION SELECT issue_id FROM room_issue_link WHERE room_id=r.id)),
         'messages',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',msg.id,'sender_id',msg.sender_id,
+        'upgraded',EXISTS(SELECT 1 FROM room_creation_receipt rec WHERE rec.room_id=r.id AND rec.request_id=msg.request_id AND EXISTS(SELECT 1 FROM workbench_conversation wc WHERE wc.id=r.id AND wc.room_id=r.id)),
         'hidden',left(coalesce(msg.content,''),6)='【自动任务】',
         'content',CASE WHEN left(coalesce(msg.content,''),6)='【自动任务】' THEN '' ELSE msg.content END,
         'filename',msg.filename,'created_at',msg.created_at,'invited',msg.invited_names,
@@ -720,6 +733,10 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 				_, err = tx.Exec(r.Context(), "INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2)", out, selected)
 			}
 		}
+	} else if namesRoomWork(body.Content) && !leader.Valid {
+		// The group trigger does not cover two-person conversations. One explicit
+		// request queues one reply without adding a participant or changing access.
+		_, err = tx.Exec(r.Context(), "INSERT INTO collaboration_work(message_id) VALUES($1) ON CONFLICT DO NOTHING", out)
 	} else if leader.Valid {
 		// An explicit agent takes priority over the mentioned squad's lead.
 		_, err = tx.Exec(r.Context(), "INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING", out, leader)
@@ -1021,6 +1038,7 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		Leave           bool   `json:"leave"`
 		NewProject      string `json:"new_project"`
 		Title           string
 		Members         []string
@@ -1031,6 +1049,10 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		Project         string `json:"project_id"`
 	}
 	if !decodePlan(w, r, &req) {
+		return
+	}
+	if req.Leave {
+		h.leaveRoom(w, r, m.WorkspaceID, m.UserID, m.ID, id)
 		return
 	}
 	req.Title = strings.TrimSpace(req.Title)
@@ -1235,6 +1257,61 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": uuidToString(id), "revision": revision + 1, "title": req.Title, "project_id": project})
+}
+
+// A participant can revoke access to their own group history. Lock the
+// room first, as in roster updates, so a concurrent invite or edit cannot
+// silently overwrite an ownership transfer.
+func (h *Handler) leaveRoom(w http.ResponseWriter, r *http.Request, workspaceID, userID, memberID, id pgtype.UUID) {
+	ctx := r.Context()
+	tx, err := h.TxStarter.Begin(ctx)
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var kind string
+	var owner pgtype.UUID
+	if err = tx.QueryRow(ctx, "SELECT r.kind,r.owner_id"+visibleRoom+" AND r.id=$3 FOR UPDATE OF r", workspaceID, userID, id).Scan(&kind, &owner); err != nil {
+		roomError(w, err)
+		return
+	}
+	if kind != "group" {
+		writeError(w, 422, "仅群聊支持自行退出")
+		return
+	}
+	var successor pgtype.UUID
+	if err = tx.QueryRow(ctx, `SELECT m.user_id FROM collaboration_participant p JOIN member m ON m.id=p.member_id
+		WHERE p.room_id=$1 AND m.workspace_id=$2 AND m.id<>$3 ORDER BY p.member_id LIMIT 1 FOR KEY SHARE OF m`, id, workspaceID, memberID).Scan(&successor); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, 422, "群聊至少需要保留一位成员，无法退出")
+		} else {
+			roomError(w, err)
+		}
+		return
+	}
+	if owner == userID {
+		owner = successor
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM collaboration_room_work_host WHERE room_id=$1 AND member_id=$2`, id, memberID); err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM collaboration_room_agent ra USING agent a
+			WHERE ra.room_id=$1 AND ra.agent_id=a.id AND a.system_key='mobilework'
+			AND NOT EXISTS(SELECT 1 FROM collaboration_room_work_host h WHERE h.room_id=$1)`, id)
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM collaboration_participant WHERE room_id=$1 AND member_id=$2`, id, memberID)
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE collaboration_room SET owner_id=$2,revision=revision+1 WHERE id=$1`, id, owner)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		roomError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": uuidToString(id)})
 }
 
 // BringRoomWork lets any group participant bring or remove their own Work assistant.

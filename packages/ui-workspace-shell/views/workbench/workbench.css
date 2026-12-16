@@ -691,37 +691,3 @@ html[data-mw-theme="dark"] .mw-module-rail {
   .wb-conversation .wb-composer { margin-inline:10px; }
   .wb-conversation .wb-assistant-body { margin-left:0; }
 }
-.wb-conversation .v4-room-invite {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 45%;
-  margin-bottom: 12px;
-  padding: 14px 16px;
-  border: 1px solid #b8dcff;
-  border-radius: 12px;
-  background: #f7faff;
-  color: #383c40;
-  font-size: 12px;
-  line-height: 18px;
-}
-.v4-room-invite header {display:flex;justify-content:space-between;align-items:center}
-.v4-room-invite h2 {display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:#121314}
-.v4-room-invite-body {display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;overflow-wrap:anywhere}
-.team-root .wb-conversation .v4-room-invite p {margin:0;color:inherit;line-height:18px}
-.team-root .wb-conversation .v4-room-invite .v4-room-invite-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid #ffd591;
-  border-radius: 8px;
-  background: #fff7e6;
-  color: #ad4e00;
-}
-.v4-room-invite-warning svg {flex:none;margin-top:2px;color:#fa8c16}
-.v4-room-invite blockquote {margin:0;padding:8px 12px;border:1px solid var(--mw-divider);border-radius:8px;background:var(--mw-home-pane)}
-.team-root .wb-conversation .v4-room-invite blockquote p {margin-top:4px;white-space:pre-wrap}
-.v4-room-invite .team-actions {flex:none;justify-content:flex-end;gap:8px}
-.team-root .v4-room-invite .team-actions button {height:34px;padding:0 14px;border-radius:7px;font-size:12px}

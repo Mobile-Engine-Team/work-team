@@ -40,10 +40,10 @@ export function RoomSearch({ws,id,close,openIssue,privateMessages,onMessage,cont
         if(e.key==="Enter"){e.preventDefault();choose(selected)}
         if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();const next=(selected+(e.key==="ArrowUp"?-1:1)+found.length)%found.length;setActive(next);list.current?.children[next]?.scrollIntoView({block:"nearest"})}
       }}/></label>
-      <nav aria-label="搜索范围">{(contextKind === "workbench" ? ["全部", "聊天记录"] : ["全部","聊天记录","任务"]).map(k=><button key={k} aria-pressed={k===kind} onClick={()=>{setKind(k);setActive(0)}}>{k}</button>)}</nav>
+      <nav aria-label="搜索范围">{["全部","聊天记录","任务"].map(k=><button key={k} aria-pressed={k===kind} onClick={()=>{setKind(k);setActive(0)}}>{k}</button>)}</nav>
       <Failure error={lookup.error}/><div className="room-results" ref={list}>{found.map((r,i)=><button key={r.kind+r.id} aria-current={selected===i||undefined} onClick={()=>choose(i)}><span>{r.title}<small>{r.kind==="message"?"聊天记录":"任务"}</small></span><ArrowUpRight size={14}/></button>)}</div>
       {!found.length&&!lookup.error&&<div className="room-search-empty" role="status"><i><Search size={21}/></i><strong>{!query.trim()?"查找会话内容":lookup.isFetching?"正在搜索…":"没有找到匹配结果"}</strong>
-        {!query.trim()&&<small>{contextKind === "workbench" ? "输入关键词查找消息。" : "输入关键词查找消息与关联任务。"}</small>}</div>}
+        {!query.trim()&&<small>输入关键词查找消息与关联任务。</small>}</div>}
 
     </>}
   </aside>;
