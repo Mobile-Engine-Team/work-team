@@ -180,3 +180,58 @@ func teamMcpHasGatewayRules(raw json.RawMessage) bool {
 	}
 	return false
 }
+
+// Validate configuration at bind time. At execution, the gateway independently
+// rechecks the actual caller, project and outbound approval policy.
+func (h *Handler) validateToolBindings(w http.ResponseWriter, r *http.Request, member db.Member, ids []pgtype.UUID) bool {
+	access, err := h.teamMcpLibraryAccess(r, member)
+	if err != nil {
+		roomError(w, err)
+		return false
+	}
+	for _, id := range ids {
+		item, found := access[id]
+		if !found {
+			writeError(w, 422, "所选工具不属于当前团队")
+			return false
+		}
+		if item.State != "allowed" && item.State != "project" {
+			writeError(w, 403, "团队工具已停用或不在可用范围")
+			return false
+		}
+	}
+	return true
+}
+
+func (h *Handler) allowToolEnable(w http.ResponseWriter, r *http.Request, a db.Agent, id pgtype.UUID) bool {
+	space, err := h.Queries.GetWorkspace(r.Context(), a.WorkspaceID)
+	if err != nil {
+		roomError(w, err)
+		return false
+	}
+	if space.Kind != "team" {
+		return true
+	}
+	member, ok := h.workspaceMember(w, r, uuidToString(a.WorkspaceID))
+	if !ok {
+		return false
+	}
+	if !h.validateToolBindings(w, r, member, []pgtype.UUID{id}) {
+		return false
+	}
+	server, err := h.Queries.GetWorkspaceMcpServer(r.Context(), db.GetWorkspaceMcpServerParams{ID: id, WorkspaceID: a.WorkspaceID})
+	if err != nil || !teamMcpHasGatewayRules(server.Config) {
+		writeError(w, 422, "该工具尚未配置网关规则")
+		return false
+	}
+	var n int
+	if err := h.DB.QueryRow(r.Context(), `SELECT count(*) FROM agent_mcp_server WHERE agent_id=$1 AND enabled AND server_id<>$2`, a.ID, id).Scan(&n); err != nil {
+		roomError(w, err)
+		return false
+	}
+	if n >= 16 {
+		writeError(w, 422, "最多启用 16 个团队工具")
+		return false
+	}
+	return true
+}

@@ -1,4 +1,5 @@
-import {AgentResourcePicker,emptyAgentResources,prepareAgentResources} from "./agent-resources";
+import { HostedModelPicker, hostedModelName } from "./hosted-model-picker";
+import {toolAvailabilityHint,AgentResourcePicker,emptyAgentResources,prepareAgentResources} from "./agent-resources";
 import { Dialog } from "@base-ui/react/dialog";
 import type { AgentRuntime, CreateAgentRequest, RuntimeModel } from "@multica/core/types";
 import { providerDisplayName } from "@multica/core/runtimes/display";
@@ -12,7 +13,7 @@ import { Action, Failure, Field, Input, Textarea } from "./ui";
 import { directoryAvatarImage, directoryAvatarPalette } from "./directory-avatar";
 import { AvatarArtwork } from "./workspace-avatar";
 import { findDuplicateMachineGroups } from "./daemon-registry";
-import { pruneStaleRuntimes } from "./model-catalog-api";
+import { readModelCatalog, pruneStaleRuntimes } from "./model-catalog-api";
 import { useWorkModelReadiness } from "../workbench/model-availability";
 
 export function AgentCreate({ runtimes, unavailableMachineCount, loading, error, retry, members, ownerName, daemonId, manage, trigger, initialInstructions, close, openAgent }: {
@@ -38,11 +39,12 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const [step, setStep] = useState(1);
   const [search, setSearch] = useState("");
   const [runtimeChoice, setId] = useState<string>();
-  const id = runtimeChoice ?? (hostedReady ? platform.agentId : "");
+  const id = runtimeChoice ?? "";
   const hosted = !!platform && id === platform.agentId;
   const [resources,setResources]=useState(emptyAgentResources);
   const [mcpServerIds, setMcpServerIds] = useState<string[]>([]);
-  const teamMcp = useTeamQuery(["library", "mcp"], () => teamApi.listWorkspaceMcpServers(workspace.id), hosted);
+  const teamMcp = useTeamQuery(["library", "mcp"], () => teamApi.listWorkspaceMcpServers(workspace.id), !!id);
+  const catalog = useTeamQuery(["model-catalog"],()=>readModelCatalog(workspace.id),hosted);
   const [model, setModel] = useState("");
   const [tier, setTier] = useState("");
   const [resolvedModel, setResolvedModel] = useState<RuntimeModel>();
@@ -80,7 +82,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const supportsStandard = resolvedModel?.supports_explicit_standard_service_tier;
   const speed = tier && (speedOptions.some((option) => option.id === tier) || (tier === "default" && supportsStandard)) ? tier : "";
   const save = useTeamAction(async(data: CreateAgentRequest) => {
-    return teamApi.createAgent({...data,...prepareAgentResources(resources),...(hosted && {mcp_server_ids:mcpServerIds})});
+    return teamApi.createAgent({...data,...prepareAgentResources(resources),...(!remote && {mcp_server_ids:mcpServerIds})});
   });
   const clean = useTeamAction(async () => {
     const selectedDaemon = selected?.daemon_id;
@@ -89,7 +91,10 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
     if (selectedDaemon && offlineDaemonIds.has(selectedDaemon)) setId("");
     retry();
   });
-  const draftValid = available && !privateRuntimeConflict && !!name.trim() && tokens.length <= 3 && tokens.every((line) => [...line].length <= 4000) && (access !== "members" || grants.length > 0);
+  const mountedToolsValid = !!remote || mcpServerIds.every(id=>teamMcp.data?.some(t=>t.id===id && ["allowed","project"].includes(t.team_availability?.state??"")));
+  const selectedModel = catalog.data?.models.find(m=>`team-model:${m.id}`===model);
+  const modelValid = !hosted || !model || (selectedModel?.enabled && catalog.data?.providers.some(p=>p.id===selectedModel.providerId && p.hasApiKey));
+  const draftValid = available && mountedToolsValid && modelValid && !privateRuntimeConflict && !!name.trim() && tokens.length <= 3 && tokens.every((line) => [...line].length <= 4000) && (access !== "members" || grants.length > 0);
   const updateRuntime = (runtimeId: string) => {
     if (id !== runtimeId) {
       setId(runtimeId);
@@ -231,34 +236,36 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                 <section><h3>运行引擎、工具能力与可见权限</h3>
                   <div className="mw-agent-selected-runtime">{hosted ? <Server size={18}/> : <Monitor size={18}/>}<div><strong>{hosted ? "MobileWork 云端" : remote ? remote.name : selected ? runtimeName(selected) : "运行时不可用"}</strong><small>{hosted ? "团队云端执行节点" : remote ? "远程 24 小时助手" : selected ? (selected.provider === "qoder_cloud" ? "云端工作区" : machineName(machines.get(machineKey(selected)) ?? [selected])) : "请重新选择"}</small></div><Action type="button" onClick={() => setStep(1)}>更换运行端 / Harness</Action></div>
                   <div className="mw-agent-config-grid">
-                    {hosted || remote
-                      ? <Field label="默认模型"><Input value={remote ? remote.capabilities.model || "节点默认模型" : "平台托管 · 平台模型"} readOnly/></Field>
+                    {hosted ? <Field label="默认模型"><HostedModelPicker value={model} onChange={setModel}/></Field> : remote
+                      ? <Field label="默认模型"><Input value={remote.capabilities.model || "节点默认模型"} readOnly/></Field>
                       : <>
                         <div className="team-field"><span>模型</span><ModelPicker key={id} runtimeId={id} online={available} provider={selected?.provider} local={local} value={model} onChange={(value) => { setModel(value); setTier(""); }} onResolvedModel={setResolvedModel}/></div>
                         <Field label="速度"><select value={speed} onChange={(e) => setTier(e.target.value)} disabled={!speedOptions.length && !supportsStandard}><option value="">运行时默认</option>{speedOptions.map((item) => <option key={item.id} value={item.id}>{["priority", "fast"].includes(item.id) ? "快速" : item.name}</option>)}{supportsStandard && !speedOptions.some((item) => item.id === "default") && <option value="default">标准</option>}</select></Field>
                       </>}
                     <Field label="可见范围与权限"><select value={access} onChange={(e) => setAccess(e.target.value)}><option value="private">仅自己（个人私有）</option>{manage && <><option value="workspace">整个工作区（团队共享）</option><option value="members">指定成员</option></>}</select></Field>
                   </div>
+                  {!modelValid && <p role="alert">当前模型不可用，请重新选择。</p>}
                   {privateRuntimeConflict && <p role="alert">私有智能体无法绑定其他成员的机器。请选择自己的机器、团队云端执行节点或调整智能体的共享范围。</p>}
                   {access === "members" && <fieldset className="mw-agent-access"><legend>选择可运行此智能体的成员</legend>{members.length ? members.map((member) => <label key={member.id}><input type="checkbox" checked={grants.includes(member.id)} onChange={(e) => setGrants(e.target.checked ? [...grants, member.id] : grants.filter((grant) => grant !== member.id))}/>{member.name}</label>) : <p>暂无可选成员</p>}</fieldset>}
-                  {hosted && <section className="mw-agent-tool-picker">
+                  {!remote && <section className="mw-agent-tool-picker">
                     <Failure error={teamMcp.error}/>
+                    {!mountedToolsValid && <p role="alert">有工具不再可用。<button type="button" onClick={()=>setMcpServerIds([])}>清空工具选择</button></p>}
                     <fieldset disabled={save.isPending || teamMcp.isPending}>
-                      <legend>挂载团队共享工具（密钥统一由云端托管）</legend>
+                      <legend>挂载团队共享能力与工具（密钥统一由云端托管）</legend>
                       {teamMcp.data?.filter(tool => tool.transport === "http").map(tool =>
                         <label key={tool.id}>
-                          <input type="checkbox" checked={mcpServerIds.includes(tool.id)} onChange={event => {
+                          <input type="checkbox" disabled={!mcpServerIds.includes(tool.id) && (mcpServerIds.length>=16 || !["allowed","project"].includes(tool.team_availability?.state??""))} checked={mcpServerIds.includes(tool.id)} onChange={event => {
                             const enabled = event.target.checked;
                             setMcpServerIds(ids => enabled ? [...ids, tool.id] : ids.filter(id => id !== tool.id));
                           }}/>
-                          <span>{tool.name}</span>
+                          <span>{tool.name}{toolAvailabilityHint(tool.team_availability?.state)}</span>
                         </label>)}
                       {teamMcp.data && !teamMcp.data.some(tool => tool.transport === "http") && <p>暂无可挂载的团队工具。</p>}
                     </fieldset>
                   </section>}
+                  <AgentResourcePicker value={resources} onChange={setResources} disabled={save.isPending}/>
                 </section>
                 <section>
-                  <AgentResourcePicker value={resources} onChange={setResources} disabled={save.isPending}/>
                   <Field label="对话开场建议（可选）"><Textarea rows={2} value={starters} maxLength={12000} placeholder="每行一条开场建议" onChange={(e) => setStarters(e.target.value)}/></Field>
                   {tokens.length > 3 && <p role="alert">最多添加三条开场建议</p>}
                   {tokens.some((line) => [...line].length > 4000) && <p role="alert">每条开场建议最多 4000 个字符</p>}
@@ -270,7 +277,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                 <span><Check size={30}/></span><h2>{memberMachine ? "智能体已创建" : "智能体已准备就绪"}</h2><p>{memberMachine
                   ? `${save.data.name} 已绑定机器，正在等待系统级读取隔离验证。`
                   : `${save.data.name} 已创建，可以开始对话或分配工作。`}</p>
-                <div><AvatarArtwork value={save.data.avatar_url} size={44} fallback={<Bot size={22}/>}/><strong>{save.data.name}</strong><small>{hosted ? "团队云端执行节点" : remote ? "远程 24 小时助手" : selected ? providerDisplayName(selected.provider) : "运行时"} · {save.data.model || "运行时默认"}</small></div>
+                <div><AvatarArtwork value={save.data.avatar_url} size={44} fallback={<Bot size={22}/>}/><strong>{save.data.name}</strong><small>{hosted ? "团队云端执行节点" : remote ? "远程 24 小时助手" : selected ? providerDisplayName(selected.provider) : "运行时"} · {hosted ? hostedModelName(catalog.data,save.data.model) : save.data.model || "运行时默认"}</small></div>
               </div>}
             </div>
             {step === 2 && memberMachine && <p className="mw-agent-dispatch-status" role="status">

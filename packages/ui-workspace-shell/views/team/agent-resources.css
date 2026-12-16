@@ -75,3 +75,8 @@
   accent-color: var(--mw-brand, #1890ff);
   flex-shrink: 0;
 }
+.team-agent-resources label small { display:block; color:var(--mw-gray-3); overflow:hidden; text-overflow:ellipsis; }
+.mounted-resources { display:flex; flex-wrap:wrap; gap:8px; color:var(--mw-gray-3); font-size:13px; }
+.mounted-resources span { padding:4px 9px; border-radius:6px; background:var(--mw-gray-9); color:var(--mw-gray-2); }
+.mw-agent-config .team-agent-resources fieldset { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); }
+.mw-agent-config .team-agent-resources label:has(:checked) { border-color:var(--mw-brand); background:var(--mw-row-active-bg); }

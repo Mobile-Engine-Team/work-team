@@ -1,3 +1,5 @@
+import { hostedModelName } from "./hosted-model-picker";
+import { readModelCatalog } from "./model-catalog-api";
 import {useConversationMentions} from "./conversation-mentions";
 import {useTeamPeople} from "./tasks";
 import { memberOptionLabel, memberPrimary } from "./member-display";
@@ -168,7 +170,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
     openIssue(issue.id);
   });
   const taskRequest = useRef(crypto.randomUUID());
-  const linkedTasks = useTeamQuery(["agent-chat-tasks",user.id,id],() => request(workspace.id,`/agent-chat/${id}/tasks`,z.array(z.object({id:z.string(),title:z.string()}))),!!current && panel === "settings");
+  const linkedTasks = useTeamQuery(["agent-chat-tasks",user.id,id],() => request(workspace.id,`/agent-chat/${id}/tasks`,z.array(z.object({id:z.string(),title:z.string()}))),!!current && (panel === "settings" || panel === "search"));
   const openTask = () => {  setTaskTitle(""); setTaskBody(""); taskRequest.current=crypto.randomUUID(); convert.reset(); setDialog("task"); };
   const openInvite = () => {  setInvite([]); share.reset(); setDialog("invite"); };
   const openPanel = (next: typeof panel) => {  setDelegate(""); setPanel(panel === next ? "" : next); };
@@ -177,7 +179,8 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
   };
   const time = (value:string) => new Date(value).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"});
   const model = agent.data?.model || agent.data?.runtime_config?.model;
-  const modelName = typeof model === "string" && model.trim() ? model : "默认模型";
+  const catalog = useTeamQuery(["model-catalog"],()=>readModelCatalog(workspace.id),typeof model==="string" && model.startsWith("team-model:"));
+  const modelName = typeof model === "string" && model.trim() ? hostedModelName(catalog.data,model) : "默认模型";
   const runtimeName = !agent.data ? "运行环境" : agent.data.runtime_bound === false || !agent.data.runtime_id ? "未绑定运行环境" : agent.data.runtime_mode === "cloud" ? "云端工作区" : "本地运行环境";
   const status = agent.data?.status;
   const statusName = status ? {idle:"空闲",working:"执行中",blocked:"受阻",error:"异常",offline:"离线"}[status] : undefined;
@@ -190,7 +193,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
     <div className="agent-chat-main">
       <ConversationHeader title={current?.title || "智能体对话"} badge="私聊" disabled={!current}
         panel={panel === "search" || panel === "work" ? panel : ""} onPanel={openPanel} actions={<>
-          <ConversationPeople name={selfName} agent={agentName} open={panel==="info"} disabled={!current} onClick={()=>openPanel("info")}/>
+          <ConversationPeople name={selfName} agent={agentName} open={panel==="settings"} disabled={!current} onClick={()=>openPanel("settings")}/>
           <button aria-label="会话设置" title="会话设置" aria-expanded={panel==="settings"} disabled={!current} onClick={()=>openPanel("settings")}><Settings size={17}/></button>
         </>}/>
       <div ref={scroll} className="agent-chat-scroll" onScroll={()=>{const el=scroll.current!;tail.current=el.scrollHeight-el.clientHeight-el.scrollTop<90;setJump(!tail.current);}}>
@@ -243,14 +246,15 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
       </div>
     </div>
     {panel==="work" && current && <SidePanel key={delegate} ws={workspace.id} kind="agent-chat" id={id} firstPrompt={delegate}
+      onReply={text=>{saveDraft(draft.trim()?`${draft}\n${text}`:text);requestAnimationFrame(()=>input.current?.focus())}}
       context={{ title: agentName || current.title || "智能体会话" }}
       close={()=>openPanel("")}/>}
     {panel==="search" && current && <RoomSearch ws={workspace.id} id={id} close={()=>setPanel("")} openIssue={openIssue}
-      privateMessages={rows.filter(m=>m.content).map(m=>({id:m.id,title:m.content,kind:"message" as const})).reverse()}
+      privateMessages={[
+        ...rows.filter(m=>m.content).map(m=>({id:m.id,title:m.content,kind:"message" as const})).reverse(),
+        ...(linkedTasks.data ?? []).map(task=>({id:task.id,title:task.title,kind:"issue" as const})),
+      ]}
       onMessage={message=>{tail.current=false;setParams({view:"agent-chat",chat:id,message},{replace:true});}}/>}
-    {panel==="info" && current && <ConversationManagement className="agent-chat-info" close={()=>openPanel("")}>
-        <ConversationMemberList name={selfName} agent={agentName}/>
-    </ConversationManagement>}
     {panel==="settings" && current && <ConversationManagement settings className="agent-chat-settings" close={()=>openPanel("")}>
       <ConversationInformation title={rename??current.title} onTitleChange={setRename} disabled={configure.isPending}
         onSave={()=>{if(rename?.trim()&&rename.trim()!==current.title&&!configure.isPending)configure.mutate({title:rename.trim()});}}

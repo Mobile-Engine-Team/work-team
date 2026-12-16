@@ -203,3 +203,13 @@ listing = replace_once(listing, '\t\titem.AgentCount = &count', """		item.AgentC
 			item.TeamAvailability = &status
 		}""")
 path.write_text(source[:start] + listing + source[end:])
+
+source = path.read_text()
+start = source.index("func (h *Handler) AddAgentMcpServer(")
+end = source.index("func (h *Handler) RemoveAgentMcpServer(", start)
+bindings = source[start:end]
+marker = "\ttx, err := h.TxStarter.Begin(r.Context())"
+bindings = replace_once(bindings, marker, "\tif !h.allowToolEnable(w,r,agent,serverUUID) { return }\n" + marker)
+marker = "\trows, err := h.Queries.SetAgentMcpServerEnabled("
+bindings = replace_once(bindings, marker, "\tif *req.Enabled && !h.allowToolEnable(w,r,agent,serverUUID) { return }\n" + marker)
+path.write_text(source[:start] + bindings + source[end:])

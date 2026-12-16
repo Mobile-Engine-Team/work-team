@@ -1,4 +1,6 @@
-import {AgentResourcePicker,emptyAgentResources,prepareAgentResources,resourcesForAgent} from "./agent-resources";
+import { HostedModelPicker, hostedModelName } from "./hosted-model-picker";
+import { readModelCatalog } from "./model-catalog-api";
+import {saveToolChanges,AgentResourcePicker,emptyAgentResources,prepareAgentResources,resourcesForAgent} from "./agent-resources";
 import {useWorkModelReadiness} from "../workbench/model-availability";
 import { AssignedWork } from "./assigned-work";
 import { AvatarArtwork, WorkspaceAvatar } from "./workspace-avatar";
@@ -12,7 +14,6 @@ import {
 } from "./settings-scope";
 import { AgentCreate } from "./agent-create";
 import { AgentDelete } from "./agent-delete";
-import { AgentPatrolSection } from "./agent-patrol";
 import { UserActionError } from "./action-error";
 import { AgentProbe } from "./agent-probe";
 import type { Agent, AgentRuntime } from "@multica/core/types";
@@ -122,6 +123,9 @@ export function TeamSettings({
     s.leader_id === agentId || (memberships.data?.[s.id] || s.member_preview)?.some(m => m.member_type === "agent" && m.member_id === agentId)
   );
   const squadCount = (agentId: string) => partial.length && !memberships.data ? undefined : squadsFor(agentId).length;
+  const catalog = useTeamQuery(["model-catalog"],()=>readModelCatalog(workspace.id),section==="agents");
+  const agentTools = useTeamQuery(["agent-mcp",current?.id],()=>teamApi.listAgentMcpServers(current!.id),!!current && !current.system_key);
+  const mounted = [...(agentTools.data??[]).filter(t=>t.enabled).map(t=>t.name),...(current?.skills??[]).filter(s=>s.enabled!==false).map(s=>s.name)];
   const directoryAgents = section === "agents" && !selected && !showArchived
     ? agents.filter(agent => !agent.system_key && (scope !== "我的" || agent.owner_id === user.id))
     : [];
@@ -162,7 +166,7 @@ export function TeamSettings({
       first: builtin && a.runtime_id === a.id
         ? "Work 服务"
         : hosted ? "团队云端执行节点" : rt?.custom_name || rt?.name || "未绑定执行端",
-      second: teamWork || hosted ? "平台模型" : a.model || text("modelDefault"),
+      second: teamWork || hosted || a.model?.startsWith("team-model:") ? hostedModelName(catalog.data,a.model) : a.model || text("modelDefault"),
       visibility: builtin ? undefined
         : isWorkspaceShared(a) ? "团队共享" : a.permission_mode === "public_to" ? "指定成员" : "仅自己可用 · 私有",
       capabilities: builtin ? undefined : [...new Set([
@@ -259,7 +263,7 @@ export function TeamSettings({
   };
   const requestCloseSettings = () => {
     if (save.isPending || unlock.isPending) return;
-    const dirty = envDirty || resources.dirty || initialSettings !== fingerprint(name, description, avatar, concurrency, starters, runtime, model, access, [...grants].sort(), args);
+    const dirty = envDirty || resources.dirty || Object.keys(resources.tools??{}).length>0 || initialSettings !== fingerprint(name, description, avatar, concurrency, starters, runtime, model, access, [...grants].sort(), args);
     if (mode === "agent" && dirty) setDiscardSettings(true);
     else closeSettings();
   };
@@ -346,6 +350,7 @@ export function TeamSettings({
           await people.agents.refetch();
         }
         if(resources.dirty && "skill_ids" in resourcePatch) await teamApi.setAgentSkills(editId,{skill_ids:resourcePatch.skill_ids||[]});
+        await saveToolChanges(editId,resources);
         if (envDirty && env) {
           await teamApi.updateAgentEnv(editId, {custom_env: Object.fromEntries(env.map((row, i) => [envNames[i], row.value]))});
         }
@@ -501,10 +506,14 @@ export function TeamSettings({
                   </div>
                   {!current.archived_at && <AssignedWork key={current.id} id={current.id} recent showCurrent onAssign={assignWork}/>}
                   <section className="team-squad-section">
-                    <div className="team-squad-section-title"><h2>指令</h2>{manageable && <Action size="sm" aria-label="编辑指令" onClick={openInstructions}><Pencil size={15}/>编辑</Action>}</div>
+                    <div className="team-squad-section-title"><h2>工作指令与职责规范</h2>{manageable && <Action size="sm" aria-label="编辑指令" onClick={openInstructions}><Pencil size={15}/>编辑</Action>}</div>
                     <p className="team-agent-instructions">{current.instructions || "还没有指令。为智能体描述职责、工作方式和交付标准。"}</p>
                   </section>
-                  <AgentPatrolSection agentId={current.id} agentName={current.name} manageable={!!manageable && !current.archived_at}/>
+                  {!builtin && <section className="team-squad-section">
+                    <div className="team-squad-section-title"><h2>已挂载能力与工具 {mounted.length}</h2>{manageable && <Action size="sm" onClick={()=>openAgent(current)}>配置</Action>}</div>
+                    <Failure error={agentTools.error}/>
+                    <div className="mounted-resources">{mounted.map((item,i)=><span key={i}>{item}</span>)}{!mounted.length && !agentTools.isPending && !agentTools.error && "暂未挂载"}</div>
+                  </section>}
                   <section className="team-squad-section">
                     <div className="team-squad-section-title"><h2>参与的小队</h2></div>
                     <Failure error={memberships.error} retry={() => void memberships.refetch()}/>
@@ -521,7 +530,7 @@ export function TeamSettings({
                     <dt>所有者</dt><dd>{current.system_key ? "系统" : current.owner_id === user.id ? <><span className="team-agent-owner-mark">我</span>我</> : ownerName(current.owner_id)}</dd>
                     <dt>运行时</dt><dd>{rt && rt.daemon_id === daemon.data?.daemonId ? "本机 · " : ""}{item?.first}</dd>
                     <dt>Harness</dt><dd>{providerLabel || (current.runtime_id ? "不可见或未注册" : "未绑定")}</dd>
-                    <dt>模型</dt><dd>{current.model || text("modelDefault")}</dd>
+                    <dt>模型</dt><dd>{isHostedAgent || current.model?.startsWith("team-model:") ? hostedModelName(catalog.data,current.model) : current.model || text("modelDefault")}</dd>
                     <dt>访问权限</dt><dd>{manageable ? <button type="button" aria-label="编辑访问权限" onClick={() => openAgent(current, false, "access")}>{permission}</button> : permission}</dd>
                     <dt title="含今天在内，按 UTC 日期统计已结束的运行">运行（7 天）</dt>
                     <dd>{activity.isError ? <button type="button" onClick={() => void activity.refetch()}>重试</button> : weekCount === undefined ? "—" : `${weekCount} 次`}</dd>
@@ -699,7 +708,7 @@ export function TeamSettings({
                       ? [
                           {
                             value: runtime,
-                            label:
+                            label: runtime===readiness?.platformNode?.agentId ? "团队云端执行节点" :
                               current?.system_key === "mobilework" &&
                               (current.id === runtime ||
                                 selectedRuntime?.provider === "mobilework")
@@ -721,6 +730,7 @@ export function TeamSettings({
               <div className="team-field">
                 <span>{text("model")}</span>
                 {(() => {
+                  if (runtime && readiness?.platformNode?.agentId===runtime) return <HostedModelPicker value={model} onChange={setModel}/>;
                   const catalogRuntime =
                     selectedRuntime?.provider === "mobilework"
                       ? availableRuntimes.find(
@@ -767,7 +777,7 @@ export function TeamSettings({
                 />
               </Field>
               </div>
-              {!fixedTeamWork && editId && current?.id === editId && (!current.runtime_id || current.runtime_id !== runtime || (current.model || "") !== model ? <p role="status">请先保存运行时和模型设置，再测试模型调用。</p> : <div className="team-agent-settings-actions team-agent-diagnostics"><AgentProbe agent={current} endpointHint={runtimeOf(current)?.daemon_id === daemon.data?.daemonId && endpointMismatch ? "endpointMismatch" : undefined} remote={(current.system_key === "mobilework" && runtimeOf(current)?.provider === "mc") || runtimeOf(current)?.daemon_id !== daemon.data?.daemonId} provider={runtimeOf(current)?.provider}/></div>)}
+              {!fixedTeamWork && runtime!==readiness?.platformNode?.agentId && editId && current?.id === editId && (!current.runtime_id || current.runtime_id !== runtime || (current.model || "") !== model ? <p role="status">请先保存运行时和模型设置，再测试模型调用。</p> : <div className="team-agent-settings-actions team-agent-diagnostics"><AgentProbe agent={current} endpointHint={runtimeOf(current)?.daemon_id === daemon.data?.daemonId && endpointMismatch ? "endpointMismatch" : undefined} remote={(current.system_key === "mobilework" && runtimeOf(current)?.provider === "mc") || runtimeOf(current)?.daemon_id !== daemon.data?.daemonId} provider={runtimeOf(current)?.provider}/></div>)}
               </>}
               {tab === "access" && <>
                 <h3>谁可以运行该智能体</h3>
