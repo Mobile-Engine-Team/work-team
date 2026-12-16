@@ -146,7 +146,7 @@ def prepare_checkout():
 
 # Desktop/product Host defaults to the local Docker API.
 # Override with WORKBENCH_REMOTE_API when pointing at another server.
-FIXED_REMOTE_API = 'http://127.0.0.1:8080'
+FIXED_REMOTE_API = 'https://api.multica.xymtop.com'
 
 def remote_api():
     """Collaboration API root. Defaults to FIXED_REMOTE_API (local Docker)."""
