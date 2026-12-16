@@ -1,13 +1,11 @@
-import { ConversationComposer, ConversationTools } from "./conversation-composer";
 import { TeamMarkdown } from "./markdown";
 import { ChevronDown, Plus, Sparkles, X, Send } from "../icons";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ArrowUpRight, Bot, Cloud, CornerDownLeft, FileText, SlidersHorizontal, Folder, Layers, Lightbulb, ListTodo, Lock, MessageSquare, MessageSquareText, MessagesSquare, Paperclip, Search, ShieldAlert, UserRound } from "lucide-react";
+import { Trash2, ArrowDown, ArrowUp, ArrowUpRight, Bot, Cloud, CornerDownLeft, FileText, SlidersHorizontal, Folder, Layers, Lightbulb, ListTodo, Lock, MessageSquare, MessageSquareText, MessagesSquare, Paperclip, Search, ShieldAlert, UserRound } from "lucide-react";
 import { readAttachment } from "../workbench/composer-files";
-import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
 import { AnswerMarkdown } from "../workbench/answer-markdown";
 import { request, ResultSchema, type Result, type Evidence } from "../workbench/api";
 import { DynamicView } from "../workbench/dynamic-view";
@@ -37,6 +35,7 @@ const configPrompts = [
 ] as const;
 
 type SideMessage = {
+  createdAt?:string;
   q: string;
   a: string;
   files: File[];
@@ -44,6 +43,7 @@ type SideMessage = {
   result?: Result;
   draft?: string;
   actions?: SidechatAction[];
+  executed?: SidechatActionId[];
   sources?: z.infer<typeof sideSourceSchema>;
 };
 
@@ -58,7 +58,10 @@ export function SidePanel({
   kind,
   id,
   close,
+  blueprintStatus,
   onDraftBlueprint,
+  onDraftTask,
+  onReply,
   configDraft,
 }: {
   ws: string;
@@ -66,11 +69,14 @@ export function SidePanel({
   handoff?: { text: string };
   embedded?:boolean;
   issue?: { identifier: string; title: string };
-  taskContext?: { projectId?: string; projectTitle?: string; hasBackground: boolean };
-  context?: { label?: string; title: string; detail?: string };
+  taskContext?: { projectId?: string; projectTitle?: string; hasBackground: boolean; deliveries?:number };
+  context?: { links?:{id:string;label:string;open:()=>void}[]; label?: string; title: string; detail?: string; pills?:string[] };
   kind: string;
   id: string;
   close: () => void;
+  onDraftTask?: (draft:string)=>void;
+  onReply?: (draft:string)=>void;
+  blueprintStatus?:string;
   onDraftBlueprint?: (prompt:string) => void;
   configDraft?: (draft:string) => void;
 }) {
@@ -91,14 +97,18 @@ export function SidePanel({
   const focusLabel = context?.label ?? (issue ? "任务" : blueprint ? "施工蓝图"
     : kind.startsWith("squad-") ? "小队配置" : config ? "智能体配置"
     : kind === "room" ? "群聊" : kind === "agent-chat" ? "智能体私聊" : "Work 私聊");
-  const focusTitle = issue ? `${issue.identifier} ${issue.title}` : context?.title || focusLabel;
+  const group = kind==="room" && context?.label==="群聊";
+  const suffix=group ? " · 群聊伴随助手" : blueprint ? " · 蓝图规划" : "";
+  const pills=issue ? [`当前任务 ${issue.identifier}`,taskContext?.hasBackground && "立项背景摘要",taskContext?.deliveries!==undefined && `交付物 ${taskContext.deliveries} 份`,taskContext?.projectTitle && `项目：${taskContext.projectTitle}`].filter(Boolean) : context?.pills || [context?.detail].filter(Boolean);
+  const focusTitle = issue ? `${issue.identifier} ${issue.title}` : (context?.title || focusLabel)+suffix;
   const FocusIcon = issue ? FileText : blueprint || config ? SlidersHorizontal : MessageSquareText;
   const canCiteRoom = config || blueprint || kind === "issue" || kind === "archived-issue" || kind === "room";
+  const [showTools,setShowTools]=useState(false);
   const [chooseRoom, setChooseRoom] = useState(false);
   const [roomId, setRoomId] = useState("");
   const rooms = useTeamQuery(["side-work-source-rooms",user.id],()=>request(ws,"/rooms",sourceRoomSchema),canCiteRoom && chooseRoom);
   const chatKind = kind || "room";
-  const suggestions = sidechatSuggestions(chatKind);
+  const suggestions = sidechatSuggestions(kind==="room" && !group ? "direct" : chatKind);
   const pickFiles=(added: File[])=>{
     if(files.length+added.length>4) {setFileError("每条消息最多四个附件");return;}
     if(added.some(file=>file.size>3*1024*1024)) {setFileError("单个附件不能超过 3 MB");return;}
@@ -115,16 +125,27 @@ export function SidePanel({
   const recordKey = ["team",ws,user.id,"side-work",kind,id];
   const saved = useQuery({
     queryKey:recordKey,
-    queryFn:()=>request(ws,path,z.array(z.object({question:z.string(),answer:z.string(),result:ResultSchema.nullish(),privateSources:sideSourceSchema}))),
+    queryFn:()=>request(ws,path,z.array(z.object({createdAt:z.string().optional(),question:z.string(),answer:z.string(),result:ResultSchema.nullish(),privateSources:sideSourceSchema}))),
     gcTime:0,
     refetchOnWindowFocus:false,
   });
-  const [confirmation,setConfirmation] = useState<{action:SidechatActionId;draft:string;sources?:z.infer<typeof sideSourceSchema>}>();
-  const workName = "Work";
+  const clearHistory=useMutation({mutationFn:async()=>{
+    await request(ws,path,z.object({cleared:z.literal(true)}),undefined,"DELETE");
+    await queryClient.cancelQueries({queryKey:recordKey});
+    queryClient.setQueryData(recordKey,[]);
+    setMessages([]);setConfirmation(undefined);
+    setToast("已清空你在当前对象的伴随助手对话记录。");
+  }});
+  const [confirmation,setConfirmation] = useState<{index:number;action:SidechatActionId;draft:string;sources?:z.infer<typeof sideSourceSchema>}>();
+  const turnTime=(value?:string)=>value && <time dateTime={value}>{new Date(value).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false})}</time>;
   const activeRequest=useRef<AbortController | null>(null);
   useEffect(()=>()=>{activeRequest.current?.abort();},[]);
   useEffect(()=>{ if(!toast) return; const t=setTimeout(()=>setToast(""),3200); return ()=>clearTimeout(t); },[toast]);
+  const markExecuted=(index:number,action:SidechatActionId)=>setMessages(rows=>rows.map((row,i)=>
+    i===index ? {...row,executed:[...row.executed||[],action]} : row));
   const runAction=(action: SidechatActionId, payload?: { draft?: string })=>{
+    if (action==="draft-task" && payload?.draft) {onDraftTask?.(payload.draft);setToast("已在主对话区准备任务草稿。");return;}
+    if (action==="draft-blueprint" && payload?.draft) return onDraftBlueprint?.(payload.draft);
     if (action === "fill-config" && payload?.draft) {
       configDraft?.(payload.draft);
       return;
@@ -135,31 +156,37 @@ export function SidePanel({
       return;
     }
     if (action === "fill-reply" && payload?.draft) {
-      fillLeftComposer(payload.draft);
+      (onReply ?? fillLeftComposer)(payload.draft);
       setToast("已填入左侧输入框，核对修改后再发送");
     }
   };
-  const turnActions = (answer:string,result?:Result) => {
-    const draft = (result?.markdown || answer).trim();
-    const actions:SidechatAction[] = draft && config
-      ? [{id:"fill-config",label:"填入配置草稿"}]
-      : draft && (chatKind==="room" || chatKind==="agent-chat")
-      ? [{id:"fill-reply",label:"填入左侧输入框"}]
-      : draft && chatKind==="issue" ? [{id:"fill-comment",label:"填入左侧评论框"}] : [];
+  const turnActions = (question:string,answer:string,result?:Result) => {
+    const full = (result?.markdown || answer).trim();
+    const draft = full.split(/(?:^|\n)【回复草稿】\s*/u).at(-1)?.trim() || full;
+    const actions:SidechatAction[]=[];
+    if(draft && config) actions.push({id:"fill-config",label:"填入配置草稿"});
+    else if(draft && chatKind==="issue" && /回复|评论|发言|回帖|回填|起草|留言/.test(question)) actions.push({id:"fill-comment",label:"填入评论回复框"});
+    else if(draft && (onReply || chatKind==="room")) actions.push({id:"fill-reply",label:group ? "填入群聊输入框" : "填入左侧输入框"});
+    if(draft && onDraftTask) actions.push({id:"draft-task",label:"草拟为新任务"});
+
     return {draft,actions};
   };
   useEffect(()=>{
     if (!saved.data || messages.length) return;
     setMessages(saved.data.map(turn=>({
-      q:turn.question,a:turn.answer,files:[],result:turn.result ?? undefined,sources:turn.privateSources,
-      ...turnActions(turn.answer,turn.result ?? undefined),
+      createdAt:turn.createdAt,q:turn.question,a:turn.answer,files:[],result:turn.result ?? undefined,sources:turn.privateSources,
+      ...turnActions(turn.question,turn.answer,turn.result ?? undefined),
     })));
   },[saved.data]);
 
   const send = useMutation({mutationFn:async (seed?:string) => {
-    if(activeRequest.current || !saved.isSuccess || (chooseRoom && !roomId))return;
+    if(clearHistory.isPending || activeRequest.current || !saved.isSuccess || (chooseRoom && !roomId))return;
     const controller=new AbortController();activeRequest.current=controller;
     const submitted=seed ?? prompt;
+    if(blueprint && onDraftBlueprint && !files.length && !roomId && /(?:生成|拆成|拆解|制定|规划).*(?:蓝图|节点|阶段)/.test(submitted) && !/(?:检查|是否|不要|风险|如何)/.test(submitted)){
+      activeRequest.current=null;
+      onDraftBlueprint(submitted.trim());setPrompt("");return;
+    }
     const pendingFiles=[...files];
     const question=submitted.trim() || pendingFiles.map(file=>file.name).join("、");
     try {
@@ -170,7 +197,7 @@ export function SidePanel({
         {kind,id,prompt:submitted,project_id:taskContext?.projectId,files:inputs,persist:true,source_room_id:roomId},"POST",controller.signal);
       const answer=response.answer;
       const result=response.result;
-      const {draft,actions} = turnActions(answer,result);
+      const {draft,actions} = turnActions(question,answer,result);
       void queryClient.invalidateQueries({predicate:query=>query.queryKey.includes(ws)});
 
       if(controller.signal.aborted)return;
@@ -179,7 +206,7 @@ export function SidePanel({
         const next = [...previous];
         let last = -1;
         for (let i = next.length - 1; i >= 0; i--) if (next[i].pending && next[i].q === question) { last = i; break; }
-        const row = { q: question, a: answer, files: pendingFiles, draft, actions, result, sources:response.privateSources };
+        const row = { createdAt:new Date().toISOString(), q: question, a: answer, files: pendingFiles, draft, actions, result, sources:response.privateSources };
         if (last >= 0) next[last] = row;
         else next.push(row);
         return next;
@@ -212,36 +239,34 @@ export function SidePanel({
           <p>仅对当前登录的你本人可见 · 关闭或刷新后记录自动保留 · 不混入左侧最近会话</p>
         </div> : <h3><Sparkles size={15} aria-hidden="true"/>伴随助手</h3>}
         <div className="v3-side-chat-header-actions">
+
+          {!embedded && <button type="button" title="清空当前对话" aria-label="清空当前对话" disabled={send.isPending || clearHistory.isPending || !messages.length} onClick={()=>clearHistory.mutate()}><Trash2 size={15}/></button>}
           <button type="button" aria-label="关闭伴随助手" onClick={close}><X size={17}/></button>
         </div>
       </header>
       {!embedded && <div className="v4-config-sidechat-focus">
-        <strong title={focusTitle}><FocusIcon size={13}/>当前焦点：{focusLabel}{issue && ` ${issue.identifier}`}</strong>
+        <strong title={focusTitle}><FocusIcon size={13}/>当前焦点：{focusLabel}{issue ? ` ${issue.identifier}` : (group || blueprint) && ` · ${context?.title}`}</strong>
         <span><Lock size={11}/>仅 {user.name} 可见</span>
-        {(taskContext?.projectTitle || taskContext?.hasBackground || context?.detail) && <div>
-          {taskContext?.projectTitle && <small>项目：{taskContext.projectTitle}</small>}
-          {taskContext?.hasBackground && <small>立项背景摘要</small>}
-          {context?.detail && <small>{context.detail}</small>}
-        </div>}
+        {!!pills.length && <div>{pills.map(label=><small key={String(label)}>{label}</small>)}</div>}
       </div>}
       <div className="v3-side-messages" ref={history} aria-live="polite">
         {saved.isPending && <p role="status">正在读取私人对话…</p>}
+        <Failure error={clearHistory.error}/>
         <Failure error={saved.error} retry={()=>void saved.refetch()}/>
-      {saved.isSuccess && !messages.length && !saved.data?.length && <div className="v4-config-sidechat-empty">
+      {blueprintStatus && <div className="v3-side-answer" role="status">{blueprintStatus}</div>}
+      {!blueprintStatus && saved.isSuccess && !messages.length && !saved.data?.length && <div className="v4-config-sidechat-empty">
         <Layers size={22}/>
         <strong>已就绪，围绕当前对象随时提问</strong>
-        <p>可以总结当前内容、梳理要点或起草回复。</p>
+        <p>你在本页与助手的交流仅自己可见，关闭或刷新后记录自动保留；助手只给建议，由你一键确认回写。</p>
         {!blueprint && !config && suggestions.map(({label,prompt})=><button key={label} type="button"
           disabled={send.isPending || (chooseRoom && !roomId)} onClick={()=>send.mutate(prompt)}>
           {label}<CornerDownLeft size={14}/>
         </button>)}
         {blueprint && <>
-          {onDraftBlueprint && <button type="button" disabled={send.isPending} onClick={()=>onDraftBlueprint("补充一个验收与验证任务，并说明节点的交付要求。")}>
-            补充验收与验证节点<CornerDownLeft size={14}/></button>}
-          <button type="button" disabled={send.isPending} onClick={()=>send.mutate("检查当前蓝图依赖是否存在缺件风险。")}>
-            检查当前蓝图是否存在缺件风险<CornerDownLeft size={14}/></button>
-          {onDraftBlueprint && <button type="button" disabled={send.isPending} onClick={()=>onDraftBlueprint("优化并行依赖与角色分工，保留已开始的任务。")}>
-            优化并行依赖与角色分配<CornerDownLeft size={14}/></button>}
+          {onDraftBlueprint && <button type="button" disabled={send.isPending} onClick={()=>onDraftBlueprint(`帮我把${context?.title}拆成项目施工蓝图，排好先后依赖和交付要求`)}>
+            帮我把{context?.title}拆成项目施工蓝图，排好先后依赖和交付要求<CornerDownLeft size={14}/></button>}
+          <button type="button" disabled={send.isPending} onClick={()=>send.mutate("检查当前蓝图是否存在缺件锁定风险")}>
+            检查当前蓝图是否存在缺件锁定风险<CornerDownLeft size={14}/></button>
         </>}
         {config && configPrompts.map((value,index)=><button key={value} type="button" disabled={send.isPending} onClick={()=>{
           if (index === 0) send.mutate(value);
@@ -251,7 +276,7 @@ export function SidePanel({
       {messages.map((m, i) => (
         <article key={i}>
           <div className="v3-side-turn v3-side-turn-user">
-            <small>你（仅自己可见）</small>
+            <small>{user.name}{turnTime(m.createdAt)}</small>
             <div className="v3-side-question"><TeamMarkdown content={m.q} images={false}/></div>
           </div>
           {m.files.map((file,index)=><button className="v3-side-file" key={index} onClick={()=>download(file)}><Paperclip size={13}/>{file.name}</button>)}
@@ -264,13 +289,26 @@ export function SidePanel({
             </p>
           ) : (
             <div className="v3-side-turn v3-side-turn-assistant">
-              <div className="v3-side-answer"><img src={workAvatar} alt=""/><div><strong>{workName}</strong>{m.result?.dynamic?.plan ? <DynamicView result={m.result} onEvidence={openEvidence} onEntity={openEvidence} onFollowUp={text=>send.mutate(text)}/> : <AnswerMarkdown content={m.result?.markdown || m.a}/>}
+              <div className="v3-side-answer"><div><strong>团队助手{turnTime(m.createdAt)}</strong>{m.result?.dynamic?.plan ? <DynamicView result={m.result} onEvidence={openEvidence} onEntity={openEvidence} onFollowUp={text=>send.mutate(text)}/> : <AnswerMarkdown content={m.result?.markdown || m.a}/>}
 
+                {blueprint && <small>当前蓝图 · {context?.pills?.find(pill=>pill.startsWith("蓝图节点"))?.replace("蓝图节点 ","")}节点</small>}
+                {!!context?.links?.length && <div className="side-related-links">{context.links.filter(link=>{
+                  if(chatKind!=="issue") return true;
+                  const floor=link.label.match(/(\d+)楼/)?.[1];
+                  return floor && new RegExp(`(?:^|[^0-9])${floor}\\s*楼`).test(m.a);
+                }).map(link=><button key={link.id} type="button" onClick={link.open}>{link.label}</button>)}</div>}
                 {!!m.actions?.length && <div className="v3-side-action-row">
                   {m.actions.map(action=>(
                     <button key={action.id} type="button" className="v3-side-action"
-                      onClick={()=>{if (m.draft) setConfirmation({action:action.id,draft:m.draft,sources:m.sources});}}>
-                      {action.label}
+                      onClick={()=>{
+                        if (!m.draft) return;
+                        if(config || m.sources?.length) setConfirmation({index:i,action:action.id,draft:m.draft,sources:m.sources});
+                        else {
+                          runAction(action.id,{draft:m.draft});
+                          markExecuted(i,action.id);
+                        }
+                      }}>
+                      {m.executed?.includes(action.id) && "已执行："}{action.label}
                     </button>
                   ))}
                 </div>}
@@ -291,6 +329,7 @@ export function SidePanel({
         <div className="team-actions">
           <Action onClick={()=>setConfirmation(undefined)}>取消</Action>
           <Action primary disabled={!confirmation.draft.trim()} onClick={()=>{
+            markExecuted(confirmation.index,confirmation.action);
             runAction(confirmation.action,{draft:confirmation.draft});
             setConfirmation(undefined);
           }}>确认填入草稿</Action>
@@ -298,6 +337,7 @@ export function SidePanel({
       </Modal>}
       {toast && <div className="v3-side-toast" role="status">{toast}</div>}
       <div className="v3-side-input">
+        {!embedded && <button className="side-tool-toggle" type="button" aria-label="附件与引用" title="附件与引用" aria-expanded={showTools} onClick={()=>setShowTools(!showTools)}><Plus size={15}/></button>}
         {canCiteRoom && chooseRoom && <label className="v4-config-room-choice">引用群聊资料
           <select aria-label="引用群聊资料" value={roomId} disabled={send.isPending} onChange={event=>setRoomId(event.target.value)}>
             <option value="">选择本人已加入的群聊</option>
@@ -305,13 +345,12 @@ export function SidePanel({
           </select>
           <button type="button" disabled={send.isPending} onClick={()=>{setRoomId("");setChooseRoom(false);}}>取消引用</button>
         </label>}
-        {onDraftBlueprint && !chooseRoom && !!prompt.trim() && <button type="button" className="v3-side-action"
-          disabled={send.isPending} onClick={()=>onDraftBlueprint(prompt.trim())}>生成蓝图草案变更</button>}
-        <ConversationComposer className="v3-side-composer">
+
+        <div className="v3-side-composer">
           {files.length>0 && <div className="v3-side-files">{files.map((file,index)=>
             <button key={index} className="v3-side-file" disabled={send.isPending} aria-label={"移除 "+file.name}
               onClick={()=>{setFiles(previous=>previous.filter((_,i)=>i!==index));setFileError("");}}><Paperclip size={13}/>{file.name}<X size={12}/></button>)}</div>}
-          <Textarea aria-label="伴随助手消息" value={prompt} disabled={send.isPending} rows={1}
+          <textarea aria-label="伴随助手消息" value={prompt} disabled={send.isPending} rows={1}
             placeholder="向团队助手提问（仅你可见）…" maxLength={8000}
             onChange={e=>setPrompt(e.target.value)}
             onKeyDown={e=>{
@@ -319,15 +358,15 @@ export function SidePanel({
                 e.preventDefault(); if((prompt.trim()||files.length) && saved.isSuccess && !send.isPending) send.mutate(undefined);
               }
             }}/>
-          <ConversationTools className="v3-side-actions">
+          <div className="v3-side-actions">
             <input type="file" ref={upload} multiple hidden aria-label="选择临时附件"
               onChange={e=>{pickFiles(Array.from(e.target.files||[]));e.target.value="";}}/>
-            <button type="button" aria-label="添加附件" disabled={send.isPending} onClick={()=>upload.current?.click()}><Plus size={18}/></button>
-            {canCiteRoom && !chooseRoom && <button type="button" aria-label="引用群聊资料" title="引用群聊资料"
+            {(showTools || embedded) && <button type="button" aria-label="添加附件" disabled={send.isPending} onClick={()=>upload.current?.click()}><Plus size={18}/></button>}
+            {(showTools || embedded) && canCiteRoom && !chooseRoom && <button type="button" aria-label="引用群聊资料" title="引用群聊资料"
               disabled={send.isPending} onClick={()=>setChooseRoom(true)}><MessageSquareText size={16}/></button>}
             <button className="v3-side-send" aria-label="发送" disabled={(!prompt.trim()&&!files.length)||!saved.isSuccess||send.isPending||(chooseRoom&&!roomId)} onClick={()=>send.mutate(undefined)}><Send size={16}/></button>
-          </ConversationTools>
-        </ConversationComposer>
+          </div>
+        </div>
         {fileError && <p role="alert">{fileError}</p>}
         <Failure error={send.error || rooms.error} />
       </div>

@@ -1,4 +1,4 @@
-export type SidechatActionId = "fill-comment" | "fill-reply" | "fill-config";
+export type SidechatActionId = "fill-comment" | "fill-reply" | "fill-config" | "draft-task" | "draft-blueprint";
 
 export type SidechatAction = {
   id: SidechatActionId;
@@ -17,6 +17,9 @@ export function fillLeftComposer(text: string) {
 }
 
 export function sidechatSuggestions(kind: string): { label: string; prompt: string }[] {
+  if (kind === "room") {
+    return ["结合本群所有关联任务，总结当前最紧迫的风险", "把刚才的讨论整理成待办任务草案", "起草一段发到群里的同步小结"].map(label=>({label,prompt:label}));
+  }
   if (kind === "blueprint") {
     return [
       {

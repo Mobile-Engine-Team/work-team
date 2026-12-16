@@ -123,7 +123,12 @@ func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string,
 		return h.privateChatContext(ctx, m, id, "")
 	}
 	if kind == "blueprint" {
-		err := h.DB.QueryRow(ctx, `SELECT p.title || E'\n' || coalesce(p.description,'') || E'\n蓝图草稿：' || coalesce((SELECT to_jsonb(d)::text FROM project_blueprint_draft d WHERE d.project_id=p.id),'尚未创建草稿') FROM project p WHERE p.workspace_id=$1 AND p.id=$2`, m.WorkspaceID, id).Scan(&input)
+		err := h.DB.QueryRow(ctx, `SELECT p.title || E'\n' || coalesce(p.description,'') || E'\n' || coalesce(
+			(SELECT '蓝图草稿：' || d.graph::text FROM project_blueprint_draft d
+			 WHERE d.project_id=p.id AND d.workspace_id=p.workspace_id AND d.status='active'),
+			(SELECT '已生效蓝图 V' || v.number::text || '：' || v.graph::text FROM project_blueprint_version v
+			 WHERE v.project_id=p.id AND v.workspace_id=p.workspace_id ORDER BY v.number DESC LIMIT 1),
+			'尚未创建蓝图') FROM project p WHERE p.workspace_id=$1 AND p.id=$2`, m.WorkspaceID, id).Scan(&input)
 		return input, err
 	}
 
@@ -134,6 +139,10 @@ func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string,
 	}
 	err := h.DB.QueryRow(ctx, `SELECT i.title||E'\n'||coalesce(i.description,'')||E'\n状态：'||i.status
 		||coalesce((SELECT E'\n立项背景摘要：'||nullif(background_summary,'') FROM issue_message_source WHERE issue_id=i.id),'')
+		||coalesce((SELECT E'\n可见附件名称（非正文）：'||string_agg(a.filename,'、' ORDER BY a.created_at) FROM attachment a
+			WHERE a.workspace_id=i.workspace_id AND a.chat_session_id IS NULL AND a.chat_message_id IS NULL AND a.source_context_id IS NULL
+			AND ((a.comment_id IS NULL AND a.issue_id=i.id) OR EXISTS(SELECT 1 FROM comment c WHERE c.id=a.comment_id
+			AND c.workspace_id=i.workspace_id AND c.issue_id=i.id AND c.deleted_at IS NULL))),'')
 		||E'\n最近动态：'||coalesce((SELECT string_agg(recent.content,E'\n' ORDER BY recent.created_at,recent.id) FROM (SELECT id,created_at,content FROM comment WHERE issue_id=i.id AND deleted_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 16) recent),'')
 		FROM issue i JOIN member m ON m.workspace_id=i.workspace_id
 		WHERE i.workspace_id=$1 AND m.user_id=$2 AND i.id=$3`, m.WorkspaceID, m.UserID, id).Scan(&input)
@@ -168,6 +177,7 @@ func validSideWorkKind(kind string) bool {
 }
 
 type sideWorkTurn struct {
+	CreatedAt      time.Time        `json:"createdAt"`
 	Question       string           `json:"question"`
 	Answer         string           `json:"answer"`
 	Result         json.RawMessage  `json:"result,omitempty"`
@@ -176,7 +186,7 @@ type sideWorkTurn struct {
 }
 
 func (h *Handler) sideWorkHistory(ctx context.Context, m db.Member, kind string, id pgtype.UUID) ([]sideWorkTurn, error) {
-	rows, err := h.DB.Query(ctx, `SELECT question,answer,result,source_room_ids FROM (
+	rows, err := h.DB.Query(ctx, `SELECT created_at,question,answer,result,source_room_ids FROM (
     SELECT t.id,t.created_at,t.question,t.answer,t.result,t.source_room_ids FROM side_work_turn t
     WHERE t.workspace_id=$1 AND t.member_id=$2 AND t.scope_kind=$3 AND t.scope_id=$4
       AND NOT EXISTS(SELECT 1 FROM unnest(t.source_room_ids) source(room_id)
@@ -191,7 +201,7 @@ func (h *Handler) sideWorkHistory(ctx context.Context, m db.Member, kind string,
 	turns := make([]sideWorkTurn, 0)
 	for rows.Next() {
 		var turn sideWorkTurn
-		if err := rows.Scan(&turn.Question, &turn.Answer, &turn.Result, &turn.sourceIDs); err != nil {
+		if err := rows.Scan(&turn.CreatedAt, &turn.Question, &turn.Answer, &turn.Result, &turn.sourceIDs); err != nil {
 			return nil, err
 		}
 		turns = append(turns, turn)
@@ -231,6 +241,15 @@ func (h *Handler) SideWorkHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := h.scopedWorkInput(r.Context(), m, kind, id); err != nil {
 		roomError(w, err)
+		return
+	}
+	if r.Method == http.MethodDelete {
+		_, err := h.DB.Exec(r.Context(), `DELETE FROM side_work_turn WHERE workspace_id=$1 AND member_id=$2 AND scope_kind=$3 AND scope_id=$4`, m.WorkspaceID, m.ID, kind, id)
+		if err != nil {
+			roomError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"cleared": true})
 		return
 	}
 	turns, err := h.sideWorkHistory(r.Context(), m, kind, id)
@@ -388,6 +407,9 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 	}
 	if sideWorkConfig(body.Kind) {
 		instructions += "\n聚焦角色职责、分工、输入输出与验收。若给出配置建议，正文只提供可以填进指令字段的草稿。不得索取或改动执行端、成员权限、连接密钥。"
+	}
+	if body.Kind == "issue" || body.Kind == "room" {
+		instructions += "\n若用户要求起草回复、评论或同步小结，在分析后另起一行写【回复草稿】，之后只写可直接发送的草稿，不包含分析或私密备注。没有要求起草时不要添加此段。讨论中只引用有依据的楼层号。"
 	}
 	seed := truncateRunes(string(runes), 30000) + sideFileContext(body.Files)
 	answer, err := h.cloudWorkAnswer(r.Context(), uuidToString(m.WorkspaceID), instructions, seed, prompt)

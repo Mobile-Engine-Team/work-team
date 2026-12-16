@@ -16,7 +16,7 @@ assert s.count(needle)==1
 s=s.replace(needle,needle+'\n        r.Get("/api/workbench/run-team-mcp", h.RunTeamMcpBindings)')
 s=s.replace(needle,needle+'\n        r.Get("/api/workbench/run-team-mcp/{id}/tools", h.RunTeamMcpTools)\n        r.Post("/api/workbench/run-team-mcp/{id}/tools", h.RunTeamMcpTools)')
 s=s.replace(needle,needle+'\n            r.Post("/api/workbench/room-messages/{id}/task-background", h.DraftRoomTaskBackground)')
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/side-work", h.SideWorkHistory)')
+s=s.replace(needle,needle+'\n            r.Get("/api/workbench/side-work", h.SideWorkHistory)\n            r.Delete("/api/workbench/side-work", h.SideWorkHistory)')
 s=s.replace(needle,needle+'\n            r.Get("/api/workbench/issue-delivery/{id}", h.IssueDeliveryReview)\n            r.Post("/api/workbench/issue-delivery/{id}", h.IssueDeliveryReview)')
 s=s.replace(needle,needle+'\n            r.Get("/api/workbench/issue-cancellation/{id}", h.IssueCancellation)\n            r.Post("/api/workbench/issue-cancellation/{id}", h.IssueCancellation)\n            r.Get("/api/workbench/project-cancellations/{id}", h.ProjectCancellations)')
 needle='r.Route("/api/skills", func(r chi.Router) {'
