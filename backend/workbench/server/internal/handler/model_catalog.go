@@ -1,12 +1,15 @@
 package handler
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/multica-ai/multica/server/pkg/remotemcp"
 )
 
 type modelProviderView struct {
@@ -50,9 +53,7 @@ func (h *Handler) sealModelAPIKey(key string) (encrypted, hint string, err error
 	}
 	hint = modelAPIKeyHint(key)
 	if h.VCSSecretBox == nil {
-		// Local/dev deployments may omit MULTICA_VCS_SECRET_KEY; keep the key
-		// readable only to the API process and never return it from list APIs.
-		return "plain:" + key, hint, nil
+		return "", "", errors.New("请先启用服务端密钥托管")
 	}
 	encrypted, err = h.sealVCSSecret(key)
 	if err != nil {
@@ -75,9 +76,10 @@ func (h *Handler) ModelCatalog(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	providers := []modelProviderView{}
 	rows, err := h.DB.Query(r.Context(), `
-		SELECT id::text, name, kind, base_url, api_key_hint, api_key_encrypted <> ''
+		SELECT id::text, name, kind, base_url, api_key_hint, api_key_encrypted <> '' AND api_key_encrypted NOT LIKE 'plain:%' AND base_url LIKE 'https://%'
 		FROM workspace_model_provider
 		WHERE workspace_id=$1
 		ORDER BY lower(name), created_at`, m.WorkspaceID)
@@ -91,6 +93,14 @@ func (h *Handler) ModelCatalog(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(&row.ID, &row.Name, &row.Kind, &row.BaseURL, &row.APIKeyHint, &row.HasAPIKey); err != nil {
 			roomError(w, err)
 			return
+		}
+		row.HasAPIKey = row.HasAPIKey && h.VCSSecretBox != nil
+		if !roleAllowed(m.Role, "owner", "admin") {
+			row.APIKeyHint = ""
+			row.BaseURL = ""
+		}
+		if !row.HasAPIKey {
+			row.APIKeyHint = ""
 		}
 		providers = append(providers, row)
 	}
@@ -126,6 +136,10 @@ func (h *Handler) ModelCatalog(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ModelProviders(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.benchAccess(w, r)
+	if ok && m.Role != "owner" && m.Role != "admin" {
+		writeError(w, 403, "仅所有者或管理员可维护模型目录")
+		return
+	}
 	if !ok {
 		return
 	}
@@ -143,6 +157,11 @@ func (h *Handler) ModelProviders(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimSpace(body.Name)
 		kind := strings.TrimSpace(body.Kind)
 		baseURL := strings.TrimSpace(body.BaseURL)
+		endpoint, endpointErr := remotemcp.ValidatePublicHTTPSEndpoint(r.Context(), baseURL, nil, nil)
+		if endpointErr != nil || endpoint.Scheme != "https" {
+			writeError(w, 422, "请填写可访问的公网 HTTPS 兼容接口地址")
+			return
+		}
 		if name == "" || utf8.RuneCountInString(name) > 64 || !validModelKind(kind) ||
 			baseURL == "" || utf8.RuneCountInString(baseURL) > 300 {
 			writeError(w, 422, "供应商字段无效")
@@ -176,6 +195,10 @@ func (h *Handler) ModelProviders(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ModelProviderItem(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.benchAccess(w, r)
+	if ok && m.Role != "owner" && m.Role != "admin" {
+		writeError(w, 403, "仅所有者或管理员可维护模型目录")
+		return
+	}
 	if !ok {
 		return
 	}
@@ -198,6 +221,11 @@ func (h *Handler) ModelProviderItem(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimSpace(body.Name)
 		kind := strings.TrimSpace(body.Kind)
 		baseURL := strings.TrimSpace(body.BaseURL)
+		endpoint, endpointErr := remotemcp.ValidatePublicHTTPSEndpoint(r.Context(), baseURL, nil, nil)
+		if endpointErr != nil || endpoint.Scheme != "https" {
+			writeError(w, 422, "请填写可访问的公网 HTTPS 兼容接口地址")
+			return
+		}
 		if name == "" || utf8.RuneCountInString(name) > 64 || !validModelKind(kind) ||
 			baseURL == "" || utf8.RuneCountInString(baseURL) > 300 {
 			writeError(w, 422, "供应商字段无效")
@@ -222,13 +250,13 @@ func (h *Handler) ModelProviderItem(w http.ResponseWriter, r *http.Request) {
 			    api_key_encrypted=COALESCE($6, api_key_encrypted),
 			    api_key_hint=COALESCE($7, api_key_hint),
 			    updated_at=now()
-			WHERE id=$1 AND workspace_id=$2
+			WHERE id=$1 AND workspace_id=$2 AND (base_url=$5 OR api_key_encrypted='' OR $6::text IS NOT NULL)
 			RETURNING id::text, name, kind, base_url, api_key_hint, api_key_encrypted <> ''`,
 			id, m.WorkspaceID, name, kind, baseURL, encrypted, hint,
 		).Scan(&row.ID, &row.Name, &row.Kind, &row.BaseURL, &row.APIKeyHint, &row.HasAPIKey)
 		if err != nil {
 			if err == pgx.ErrNoRows {
-				writeError(w, 404, "供应商不存在")
+				writeError(w, 422, "供应商不存在或更换地址时未重新填写密钥")
 				return
 			}
 			if isUniqueViolation(err) {
@@ -241,13 +269,13 @@ func (h *Handler) ModelProviderItem(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, row)
 	case http.MethodDelete:
 		tag, err := h.DB.Exec(r.Context(), `
-			DELETE FROM workspace_model_provider WHERE id=$1 AND workspace_id=$2`, id, m.WorkspaceID)
+			DELETE FROM workspace_model_provider WHERE id=$1 AND workspace_id=$2 AND NOT EXISTS (SELECT 1 FROM workspace_model m JOIN agent a ON a.workspace_id=m.workspace_id AND a.model='team-model:'||m.id::text WHERE m.provider_id=$1 AND a.archived_at IS NULL)`, id, m.WorkspaceID)
 		if err != nil {
 			roomError(w, err)
 			return
 		}
 		if tag.RowsAffected() == 0 {
-			writeError(w, 404, "供应商不存在")
+			writeError(w, 409, "供应商不存在或仍有智能体使用，请先解除绑定")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -256,18 +284,49 @@ func (h *Handler) ModelProviderItem(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+type modelImportEntry struct {
+	Name    string `json:"name"`
+	ModelID string `json:"model_id"`
+}
+
+func normalizeImportedModels(entries []modelImportEntry) (ids, names []string, err error) {
+	if len(entries) == 0 || len(entries) > 500 {
+		return nil, nil, errors.New("每次请导入 1–500 个模型")
+	}
+	for i, row := range entries {
+		id := strings.TrimSpace(row.ModelID)
+		name := strings.TrimSpace(row.Name)
+		if id == "" || utf8.RuneCountInString(id) > 120 || utf8.RuneCountInString(name) > 64 ||
+			strings.ContainsAny(id, "\x00\r\n\t") || strings.ContainsAny(name, "\x00\r\n\t") {
+			return nil, nil, fmt.Errorf("第 %d 个模型的名称或 ID 无效", i+1)
+		}
+		if name == "" {
+			runes := []rune(id)
+			name = string(runes[:min(64, len(runes))])
+		}
+		ids = append(ids, id)
+		names = append(names, name)
+	}
+	return ids, names, nil
+}
+
 func (h *Handler) ModelEntries(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.benchAccess(w, r)
+	if ok && m.Role != "owner" && m.Role != "admin" {
+		writeError(w, 403, "仅所有者或管理员可维护模型目录")
+		return
+	}
 	if !ok {
 		return
 	}
 	switch r.Method {
 	case http.MethodPost:
 		var body struct {
-			Name       string `json:"name"`
-			ProviderID string `json:"provider_id"`
-			ModelID    string `json:"model_id"`
-			Enabled    *bool  `json:"enabled"`
+			Name       string              `json:"name"`
+			ProviderID string              `json:"provider_id"`
+			ModelID    string              `json:"model_id"`
+			Enabled    *bool               `json:"enabled"`
+			Models     *[]modelImportEntry `json:"models"`
 		}
 		if !decodePlan(w, r, &body) {
 			return
@@ -276,6 +335,39 @@ func (h *Handler) ModelEntries(w http.ResponseWriter, r *http.Request) {
 		modelID := strings.TrimSpace(body.ModelID)
 		providerID, ok := parseUUIDOrBadRequest(w, body.ProviderID, "provider")
 		if !ok {
+			return
+		}
+		if body.Models != nil {
+			ids, names, err := normalizeImportedModels(*body.Models)
+			if err != nil {
+				writeError(w, 422, err.Error())
+				return
+			}
+			// The scoped provider row supplies both foreign keys, and the unique
+			// index makes re-imports idempotent, including concurrent imports.
+			var owned bool
+			var added int
+			err = h.DB.QueryRow(r.Context(), `
+				WITH provider AS (
+					SELECT id, workspace_id FROM workspace_model_provider WHERE id=$1 AND workspace_id=$2
+				), inserted AS (
+					INSERT INTO workspace_model(workspace_id, provider_id, name, model_id, enabled)
+					SELECT p.workspace_id, p.id, e.name, e.model_id, COALESCE($5::boolean, true)
+					FROM provider p CROSS JOIN unnest($3::text[], $4::text[]) WITH ORDINALITY e(model_id, name, ordinal)
+					ORDER BY e.ordinal
+					ON CONFLICT (provider_id, lower(model_id)) DO NOTHING RETURNING id
+				)
+				SELECT EXISTS(SELECT 1 FROM provider), (SELECT count(*) FROM inserted)`,
+				providerID, m.WorkspaceID, ids, names, body.Enabled).Scan(&owned, &added)
+			if err != nil {
+				roomError(w, err)
+				return
+			}
+			if !owned {
+				writeError(w, 404, "供应商不存在")
+				return
+			}
+			writeJSON(w, http.StatusCreated, map[string]int{"added": added, "skipped": len(ids) - added})
 			return
 		}
 		if name == "" || utf8.RuneCountInString(name) > 64 || modelID == "" || utf8.RuneCountInString(modelID) > 120 {
@@ -320,6 +412,10 @@ func (h *Handler) ModelEntries(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ModelEntryItem(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.benchAccess(w, r)
+	if ok && m.Role != "owner" && m.Role != "admin" {
+		writeError(w, 403, "仅所有者或管理员可维护模型目录")
+		return
+	}
 	if !ok {
 		return
 	}
@@ -360,7 +456,7 @@ func (h *Handler) ModelEntryItem(w http.ResponseWriter, r *http.Request) {
 		).Scan(&row.ID, &row.Name, &row.ProviderID, &row.ModelID, &row.Enabled)
 		if err != nil {
 			if err == pgx.ErrNoRows {
-				writeError(w, 404, "模型不存在")
+				writeError(w, 409, "模型不存在或仍有智能体使用，请先解除绑定")
 				return
 			}
 			if isUniqueViolation(err) {
@@ -373,13 +469,13 @@ func (h *Handler) ModelEntryItem(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, row)
 	case http.MethodDelete:
 		tag, err := h.DB.Exec(r.Context(), `
-			DELETE FROM workspace_model WHERE id=$1 AND workspace_id=$2`, id, m.WorkspaceID)
+			DELETE FROM workspace_model WHERE id=$1 AND workspace_id=$2 AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.workspace_id=$2 AND a.model='team-model:'||$1::uuid::text AND a.archived_at IS NULL)`, id, m.WorkspaceID)
 		if err != nil {
 			roomError(w, err)
 			return
 		}
 		if tag.RowsAffected() == 0 {
-			writeError(w, 404, "模型不存在")
+			writeError(w, 409, "模型不存在或仍有智能体使用，请先解除绑定")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})

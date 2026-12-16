@@ -87,6 +87,8 @@ if 'model-catalog' not in source:
             r.Patch("/api/workbench/models/{id}", h.ModelEntryItem)
             r.Delete("/api/workbench/models/{id}", h.ModelEntryItem)
             r.Post("/api/workbench/runtimes/prune-stale", h.PruneStaleRuntimes)''')
+source = replace_once(source, 'r.Post("/api/workbench/models", h.ModelEntries)', """r.Post("/api/workbench/models", h.ModelEntries)
+            r.Post("/api/workbench/models/{id}/check", h.CheckCatalogModel)""")
 if 'resource-knowledge' not in source:
     source = replace_once(source, 'r.Put("/api/workbench/preferences", h.MemberPreferences)', '''r.Put("/api/workbench/preferences", h.MemberPreferences)
             r.Get("/api/workbench/resource-knowledge", h.ResourceKnowledge)

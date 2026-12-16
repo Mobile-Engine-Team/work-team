@@ -105,15 +105,17 @@ assert create.count(gate) == 2
 create = create.replace(gate, gate.replace("!canUseRuntimeForAgent(member, runtime)", "!canUseRuntimeForAgent(member, runtime) && !h.isTeamPlatformRuntime(r.Context(), runtime)"))
 marker = '	if !validAgentEnvChanges(nil, req.CustomEnv) {'
 assert create.count(marker) == 1
-create = create.replace(marker, '''	if h.isTeamPlatformRuntime(r.Context(), runtime) {
+create = create.replace(marker, '''	hostedRuntime := h.isTeamPlatformRuntime(r.Context(), runtime)
+	if !h.validateTeamModel(w,r,wsUUID,hostedRuntime,req.Model) { return }
+	if hostedRuntime {
 		if !teamPlatformReady() {
 			writeError(w, http.StatusServiceUnavailable, "团队云端执行节点尚未就绪")
 			return
 		}
 		if len(req.CustomEnv) != 0 || len(req.CustomArgs) != 0 ||
-			len(req.McpConfig) != 0 || req.RuntimeConfig != nil || req.Model != "" ||
+			len(req.McpConfig) != 0 || req.RuntimeConfig != nil ||
 			req.ThinkingLevel != "" || req.ServiceTier != "" {
-			writeError(w, http.StatusUnprocessableEntity, "当前云端节点使用平台模型，尚未开放自定义运行配置")
+			writeError(w, http.StatusUnprocessableEntity, "云端节点不支持自定义运行参数")
 			return
 		}
 	}
@@ -127,14 +129,15 @@ assert source.count(field) == 1
 source = source.replace(field, field + '\n\tMcpServerIDs []string `json:"mcp_server_ids"`')
 marker = '\tskillUUIDs, ok := parseUUIDSliceOrBadRequest(w, req.SkillIDs, "skill_ids")'
 assert source.count(marker) == 1
-source = source.replace(marker, """	if len(req.McpServerIDs) > 16 || (len(req.McpServerIDs) > 0 && !h.isTeamPlatformRuntime(r.Context(), runtime)) {
-		writeError(w, http.StatusUnprocessableEntity, "云端新建时最多挂载 16 个团队 MCP 实例")
+source = source.replace(marker, """	if len(req.McpServerIDs) > 16 || (len(req.McpServerIDs)>0 && runtime.Provider=="team_remote") {
+		writeError(w, http.StatusUnprocessableEntity, "此节点不支持团队工具或超过 16 个实例")
 		return
 	}
 	mcpUUIDs, ok := parseUUIDSliceOrBadRequest(w, req.McpServerIDs, "mcp_server_ids")
 	if !ok {
 		return
 	}
+	if len(mcpUUIDs) > 0 && !h.validateToolBindings(w,r,member,mcpUUIDs) { return }
 """ + marker)
 marker = '\tfor _, skillID := range skillUUIDs {\n\t\tif err := qtx.AddAgentSkill'
 assert source.count(marker) == 1
@@ -148,8 +151,8 @@ source = source.replace(marker, """	for _, serverID := range mcpUUIDs {
 		server, err := qtx.GetWorkspaceMcpServer(r.Context(), db.GetWorkspaceMcpServerParams{
 			ID: serverID, WorkspaceID: wsUUID,
 		})
-		if err != nil || mcpTransportOf(server.Config) != "http" {
-			writeError(w, http.StatusUnprocessableEntity, "所选 MCP 实例不支持云端运行")
+		if err != nil || !teamMcpHasGatewayRules(server.Config) {
+			writeError(w, http.StatusUnprocessableEntity, "所选团队工具已停用或未配置网关规则")
 			return
 		}
 		if err := qtx.AddAgentMcpServer(r.Context(), db.AddAgentMcpServerParams{
@@ -160,4 +163,17 @@ source = source.replace(marker, """	for _, serverID := range mcpUUIDs {
 		}
 	}
 """ + marker)
+path.write_text(source)
+
+marker = "\t// Validate the settings the agent will have after this update"
+assert source.count(marker)==1
+source=source.replace(marker,'''	if req.Model != nil || req.RuntimeID != nil {
+        ref := existing.Model.String
+        if req.Model != nil {ref = *req.Model}
+        platform, err := h.teamPlatformRuntime(r.Context(),existing.WorkspaceID)
+        hosted := err==nil && platform==targetRuntimeID
+        if hosted && existing.SystemKey.String=="mobilework" && ref!="" {writeError(w,422,"内置助手使用平台模型");return}
+        if !h.validateTeamModel(w,r,existing.WorkspaceID,hosted,ref){return}
+    }
+'''+marker)
 path.write_text(source)
