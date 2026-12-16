@@ -263,19 +263,21 @@ export function TaskArtifacts({
   entries,
   inputs,
   runs,
+  hideOutputHeading,
 }: {
   entries: TimelineEntry[];
   inputs: Attachment[];
   runs: AgentTask[];
+  hideOutputHeading?: boolean;
 }) {
   const outputs = collectDeliverableFiles(entries);
   return (
     <>
       <section className="team-artifacts">
-        <h3>
+        {!hideOutputHeading && <h3>
           <FileText size={17} />
           {text("artifacts")} <small>{outputs.length}</small>
-        </h3>
+        </h3>}
         {!outputs.length && <Empty>{text("noArtifacts")}</Empty>}
         {outputs.map((output) => {
           const renderVersion = (file: Attachment, version: number) => {
@@ -295,6 +297,7 @@ export function TaskArtifacts({
                 <div className="team-output-meta">
                   <span>{(file.size_bytes / 1024).toFixed(1)} KB</span>
                   <span>v{version}</span>
+                  {comment?.actor_name && <span>{comment.actor_name}</span>}
                 </div>
                 {comment && (
                   <button

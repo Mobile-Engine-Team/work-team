@@ -809,6 +809,7 @@ export function TaskDetail({ id }: { id: string }) {
     archived ? archivedTaskSubscribers(workspace.id, id) : teamApi.listIssueSubscribers(id),
   );
   const taskFile = useRef<HTMLInputElement>(null);
+  const deliveryFile = useRef<HTMLInputElement>(null);
   const source = useIssueSource(id,!archived);
   const [chatIssueId, setChatIssueId] = useState("");
   const chatOpen = chatIssueId === id;
@@ -999,6 +1000,7 @@ export function TaskDetail({ id }: { id: string }) {
         {!!item.project_id && <button className="v4-task-blueprint" title="在蓝图中定位" onClick={()=>navigate(projectUrl+"&section=blueprint&focusIssue="+item.id)}>
           <GitBranch size={14}/><span>在蓝图中定位</span>
         </button>}
+        {patrol.control}
         <button type="button" className="v4-task-companion" title="伴随助手" aria-expanded={chatOpen} onClick={() => setChatIssueId(chatOpen ? "" : id)}>
           <Sparkles size={15}/><span>{chatOpen ? "收起伴随助手" : "伴随助手"}</span>
         </button>
@@ -1007,7 +1009,6 @@ export function TaskDetail({ id }: { id: string }) {
           return <button key={offset} aria-label={offset<0?"上一个任务":"下一个任务"} disabled={!adjacent} onClick={()=>{if (adjacent) openAdjacent(adjacent);}}>
             {offset<0?<ChevronLeft size={15}/>:<ChevronRight size={15}/>}</button>
         })}
-        {patrol.control}
         <button className="v3-mobile-side-chat" aria-label="打开伴随助手" onClick={() => setChatIssueId(id)}><Bot size={17}/></button>
         <TaskDetailMenu issue={item} onEdit={editIssue} onWake={()=>setFollowupPanel("schedule")}
           onCopy={copy=>navigate(`/team/${workspace.slug}/issue/${copy}`)}
@@ -1036,8 +1037,9 @@ export function TaskDetail({ id }: { id: string }) {
         }
       />
       <div className="v3-issue-columns" data-inspector-open={true} data-chat-open={chatOpen} style={chatOpen && chatWidth.width ? {"--task-chat-width":chatWidth.width+"px"} as CSSProperties : undefined}>
-        <div className="v3-issue-main"><TimelineComposer key={item.id} heading="动态" runs={visibleRuns} issue={item} entries={visibleEntries} people={people}
+        <div className="v3-issue-main"><TimelineComposer key={item.id} heading="盖楼讨论与动态时间线" runs={visibleRuns} issue={item} entries={visibleEntries} people={people}
           patrol={patrol}
+          fileInput={deliveryFile}
           subscription={<div className="v3-subscribers">
             {notice && <button className="v3-reply-indicator" onClick={() => {
               const commentID = notice.details?.comment_id;
@@ -1105,11 +1107,14 @@ export function TaskDetail({ id }: { id: string }) {
           <IssueFollowup issue={item} part="links"
             onAttach={archived ? undefined : () => taskFile.current?.click()} attaching={uploadTaskFiles.isPending}/>
           {!archived && item.project_id && <TaskProjectContext issue={item}/>}
-          <details className="v4-task-deliverables">
-            <summary><FileText size={15}/>交付物与输入材料</summary>
+          <section className="v4-task-deliverables v4-task-outputs">
+            <header><FileText size={15}/>交付物清单 <small>{collectDeliverableFiles(visibleEntries).length}</small>
+              {!archived && <button type="button" disabled={uploadTaskFiles.isPending} title="添加到评论，发送后计入交付物" onClick={() => deliveryFile.current?.click()}>上传交付物</button>}
+            </header>
             <TaskArtifacts
               runs={visibleRuns}
               entries={visibleEntries}
+              hideOutputHeading
               inputs={attachments.data?.filter((a) => !a.comment_id && !receipts.some(receipt => receipt.attachmentId === a.id)) || []}
             />
             {!archived && <Failure error={deliveryError}/>}
@@ -1122,7 +1127,7 @@ export function TaskDetail({ id }: { id: string }) {
                 <span>{receipt.senderName || "任务负责人"} · {new Date(receipt.sentAt).toLocaleString("zh-CN")}</span>
               </article>)}
             </section>}
-          </details>
+          </section>
           {!archived && <IssueDeliveryHistory data={delivery} pending={item.status==="in_review"} memberName={people.name}/>}
           </TimelineComposer>
         </div>
@@ -1130,10 +1135,14 @@ export function TaskDetail({ id }: { id: string }) {
           {chatOpen && <>
             <SidebarResize side="right" controls="v3-task-detail-rail" label="调整任务聊天宽度" setWidth={chatWidth.setWidth} save={chatWidth.save}/>
             <SidePanel key={id} ws={workspace.id} kind={archived ? "archived-issue" : "issue"} issue={item} id={id}
+              context={{title:item.title,links:visibleEntries.filter(entry=>entry.type==="comment").flatMap((entry,index)=>entry.deleted_at ? [] : [{
+                id:entry.id,label:`定位 ${index+1}楼`,open:()=>locate(`comment-${entry.id}`),
+              }])}}
               taskContext={{
                 projectId: sourceProject.data?.id,
                 projectTitle: sourceProject.data?.title,
                 hasBackground: !!source.backgroundSummary,
+                deliveries:timeline.isSuccess ? collectDeliverableFiles(visibleEntries).length : undefined,
               }}
               close={() => setChatIssueId("")}/>
           </>}

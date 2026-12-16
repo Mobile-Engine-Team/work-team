@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/multica-ai/multica/server/internal/projectplan"
+	"math"
 	"strings"
 	"time"
 )
@@ -84,6 +85,35 @@ func (h *Handler) workPlan(ctx context.Context, workspaceID string, input planni
 			if c.Kind != "add" && c.Kind != "add_edge" {
 				return result, errors.New("建议超出新增范围")
 			}
+		}
+	}
+	if err == nil {
+		// The model may use the example coordinates for every new card. Keep
+		// existing positions intact and resolve collisions before preview/apply.
+		occupied := make([]projectplan.Position, 0, len(input.Graph.Nodes))
+		for _, node := range input.Graph.Nodes {
+			occupied = append(occupied, node.Position)
+		}
+		for _, change := range result.Changes {
+			if change.Kind != "add" || change.Node == nil {
+				continue
+			}
+			pos := change.Node.Position
+			for i := 0; i <= len(occupied); i++ {
+				free := true
+				for _, prior := range occupied {
+					if math.Abs(prior.X-pos.X) < 280 && math.Abs(prior.Y-pos.Y) < 160 {
+						free = false
+						break
+					}
+				}
+				if free {
+					break
+				}
+				pos = projectplan.Position{X: 60 + float64(i%4)*320, Y: 60 + float64(i/4)*190}
+			}
+			change.Node.Position = pos
+			occupied = append(occupied, pos)
 		}
 	}
 	return result, err

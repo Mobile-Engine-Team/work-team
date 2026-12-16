@@ -43,16 +43,16 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
   if (!node && !runInput.data?.runId) return <Failure error={versions.error || runInput.error}/>;
   const downstream = (state.data?.items || []).filter(i => i.predecessor_ids.includes(issue.id));
   return (
-    <details className="v4-task-deliverables project-task-context" aria-label="项目交付关系">
+    <details className="v4-task-deliverables project-task-context" open aria-label="项目交付关系">
       <summary><GitBranch size={15}/>上下游依赖与输入材料 <small>{inputs.length} 个前置 · {materials.length} 份上游产出 · {downstream.length} 个下游等待</small></summary>
-      {inputs.length>0 && <section className="project-task-handoff"><h3>前置交付</h3>
+      {inputs.length>0 && <section className="project-task-handoff" data-kind="upstream"><h3>前置交付</h3>
         <ul>{upstream.map(({id, title, task}) =>
           <li key={id}>{task ? <button type="button" onClick={()=>openTask(task.id)}>{title}</button> : <strong>{title}</strong>}
             <small>{!live.data ? "正在读取" : !task ? "前置任务不在当前项目" : task.status === "done" ? "已交付" : "等待前置交付"}</small>
           </li>)}</ul>
         {live.data && <p>{waiting.length ? "等待前置交付：" + waiting.map(i=>i.title).join("、") : "前置交付已完成"}</p>}
       </section>}
-      {(materials.length > 0 || runInput.data?.runId) && <section className="project-task-handoff">
+      {(materials.length > 0 || runInput.data?.runId) && <section className="project-task-handoff" data-kind="materials">
         <h3>上游任务有效产出材料（含跨级前序任务）</h3>
         {runInput.data?.runId && <p>
           锁定版本{runInput.data.version && ` · 蓝图 V${runInput.data.version}`}
@@ -68,7 +68,7 @@ export function TaskProjectContext({ issue }: { issue: Issue }) {
       <Failure error={live.error || runInput.error}/>
       <Failure error={state.error || versions.error} />
       {!!issue.project_id && (downstream.length > 0 || issue.status === "done") && (
-        <section className="project-task-handoff">
+        <section className="project-task-handoff" data-kind="downstream">
           <h3>{text("project.directDownstream")}</h3>
           {downstream.length > 0 ? <>
             <ul>{downstream.map(i => (

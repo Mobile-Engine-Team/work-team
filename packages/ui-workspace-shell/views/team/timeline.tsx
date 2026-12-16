@@ -5,7 +5,7 @@ import { isRecoveryNotice, waitingAtEvaluation } from "./timeline-presentation";
 import { runFailureHint, failureForEntry } from "./model-auth";
 import { CollapsibleMessage } from "./collapsible-message";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AtSign, ArrowUp, Send, CornerDownRight, X } from "../icons";
+import { AtSign, ArrowUp, Send, CornerDownRight, X, Bot } from "../icons";
 import { SIDECHAT_FILL_COMMENT } from "./sidechat-actions";
 import type {
   Issue,
@@ -23,7 +23,7 @@ import { archiveAgentRuns, archivedTaskFile, historyAttachment, isArchivedTask, 
 import { UploadFiles, FileButton } from "./task-files";
 import type { useTeamPeople } from "./tasks";
 import { WorkHelpFinding, type useWorkPatrolScope } from "./work-patrol";
-const taskTimelineDate = new Intl.DateTimeFormat(undefined, {month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+const taskTimelineDate = new Intl.DateTimeFormat("zh-CN", {month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
 
 export function TimelineComposer({
   issue,
@@ -49,6 +49,10 @@ export function TimelineComposer({
 }) {
   const activityCount = entries.length + linkedActivityCount;
   const detail = Boolean(children);
+  const byId = new Map(entries.map(entry => [entry.id, entry]));
+  const floors = new Map(entries.filter(entry => entry.type === "comment").map((entry, index) => [entry.id, index + 1]));
+  const floorLabel = (id: string) => floors.has(id) ? `${floors.get(id)}楼` : "";
+
   const { workspace, user } = useTeam();
   const archived = isArchivedTask(issue);
   const commentRows = useTeamQuery(["issue-comments",issue.id],()=>teamApi.listComments(issue.id), !archived);
@@ -117,15 +121,19 @@ export function TimelineComposer({
     const onFill = (event: Event) => {
       const text = (event as CustomEvent<{ text?: string }>).detail?.text;
       if (!text || archived) return;
+      onSectionChange?.("activity");
+      const next=draft.trim() ? `${draft}\n${text}` : text;
       editor.current?.clear();
-      editor.current?.insertText(text);
-      setDraft(text);
-      editor.current?.focus();
-      document.querySelector(".v3-fixed-comment, .team-composer")?.scrollIntoView({ block: "nearest" });
+      editor.current?.insertText(next);
+      setDraft(next);
+      requestAnimationFrame(()=>{
+        editor.current?.focus();
+        document.querySelector(".v3-fixed-comment, .team-composer")?.scrollIntoView({ block: "nearest" });
+      });
     };
     window.addEventListener(SIDECHAT_FILL_COMMENT, onFill);
     return () => window.removeEventListener(SIDECHAT_FILL_COMMENT, onFill);
-  }, [archived]);
+  }, [archived,onSectionChange,draft]);
   const mention = (id: string, name: string, type = "agent") => {
     editor.current?.mention(id, name, type);
     setMenu(false);
@@ -269,7 +277,7 @@ export function TimelineComposer({
         : <h3>{heading || text("collaboration")}</h3>)}
       {activityContext}
       {!detail && entries.length === 0 && <Empty>{text("noComments")}</Empty>}
-      {entries.map((entry) => {
+      <div className={detail ? "v4-discussion-thread" : undefined}>{entries.map((entry) => {
         if (detail && entry.type === "activity") {
           return <div className="v3-property-event" id={`comment-${entry.id}`} key={entry.id}>
             <span><strong>{entryName(entry)}</strong><EventSummary action={entry.action || "updated"} details={entry.details} name={people.name} waiting={waitingAtEvaluation(entry, runs)}/></span>
@@ -279,7 +287,7 @@ export function TimelineComposer({
         const failedRun = failureForEntry(entry, runs);
         const sourceRun=runs.find(run=>run.id===entry.source_task_id);
         const archiveRuns=archiveAgentRuns.safeParse(entry.details?.archive_agent_runs).data || [];
-        const parent = entries.find((e) => e.id === entry.parent_id);
+        const parent = entry.parent_id ? byId.get(entry.parent_id) : undefined;
         const comment = entry.type === "comment" && !entry.deleted_at ? commentRows.data?.find(c => c.id === entry.id) : undefined;
         const replyTo = () => { setReply(entry); editor.current?.focus(); };
         const commentContent = entry.type === "comment" ? (
@@ -326,12 +334,15 @@ export function TimelineComposer({
             id={`comment-${entry.id}`}
             key={entry.id}
           >
-            <Avatar name={entryName(entry)} />
+            {!detail && <Avatar name={entryName(entry)} />}
             <div>
               <div className="team-entry-meta">
-                <strong>
-                  {entryName(entry)}
-                </strong>
+                {detail && <><span className="v4-discussion-floor">{floorLabel(entry.id)}</span>
+                  {entry.actor_type === "agent" ? <span className="v4-discussion-agent"><Bot size={13}/></span> : <Avatar name={entryName(entry)} />}</>}
+                <strong>{entryName(entry)}</strong>
+                {detail && <span className="v4-discussion-role" data-actor={entry.actor_type}>
+                  {entry.actor_type === "agent" ? "智能体" : entry.actor_type === "member" ? "团队成员" : "系统"}
+                </span>}
                 <time dateTime={entry.created_at}>{detail ? taskTimelineDate.format(new Date(entry.created_at)) : new Date(entry.created_at).toLocaleString()}</time>
               </div>
               {entry.parent_id && (
@@ -344,7 +355,7 @@ export function TimelineComposer({
                   <span>
                     <strong>
                       {text("replyTo")}{" "}
-                      {parent ? entryName(parent) : text("messageUnavailable")}
+                      {parent ? (detail ? `${floorLabel(parent.id)} @${entryName(parent)}：` : entryName(parent)) : text("messageUnavailable")}
                     </strong>
                     <span>
                       {parent
@@ -380,7 +391,7 @@ export function TimelineComposer({
             </div>
           </article>
         );
-      })}
+      })}{detail && entries.length === 0 && <Empty>{text("noComments")}</Empty>}</div>
       </>}
       </div>
       <div hidden={!!activeSection} className={detail ? "v3-fixed-comment" : undefined}><div className="team-composer">
@@ -393,7 +404,7 @@ export function TimelineComposer({
               <span>
                 <strong>
                   {text("replyTo")}{" "}
-                  {entryName(replying)}
+                  {detail ? `${floorLabel(replying.id)} @${entryName(replying)}` : entryName(replying)}
                 </strong>
                 <span>
                   {replying.deleted_at

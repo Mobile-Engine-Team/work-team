@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   blueprintDraftSchema,
   blueprintNodeSchema,
@@ -140,6 +141,14 @@ export function BlueprintEditor({
   const [remotePublished, setRemotePublished] = useState<BlueprintDraft | null>(
     null,
   );
+  const [fullscreen,setFullscreen]=useState(false);
+  useEffect(()=>{
+    if(!fullscreen)return;
+    const exit=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!e.defaultPrevented)setFullscreen(false)};
+    window.addEventListener("keydown",exit);
+    return ()=>window.removeEventListener("keydown",exit);
+  },[fullscreen]);
+  const [proposal,setProposal]=useState<{id:string;revision:number;prompt:string}>();
   const [planning, setPlanning] = useState<{prompt:string}>(),
     [sidechat, setSidechat] = useState(false),
     [starting, setStarting] = useState(false);
@@ -159,13 +168,33 @@ export function BlueprintEditor({
     setSelectionBox(null);
   }
   const canEditDraft = draft?.status === "active" && canPublish;
-  const editable = canEditDraft && !viewVersion;
+  const generated=useQuery({
+    queryKey:["team",workspace.id,"blueprint",project.id,"private-preview",proposal?.id],
+    enabled:!!proposal,
+    retry:false,
+    queryFn:async()=>{
+      if(!proposal) return null;
+      const {requests}=await teamApi.listProjectPlanning(project.id);
+      const plan=requests.find(r=>r.id===proposal.id && r.private);
+      if(!plan) throw Error("当前规划请求不可访问");
+      if(plan.status==="queued" || plan.status==="running") return null;
+      if(plan.status!=="succeeded" || !plan.result) throw Error(plan.error || "未能生成蓝图草稿");
+      const changes=plan.result.changes.map(change=>change.id);
+      if(!changes.length) throw Error(plan.result.questions?.join("；") || "没有可预览的变更");
+      const graph=await teamApi.previewProjectSuggestion(project.id,plan.id,changes,proposal.revision);
+      return {graph,changes};
+    },
+    refetchInterval:query=>query.state.status==="success" && !query.state.data ? 1500 : false,
+  });
+  // A private suggestion must never enter autosave, undo history or publication before adoption.
+  const previewGraph=proposal && draft?.revision===proposal.revision && !conflict && !remotePublished ? generated.data?.graph : undefined;
+  const editable = canEditDraft && !viewVersion && !proposal;
   const displayedAuthor = viewVersion?.published_by ?? (canEditDraft ? draft.updated_by : current?.published_by || project.lead_id);
   const unpublished =
     !!current && draft?.status === "active" && !planEqual(graph, current.graph);
   const dirty = !!draft && !graphEqual(graph, baseRef.current?.graph);
   const visiblePlan =
-    viewVersion?.graph ||
+    viewVersion?.graph || previewGraph ||
     (draft?.status === "active" ? graph : current?.graph) ||
     emptyGraph();
   // Pointer previews never enter draft recovery, undo history or autosave.
@@ -520,6 +549,11 @@ export function BlueprintEditor({
     );
     setPan({ x: 20, y: 20 });
   }
+  useEffect(()=>{
+    if(!previewGraph && !fullscreen)return;
+    const frame=requestAnimationFrame(fit);
+    return ()=>cancelAnimationFrame(frame);
+  },[previewGraph,fullscreen,sidechat]);
   const action = useTeamAction(async (mode: string | {prompt:string}) => {
     if (mode === "rebase") {
       const base = baseRef.current;
@@ -547,7 +581,18 @@ export function BlueprintEditor({
       const saved = editable ? await save() : (await teamApi.getBlueprintDraft(project.id, true)).draft;
       if (!saved || (editable && !graphEqual(graphRef.current, saved.graph))) return;
       if (!editable) synced(saved);
-      setPlanning(mode);
+      const options={agent_id:"work",expected_revision:saved.revision,request_id:crypto.randomUUID(),
+        instructions:mode.prompt,selected_nodes:[],topic_id:"",scope:"all",private:true};
+      const input:{input_hash:string}=await teamApi.previewProjectPlanning(project.id,options);
+      const {id}=await teamApi.requestProjectPlanning(project.id,{...options,input_hash:input.input_hash});
+      setProposal({id,revision:saved.revision,prompt:mode.prompt});
+      return;
+    }
+    if(mode==="adopt" && proposal && generated.data && previewGraph && !viewVersion && !dirty && canPublish){
+      await teamApi.applyProjectSuggestion(project.id,proposal.id,generated.data.changes,proposal.revision);
+      setProposal(undefined);
+      const {draft:updated}=await teamApi.getBlueprintDraft(project.id);
+      if(updated){setHistory(h=>[...h,{before:graphRef.current,after:updated.graph}]);setRedo([]);synced(updated);}
       return;
     }
     if (mode === "refresh") {
@@ -618,12 +663,12 @@ export function BlueprintEditor({
     selectNewNode(n);
   });
   return (
-    <section className="mw-blueprint" data-sidechat={sidechat || undefined}>
+    <section className="mw-blueprint" data-fullscreen={fullscreen||undefined} data-sidechat={sidechat || undefined}>
       <div className="project-plan-heading">
         <div>
           <span className="project-eyebrow">{text("project.blueprint")}</span>
           <h2>
-            {viewVersion
+            {previewGraph ? "施工蓝图 · 未发布调整" : viewVersion
               ? `V${viewVersion.number}`
               : !current
                 ? text("project.planDraft")
@@ -645,6 +690,7 @@ export function BlueprintEditor({
           </span>
         </div>
         <div className="project-actions">
+          <Action onClick={()=>setFullscreen(value=>!value)}><Maximize size={15}/>{fullscreen ? "退出全屏" : "全屏放大画布"}</Action>
           {!viewVersion && (
             <Action onClick={() => setStarting(true)}>
               <Play size={15} />
@@ -690,13 +736,19 @@ export function BlueprintEditor({
                 </Action>
               )}
             </>
-          ) : canPublish && !project.workflow_id ? (
+          ) : canPublish && !project.workflow_id && !proposal ? (
             <Action primary onClick={() => action.mutate("edit")}>
               {text("project.editDraft")}
             </Action>
           ) : null}
         </div>
       </div>
+      {proposal && <div className="project-notice" role="status">
+        {generated.error ? generated.error.message : draft?.revision!==proposal.revision || conflict || remotePublished ? "草案已更新，请重新比较建议" : previewGraph ? `已生成蓝图草稿 · ${previewGraph.nodes.length} 个阶段节点（仅你可见，未发布）` : "团队助手正在拆解施工蓝图…"}
+        {previewGraph && <Action primary disabled={dirty || saving || !!viewVersion || action.isPending} onClick={()=>action.mutate("adopt")}>采用到未发布草案</Action>}
+        <Action disabled={action.isPending} onClick={()=>{setPlanning({prompt:proposal.prompt});setProposal(undefined)}}>逐项比较</Action>
+        <Action disabled={action.isPending} onClick={()=>setProposal(undefined)}>关闭预览</Action>
+      </div>}
       <PlanFailure
         error={error || action.error || draftQuery.error || versionsQuery.error}
       />
@@ -764,7 +816,7 @@ export function BlueprintEditor({
         )}
         {!viewVersion && !project.workflow_id && (
           <Action
-            onClick={() => setSidechat(true)}
+            onClick={() => setSidechat(open=>!open)} aria-expanded={sidechat}
             disabled={saving || !!conflict}
           >
             <Sparkles size={15} />
@@ -1070,7 +1122,7 @@ export function BlueprintEditor({
             })}
           </div>
         </div>
-        <aside className="project-inspector">
+        <aside className="project-inspector" hidden={!node && !edge && !editable}>
           {node ? (
             <>
               <div className="project-inspector-title">
@@ -1246,9 +1298,10 @@ export function BlueprintEditor({
           ws={workspace.id}
           kind="blueprint"
           id={project.id}
-          context={{ title: project.title, detail: `蓝图节点 ${visiblePlan.nodes.length} 个` }}
+          context={{ title: project.title, pills:[`项目：${project.title}`,`蓝图节点 ${visiblePlan.nodes.length} 个`,"已加载依赖与门槛"] }}
           close={() => setSidechat(false)}
-          onDraftBlueprint={canPublish && !saving && !conflict && !action.isPending ? prompt => action.mutate({prompt}) : undefined}
+          blueprintStatus={proposal && (generated.error?.message || (previewGraph ? `已生成蓝图草稿 · ${previewGraph.nodes.length} 个阶段节点` : "正在生成蓝图草稿…"))}
+          onDraftBlueprint={canPublish && !project.workflow_id && !viewVersion && !proposal && !saving && !conflict && !action.isPending ? prompt => action.mutate({prompt}) : undefined}
         />
       )}
       {planning && draft && (
