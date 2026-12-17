@@ -1,0 +1,15 @@
+services:
+  workteam-runner:
+    build:
+      context: ../..
+      dockerfile: deploy/workteam-runner/Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVER_URL: "${SERVER_URL:-http://host.docker.internal:8080}"
+      INSTANCE_NAME: "${INSTANCE_NAME:-}"
+      MAX_CONCURRENCY: "${MAX_CONCURRENCY:-4}"
+    volumes:
+      - runner_data:/data/runner
+
+volumes:
+  runner_data:

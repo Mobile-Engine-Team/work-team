@@ -29,3 +29,17 @@ func teamPlatformReady() bool {
 	_, err := mobilework.HostedModel()
 	return err == nil
 }
+
+// workspaceWorkReady returns true when either the cloud platform model is ready
+// OR any Mobile Coder (mc) executor is currently online in the workspace.
+func (h *Handler) workspaceWorkReady(ctx context.Context, ws pgtype.UUID) bool {
+	if teamPlatformReady() {
+		return true
+	}
+	var hasOnlineMC bool
+	err := h.DB.QueryRow(ctx, `SELECT EXISTS(
+		SELECT 1 FROM agent_runtime
+		WHERE workspace_id=$1 AND provider='mc' AND status='online'
+	)`, ws).Scan(&hasOnlineMC)
+	return err == nil && hasOnlineMC
+}

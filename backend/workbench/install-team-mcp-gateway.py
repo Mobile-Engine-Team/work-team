@@ -8,16 +8,6 @@ def replace_once(source, before, after):
 
 
 server = Path(sys.argv[1])
-path = server / "cmd/server/router.go"
-needle = 'r.Get("/api/workbench/team-mcp/{id}/access", h.TeamMcpAccess)'
-source = replace_once(path.read_text(), needle, needle + '''
-            r.Get("/api/workbench/team-mcp-confirmations/{id}", h.TeamMcpConfirmation)
-            r.Post("/api/workbench/team-mcp-confirmations/{id}", h.TeamMcpConfirmation)''')
-needle = 'r.Get("/api/workbench/run-team-mcp", h.RunTeamMcpBindings)'
-source = replace_once(source, needle, needle + '''
-        r.Post("/api/workbench/run-team-mcp/approved", h.RunTeamMcpApproved)''')
-path.write_text(source)
-
 path = server / "internal/handler/daemon.go"
 source = replace_once(path.read_text(), "type TaskCancelAckRequest struct {", '''type TaskCancelAckRequest struct {
 	McpClaimTime string `json:"mcp_claim_time,omitempty"`''')

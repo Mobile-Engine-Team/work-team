@@ -11,7 +11,7 @@ func (h *Handler) WorkModelReadiness(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ready := teamPlatformReady()
+	ready := h.workspaceWorkReady(r.Context(), m.WorkspaceID)
 	status := "offline"
 	if ready {
 		status = "ready"
@@ -23,7 +23,7 @@ func (h *Handler) WorkModelReadiness(w http.ResponseWriter, r *http.Request) {
 		body["platformNode"] = map[string]any{
 			"agentId": agentID, "maxConcurrentTasks": h.workAgentConcurrency(r.Context(), agentID),
 		}
-		body["platformReady"] = teamPlatformReady()
+		body["platformReady"] = ready
 	}
 	writeJSON(w, http.StatusOK, body)
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/middleware"
 	"github.com/multica-ai/multica/server/internal/remoteassistant"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+	"github.com/multica-ai/multica/server/pkg/dbid"
 )
 
 type remoteWorkerKey struct{}
@@ -76,7 +77,9 @@ func (h *Handler) RemoteAssistantWorker(w http.ResponseWriter, r *http.Request) 
 	r.Body = http.MaxBytesReader(w, r.Body, remoteassistant.MaxPayload)
 	if chi.URLParam(r, "action") == "heartbeat" {
 		var cap remoteassistant.Capabilities
-		if err := json.NewDecoder(r.Body).Decode(&cap); err != nil || cap.Harness != "chat-completions" || len([]rune(cap.Model)) > 120 {
+		if err := json.NewDecoder(r.Body).Decode(&cap); err != nil ||
+			(cap.Harness != "chat-completions" && cap.Harness != "unified" && cap.Harness != "mobilework") ||
+			len([]rune(cap.Model)) > 120 {
 			writeError(w, 422, "无效的远程助手能力")
 			return
 		}
@@ -222,7 +225,22 @@ func (h *Handler) claimRemoteAssistantTask(w http.ResponseWriter, r *http.Reques
 		release()
 		return
 	}
-	_, err = h.TaskService.FinalizeTaskClaim(ctx, *task, db.CreateTaskTokenParams{}, comments,
+	rawTaskToken, tokErr := remoteAssistantToken()
+	if tokErr != nil {
+		release()
+		return
+	}
+	originator := remoteTaskOriginator(*task)
+	tokenParams := db.CreateTaskTokenParams{
+		ID:          dbid.NewV7(),
+		TokenHash:   auth.HashToken(rawTaskToken),
+		TaskID:      task.ID,
+		AgentID:     task.AgentID,
+		WorkspaceID: i.workspace,
+		UserID:      originator,
+		ExpiresAt:   pgtype.Timestamptz{Time: time.Now().Add(2 * time.Hour), Valid: true},
+	}
+	_, err = h.TaskService.FinalizeTaskClaim(ctx, *task, tokenParams, comments,
 		task.TriggerCommentID.Valid || len(task.CoalescedCommentIds) > 0,
 		func(q *db.Queries, _ *db.CreateTaskTokenParams) error {
 			a, err := q.GetAgentForUpdate(ctx, task.AgentID)
@@ -235,10 +253,33 @@ func (h *Handler) claimRemoteAssistantTask(w http.ResponseWriter, r *http.Reques
 		release()
 		return
 	}
-	// Construct the remote payload explicitly. The ordinary daemon brief includes
-	// credentials and mounts that are outside the dedicated node's trust boundary.
+	// Load enabled workspace skills bound to this agent so the runner has
+	// real, up-to-date team skills out of the box without hardcoding them.
+	var taskSkills []remoteassistant.SkillFile
+	if sRows, sErr := h.DB.Query(ctx, `SELECT s.name, s.content FROM agent_skill ags
+		JOIN skill s ON s.id=ags.skill_id
+		WHERE ags.agent_id=$1 AND ags.enabled AND s.workspace_id=$2
+		ORDER BY s.name`, task.AgentID, i.workspace); sErr == nil {
+		for sRows.Next() {
+			var sf remoteassistant.SkillFile
+			if sRows.Scan(&sf.Name, &sf.Content) == nil && sf.Name != "" {
+				taskSkills = append(taskSkills, sf)
+			}
+		}
+		sRows.Close()
+	}
 	instructions := strings.TrimSpace(resp.Agent.Instructions)
-	out := remoteassistant.Task{ID: resp.ID, DispatchedAt: *resp.DispatchedAt, Instructions: instructions, Input: input}
+	out := remoteassistant.Task{
+		ID:           resp.ID,
+		WorkspaceID:  ws,
+		AgentID:      uuidToString(task.AgentID),
+		Model:        resp.Agent.Model,
+		DispatchedAt: *resp.DispatchedAt,
+		Instructions: instructions,
+		Input:        input,
+		APIToken:     rawTaskToken,
+		Skills:       taskSkills,
+	}
 	writeJSON(w, 200, map[string]any{"task": out})
 }
 

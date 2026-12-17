@@ -31,7 +31,7 @@ edit(p,'taskCtx = execenv.ApplyPreparedSkillNames(taskCtx, env.PreparedSkillName
 p='internal/handler/workbench.go'
 edit(p,'ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)','ctx, cancel := context.WithTimeout(context.Background(), mobilework.TurnTimeout())')
 edit(p,'runtimeStatus := h.workRuntimeStatus()', '''runtimeStatus := "offline"
-    assistantReady := teamPlatformReady()
+    assistantReady := h.workspaceWorkReady(r.Context(), m.WorkspaceID)
     modelReady := assistantReady
     if assistantReady { runtimeStatus = "ready" }''')
 edit(p,'"modelReady": h.workModelAccepting(), "assistantReady": workAssistantAccepting()', '"modelReady": modelReady, "assistantReady": assistantReady')

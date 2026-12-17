@@ -11,15 +11,26 @@ const (
 )
 
 type Capabilities struct {
-	Harness string `json:"harness"`
-	Model   string `json:"model,omitempty"`
+	Harness   string   `json:"harness"`
+	Harnesses []string `json:"harnesses,omitempty"`
+	Model     string   `json:"model,omitempty"`
+}
+
+type SkillFile struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
 }
 
 type Task struct {
-	ID           string `json:"id"`
-	DispatchedAt string `json:"dispatched_at"`
-	Instructions string `json:"instructions"`
-	Input        string `json:"input"`
+	ID           string      `json:"id"`
+	WorkspaceID  string      `json:"workspace_id,omitempty"`
+	AgentID      string      `json:"agent_id,omitempty"`
+	Model        string      `json:"model,omitempty"`
+	DispatchedAt string      `json:"dispatched_at"`
+	Instructions string      `json:"instructions"`
+	Input        string      `json:"input"`
+	APIToken     string      `json:"api_token,omitempty"`
+	Skills       []SkillFile `json:"skills,omitempty"`
 }
 
 type Result struct {

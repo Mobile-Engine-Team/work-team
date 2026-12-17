@@ -63,36 +63,17 @@ def replace_once(source, old, new):
     return source.replace(old, new, 1)
 
 path = server / "cmd/server/router.go"
-source = replace_once(path.read_text(), 'r.Post("/api/workbench/conversations", h.WorkbenchConversation)', '''r.Post("/api/workbench/conversations", h.WorkbenchConversation)
-            r.Get("/api/workbench/conversations/{id}", h.WorkConversationSettings)
-            r.Put("/api/workbench/conversations/{id}", h.WorkConversationSettings)''')
-# Relay routes are also in backend.patch; keep assemble idempotent if patch already applied them.
-if 'relay/automations' not in source:
-    source = replace_once(source, 'r.Post("/api/workbench/squad-room/{id}", h.SquadRoom)', '''r.Post("/api/workbench/squad-room/{id}", h.SquadRoom)
-            r.Get("/api/workbench/relay/automations", h.RelayAutomations)
-            r.Post("/api/workbench/relay/automations", h.RelayAutomations)
-            r.Get("/api/workbench/relay/automations/{id}", h.RelayAutomations)
-            r.Put("/api/workbench/relay/automations/{id}", h.RelayAutomations)
-            r.Patch("/api/workbench/relay/automations/{id}", h.RelayAutomations)
-            r.Delete("/api/workbench/relay/automations/{id}", h.RelayAutomations)
-            r.Post("/api/workbench/relay/automations/{id}/trigger", h.RelayAutomationTrigger)
-            r.Get("/api/workbench/relay/automations/{id}/runs", h.RelayAutomationRuns)''')
-if 'model-catalog' not in source:
-    source = replace_once(source, 'r.Put("/api/workbench/preferences", h.MemberPreferences)', '''r.Put("/api/workbench/preferences", h.MemberPreferences)
-            r.Get("/api/workbench/model-catalog", h.ModelCatalog)
-            r.Post("/api/workbench/model-providers", h.ModelProviders)
-            r.Put("/api/workbench/model-providers/{id}", h.ModelProviderItem)
-            r.Delete("/api/workbench/model-providers/{id}", h.ModelProviderItem)
-            r.Post("/api/workbench/models", h.ModelEntries)
-            r.Patch("/api/workbench/models/{id}", h.ModelEntryItem)
-            r.Delete("/api/workbench/models/{id}", h.ModelEntryItem)
-            r.Post("/api/workbench/runtimes/prune-stale", h.PruneStaleRuntimes)''')
-source = replace_once(source, 'r.Post("/api/workbench/models", h.ModelEntries)', """r.Post("/api/workbench/models", h.ModelEntries)
-            r.Post("/api/workbench/models/{id}/check", h.CheckCatalogModel)""")
-if 'resource-knowledge' not in source:
-    source = replace_once(source, 'r.Put("/api/workbench/preferences", h.MemberPreferences)', '''r.Put("/api/workbench/preferences", h.MemberPreferences)
-            r.Get("/api/workbench/resource-knowledge", h.ResourceKnowledge)
-            r.Put("/api/workbench/resource-knowledge", h.ResourceKnowledge)''')
+source = path.read_text()
+# Unified workbench route registration (grouped by Gateway / Security / Orchestrator / Collab).
+source = replace_once(source, 'r.Put("/api/workbench/preferences", h.MemberPreferences)', '''r.Put("/api/workbench/preferences", h.MemberPreferences)
+            h.RegisterWorkbenchRoutes(r)''')
+source = replace_once(source, 'r.Get("/api/me", h.GetMe)', '''r.Get("/api/me", h.GetMe)
+        h.RegisterWorkbenchAuthRoutes(r)''')
+source = replace_once(source, 'r.Get("/members", h.ListMembersWithUser)', '''r.Get("/members", h.ListMembersWithUser)
+                    h.RegisterWorkbenchWorkspaceRoutes(r)''')
+source = replace_once(source, '// Daemon API routes (require daemon token or valid user token)', '''h.RegisterWorkbenchPublicRoutes(r)
+
+    // Daemon API routes (require daemon token or valid user token)''')
 path.write_text(source)
 
 # After legacy_daemon_ids merge, also fold offline same-machine UUID duplicates

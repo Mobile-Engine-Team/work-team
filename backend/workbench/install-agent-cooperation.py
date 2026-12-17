@@ -2,23 +2,7 @@ from pathlib import Path
 import sys
 server=Path(sys.argv[1])
 p=server/'cmd/server/router.go'
-s=p.read_text();needle='r.Put("/api/workbench/preferences", h.MemberPreferences)'
-assert s.count(needle)==1
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/work-patrol", h.WorkPatrolPolicy)\n            r.Put("/api/workbench/work-patrol", h.WorkPatrolPolicy)\n            r.Get("/api/workbench/work-patrol/{kind}/{id}", h.WorkPatrolMute)\n            r.Put("/api/workbench/work-patrol/{kind}/{id}", h.WorkPatrolMute)')
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/work-patrol/{kind}/{id}/findings", h.WorkHelpFindings)\n            r.Delete("/api/workbench/work-patrol/{kind}/{id}/findings/{source}", h.WorkHelpFindings)')
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/work-patrol/room/{id}/sync", h.WorkPatrolSyncFindings)\n            r.Post("/api/workbench/work-patrol/room/{id}/sync/{suggestion}", h.WorkPatrolSyncFindings)\n            r.Delete("/api/workbench/work-patrol/room/{id}/sync/{suggestion}", h.WorkPatrolSyncFindings)')
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/inbox-actions", h.ActionInbox)\n            r.Put("/api/workbench/inbox-actions", h.ActionInbox)')
-needle='r.Put("/api/workbench/inbox-actions", h.ActionInbox)'
-assert s.count(needle)==1
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/team-mcp/{id}/access", h.TeamMcpAccess)\n            r.Put("/api/workbench/team-mcp/{id}/access", h.TeamMcpAccess)')
-needle='r.Get("/api/me", h.GetMe)'
-assert s.count(needle)==1
-s=s.replace(needle,needle+'\n        r.Get("/api/workbench/run-team-mcp", h.RunTeamMcpBindings)')
-s=s.replace(needle,needle+'\n        r.Get("/api/workbench/run-team-mcp/{id}/tools", h.RunTeamMcpTools)\n        r.Post("/api/workbench/run-team-mcp/{id}/tools", h.RunTeamMcpTools)')
-s=s.replace(needle,needle+'\n            r.Post("/api/workbench/room-messages/{id}/task-background", h.DraftRoomTaskBackground)')
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/side-work", h.SideWorkHistory)\n            r.Delete("/api/workbench/side-work", h.SideWorkHistory)')
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/issue-delivery/{id}", h.IssueDeliveryReview)\n            r.Post("/api/workbench/issue-delivery/{id}", h.IssueDeliveryReview)')
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/issue-cancellation/{id}", h.IssueCancellation)\n            r.Post("/api/workbench/issue-cancellation/{id}", h.IssueCancellation)\n            r.Get("/api/workbench/project-cancellations/{id}", h.ProjectCancellations)')
+s=p.read_text()
 needle='r.Route("/api/skills", func(r chi.Router) {'
 assert s.count(needle)==1
 s=s.replace(needle,needle+'\n                r.Use(h.TeamSkillWrites)')
@@ -275,13 +259,7 @@ s=s[:pos]+'''	if req.ModelID != "" {
 '''+s[pos:]
 p.write_text(s)
 
-# Use the immutable runtime snapshot wherever the agent consumes its contract.
-p=server/'cmd/server/router.go'
-s=p.read_text()
-needle='r.Get("/api/workbench/issue-cancellation/{id}", h.IssueCancellation)'
-assert s.count(needle)==1
-s=s.replace(needle,needle+'\n            r.Get("/api/workbench/blueprint-run-input/{id}", h.BlueprintRunInput)')
-p.write_text(s)
+# Blueprint run-input route is registered in routes_workbench.go.
 
 p=server/'internal/handler/daemon.go'
 s=p.read_text()

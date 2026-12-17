@@ -9,18 +9,6 @@ def replace(path, old, new, count=1):
     assert text.count(old) == count, (path, old, text.count(old))
     path.write_text(text.replace(old, new))
 
-router = "cmd/server/router.go"
-replace(router, 'r.Get("/members", h.ListMembersWithUser)', '''r.Get("/members", h.ListMembersWithUser)
-                    r.Get("/remote-assistants", h.ListRemoteAssistants)
-                    r.Post("/remote-assistants", h.CreateRemoteAssistant)
-                    r.Patch("/remote-assistants/{node}", h.UpdateRemoteAssistant)
-                    r.Post("/remote-assistants/{node}/rotate-token", h.UpdateRemoteAssistant)
-                    r.Delete("/remote-assistants/{node}", h.UpdateRemoteAssistant)''')
-replace(router, '// Daemon API routes (require daemon token or valid user token)', '''// Dedicated node credentials have no authority on user or general daemon APIs.
-    r.Post("/api/remote-assistant-nodes/{workspace}/{node}/{action:heartbeat|claim}", h.RemoteAssistantWorker)
-    r.Post("/api/remote-assistant-nodes/{workspace}/{node}/tasks/{taskId}/{action:start|result|status}", h.RemoteAssistantWorker)
-
-    // Daemon API routes (require daemon token or valid user token)''')
 replace("internal/handler/daemon.go",
     'ctx := r.Context()\n\tif middleware.DaemonWorkspaceIDFromContext(ctx) != "" {',
     '''ctx := r.Context()

@@ -170,7 +170,12 @@ echo "Entrypoint=\$ep"
 echo "\$ep" | grep -q '/usr/local/bin/entrypoint.sh'
 
 cd "\$COMPOSE_DIR"
-docker compose -f "\$COMPOSE_FILE" up -d --force-recreate "\$API_SERVICE"
+# 显式 -f 时不会自动合并 override；团队 Work 执行器挂载在 override 里
+compose_files=(-f "\$COMPOSE_FILE")
+if [[ -f docker-compose.override.yml ]]; then
+  compose_files+=(-f docker-compose.override.yml)
+fi
+docker compose "\${compose_files[@]}" up -d --force-recreate "\$API_SERVICE"
 
 ok=0
 for i in \$(seq 1 90); do
@@ -184,8 +189,8 @@ for i in \$(seq 1 90); do
 done
 if [[ "\$ok" != 1 ]]; then
   echo "readyz 超时" >&2
-  docker compose -f "\$COMPOSE_FILE" ps >&2 || true
-  docker compose -f "\$COMPOSE_FILE" logs --tail 60 "\$API_SERVICE" >&2 || true
+  docker compose "\${compose_files[@]}" ps >&2 || true
+  docker compose "\${compose_files[@]}" logs --tail 60 "\$API_SERVICE" >&2 || true
   exit 1
 fi
 
@@ -193,7 +198,7 @@ rm -f /tmp/work-team-api-linux /tmp/work-team-api-linux.gz \\
   /tmp/work-team-migrate-linux /tmp/work-team-migrate-linux.gz \\
   /tmp/work-team-migrations.tgz
 rm -rf /tmp/wt-mig
-docker compose -f "\$COMPOSE_FILE" ps
+docker compose "\${compose_files[@]}" ps
 echo DEPLOY_OK
 REMOTE
 
