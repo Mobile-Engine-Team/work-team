@@ -74,7 +74,8 @@ func (h *Handler) privateWorkbenchAnswer(ctx context.Context, m db.Member, id, c
 	seed := truncateRunes(history, 4000) + "\n" + truncateRunes(input, 6000) +
 		"\n此前的私密回答：\n" + workbench.ConversationContext(turns, false) +
 		"\n当前团队内与问题匹配的材料：" + ctxText
-	answer, err := h.cloudWorkAnswer(ctx, uuidToString(m.WorkspaceID), privateWorkReplyInstruction, seed, prompt)
+	answer, err := h.cloudWorkAnswer(ctx, uuidToString(m.WorkspaceID), privateWorkReplyInstruction+proposalInstruction(m), seed, prompt)
+	answer, err = h.reviewAnswer(ctx, m, "私密对话", answer, err, sources...)
 	if err != nil {
 		return workbench.Result{}, true, err
 	}

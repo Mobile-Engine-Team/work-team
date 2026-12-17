@@ -100,6 +100,10 @@ func (h *Handler) RunTeamMcpTools(w http.ResponseWriter, r *http.Request) {
 	h.serveRunTeamMcpTools(w, r, server)
 }
 
+// A dispatch can start before room_agent_turn.task_id has been written back.
+// The session link already exists at enqueue time, for hosted and remote runs.
+const roomToolRunSQL = `EXISTS(SELECT FROM room_agent_turn rt WHERE rt.session_id=q.chat_session_id AND rt.agent_id=q.agent_id)`
+
 func (h *Handler) serveRunTeamMcpTools(w http.ResponseWriter, r *http.Request, server pgtype.UUID) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
@@ -120,6 +124,13 @@ func (h *Handler) serveRunTeamMcpTools(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	readOnly, _ := ctx.Value(hostedMcpReadOnlyKey{}).(bool)
+	if !readOnly && len(config.WriteTools) > 0 {
+		run, space, executor := teamMcpRunIDs(r)
+		if err := h.DB.QueryRow(ctx, `SELECT `+roomToolRunSQL+` FROM agent_task_queue q JOIN agent a ON a.id=q.agent_id WHERE q.id=$1 AND a.workspace_id=$2 AND q.agent_id=$3`, run, space, executor).Scan(&readOnly); err != nil {
+			writeError(w, 403, "无法核对运行来源")
+			return
+		}
+	}
 	var input teamMcpToolInput
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 128<<10)

@@ -201,3 +201,31 @@ edit('internal/middleware/auth.go',
 edit('internal/middleware/task_token_workspace_test.go',
      'switch {\n\tcase strings.Contains(sql, "name: GetTaskTokenByHash"):',
      'switch {\n case strings.Contains(sql,"FROM agent_task_queue t JOIN agent a"):\n  return fakeRow{scan:func(dest ...any){*dest[0].(*bool)=false;*dest[1].(*bool)=false}}\n case strings.Contains(sql, "name: GetTaskTokenByHash"):')
+
+# A hosted Work CLI is not a browser session. Pin its workspace and never
+# delegate writes or expose the human decision endpoint to it.
+edit('internal/middleware/auth.go','// Sliding session: a browser', '''if workspace, delegated := claims["work_read_workspace"].(string); delegated {
+                if workspace == "" || r.Method != http.MethodGet || !managedWorkHostPath(r) || (r.Header.Get("X-Workspace-ID")!="" && r.Header.Get("X-Workspace-ID")!=workspace) {
+                    http.Error(w, `{"error":"Work is read-only; submit a confirmation card"}`, http.StatusForbidden); return
+                }
+                r.Header.Set("X-Workspace-ID",workspace)
+                r.Header.Set("X-Actor-Source","work_host")
+                next.ServeHTTP(w,r);return
+            }
+            // Sliding session: a browser''')
+
+# Check the real team binding even when a caller skips the client onboarding UI.
+edit('internal/handler/workbench.go', 'var req struct {\n\t\tFiles          []workInput', '''if !mockWork() && !h.workspaceWorkReady(r.Context(), m.WorkspaceID) {
+        writeError(w,409,"请先完成团队助手运行验证"); return
+    }
+    var req struct {
+        Files          []workInput''')
+
+# Team setup is outside the business surface so a new administrator can
+# activate a workspace before its issue/chat/agent routes become available.
+edit('cmd/server/router.go', '''\t\t\tr.Use(middleware.RequireWorkspaceMember(queries))
+
+\t\t\t// Assignee frequency''', '''\t\t\tr.Use(middleware.RequireWorkspaceMember(queries))
+            r.Use(h.RequireTeamActivation)
+
+\t\t\t// Assignee frequency''')

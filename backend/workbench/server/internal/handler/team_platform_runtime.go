@@ -30,16 +30,13 @@ func teamPlatformReady() bool {
 	return err == nil
 }
 
-// workspaceWorkReady returns true when either the cloud platform model is ready
-// OR any Mobile Coder (mc) executor is currently online in the workspace.
+// The hosted turn path requires a hosted model and the team binding. A
+// personal desktop heartbeat does not establish either condition.
 func (h *Handler) workspaceWorkReady(ctx context.Context, ws pgtype.UUID) bool {
-	if teamPlatformReady() {
-		return true
+	if !teamPlatformReady() {
+		return false
 	}
-	var hasOnlineMC bool
-	err := h.DB.QueryRow(ctx, `SELECT EXISTS(
-		SELECT 1 FROM agent_runtime
-		WHERE workspace_id=$1 AND provider='mc' AND status='online'
-	)`, ws).Scan(&hasOnlineMC)
-	return err == nil && hasOnlineMC
+	var ready bool
+	err := h.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM team_platform_runtime p JOIN agent a ON a.id=p.work_agent_id AND a.workspace_id=p.workspace_id AND a.runtime_id=p.id JOIN work_activation v ON v.workspace_id=p.workspace_id AND v.runtime_id=p.id WHERE p.workspace_id=$1 AND a.archived_at IS NULL)`, ws).Scan(&ready)
+	return err == nil && ready
 }

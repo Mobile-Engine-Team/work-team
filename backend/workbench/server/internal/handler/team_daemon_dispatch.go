@@ -7,7 +7,7 @@ import (
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
-const teamDaemonDispatchUnavailable = "执行器当前离线，请确认机器守护进程已启动。"
+const teamDaemonDispatchUnavailable = "执行器未在线或未完成设备绑定，请重新连接机器守护进程。"
 
 func (h *Handler) daemonDispatchAllowed(ctx context.Context, runtime db.AgentRuntime) bool {
 	if node, ok := remoteWorkerFrom(ctx); ok {
@@ -16,5 +16,5 @@ func (h *Handler) daemonDispatchAllowed(ctx context.Context, runtime db.AgentRun
 	}
 	// Online local/daemon runtimes automatically discovered by the runner are
 	// allowed to claim tasks assigned to them within their workspace scope.
-	return runtime.Status == "online"
+	return runtime.Status == "online" && runtime.RuntimeMode == "local" && runtime.DaemonID.Valid && runtime.DaemonID.String != ""
 }

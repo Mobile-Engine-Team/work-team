@@ -137,7 +137,7 @@ func (h *Handler) serveRunTeamMcpApproved(w http.ResponseWriter, r *http.Request
 		FROM team_mcp_confirmation c
 		JOIN agent_task_queue q ON q.id=c.run_id AND q.agent_id=$3 AND q.status='running'
 		LEFT JOIN "user" u ON u.id=c.requester_id LEFT JOIN "user" a ON a.id=c.approver_id
-		WHERE c.run_id=$1 AND c.workspace_id=$2 AND c.state='approved' AND c.released_at IS NOT NULL`,
+		WHERE c.run_id=$1 AND c.workspace_id=$2 AND c.state='approved' AND c.released_at IS NOT NULL AND NOT `+roomToolRunSQL,
 		run, space, executor).Scan(&id, &server, &tool, &digest, &configHash, &arguments, &initiator, &approver)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var manual bool

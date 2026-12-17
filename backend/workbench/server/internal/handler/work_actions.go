@@ -13,6 +13,9 @@ import (
 )
 
 func workAction(prompt string) (string, string) {
+	if !mockWork() {
+		return "", ""
+	}
 	switch {
 	case strings.Contains(prompt, "邀请成员"):
 		return "invite", "邀请成员入口"

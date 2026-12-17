@@ -19,6 +19,10 @@ func (h *Handler) registerWorkbenchGatewayRoutes(r chi.Router) {
 
 // 2. 权限管控与安全中心（Security, Capability Probe & MCP Governance）
 func (h *Handler) registerWorkbenchSecurityRoutes(r chi.Router) {
+	r.Get("/api/workbench/proposals", h.WorkProposals)
+	r.Post("/api/workbench/proposals", h.WorkProposals)
+	r.Get("/api/workbench/activation", h.WorkActivation)
+	r.Post("/api/workbench/activation", h.WorkActivation)
 	r.Post("/api/workbench/models/{id}/check", h.CheckCatalogModel)
 	r.Get("/api/workbench/team-mcp/{id}/access", h.TeamMcpAccess)
 	r.Put("/api/workbench/team-mcp/{id}/access", h.TeamMcpAccess)
@@ -87,6 +91,6 @@ func (h *Handler) RegisterWorkbenchPublicRoutes(r chi.Router) {
 	r.Post("/api/runner-pairing/{pairId}/poll", h.RunnerPairingPoll)
 
 	// Dedicated node credentials have no authority on user or general daemon APIs.
-	r.Post("/api/remote-assistant-nodes/{workspace}/{node}/{action:heartbeat|claim}", h.RemoteAssistantWorker)
+	r.Post("/api/remote-assistant-nodes/{workspace}/{node}/{action:heartbeat|claim|disconnect}", h.RemoteAssistantWorker)
 	r.Post("/api/remote-assistant-nodes/{workspace}/{node}/tasks/{taskId}/{action:start|result|status}", h.RemoteAssistantWorker)
 }

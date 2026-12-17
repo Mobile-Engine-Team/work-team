@@ -13,14 +13,14 @@ import (
 // Include completed Work and custom agent replies attached to the last 5 messages.
 func (h *Handler) roomRecentContext(ctx context.Context, m db.Member, id pgtype.UUID, trigger string) (string, error) {
 	var input string
-	err := h.DB.QueryRow(ctx, `SELECT r.title || E'\n' || coalesce((
+	err := h.DB.QueryRow(ctx, `SELECT r.title || E'\n当前群 ID：'||r.id::text||E'\n可见群成员（姓名与用户 UUID）：'||coalesce((SELECT string_agg(person.label,'、') FROM (SELECT coalesce(u.name,'成员')||' '||u.id::text AS label FROM collaboration_participant cp JOIN member mem ON mem.id=cp.member_id JOIN "user" u ON u.id=mem.user_id WHERE cp.room_id=r.id AND mem.workspace_id=r.workspace_id ORDER BY mem.id LIMIT 80) person),'') || E'\n' || coalesce((
  SELECT E'关联任务（实时状态）：\n' || string_agg(ws.issue_prefix || '-' || i.number::text || ' ' || i.title || '：' || i.status,E'\n' ORDER BY i.number) || E'\n'
  FROM issue i JOIN workspace ws ON ws.id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.id IN (
    SELECT s.issue_id FROM issue_message_source s JOIN collaboration_message cm ON cm.id=s.message_id WHERE cm.room_id=r.id
    UNION SELECT s.issue_id FROM room_task_receipt s JOIN collaboration_message cm ON cm.id=s.message_id WHERE cm.room_id=r.id
    UNION SELECT issue_id FROM room_issue_link WHERE room_id=r.id)), '') || coalesce((SELECT string_agg(recent.content,E'\n' ORDER BY recent.created_at,recent.id) FROM (
- SELECT cm.id,cm.created_at,'成员：' || cm.content || CASE WHEN cw.status='completed' THEN E'\nWork：' || cw.answer ELSE '' END || coalesce((SELECT E'\n智能体：' || string_agg(reply.content,E'\n' ORDER BY reply.created_at,reply.id) FROM chat_message reply JOIN agent_task_queue task ON task.id=t.task_id AND task.status='completed' WHERE reply.chat_session_id=t.session_id AND reply.task_id=t.task_id AND reply.role='assistant'),'') AS content
- FROM collaboration_message cm LEFT JOIN collaboration_work cw ON cw.message_id=cm.id LEFT JOIN room_agent_turn t ON t.message_id=cm.id
+ SELECT cm.id,cm.created_at,'成员：' || cm.content || CASE WHEN cw.status='completed' THEN E'\nWork：' || cw.answer ELSE '' END || coalesce((SELECT E'\n智能体：' || string_agg(reply.content,E'\n' ORDER BY reply.created_at,reply.id) FROM room_agent_turn t JOIN chat_message reply ON reply.chat_session_id=t.session_id AND reply.task_id=t.task_id JOIN agent_task_queue task ON task.id=t.task_id AND task.status='completed' WHERE t.message_id=cm.id AND reply.role='assistant'),'') AS content
+ FROM collaboration_message cm LEFT JOIN collaboration_work cw ON cw.message_id=cm.id
  WHERE cm.room_id=r.id AND ($4='' OR (cm.created_at,cm.id)<=(SELECT created_at,id FROM collaboration_message WHERE id=nullif($4,'')::uuid AND room_id=r.id))
  ORDER BY cm.created_at DESC,cm.id DESC LIMIT 5) recent),'')`+visibleRoom+` AND r.id=$3`, m.WorkspaceID, m.UserID, id, trigger).Scan(&input)
 	return input, err

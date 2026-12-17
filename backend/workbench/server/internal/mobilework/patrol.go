@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -60,7 +62,12 @@ func PreparePatrolCompletion(ctx context.Context, instructions, input, prompt st
 	for name, value := range hostedModelHeaders(base) {
 		request.Header.Set(name, value)
 	}
-	const chatFramingAllowance = 512
+	// A local gateway may add its own system prompt before forwarding. Reserve
+	// those tokens up front; do not discard actual provider usage at settlement.
+	chatFramingAllowance := 512
+	if extra, err := strconv.Atoi(os.Getenv("MULTICA_LLM_GATEWAY_OVERHEAD")); err == nil && extra > 0 && extra <= 16384 {
+		chatFramingAllowance += extra
+	}
 	return PatrolCompletion{request, len(instructions) + len(content) + chatFramingAllowance + patrolOutputTokens}, nil
 }
 

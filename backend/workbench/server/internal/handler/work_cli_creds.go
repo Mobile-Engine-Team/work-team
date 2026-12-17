@@ -2,8 +2,11 @@ package handler
 
 import (
 	"context"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/multica-ai/multica/server/internal/auth"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/multica-ai/multica/server/internal/mobilework"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
@@ -38,7 +41,10 @@ func (h *Handler) withWorkCLICreds(ctx context.Context, m db.Member, sessionKey 
 	if err != nil {
 		return ctx
 	}
-	token, err := h.issueJWT(user)
+	if auth.IsTemporarilyDisabledUser(uuidToString(user.ID), user.Email) {
+		return ctx
+	}
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uuidToString(user.ID), "email": user.Email, "work_read_workspace": uuidToString(m.WorkspaceID), "exp": time.Now().Add(mobilework.TurnTimeout()).Unix()}).SignedString(auth.JWTSecret())
 	if err != nil || strings.TrimSpace(token) == "" {
 		return ctx
 	}

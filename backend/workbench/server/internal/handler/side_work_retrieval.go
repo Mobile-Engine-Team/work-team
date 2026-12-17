@@ -47,6 +47,11 @@ func (h *Handler) sideWorkRelatedContext(ctx context.Context, m db.Member, promp
 				ELSE 0 END) AS relevance
 			FROM unnest($3::text[]) AS q(term)
 		) score WHERE score.relevance>0
+                -- One coincidental two-character overlap must not pull private
+                -- chat into an unrelated long question or taint its history.
+                AND (c.room_id IS NULL OR cardinality($3::text[])=1 OR score.relevance>=4
+                     OR EXISTS(SELECT 1 FROM unnest($3::text[]) AS q(term)
+                       WHERE length(term)>=3 AND (strpos(lower(c.title),term)>0 OR strpos(lower(c.content),term)>0)))
 	)
 	SELECT room_id,item_id,title,content,updated_at,relevance FROM scored
 	ORDER BY relevance DESC,updated_at DESC,item_id LIMIT 36`, m.WorkspaceID, m.UserID, terms, currentRoom, explicitRoom)

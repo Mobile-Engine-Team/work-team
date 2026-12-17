@@ -64,8 +64,7 @@ func (h *Handler) checkWorkPatrolSync(ctx context.Context) error {
 		JOIN work_patrol_linked_issues l ON l.room_id=r.id
 		JOIN issue i ON i.id=l.issue_id AND i.workspace_id=r.workspace_id AND i.status NOT IN ('done','cancelled')
 		WHERE p.enabled AND p.sync AND cm.created_at BETWEEN now()-interval '12 hours' AND now()-interval '10 minutes'
-		AND length(trim(cm.content))>=8 AND position('@' IN cm.content)=0 AND position('＠' IN cm.content)=0
-		AND cm.content ~* '(确认|确定|决定|定了|调整为|改为|改到|验收|agreed|confirmed)'
+		AND length(trim(cm.content))>0 AND position('@' IN cm.content)=0 AND position('＠' IN cm.content)=0
 		AND NOT EXISTS(SELECT 1 FROM work_patrol_sync past WHERE past.source_id=cm.id)
 		AND NOT EXISTS(SELECT 1 FROM work_patrol_mute mute WHERE mute.workspace_id=r.workspace_id
 			AND ((mute.scope_kind='room' AND mute.scope_id=r.id) OR (mute.scope_kind='issue' AND mute.scope_id=i.id)))

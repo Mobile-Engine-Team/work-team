@@ -195,6 +195,13 @@ func usePrivateModel() bool {
 	return os.Getenv("WORKBENCH_WORK_USE_PRIVATE_MODEL") == "1"
 }
 
+// HostedReadiness exposes configuration state, never paths or credentials.
+func HostedReadiness() (bool, bool) {
+	_, err := requireWorkBinary()
+	_, _, _, configured := privateModelConfigured()
+	return err == nil, configured
+}
+
 func HostedModel() (string, error) {
 	if _, err := requireWorkBinary(); err != nil {
 		return "", err

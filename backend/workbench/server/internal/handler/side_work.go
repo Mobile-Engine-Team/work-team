@@ -124,7 +124,7 @@ func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string,
 	}
 	if kind == "blueprint" {
 		err := h.DB.QueryRow(ctx, `SELECT p.title || E'\n' || coalesce(p.description,'') || E'\n' || coalesce(
-			(SELECT '蓝图草稿：' || d.graph::text FROM project_blueprint_draft d
+			(SELECT '蓝图草稿 expected_revision=' || d.revision::text || '，保存须提交完整 graph，保留未变更节点、连线与已有 ID：' || d.graph::text FROM project_blueprint_draft d
 			 WHERE d.project_id=p.id AND d.workspace_id=p.workspace_id AND d.status='active'),
 			(SELECT '已生效蓝图 V' || v.number::text || '：' || v.graph::text FROM project_blueprint_version v
 			 WHERE v.project_id=p.id AND v.workspace_id=p.workspace_id ORDER BY v.number DESC LIMIT 1),
@@ -138,7 +138,8 @@ func (h *Handler) scopedWorkInput(ctx context.Context, m db.Member, kind string,
 		return input, err
 	}
 	err := h.DB.QueryRow(ctx, `SELECT i.title||E'\n'||coalesce(i.description,'')||E'\n状态：'||i.status
-		||coalesce((SELECT E'\n立项背景摘要：'||nullif(background_summary,'') FROM issue_message_source WHERE issue_id=i.id),'')
+		||E'\n任务负责人（用户 UUID）：'||coalesce(i.owner_member_id::text,'未设置')||E'\n执行者：'||coalesce(i.assignee_type,'')||' '||coalesce(i.assignee_id::text,'未指派')
+        ||coalesce((SELECT E'\n立项背景摘要：'||nullif(background_summary,'') FROM issue_message_source WHERE issue_id=i.id),'')
 		||coalesce((SELECT E'\n可见附件名称（非正文）：'||string_agg(a.filename,'、' ORDER BY a.created_at) FROM attachment a
 			WHERE a.workspace_id=i.workspace_id AND a.chat_session_id IS NULL AND a.chat_message_id IS NULL AND a.source_context_id IS NULL
 			AND ((a.comment_id IS NULL AND a.issue_id=i.id) OR EXISTS(SELECT 1 FROM comment c WHERE c.id=a.comment_id
@@ -408,11 +409,18 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 	if sideWorkConfig(body.Kind) {
 		instructions += "\n聚焦角色职责、分工、输入输出与验收。若给出配置建议，正文只提供可以填进指令字段的草稿。不得索取或改动执行端、成员权限、连接密钥。"
 	}
+	if body.Kind == "blueprint" {
+		instructions += `
+蓝图草稿保存协议：只有明确要求保存时才提议 blueprint.save，target 取当前项目 UUID。data.expected_revision 取草稿整数版本。graph 结构严格为 {"schema_version":1,"nodes":[{"id":"节点标识","title":"标题","requirements":"交付要求","position":{"x":0,"y":0}}],"edges":[{"id":"连线标识","from":"前置节点标识","to":"后续节点标识","handoff":"交接要求","requires_delivery":false}]}。新增节点或连线使用新的局部唯一标识；完整保留已有节点的关联任务、基线、执行者、位置等未修改字段。无连线须填空数组。没有完整草稿或版本时请用户先打开蓝图，不得猜测。`
+	}
 	if body.Kind == "issue" || body.Kind == "room" {
 		instructions += "\n若用户要求起草回复、评论或同步小结，在分析后另起一行写【回复草稿】，之后只写可直接发送的草稿，不包含分析或私密备注。没有要求起草时不要添加此段。讨论中只引用有依据的楼层号。"
 	}
 	seed := truncateRunes(string(runes), 30000) + sideFileContext(body.Files)
-	answer, err := h.cloudWorkAnswer(r.Context(), uuidToString(m.WorkspaceID), instructions, seed, prompt)
+	if body.Kind == "room" || body.Kind == "issue" || body.Kind == "workbench" {
+		seed += h.privateActionDirectory(r.Context(), m)
+	}
+	answer, err := h.cloudWorkAnswer(r.Context(), uuidToString(m.WorkspaceID), instructions+proposalInstruction(m), seed+"\n当前对象类型和编号："+body.Kind+" "+uuidToString(id), prompt)
 	if err != nil {
 		writeError(w, 503, fmt.Sprint(err))
 		return
@@ -438,6 +446,15 @@ func (h *Handler) SideWork(w http.ResponseWriter, r *http.Request) {
 	sources, err := h.sideWorkSourceRooms(r.Context(), currentMember, sourceIDs)
 	if err != nil {
 		roomError(w, err)
+		return
+	}
+	proposalSources := sourceIDs
+	if body.Kind == "room" && !slices.Contains(sourceIDs, id) {
+		proposalSources = append(slices.Clone(sourceIDs), id)
+	}
+	answer, err = h.reviewAnswer(r.Context(), currentMember, "伴随助手 · "+body.Kind, answer, err, proposalSources...)
+	if err != nil {
+		writeError(w, 503, err.Error())
 		return
 	}
 	result := workbench.ResultFromAgentOutput(answer, prompt, corpus, h.workspaceWorkModel(r.Context(), uuidToString(m.WorkspaceID)), board)
