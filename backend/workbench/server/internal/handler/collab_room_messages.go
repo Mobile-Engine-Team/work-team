@@ -22,7 +22,7 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var data json.RawMessage
-	err := h.DB.QueryRow(r.Context(), `SELECT jsonb_build_object('id',r.id,'title',r.title,'revision',r.revision,'owner_id',r.owner_id,'kind',r.kind,'project_id',r.project_id,'members',
+	err := h.DB.QueryRow(r.Context(), `SELECT jsonb_build_object('id',r.id,'title',r.title,'revision',r.revision,'owner_id',r.owner_id,'removable',ARRAY(SELECT room_removable(r.id,m.id)),'can_manage',m.role IN ('owner','admin'),'kind',r.kind,'project_id',r.project_id,'members',
         (SELECT jsonb_agg(member.user_id) FROM collaboration_participant cp JOIN member ON member.id=cp.member_id WHERE cp.room_id=r.id),
         'work_hosts',(SELECT coalesce(jsonb_agg(jsonb_build_object('user_id',u.id,'name',coalesce(nullif(nullif(me.real_name,''),u.name),u.email),'online',EXISTS(
                 SELECT 1 FROM agent a JOIN agent_runtime rt ON rt.id=a.runtime_id
@@ -85,14 +85,14 @@ func (h *Handler) RoomDetail(w http.ResponseWriter, r *http.Request) {
             )
         ) FROM collaboration_message parent WHERE parent.id=msg.reply_to AND parent.room_id=r.id),
         'files',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'filename',f.filename) ORDER BY f.position),'[]') FROM collaboration_file f WHERE f.message_id=msg.id),
-        'agent',(SELECT jsonb_build_object('id',a.id,'name',coalesce(nullif(ra.nickname,''),a.name) ||
-            CASE WHEN a.permission_mode='private' AND a.owner_id<>$2 AND coalesce(a.system_key,'')<>'mobilework'
-                THEN '（私有智能体）' ELSE '' END,
-            'status',coalesce(t.status,turn.status),'error',turn.error,'answer',(SELECT coalesce(string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id),'') FROM chat_message cm WHERE cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant')) FROM room_agent_turn turn JOIN agent a ON a.id=turn.agent_id LEFT JOIN collaboration_room_agent ra ON ra.room_id=r.id AND ra.agent_id=a.id LEFT JOIN agent_task_queue t ON t.id=turn.task_id WHERE turn.message_id=msg.id),
+        'agent',agent_data.replies->0,'agent_replies',coalesce(agent_data.replies,'[]'::jsonb),
         'work',(SELECT jsonb_build_object('status',w.status,'answer',w.answer,'failure',w.failure) FROM collaboration_work w WHERE w.message_id=msg.id),
 		'tasks',(SELECT coalesce(jsonb_agg(i.id),'[]') FROM (SELECT issue_id FROM issue_message_source WHERE message_id=msg.id AND normalized_title IS NOT NULL UNION SELECT issue_id FROM room_task_receipt WHERE message_id=msg.id) s JOIN issue i ON i.id=s.issue_id WHERE true AND i.workspace_id=r.workspace_id),
 		'read_count',(SELECT count(*)::int FROM inbox_item n WHERE n.type='room_message' AND NOT n.archived AND n.details->>'message_id'=msg.id::text AND n.read),
-		'recipient_count',(SELECT count(*)::int FROM inbox_item n WHERE n.type='room_message' AND NOT n.archived AND n.details->>'message_id'=msg.id::text)) ORDER BY msg.created_at,msg.id),'[]') FROM collaboration_message msg WHERE msg.room_id=r.id))`+visibleRoom+roomTaskReadScope+" AND r.id=$3", m.WorkspaceID, m.UserID, id, task, agent).Scan(&data)
+		'recipient_count',(SELECT count(*)::int FROM inbox_item n WHERE n.type='room_message' AND NOT n.archived AND n.details->>'message_id'=msg.id::text)) ORDER BY msg.created_at,msg.id),'[]') FROM collaboration_message msg LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('id',a.id,'name',coalesce(nullif(ra.nickname,''),a.name) ||
+            CASE WHEN a.permission_mode='private' AND a.owner_id<>$2 AND coalesce(a.system_key,'')<>'mobilework'
+                THEN '（私有智能体）' ELSE '' END,
+            'consultation',turn.consultation,'status',coalesce(t.status,turn.status),'error',turn.error,'answer',(SELECT coalesce(string_agg(cm.content,E'\n' ORDER BY cm.created_at,cm.id),'') FROM chat_message cm WHERE cm.chat_session_id=turn.session_id AND cm.task_id=turn.task_id AND cm.role='assistant')) ORDER BY (turn.agent_id=msg.selected_agent_id) DESC, turn.agent_id) AS replies FROM room_agent_turn turn JOIN agent a ON a.id=turn.agent_id LEFT JOIN collaboration_room_agent ra ON ra.room_id=r.id AND ra.agent_id=a.id LEFT JOIN agent_task_queue t ON t.id=turn.task_id WHERE turn.message_id=msg.id) agent_data ON true WHERE msg.room_id=r.id))`+visibleRoom+roomTaskReadScope+" AND r.id=$3", m.WorkspaceID, m.UserID, id, task, agent).Scan(&data)
 	if err != nil {
 		roomError(w, err)
 		return
@@ -110,9 +110,10 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		AgentID           string `json:"agent_id"`
-		RequestID         string `json:"request_id"`
-		ReplyTo           string `json:"reply_to"`
+		AgentID           string   `json:"agent_id"`
+		MentionedAgents   []string `json:"mentioned_agents"`
+		RequestID         string   `json:"request_id"`
+		ReplyTo           string   `json:"reply_to"`
 		Content, Filename string
 		Bytes             []byte
 		Files             []workInput `json:"files"`
@@ -123,6 +124,14 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req, ok := parseUUIDOrBadRequest(w, body.RequestID, "request_id")
+	if !ok {
+		return
+	}
+	if len(body.MentionedAgents) > 20 {
+		writeError(w, 422, "一次最多提及 20 个智能体")
+		return
+	}
+	mentioned, ok := roomInviteIDs(w, body.MentionedAgents)
 	if !ok {
 		return
 	}
@@ -159,6 +168,10 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if _, err = tx.Exec(r.Context(), `SELECT set_config('workbench.inviter',$1,true)`, uuidToString(m.ID)); err != nil {
+		roomError(w, err)
+		return
+	}
 	if len(body.InviteMembers)+len(body.InviteSquads) > 20 {
 		writeError(w, 422, "每条消息最多可提及 20 位新协作者")
 		return
@@ -171,7 +184,7 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var leader pgtype.UUID
+	var leaders []pgtype.UUID
 	invited := []string{}
 	if len(members)+len(squads) > 0 {
 		ctx := r.Context()
@@ -188,7 +201,7 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !replay {
-			invited, leader, err = h.inviteRoomMentionTargets(ctx, tx, m, id, body.Content, members, squads)
+			invited, leaders, err = h.inviteRoomMentionTargets(ctx, tx, m, id, body.Content, members, squads)
 			if errors.Is(err, errRoomMentionChanged) {
 				writeError(w, 409, "提及对象已更新，请重新选择")
 				return
@@ -217,14 +230,14 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var out string
-	err = tx.QueryRow(r.Context(), `INSERT INTO collaboration_message(room_id,sender_id,request_id,content,filename,file_bytes,selected_agent_id,invite_members,invite_squads,invited_names,reply_to)
-        SELECT r.id,$2,$4,$5,$6,$7,$8,$9,$10,$11,$12`+visibleRoom+` AND r.id=$3
-        ON CONFLICT(room_id,sender_id,request_id) DO NOTHING RETURNING id`, m.WorkspaceID, m.UserID, id, req, body.Content, body.Filename, body.Bytes, selected, members, squads, invited, reply).Scan(&out)
+	err = tx.QueryRow(r.Context(), `INSERT INTO collaboration_message(room_id,sender_id,request_id,content,filename,file_bytes,selected_agent_id,invite_members,invite_squads,invited_names,reply_to,mentioned_agents)
+        SELECT r.id,$2,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13`+visibleRoom+` AND r.id=$3
+        ON CONFLICT(room_id,sender_id,request_id) DO NOTHING RETURNING id`, m.WorkspaceID, m.UserID, id, req, body.Content, body.Filename, body.Bytes, selected, members, squads, invited, reply, mentioned).Scan(&out)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A retry reads the first delivery decision, even after a squad rotates its leader.
-		err = tx.QueryRow(r.Context(), `SELECT msg.id FROM collaboration_message msg WHERE msg.sender_id=$2 AND msg.request_id=$4 AND msg.content=$5 AND msg.filename=$6 AND msg.file_bytes IS NOT DISTINCT FROM $7 AND msg.selected_agent_id IS NOT DISTINCT FROM $8 AND msg.invite_members=$9 AND msg.invite_squads=$10
+		err = tx.QueryRow(r.Context(), `SELECT msg.id FROM collaboration_message msg WHERE msg.sender_id=$2 AND msg.request_id=$4 AND msg.content=$5 AND msg.filename=$6 AND msg.file_bytes IS NOT DISTINCT FROM $7 AND msg.selected_agent_id IS NOT DISTINCT FROM $8 AND msg.invite_members=$9 AND msg.invite_squads=$10 AND msg.mentioned_agents=$11 AND msg.reply_to IS NOT DISTINCT FROM $12
     AND msg.room_id IN (SELECT r.id`+visibleRoom+` AND r.id=$3)`,
-			m.WorkspaceID, m.UserID, id, req, body.Content, body.Filename, body.Bytes, selected, members, squads).Scan(&out)
+			m.WorkspaceID, m.UserID, id, req, body.Content, body.Filename, body.Bytes, selected, members, squads, mentioned, reply).Scan(&out)
 		if err != nil {
 			roomError(w, err)
 			return
@@ -295,13 +308,12 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		} else {
-			var joined bool
-			err = tx.QueryRow(r.Context(), `INSERT INTO collaboration_room_agent(room_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING true`, id, selected).Scan(&joined)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				roomError(w, err)
+			tag, joinErr := tx.Exec(r.Context(), `INSERT INTO collaboration_room_agent(room_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, id, selected)
+			if joinErr != nil {
+				roomError(w, joinErr)
 				return
 			}
-			if joined {
+			if tag.RowsAffected() == 1 {
 				_, err = tx.Exec(r.Context(), `UPDATE collaboration_message SET invited_names=array_append(invited_names,$2) WHERE id=$1`, out, chosen.Name)
 				if err != nil {
 					roomError(w, err)
@@ -316,56 +328,22 @@ func (h *Handler) RoomPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	lines := strings.Split(body.Content, "\n")
-	if isConversationTaskPrompt(body.Content) {
-		// This command proposes a task. Text below the first line is context,
-		// not a title or consent to create a shared issue.
-		_, err = tx.Exec(r.Context(), "INSERT INTO collaboration_work(message_id) VALUES($1) ON CONFLICT DO NOTHING", out)
-	} else if strings.HasPrefix(strings.ToLower(body.Content), "@work ") && strings.Contains(lines[0], "创建任务") && len(lines) > 1 {
-		title := strings.TrimSpace(lines[len(lines)-1])
-		if title == "" || len([]rune(title)) > 200 {
-			writeError(w, 422, "请在末行填写任务标题（最多 200 字）")
+	// A user message never directly creates a task, even for legacy @Work commands.
+	// Queue each explicit recipient once; assistant output does not enter this path.
+	if isConversationTaskPrompt(body.Content) || namesRoomWork(body.Content) || (selected.Valid && chosen.SystemKey.Valid && chosen.SystemKey.String == "mobilework") {
+		_, err = tx.Exec(r.Context(), `INSERT INTO collaboration_work(message_id) VALUES($1) ON CONFLICT DO NOTHING`, out)
+	}
+	if err == nil && selected.Valid && !chosen.SystemKey.Valid {
+		_, err = tx.Exec(r.Context(), `INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, out, selected)
+	}
+	if err == nil {
+		err = h.queueSquadLeaders(r.Context(), tx, m, id, parseUUID(out), leaders)
+	}
+	if err == nil && !isConversationTaskPrompt(body.Content) {
+		err = h.dispatchRoomMentions(r.Context(), tx, m, id, parseUUID(out), body.Content, mentioned, selected)
+		if errors.Is(err, errRoomMentionChanged) {
+			writeError(w, 409, "提及对象已变化，请重新选择")
 			return
-		}
-		err = h.createRoomTask(r.Context(), tx, m, id, out, req, title)
-	} else if selected.Valid {
-		if chosen.SystemKey.Valid && chosen.SystemKey.String == "mobilework" {
-			_, err = tx.Exec(r.Context(), "INSERT INTO collaboration_work(message_id) VALUES($1) ON CONFLICT DO NOTHING", out)
-		} else {
-			// The selection wins if the same message also contains a textual @Work.
-			_, err = tx.Exec(r.Context(), "DELETE FROM collaboration_work WHERE message_id=$1", out)
-			if err == nil {
-				_, err = tx.Exec(r.Context(), "INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2)", out, selected)
-			}
-		}
-	} else if namesRoomWork(body.Content) && !leader.Valid {
-		// The group trigger does not cover two-person conversations. One explicit
-		// request queues one reply without adding a participant or changing access.
-		_, err = tx.Exec(r.Context(), "INSERT INTO collaboration_work(message_id) VALUES($1) ON CONFLICT DO NOTHING", out)
-	} else if leader.Valid {
-		// An explicit agent takes priority over the mentioned squad's lead.
-		_, err = tx.Exec(r.Context(), "INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING", out, leader)
-	} else {
-		var target pgtype.UUID
-		var builtin bool
-		lookup := tx.QueryRow(r.Context(), `SELECT a.id,coalesce(a.system_key='mobilework',false) FROM collaboration_room r
-          LEFT JOIN squad s ON r.squad_id=s.id AND s.archived_at IS NULL
-          JOIN agent a ON a.workspace_id=r.workspace_id AND a.archived_at IS NULL
-          WHERE r.id=$1 AND NOT EXISTS(SELECT 1 FROM collaboration_work WHERE message_id=$3) AND (
-            (r.squad_id IS NULL AND a.system_key IS NULL AND room_names_agent($2,a.name))
-            OR (s.id IS NOT NULL AND (a.id=s.leader_id OR (room_names_agent($2,a.name) AND EXISTS(SELECT 1 FROM squad_member sm WHERE sm.squad_id=s.id AND sm.member_type='agent' AND sm.member_id=a.id)))))
-          ORDER BY (room_names_agent($2,a.name)) DESC,length(a.name) DESC,a.id LIMIT 1`, id, body.Content, out).Scan(&target, &builtin)
-		if lookup == nil && builtin {
-			_, err = tx.Exec(r.Context(), "INSERT INTO collaboration_work(message_id) VALUES($1) ON CONFLICT DO NOTHING", out)
-		} else if lookup == nil {
-			agent, e := h.Queries.GetAgentInWorkspace(r.Context(), db.GetAgentInWorkspaceParams{ID: target, WorkspaceID: m.WorkspaceID})
-			if e != nil {
-				err = e
-			} else if h.canInvokeAgent(r.Context(), agent, "member", uuidToString(m.UserID), uuidToString(m.UserID), uuidToString(m.WorkspaceID)) {
-				_, err = tx.Exec(r.Context(), "INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING", out, target)
-			}
-		} else if !errors.Is(lookup, pgx.ErrNoRows) {
-			err = lookup
 		}
 	}
 	if err == nil {
@@ -400,4 +378,3 @@ func (h *Handler) RoomFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Write(bytes)
 }
-

@@ -72,9 +72,9 @@ func (h *Handler) RunRoomAgents(ctx context.Context) {
 			var msg, agent, room, uid, ws, session pgtype.UUID
 			var title, prompt string
 			var attempt int
-			err := h.DB.QueryRow(ctx, `WITH pick AS (SELECT message_id FROM room_agent_turn WHERE status='pending' OR (status='dispatching' AND updated_at<now()-interval '2 minutes') ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1)
+			err := h.DB.QueryRow(ctx, `WITH pick AS (SELECT message_id,agent_id FROM room_agent_turn WHERE status='pending' OR (status='dispatching' AND updated_at<now()-interval '2 minutes') ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1)
 			UPDATE room_agent_turn t SET status='dispatching',attempt=t.attempt+1,updated_at=now()
-			FROM pick,collaboration_message m,collaboration_room r WHERE t.message_id=pick.message_id AND m.id=t.message_id AND r.id=m.room_id
+			FROM pick,collaboration_message m,collaboration_room r WHERE t.message_id=pick.message_id AND t.agent_id=pick.agent_id AND m.id=t.message_id AND r.id=m.room_id
 			RETURNING m.id,t.agent_id,r.id,m.sender_id,r.workspace_id,t.session_id,r.title,m.content,t.attempt`).Scan(&msg, &agent, &room, &uid, &ws, &session, &title, &prompt, &attempt)
 			if err != nil {
 				continue
@@ -85,7 +85,7 @@ func (h *Handler) RunRoomAgents(ctx context.Context) {
 				status = "failed"
 				reason = "未能入队，请检查智能体权限和运行时绑定后重试"
 			}
-			_, _ = h.DB.Exec(ctx, "UPDATE room_agent_turn SET status=$3,error=$4,task_id=$5,updated_at=now() WHERE message_id=$1 AND attempt=$2 AND status='dispatching'", msg, attempt, status, reason, task)
+			_, _ = h.DB.Exec(ctx, "UPDATE room_agent_turn SET status=$3,error=$4,task_id=$5,updated_at=now() WHERE message_id=$1 AND agent_id=$6 AND attempt=$2 AND status='dispatching'", msg, attempt, status, reason, task, agent)
 		}
 	}
 }
@@ -104,8 +104,8 @@ func (h *Handler) sendRoomAgent(ctx context.Context, msg, agent, room, uid, ws, 
 		return empty, errors.New("智能体不可用")
 	}
 	if !session.Valid {
-		err = h.DB.QueryRow(ctx, `WITH created AS(INSERT INTO chat_session(workspace_id,agent_id,creator_id,title) SELECT $1,$2,$3,$4 FROM room_agent_turn WHERE message_id=$5 AND attempt=$6 AND session_id IS NULL AND status='dispatching' FOR UPDATE RETURNING id)
-        UPDATE room_agent_turn SET session_id=created.id FROM created WHERE message_id=$5 RETURNING session_id`, ws, agent, uid, title, msg, attempt).Scan(&session)
+		err = h.DB.QueryRow(ctx, `WITH created AS(INSERT INTO chat_session(workspace_id,agent_id,creator_id,title) SELECT $1,$2,$3,$4 FROM room_agent_turn WHERE message_id=$5 AND agent_id=$2 AND attempt=$6 AND session_id IS NULL AND status='dispatching' FOR UPDATE RETURNING id)
+        UPDATE room_agent_turn SET session_id=created.id FROM created WHERE message_id=$5 AND agent_id=$2 RETURNING session_id`, ws, agent, uid, title, msg, attempt).Scan(&session)
 		if err != nil {
 			return empty, err
 		}

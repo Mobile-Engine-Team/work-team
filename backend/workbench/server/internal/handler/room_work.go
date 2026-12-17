@@ -144,7 +144,8 @@ func (h *Handler) finishRoomWork(ctx context.Context, msg, ws, uid string, room 
 			if recentErr != nil {
 				err = recentErr
 			} else {
-				answer, err = h.workText(session, ws, "你是会话中的 Work。根据可见会话记录与当前消息回答。人对人普通消息不会自动召唤你。", "当前会话的可见记录：\n"+recent, prompt)
+				answer, err = h.workText(session, ws, "你是会话中的 Work。根据可见会话记录与当前消息回答。人对人普通消息不会自动召唤你。操作卡只会交给本条消息的发起人。"+proposalInstruction(m), "当前会话的可见记录：\n"+recent, prompt)
+				answer, err = h.reviewAnswer(context.WithValue(run, roomProposalMessage{}, parseUUID(msg)), m, "群聊 · 团队助手", answer, err, room)
 			}
 		}
 	} else {
@@ -176,13 +177,22 @@ func (h *Handler) RetryRoomWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var status string
-	err := h.DB.QueryRow(r.Context(), `UPDATE collaboration_work run SET status='queued',updated_at=now(),failure=''
+	var err error = pgx.ErrNoRows
+	target := r.URL.Query().Get("agent_id")
+	if target != "" && !parseUUID(target).Valid {
+		writeError(w, 422, "请指定要重试的智能体")
+		return
+	}
+	if target == "" {
+		var status string
+		err = h.DB.QueryRow(r.Context(), `UPDATE collaboration_work run SET status='queued',updated_at=now(),failure=''
 	WHERE run.message_id=$3 AND run.status='failed' AND EXISTS(SELECT r.id`+visibleRoom+`
 	AND r.id=(SELECT room_id FROM collaboration_message WHERE id=$3 AND sender_id=$2)) RETURNING run.status`, m.WorkspaceID, m.UserID, id).Scan(&status)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = h.DB.QueryRow(r.Context(), `UPDATE room_agent_turn turn SET status='pending',updated_at=now(),error=''
-        WHERE turn.message_id=$3 AND turn.status='failed' AND EXISTS(SELECT r.id`+visibleRoom+`
-        AND r.id=(SELECT room_id FROM collaboration_message WHERE id=$3 AND sender_id=$2)) RETURNING turn.status`, m.WorkspaceID, m.UserID, id).Scan(&status)
+		err = h.DB.QueryRow(r.Context(), `UPDATE room_agent_turn turn SET status='pending',updated_at=now(),error='',consultation='[]'
+        WHERE turn.message_id=$3 AND turn.status='failed' AND (turn.agent_id=nullif($4,'')::uuid OR ($4='' AND (SELECT count(*) FROM room_agent_turn WHERE message_id=$3)=1)) AND EXISTS(SELECT r.id`+visibleRoom+`
+        AND r.id=(SELECT room_id FROM collaboration_message WHERE id=$3 AND sender_id=$2)) RETURNING turn.status`, m.WorkspaceID, m.UserID, id, target).Scan(&status)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "没有可重试的请求")

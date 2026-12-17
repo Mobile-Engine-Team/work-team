@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -231,7 +232,7 @@ func (h *Handler) authorizedRoomAgent(ctx context.Context, tx pgx.Tx, m db.Membe
 		if builtin {
 			matches, err = h.workMentionMatches(ctx, tx, room, m.UserID, *mention, name)
 		} else {
-			err = tx.QueryRow(ctx, `SELECT room_names_agent($1,$2)`, *mention, name).Scan(&matches)
+			err = tx.QueryRow(ctx, `SELECT room_names_agent($1,$2) OR EXISTS(SELECT FROM collaboration_room_agent WHERE room_id=$3 AND agent_id=$4 AND room_names_agent($1,nullif(nickname,'')))`, *mention, name, room, agent).Scan(&matches)
 		}
 		if err != nil {
 			return a, err
@@ -241,4 +242,58 @@ func (h *Handler) authorizedRoomAgent(ctx context.Context, tx pgx.Tx, m db.Membe
 		}
 	}
 	return a, nil
+}
+
+// Additional explicit mentions share the human's message, never a synthetic
+// assistant message. Each responder owns an independent lease and session.
+func (h *Handler) dispatchRoomMentions(ctx context.Context, tx pgx.Tx, m db.Member, room, msg pgtype.UUID, content string, ids []pgtype.UUID, selected pgtype.UUID) error {
+	if len(ids) == 0 && !strings.Contains(content, "@") {
+		return nil
+	}
+	explicit := len(ids) > 0
+	if !explicit {
+		// Old clients have no roster of selected IDs. Resolve only people already
+		// in the group, and never infer an invite from an arbitrary string.
+		rows, err := tx.Query(ctx, `SELECT a.id FROM collaboration_room_agent ra JOIN agent a ON a.id=ra.agent_id
+       WHERE ra.room_id=$1 AND a.workspace_id=$2 AND a.archived_at IS NULL AND a.system_key IS NULL
+       AND (room_names_agent($3,a.name) OR room_names_agent($3,nullif(ra.nickname,''))) ORDER BY a.id LIMIT 21`, room, m.WorkspaceID, content)
+		if err != nil {
+			return err
+		}
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[pgtype.UUID])
+		if err != nil {
+			return err
+		}
+	}
+	if len(ids) > 20 {
+		return errRoomMentionChanged
+	}
+	for _, agent := range ids {
+		if selected.Valid && selected == agent {
+			continue
+		}
+		a, err := h.authorizedRoomAgent(ctx, tx, m, room, agent, &content)
+		if !explicit && errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if a.SystemKey.Valid {
+			return errRoomMentionChanged
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO collaboration_room_agent(room_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, room, agent)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 1 {
+			if _, err = tx.Exec(ctx, `UPDATE collaboration_message SET invited_names=array_append(invited_names,$2) WHERE id=$1`, msg, a.Name); err != nil {
+				return err
+			}
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, msg, agent); err != nil {
+			return err
+		}
+	}
+	return nil
 }

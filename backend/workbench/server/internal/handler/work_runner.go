@@ -183,17 +183,45 @@ func (h *Handler) hostedSkillInstructions(ctx context.Context, agentID pgtype.UU
 
 func (h *Handler) executeQueuedWork(ctx context.Context, member db.Member, task, agentID, source, projectID, instructions, seed, prompt string, custom bool) (string, error) {
 	ws := uuidToString(member.WorkspaceID)
+	var notice string
+	var rooms []pgtype.UUID
+	var room, message pgtype.UUID
+	err := h.DB.QueryRow(ctx, `SELECT cm.room_id,cm.id FROM agent_task_queue q JOIN room_agent_turn t ON t.session_id=q.chat_session_id AND t.agent_id=q.agent_id JOIN collaboration_message cm ON cm.id=t.message_id WHERE q.id=$1`, task).Scan(&room, &message)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if room.Valid {
+		rooms = []pgtype.UUID{room}
+		ctx = context.WithValue(ctx, roomProposalMessage{}, message)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 90*time.Second)
+		defer cancel()
+		delegate, advice, warning, consultErr := h.consultRoomSquad(ctx, member, message, agentID, task, prompt)
+		if consultErr != nil {
+			return "", consultErr
+		}
+		ctx = context.WithValue(ctx, roomDelegate{}, delegate)
+		notice = warning
+		seed += advice
+		instructions += proposalCatalog(member, true)
+		instructions += "\n本次是群聊轻量协作。只完成本角色的一次答复，不要替其他智能体发言或要求其自动接力。群内仅允许只读查询、讨论和起草。需要向外发送、修改代码或正式交付时必须先转任务：生成 task.create 确认卡，说明可公开的立项背景与验收条件，指定 assignee_type=" + delegate.kind + "、assignee_id=" + delegate.id + "，负责人默认为发起人。禁止在群内直接调用外部写工具。"
+	} else {
+		instructions += proposalInstruction(member)
+	}
 	if custom {
 		if mockWork() {
 			return h.workText(ctx, ws, instructions, seed, prompt)
 		}
-		return h.runHostedAgent(ctx, hostedMcpRun{task: task, workspace: ws, agent: agentID}, instructions, seed, prompt)
+		answer, err := h.runHostedAgent(ctx, hostedMcpRun{task: task, workspace: ws, agent: agentID}, instructions, seed, prompt)
+		reviewed, err := h.reviewAnswer(ctx, member, "专职智能体", answer, err, rooms...)
+		return notice + reviewed, err
 	}
 	ctx = h.withWorkCLICreds(ctx, member, source+":"+task)
 	if projectID != "" {
 		ctx = mobilework.WithProject(ctx, projectID)
 	}
-	return h.workText(ctx, ws, instructions, seed, prompt)
+	answer, err := h.workText(ctx, ws, instructions, seed, prompt)
+	return h.reviewAnswer(ctx, member, "团队助手", answer, err, rooms...)
 }
 
 func (h *Handler) keepWorkRuntimesOnline(ctx context.Context) {
@@ -300,7 +328,7 @@ func (h *Handler) finishBuiltinTask(ctx context.Context, task, ws, uid, kind, so
 		if runErr != nil {
 			event = protocol.EventTaskFailed
 		}
-		h.publishTask(event, ws, "agent", agent, task, map[string]any{"issue_id": source})
+		h.publishTask(event, ws, "agent", agent, task, map[string]any{"issue_id": source, "agent_id": agent, "task_id": task})
 		if custom && commentID != "" && mainRun {
 			if issue, err := h.Queries.GetIssue(ctx, parseUUID(source)); err == nil {
 				h.publish(protocol.EventIssueUpdated, ws, "agent", agent, map[string]any{"issue": issue, "status_changed": true})

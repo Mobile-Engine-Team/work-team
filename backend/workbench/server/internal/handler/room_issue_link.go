@@ -130,11 +130,11 @@ func (h *Handler) DraftRoomTaskBackground(w http.ResponseWriter, r *http.Request
         SELECT jsonb_agg(jsonb_build_object(
             'id', recent.id::text,
             'sender', recent.sender_name,
-            'reply_to', coalesce(recent.reply_to_id::text,''),
+            'reply_to', coalesce(recent.reply_to::text,''),
             'content', recent.content,
             'created_at', recent.created_at
           ) ORDER BY recent.created_at, recent.id)
-        FROM (SELECT msg.id, msg.created_at, msg.reply_to_id, left(msg.content, 2000) AS content,
+        FROM (SELECT msg.id, msg.created_at, msg.reply_to, left(msg.content, 2000) AS content,
             coalesce(nullif(u.name,''), nullif(u.email,''), '成员') AS sender_name
           FROM collaboration_message msg
           LEFT JOIN "user" u ON u.id=msg.sender_id

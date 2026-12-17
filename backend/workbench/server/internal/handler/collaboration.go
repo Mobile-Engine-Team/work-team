@@ -40,6 +40,11 @@ func (h *Handler) RoomList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
+	h.createRoom(w, r, "", "")
+}
+
+// Only the reviewed action path can supply an existing group and history stamp.
+func (h *Handler) createRoom(w http.ResponseWriter, r *http.Request, reviewedGroup, expected string) {
 	m, ok := h.benchAccess(w, r)
 	if !ok {
 		return
@@ -82,6 +87,10 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT set_config('workbench.inviter',$1,true)`, uuidToString(m.ID)); err != nil {
+		roomError(w, err)
+		return
+	}
 	var key pgtype.UUID
 	var receiptInput []byte
 	if body.RequestID != "" {
@@ -131,6 +140,15 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 	var history []workHistoryTurn
 	var existingRoom pgtype.UUID
 	openedExisting := false
+	if reviewedGroup != "" {
+		existingRoom = parseUUID(reviewedGroup)
+		var current string
+		if err = tx.QueryRow(ctx, reviewedRoomSQL+" FOR UPDATE OF r", m.WorkspaceID, m.UserID, existingRoom).Scan(&current); err != nil || current != expected {
+			writeError(w, 409, "群成员或历史已变化，请重新确认")
+			return
+		}
+		openedExisting = true
+	}
 	if body.SourceConversation != "" {
 		sourceConv, ok = parseUUIDOrBadRequest(w, body.SourceConversation, "source_conversation_id")
 		if !ok {
@@ -226,6 +244,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	agents := append([]string(nil), body.Agents...)
 	firstAgent := body.FirstAgent
+	var squadLeaders []pgtype.UUID
 	for _, raw := range body.Squads {
 		squad, ok := parseUUIDOrBadRequest(w, raw, "squad_id")
 		if !ok {
@@ -248,9 +267,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		}
 		if leader.Valid {
 			agents = append(agents, uuidToString(leader))
-			if firstAgent == "" {
-				firstAgent = uuidToString(leader)
-			}
+			squadLeaders = append(squadLeaders, leader)
 		}
 		rows, err := tx.Query(ctx, `SELECT member_type, member_id FROM squad_member WHERE squad_id=$1`, squad)
 		if err != nil {
@@ -330,6 +347,12 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if reviewedGroup != "" {
+		if _, err = tx.Exec(ctx, `UPDATE collaboration_room SET revision=revision+1 WHERE id=$1`, id); err != nil {
+			roomError(w, err)
+			return
+		}
+	}
 	if (sourceConv.Valid || body.IncludeWork && body.Kind == "group") && !openedExisting {
 		if _, err = h.ensureWorkRoomAgent(ctx, tx, m.WorkspaceID, id, m.ID); err != nil {
 			roomError(w, err)
@@ -355,7 +378,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		_, err = tx.Exec(ctx, "INSERT INTO room_creation_receipt VALUES($1,$2,$3,$4)", m.ID, key, id, receiptInput)
 		if err == nil && strings.TrimSpace(body.Content) != "" {
 			var message pgtype.UUID
-			err = tx.QueryRow(ctx, `INSERT INTO collaboration_message(room_id,sender_id,request_id,content) VALUES($1,$2,$3,$4) RETURNING id`, id, m.UserID, key, body.Content).Scan(&message)
+			err = tx.QueryRow(ctx, `INSERT INTO collaboration_message(room_id,sender_id,request_id,content,invite_squads) VALUES($1,$2,$3,$4,coalesce($5::uuid[],'{}')) RETURNING id`, id, m.UserID, key, body.Content, body.Squads).Scan(&message)
 			if err == nil && firstAgent != "" {
 				agent, ok := parseUUIDOrBadRequest(w, firstAgent, "first_agent_id")
 				if !ok {
@@ -377,11 +400,17 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 				if chosen.SystemKey.Valid && chosen.SystemKey.String == "mobilework" {
 					_, err = tx.Exec(ctx, `INSERT INTO collaboration_work(message_id) VALUES($1) ON CONFLICT DO NOTHING`, message)
 				} else {
-					_, err = tx.Exec(ctx, `DELETE FROM collaboration_work WHERE message_id=$1`, message)
-					if err == nil {
-						_, err = tx.Exec(ctx, `INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2)`, message, agent)
-					}
+					_, err = tx.Exec(ctx, `INSERT INTO room_agent_turn(message_id,agent_id) VALUES($1,$2)`, message, agent)
 				}
+			}
+			if err == nil {
+				err = h.queueSquadLeaders(ctx, tx, m, id, message, squadLeaders)
+			}
+			if err == nil && namesRoomWork(body.Content) {
+				_, err = tx.Exec(ctx, `INSERT INTO collaboration_work(message_id) VALUES($1) ON CONFLICT DO NOTHING`, message)
+			}
+			if err == nil && body.FirstAgent != "" {
+				err = h.dispatchRoomMentions(ctx, tx, m, id, message, body.Content, nil, parseUUID(body.FirstAgent))
 			}
 		}
 		for _, f := range body.Files {
@@ -401,4 +430,3 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 201, map[string]string{"id": uuidToString(id)})
 }
-

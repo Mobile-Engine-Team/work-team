@@ -19,6 +19,10 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		UndoMember      string `json:"undo_member"`
+		UndoAgent       string `json:"undo_agent"`
+		InviteMember    string `json:"invite_member"`
+		InviteAgent     string `json:"invite_agent"`
 		Leave           bool   `json:"leave"`
 		NewProject      string `json:"new_project"`
 		Title           string
@@ -32,12 +36,29 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 	if !decodePlan(w, r, &req) {
 		return
 	}
+	// An additive invite is available to every current group participant.
+	// Never accept a roster replacement or a settings change on this path.
+	undo := req.UndoMember != "" || req.UndoAgent != ""
+	if undo && (req.UndoMember != "" && req.UndoAgent != "" || req.InviteMember != "" || req.InviteAgent != "") {
+		writeError(w, 422, "每次仅能移出一位误拉成员")
+		return
+	}
+	inviteOnly := undo || req.InviteMember != "" || req.InviteAgent != ""
+	if inviteOnly {
+		if req.InviteMember != "" && req.InviteAgent != "" || req.Leave || req.NewProject != "" || req.Project != "" || req.Title != "" || req.Members != nil || req.AddAgents != nil || req.RemoveAgents != nil || req.RemoveWorkHosts != nil {
+			writeError(w, 422, "邀请不能同时修改会话设置或移除成员")
+			return
+		}
+		if req.InviteAgent != "" {
+			req.AddAgents = []string{req.InviteAgent}
+		}
+	}
 	if req.Leave {
 		h.leaveRoom(w, r, m.WorkspaceID, m.UserID, m.ID, id)
 		return
 	}
 	req.Title = strings.TrimSpace(req.Title)
-	if req.Title == "" || len([]rune(req.Title)) > 100 || len(req.Members) > 100 || len(req.AddAgents)+len(req.RemoveAgents) > 100 {
+	if (!inviteOnly && req.Title == "") || len([]rune(req.Title)) > 100 || len(req.Members) > 100 || len(req.AddAgents)+len(req.RemoveAgents) > 100 {
 		writeError(w, 422, "请核对会话名称和参与成员")
 		return
 	}
@@ -48,9 +69,18 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT set_config('workbench.inviter',$1,true)`, uuidToString(m.ID)); err != nil {
+		roomError(w, err)
+		return
+	}
 	var revision int
 	var kind string
-	err = tx.QueryRow(ctx, "SELECT r.revision,r.kind"+visibleRoom+" AND r.id=$3 AND r.owner_id=$2 FOR UPDATE OF r", m.WorkspaceID, m.UserID, id).Scan(&revision, &kind)
+	var project pgtype.UUID
+	if inviteOnly {
+		err = tx.QueryRow(ctx, "SELECT r.revision,r.kind,r.title,r.project_id"+visibleRoom+" AND r.id=$3 AND r.kind='group' AND m.role<>'guest' FOR UPDATE OF r,p,m", m.WorkspaceID, m.UserID, id).Scan(&revision, &kind, &req.Title, &project)
+	} else {
+		err = tx.QueryRow(ctx, "SELECT r.revision,r.kind"+visibleRoom+" AND r.id=$3 AND (r.owner_id=$2 OR (r.kind='group' AND m.role IN ('owner','admin'))) FOR UPDATE OF r,m", m.WorkspaceID, m.UserID, id).Scan(&revision, &kind)
+	}
 	if err != nil {
 		roomError(w, err)
 		return
@@ -59,7 +89,59 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "会话成员或归属已更新")
 		return
 	}
-	var project pgtype.UUID
+	if undo {
+		raw := req.UndoMember
+		if raw == "" {
+			raw = req.UndoAgent
+		}
+		target, valid := parseUUIDOrBadRequest(w, raw, "participant")
+		if !valid {
+			return
+		}
+		var allowed bool
+		err = tx.QueryRow(ctx, `SELECT $3::uuid IN (SELECT room_removable($1,$2))`, id, m.ID, target).Scan(&allowed)
+		if err != nil || !allowed {
+			writeError(w, 403, "仅管理员或 24 小时内的邀请人可移出误拉成员")
+			return
+		}
+		if req.UndoAgent != "" {
+			req.RemoveAgents = []string{raw}
+		} else {
+			var removed pgtype.UUID
+			err = tx.QueryRow(ctx, `SELECT p.member_id FROM collaboration_participant p JOIN member me ON me.id=p.member_id WHERE p.room_id=$1 AND me.user_id=$2 AND me.id<>$3 FOR UPDATE OF p`, id, target, m.ID).Scan(&removed)
+			if err == nil {
+				_, err = tx.Exec(ctx, `DELETE FROM collaboration_room_work_host WHERE room_id=$1 AND member_id=$2`, id, removed)
+			}
+			if err == nil {
+				_, err = tx.Exec(ctx, `DELETE FROM collaboration_participant WHERE room_id=$1 AND member_id=$2`, id, removed)
+			}
+			if err == nil {
+				_, err = tx.Exec(ctx, `UPDATE collaboration_room SET owner_id=$3 WHERE id=$1 AND owner_id=$2`, id, target, m.UserID)
+			}
+			if err == nil {
+				_, err = tx.Exec(ctx, `DELETE FROM collaboration_room_agent ra USING agent a WHERE ra.room_id=$1 AND ra.agent_id=a.id AND a.system_key='mobilework' AND NOT EXISTS(SELECT FROM collaboration_room_work_host WHERE room_id=$1)`, id)
+			}
+			if err != nil {
+				roomError(w, err)
+				return
+			}
+		}
+	}
+	if !undo && !roleAllowed(m.Role, "owner", "admin") && (req.Members != nil || len(req.RemoveAgents)+len(req.RemoveWorkHosts) > 0) {
+		writeError(w, 403, "请使用移出误拉成员操作")
+		return
+	}
+	if req.InviteMember != "" {
+		userID, ok := parseUUIDOrBadRequest(w, req.InviteMember, "member")
+		if !ok {
+			return
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO collaboration_participant(room_id,member_id) SELECT $1,id FROM member WHERE workspace_id=$2 AND user_id=$3 AND role<>'guest' ON CONFLICT DO NOTHING`, id, m.WorkspaceID, userID)
+		if err != nil || tag.RowsAffected() != 1 {
+			writeError(w, 409, "成员不可用或已在群中，请刷新后重试")
+			return
+		}
+	}
 	if title := strings.TrimSpace(req.NewProject); title != "" {
 		if len([]rune(title)) > 100 || req.Project != "" {
 			writeError(w, 422, "请核对项目名称或所选项目")
@@ -192,6 +274,10 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 				roomError(w, err)
 				return
 			}
+			if builtin && undo {
+				writeError(w, 422, "请按成员管理 Work 助手")
+				return
+			}
 			if builtin {
 				if _, err = tx.Exec(ctx, "DELETE FROM collaboration_room_work_host WHERE room_id=$1", id); err != nil {
 					roomError(w, err)
@@ -210,6 +296,10 @@ func (h *Handler) RoomUpdate(w http.ResponseWriter, r *http.Request) {
 			err = tx.QueryRow(ctx, `SELECT id, coalesce(system_key='mobilework',false) FROM agent WHERE id=$1 AND workspace_id=$2 AND archived_at IS NULL FOR SHARE`, agent, m.WorkspaceID).Scan(&locked, &builtin)
 			if err != nil {
 				roomError(w, err)
+				return
+			}
+			if builtin && inviteOnly {
+				writeError(w, 422, "请使用带入我的 Work 助手")
 				return
 			}
 			if _, err = h.authorizedRoomAgent(ctx, tx, m, id, locked, nil); err != nil {
