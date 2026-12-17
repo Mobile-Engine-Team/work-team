@@ -2227,3 +2227,40 @@
 @media (max-width: 800px) {
   .team-modal.workbench-search-dialog { top: 5vh; max-height: 85dvh; }
 }
+.work-activation-steps {width:min(440px,100%);text-align:left;margin:20px auto}
+.work-activation-steps article {display:flex;gap:12px;align-items:flex-start;padding:12px 0;font-size:14px}
+.work-activation-steps svg {color:#5366df;flex:none}
+.work-activation-steps article p {font-size:13px;margin:4px 0;line-height:1.6;color:#687287;overflow-wrap:anywhere}
+.work-review {position:fixed;right:24px;top:60px;z-index:65;display:grid;gap:6px;max-width:min(380px,80vw)}
+.work-review>button {display:flex;align-items:center;gap:8px;border:1px solid var(--mw-divider);background:var(--mw-surface,#fff);color:var(--mw-brand);padding:10px 14px;border-radius:12px;box-shadow:0 4px 14px #20346212;font-size:13px;cursor:pointer}
+.work-review-body {padding:4px 20px 18px;font-size:14px;overflow-wrap:anywhere}
+.work-review-body dl {max-height:48vh;overflow:auto;border:1px solid var(--mw-divider);border-radius:10px;padding:12px 16px}
+.work-review-body dt,.work-review-body small {color:var(--mw-gray-3);font-size:12px}
+.work-review-body dd {margin:4px 0 12px;white-space:pre-wrap}
+.work-review-body footer {display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+.work-activation {overflow-y:auto;max-height:100%;justify-content:safe center}
+.work-activation .activation-guide {width:min(440px,100%);text-align:left;font-size:13px;line-height:1.6;margin-bottom:12px}
+.activation-guide summary {cursor:pointer;font-weight:600}
+.activation-guide pre {padding:8px;background:var(--mw-divider);white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px}
+.work-review-body select {max-width:100%;padding:6px;border-radius:6px;border:1px solid var(--mw-divider);background:inherit;color:inherit}
+.work-review-body .work-review-sources {padding:10px 12px;border-left:3px solid #c48628;background:rgba(213,152,49,.1);line-height:1.6;font-size:13px}
+.work-task-text {display:grid;gap:10px;margin-bottom:14px}
+.work-task-text label {display:grid;gap:5px;font-size:12px;color:var(--mw-gray-3)}
+.work-task-text input,.work-task-text textarea {box-sizing:border-box;width:100%;min-width:0;padding:8px 10px;background:var(--mw-surface,#fff);color:var(--mw-gray-1);border:1px solid var(--mw-divider);border-radius:8px;font:inherit;font-size:14px;line-height:1.5;resize:vertical}
+.work-task-text :is(input,textarea):focus {outline:2px solid var(--mw-brand);outline-offset:1px}
+
+.work-task-roles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0}
+.work-task-roles>div {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.work-task-roles span {font-size:12px;color:var(--mw-gray-3)}
+.work-task-roles strong {font-weight:500;overflow-wrap:anywhere}
+.work-task-roles small {border:1px solid var(--mw-divider);padding:1px 5px;border-radius:5px}
+.work-task-roles+dl {max-height:min(44vh,370px);margin:8px 0}
+.work-task-roles button {font-size:12px;color:var(--mw-brand);cursor:pointer}
+.work-task-roles button:hover {text-decoration:underline}
+.work-blueprint-review {line-height:1.65;font-size:13px}
+.work-blueprint-review section {padding:10px 0;border-top:1px solid var(--mw-divider)}
+.work-blueprint-review ul {padding:0;margin:0;list-style:none}
+.work-blueprint-review li {padding:6px 12px;margin-top:6px;border-left:2px solid var(--mw-brand);background:color-mix(in srgb,var(--mw-brand) 6%,transparent)}
+.work-blueprint-review summary {cursor:pointer;color:var(--mw-brand)}
+.room-consultation {margin:6px 0;font-size:12px;line-height:1.8;color:var(--mw-gray-3)}
+.room-consultation summary {cursor:pointer;color:var(--mw-brand)}

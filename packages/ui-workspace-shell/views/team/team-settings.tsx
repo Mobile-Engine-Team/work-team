@@ -183,7 +183,7 @@ export function TeamSettings({
     setConfigAssistant(undefined);
     setParams({ view: "agents", scope: group, ...(id ? { agent: id } : {}) });
   };
-  const [createTrigger, setCreateTrigger] = useState<{ target: HTMLElement | null; instructions?:string } | null>(null);
+  const [createTrigger, setCreateTrigger] = useState<{ target: HTMLElement | null; instructions?:string } | null>(()=>section==="agents" && params.has("mount") ? {target:null}:null);
   const newAgent = (target: HTMLElement) => setCreateTrigger({ target });
   const endpointMismatch = !!endpointOwner && endpointOwner !== user.id;
   const runtimeLabel = (r: AgentRuntime) =>
@@ -574,7 +574,8 @@ export function TeamSettings({
         manage={role === "owner" || role === "admin"}
         trigger={createTrigger.target}
         initialInstructions={createTrigger.instructions}
-        close={() => setCreateTrigger(null)}
+        initialResource={params.get("mount")||undefined}
+        close={() => {setCreateTrigger(null);if(params.has("mount")) here();}}
         openAgent={(id) => { setCreateTrigger(null); here(id, "全部智能体"); }}
       />}
       {avatarTarget && <Modal title="更换头像" onClose={() => { if (!identitySave.isPending) setAvatarTarget(null); }}>

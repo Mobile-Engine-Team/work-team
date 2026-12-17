@@ -1,3 +1,5 @@
+import {privateMention,privateWorkMention} from "./private-mention";
+import {mentionsWork,mentionTargets,mentionRoute} from "../workbench/mention-targets";
 import {InviteCard} from "./invite-card";
 import {ConversationManagement,ConversationInformation,ConversationProject} from "./conversation-people";
 import { TeamMarkdown } from "./markdown";
@@ -250,7 +252,17 @@ const Room = z.object({
   kind: z.string(),
   project_id: z.string().nullable(),
 });
+const agentReply = z
+        .object({
+          consultation:z.array(z.object({name:z.string(),status:z.string()})).default([]),
+          id: z.string().optional(),
+          name: z.string().default("智能体"),
+          status: z.string().default(""),
+          error: z.string().default(""),
+          answer: z.string().default(""),
+        });
 const Detail = Room.extend({
+  removable:z.array(z.string()).default([]),can_manage:z.boolean().default(false),
   revision: z.number(),
   owner_id: z.string(),
   project_title: z.string().nullable(),
@@ -261,16 +273,8 @@ const Detail = Room.extend({
   agent_nicknames: z.record(z.string(), z.string()).optional(),
   messages: z.array(
     z.object({
-      agent: z
-        .object({
-          id: z.string().optional(),
-          name: z.string().default("智能体"),
-          status: z.string().default(""),
-          error: z.string().default(""),
-          answer: z.string().default(""),
-        })
-        .nullable()
-        .optional(),
+      agent: agentReply.nullish(),
+      agent_replies:z.array(agentReply).optional(),
       work: z
         .object({
           status: z.string().default(""),
@@ -549,6 +553,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const [newProject,setNewProject]=useState("");
   const [confirmInvite,setConfirmInvite]=useState<{names:string;accept:()=>void} | null>(null);
   const [linksOpen,setLinksOpen]=useState(false);
+  const [explicitGroup,setExplicitGroup]=useState(false);
   const [pendingNames,setPendingNames]=useState("");
   const [invitee,setInvitee]=useState("");
   type Participant = {id:string; name:string; agent:boolean; workHost?:string};
@@ -567,11 +572,10 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         : edit.remove && !edit.remove.agent ? opened.members.filter(uid=>uid!==edit.remove!.id) : undefined;
       const ack=await request(workspace.id,"/rooms/"+id,
         z.object({id:z.string(),revision:z.number(),title:z.string(),project_id:z.string().nullable()}),{
-          revision:opened.revision,title,project_id:edit.createProject ? "" : project,new_project:edit.createProject,
+          revision:opened.revision,...(edit.add ? (edit.add.agent ? {invite_agent:edit.add.id} : {invite_member:edit.add.id}) : edit.remove&&!edit.remove.workHost ? (edit.remove.agent?{undo_agent:edit.remove.id}:{undo_member:edit.remove.id}) : {title,project_id:edit.createProject ? "" : project,new_project:edit.createProject,
           members:people,
-          add_agents:edit.add?.agent && !edit.add.workHost ? [edit.add.id] : undefined,
-          remove_agents:edit.remove?.agent && !edit.remove.workHost ? [edit.remove.id] : undefined,
-          remove_work_hosts:edit.remove?.workHost ? [edit.remove.workHost] : undefined,
+
+          remove_work_hosts:edit.remove?.workHost ? [edit.remove.workHost] : undefined}),
         },"PUT");
       Object.assign(opened,{revision:ack.revision,title:ack.title,project:ack.project_id || "",members:people || opened.members});
       await room.refetch();
@@ -609,7 +613,6 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const [copied,setCopied]=useState("");
   const [mention,setMention]=useState<"" | "all" | "people" | "agents" | "tasks">("");
   const [mentionTerm,setMentionTerm]=useState("");
-  const squads=useTeamQuery(["squads"],()=>teamApi.listSquads(),!!mention);
   const [mentionIndex,setMentionIndex]=useState(0);
   const mentionBox=useRef<HTMLDivElement>(null);
   const mentionRange=useRef<{start:number;end:number}|null>(null);
@@ -617,6 +620,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const [content, setDraft] = useState(() => sessionStorage.getItem(draftKey) || ""),
 
     [files, setFiles] = useState<File[]>([]);
+  const squads=useTeamQuery(["squads"],()=>teamApi.listSquads(),!!mention||content.includes("@"));
   const [fileError,setFileError] = useState("");
   const composerMax = useComposerMaxChars();
   const overLimit = composerOverLimit(content, composerMax);
@@ -706,6 +710,11 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     if(room.data?.members.includes(peer.user_id) || invites.some(item=>item.id===peer.user_id))continue;
     invites.push({kind:"member",id:peer.user_id,name:memberPrimary(peer) || peer.email,insert:token});
   }
+  for(const squad of squads.data||[]){
+    if(!squad.archived_at && contentNamesAgent(content,squad.name) && !invites.some(item=>item.id===squad.id)) {
+      invites.push({kind:"squad",id:squad.id,name:squad.name,insert:squad.name});
+    }
+  }
   const saveInvites=(value:typeof invites)=>{
     setInvites(value);
     if(value.length) sessionStorage.setItem(inviteKey,JSON.stringify(value));else sessionStorage.removeItem(inviteKey);
@@ -749,15 +758,28 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const [task, setTask] = useState<{ msg: string; description: string; title?:string } | null>(null);
   const [outgoing, setOutgoing] = useState<{ id: string; content: string } | null>(null);
   useEffect(()=>setPendingNames(""),[content,files,target,replyTo,chosenInvites]);
-  const send = useTeamAction(async (mode: "new" | "current") => {
+  // A direct conversation never implicitly adds its existing peer to a
+  // message addressed to someone else. Management invites remain explicit.
+  const directRecipients = () => {
+    if(room.data?.kind!=="direct" || replyTo || !/(?:^|\s)@[^\s@]/u.test(content)) return [];
+    return mentionTargets(content,[
+      ...(members.data||[]).filter(m=>m.user_id!==user.id).map(m=>({kind:"member" as const,id:m.user_id,label:m.name||m.email,aliases:[m.email,memberPrimary(m)||""]})),
+      ...(agents.data||[]).filter(a=>!a.builtin).map(a=>({kind:"agent" as const,id:a.id,label:a.name,aliases:[a.nickname||""]})),
+      ...invites.filter(i=>i.kind==="squad").map(i=>({kind:"squad" as const,id:i.id,label:i.insert})),
+    ]);
+  };
+  const namedAgents=(agents.data||[]).filter(a=>room.data?.kind==="group" && !a.builtin && (contentNamesAgent(content,a.name)||contentNamesAgent(content,a.nickname||"")));
+  const send = useTeamAction(async (mode: "new" | "current" | "addressed" | "private-work") => {
     if (composerOverLimit(content, composerMax)) throw Error(`消息超过 ${composerMax} 字上限，请删减后再发送`);
+    const recipients=directRecipients();
     const trigger = replyTo?.agent || target;
-    await prepareMentionAgents(workspace.id,user.id,[...(trigger ? [{kind:"agent",id:trigger.id}] : []),...invites.filter(i=>i.kind==="squad")]);
+    if(namedAgents.some(a=>namedAgents.some(b=>a.id!==b.id && (a.nickname||a.name)===(b.nickname||b.name))))throw Error("有多个同名智能体，请在会话设置中为它们设置不同昵称。");
+    await prepareMentionAgents(workspace.id,user.id,[...(trigger ? [{kind:"agent",id:trigger.id}] : []),...invites.filter(i=>i.kind==="squad"),...namedAgents.map(a=>({kind:"agent",id:a.id})),...recipients]);
     const attachments = await Promise.all(files.map(file=>readAttachment(file,file.name)));
     const key=draftKey+(mode==="new" ? ":new-pending" : ":pending");
     // An explicitly selected agent or reply also carries the mention in the message.
     const body = trigger ? withAgentMention(content, trigger) : content;
-    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([body,attachments,trigger?.id||"",replyTo?.id||"",...invites.map(i=>[i.kind,i.id])])))),b=>b.toString(16).padStart(2,"0")).join("");
+    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([body,attachments,trigger?.id||"",replyTo?.id||"",namedAgents.map(a=>a.id).sort(),...invites.map(i=>[i.kind,i.id])])))),b=>b.toString(16).padStart(2,"0")).join("");
     const [priorFingerprint,priorId]=(sessionStorage.getItem(key)||"").split(":");
     const messageKey=priorFingerprint===fingerprint && priorId ? priorId : crypto.randomUUID();
     sessionStorage.setItem(key,fingerprint+":"+messageKey);
@@ -767,20 +789,40 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     // both its content and request ID across a reload.
     if(mode==="current") setOutgoing({ id: messageKey, content: body });
     try {
-      if(mode==="new") {
+      if(mode==="new" && explicitGroup) {
+        if(mentionRoute(recipients,content)!=="group") throw Error("收件人已变更，请重新确认");
+        const agents=recipients.filter(t=>t.kind==="agent").map(t=>t.id);
+        const created=await request(workspace.id,"/rooms",IDSchema,{
+          kind:"group",include_work:mentionsWork(content),title:`与 ${pendingNames} 的协作群`.slice(0,100),
+          content:content.trim(),files:attachments,request_id:messageKey,project_id:room.data?.project_id||"",
+          members:recipients.filter(t=>t.kind==="member").map(t=>t.id),
+          squad_ids:recipients.filter(t=>t.kind==="squad").map(t=>t.id),
+          agent_ids:agents,first_agent_id:agents[0],
+        });
+        navigate(`?view=rooms&room=${created.id}`);
+      } else if(mode==="private-work") {
+        if(recipients.length || !mentionsWork(content) || room.data?.kind!=="direct")throw Error("收件人已变化，请重新发送");
+        const destination=await privateWorkMention(workspace.id,user.id,content.trim(),attachments,room.data.project_id||"",messageKey);
+        navigate("?"+new URLSearchParams(destination));
+      } else if(mode==="addressed") {
+        if(recipients.length!==1 || recipients[0].kind==="squad") throw Error("请重新选择收件人");
+        const destination=await privateMention(workspace,recipients[0],content.trim(),attachments,room.data?.project_id||"",messageKey);
+        navigate("?"+new URLSearchParams(destination));
+      } else if(mode==="new") {
         // Reuse only the roster. Never forward a reply reference or history to a new room.
         const created=await request(workspace.id,"/rooms",IDSchema,{
           kind:"group",source_room_id:id,title:`与 ${pendingNames} 的协作群`.slice(0,100),
           content:body,files:attachments,request_id:messageKey,
           members:invites.filter(i=>i.kind==="member").map(i=>i.id),
           squad_ids:invites.filter(i=>i.kind==="squad").map(i=>i.id),
-          agent_ids:trigger ? [trigger.id] : [],first_agent_id:trigger?.id,
+          agent_ids:[...new Set([...namedAgents.map(a=>a.id),...(trigger?[trigger.id]:[])])],first_agent_id:trigger?.id||namedAgents[0]?.id,
         });
         navigate(`?view=rooms&room=${created.id}`);
       } else await request(workspace.id, "/rooms/" + id + "/messages", IDSchema, {
         content: body,
         files: attachments,
         agent_id: trigger?.id,
+        mentioned_agents:namedAgents.map(a=>a.id),
         reply_to: replyTo?.id,
         invite_members: invites.filter(i => i.kind === "member").map(i => i.id).sort(),
         invite_squads: invites.filter(i => i.kind === "squad").map(i => i.id).sort(),
@@ -818,10 +860,10 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     });
     await room.refetch();
   });
-  const retryWork = useTeamAction(async (msg: string) => {
+  const retryWork = useTeamAction(async ({msg,agentId}: {msg:string;agentId?:string}) => {
     await request(
       workspace.id,
-      "/room-messages/" + msg + "/retry",
+      "/room-messages/" + msg + "/retry"+(agentId?"?agent_id="+encodeURIComponent(agentId):""),
       z.object({ status: z.string() }),
       {},
     );
@@ -847,6 +889,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
     return memberPrimary(member) || "成员";
   };
   const canEdit=room.data.owner_id===user.id;
+  const removable=new Set(room.data.removable);
   const availableAgents=agents.data || [];
   const workHosts=room.data.work_hosts || [];
   // Mentions may return one Work row per host × runtime; prefer this user's host.
@@ -910,7 +953,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
   const mentionOptions = [
     ...(isDirect && (mention==="all" || mention==="agents") ? [{
       id:"__work__",kind:"work" as const,name:"Work · 团队助手",insert:"Work",joined:true,
-      detail:"仅在当前会话中回复",agent:undefined,issue:undefined,
+      detail:"单独发送到团队助手，不共享私聊历史",agent:undefined,issue:undefined,
     }] : []),
     ...((mention==="all"||mention==="people") && room.data.kind==="group" ? [everyoneOption] : []),
     ...(mention==="all"||mention==="people" ? [...people].sort((a,b)=>Number(room.data.members.includes(b.user_id))-Number(room.data.members.includes(a.user_id))).map(m=>{
@@ -1105,43 +1148,48 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
             {m.sender_id===user.id && <MessageReceipts roomId={id} messageId={m.id} direct={isDirect}
               readCount={m.read_count} recipientCount={m.recipient_count}/>}
           </div></article>}
-            {m.agent && (
-              <article className="room-message room-agent-reply" aria-label={m.agent.name+" 回复"}>
-                <header><i className="room-avatar"><img src={workAvatar} alt=""/></i><strong>{m.agent.name}</strong><span className="room-kind">智能体</span></header>
+            {(m.agent_replies??(m.agent?[m.agent]:[])).map(responder=>(
+              <article key={responder.id} className="room-message room-agent-reply" aria-label={responder.name+" 回复"}>
+                <header><i className="room-avatar"><img src={workAvatar} alt=""/></i><strong>{responder.name}</strong><span className="room-kind">智能体</span></header>
                 <div className="room-message-body">
-                {m.agent.status === "failed" && (m.agent.error || m.agent.answer) ? <div className="room-execution-error" role="alert"><p>{executionErrorMessage(m.agent.error || m.agent.answer)}</p><details><summary>查看错误详情</summary><pre>{m.agent.error || m.agent.answer}</pre></details></div> : m.agent.answer ? <div className="room-message-payload"><CollapsibleAnswer content={m.agent.answer}/></div> : <p>
-                  {m.agent.error ||
+                {responder.consultation.length>0&&<details className="room-consultation"><summary>小队协作 · {responder.consultation.filter(c=>c.status==="已参与").length} 位参与</summary>{responder.consultation.map((c,i)=><div key={i}>{c.name} · {c.status}</div>)}</details>}
+                {responder.status === "failed" && (responder.error || responder.answer) ? <div className="room-execution-error" role="alert"><p>{executionErrorMessage(responder.error || responder.answer)}</p><details><summary>查看错误详情</summary><pre>{responder.error || responder.answer}</pre></details></div> : responder.answer ? <div className="room-message-payload"><CollapsibleAnswer content={responder.answer}/></div> : <p>
+                  {responder.error ||
                     {
                       pending: "等待派发",
                       dispatching: "正在请求执行",
+                      dispatched: "已派发，等待执行器启动",
                       queued: "已入队",
                       running: "执行中",
+                      waiting_mcp_confirmation: "等待高危外发确认",
                       completed: "已完成",
                       failed: "执行失败",
-                    }[m.agent.status] ||
-                    m.agent.status}
+                      cancelled: "已取消",
+                      canceled: "已取消",
+                    }[responder.status] ||
+                    responder.status}
                 </p>}
-                {m.agent.error &&
-                  m.agent.status === "failed" &&
+                {responder.error &&
+                  responder.status === "failed" &&
                   m.sender_id === user.id && (
                     <Action
                       disabled={retryWork.isPending}
-                      onClick={() => retryWork.mutate(m.id)}
+                      onClick={() => retryWork.mutate({msg:m.id,agentId:responder.id})}
                     >
                       重试派发
                     </Action>
                   )}
-                {(m.agent.answer || m.agent.status==="completed" || m.agent.status==="failed") && <div className="room-message-foot">
-                  <button type="button" className="room-message-action" title="回复并继续调用" aria-label={"回复 "+m.agent.name}
+                {(responder.answer || responder.status==="completed" || responder.status==="failed") && <div className="room-message-foot">
+                  <button type="button" className="room-message-action" title="回复并继续调用" aria-label={"回复 "+responder.name}
                     onClick={()=>{
-                      const agent=availableAgents.find(a=>a.id===m.agent?.id) || (m.agent?.id ? {id:m.agent.id,name:m.agent.name,builtin:false as const} : undefined);
-                      beginReply({id:m.id,content:m.agent?.answer || m.content,label:m.agent?.name || "智能体",agent});
+                      const agent=availableAgents.find(a=>a.id===responder?.id) || (responder?.id ? {id:responder.id,name:responder.name,builtin:false as const} : undefined);
+                      beginReply({id:m.id,content:responder?.answer || m.content,label:responder?.name || "智能体",agent});
                     }}><CornerDownRight size={14}/><span>回复</span></button>
-                  {!!m.agent.answer && <button type="button" className="room-message-action" title="复制回复" aria-label="复制回复" onClick={()=>void copyText(m.agent!.answer)}><Copy size={14}/></button>}
+                  {!!responder.answer && <button type="button" className="room-message-action" title="复制回复" aria-label="复制回复" onClick={()=>void copyText(responder!.answer)}><Copy size={14}/></button>}
                 </div>}
                 </div>
               </article>
-            )}
+            ))}
             {m.work && (
               <article className="room-message room-agent-reply" aria-label="Work 回复">
                 <header><i className="room-avatar"><img src={workAvatar} alt=""/></i><strong>{participantName(m.sender_id)+"的 Work 助手"}</strong></header>
@@ -1166,7 +1214,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
                 {m.work.status === "failed" && m.sender_id === user.id && (
                   <Action
                     disabled={retryWork.isPending}
-                    onClick={() => retryWork.mutate(m.id)}
+                    onClick={() => retryWork.mutate({msg:m.id})}
                   >
                     重试
                   </Action>
@@ -1204,14 +1252,31 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         </article>
       )}
       </div><div className="room-composer-wrap">
-      {pendingNames && <InviteCard names={pendingNames} mode={isDirect ? "upgrade" : "invite"} pending={send.isPending}
+      {pendingNames && <InviteCard names={pendingNames} mode={explicitGroup ? "create" : isDirect ? "upgrade" : "invite"} pending={send.isPending}
         onCancel={()=>{setPendingNames("");send.reset();input.current?.focus()}}
         onNew={()=>send.mutate("new")} onConfirm={()=>send.mutate("current")}/>}
       <ConversationComposer as="form" className="room-composer"
         onSubmit={(e) => {
           e.preventDefault();
           if (send.isPending || overLimit || (!content.trim() && !files.length)) return;
+          try {
+            const recipients=directRecipients();
+            const group=mentionRoute(recipients,content)==="group";
+            setExplicitGroup(group);
+            if(group){
+              const labels=recipients.map(t=>t.label);
+              if(mentionsWork(content)) labels.push("团队助手");
+              setPendingNames(labels.join("、"));return;
+            }
+            if(isDirect && !replyTo && !content.startsWith(conversationTaskPrompt) && !recipients.length && mentionsWork(content)) {
+              send.mutate("private-work");return;
+            }
+            if(mentionRoute(recipients)==="agent-chat" || (mentionRoute(recipients)==="direct"&&!room.data.members.includes(recipients[0].id))) {
+              send.mutate("addressed");return;
+            }
+          } catch {send.mutate("addressed");return;}
           const names=invites.map(i=>i.name);
+          for(const agent of namedAgents)if(!agent.joined && agent.id!==target?.id)names.push(memberAgentName(agent));
           if(target && !availableAgents.some(a=>a.id===target.id && a.joined)) names.push(target.name);
           if(names.length) setPendingNames(names.join("、"));
           else send.mutate("current");
@@ -1269,7 +1334,7 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
         <nav aria-label="协作者类型">{([['all','全部'],['people','成员'],['agents','智能体'],['tasks','任务']] as const).map(([kind,label])=><button key={kind} type="button" aria-pressed={mention===kind} onClick={()=>{setMention(kind);setMentionIndex(0);}}>{label}</button>)}</nav>
         <div id="room-mention-options" className="room-mention-options" role="listbox" aria-label="协作者">
           {mentionOptions.map((option,i)=>{
-            const status=option.kind==="everyone" || option.kind==="work" ? option.detail : option.joined ? "已在会话" : option.kind==="member" ? "发送后邀请加入" : option.kind==="squad" ? "小队 · 邀请全队加入" : option.kind==="task" ? "插入任务卡片" : option.agent?.builtin ? "我的 Work 助手 · 邀请加入" : "智能体 · 邀请加入";
+            const status=option.kind==="everyone" || option.kind==="work" ? option.detail : isDirect && (option.kind==="member"||option.kind==="agent") ? "单独发送私聊" : option.joined ? "已在会话" : option.kind==="member" ? "发送后邀请加入" : option.kind==="squad" ? "小队 · 邀请全队加入" : option.kind==="task" ? "插入任务卡片" : option.agent?.builtin ? "我的 Work 助手 · 邀请加入" : "智能体 · 邀请加入";
             const hint=option.kind==="member" && option.detail ? option.detail.replace(/ · 在线$/,"") : "";
             return <button key={option.kind+":"+option.id} type="button" role="option" aria-selected={mentionIndex===i} onMouseEnter={()=>setMentionIndex(i)} onMouseDown={e=>e.preventDefault()} onClick={()=>chooseMention(option)}>
             {option.kind==="everyone" ? <Users size={16}/> : option.kind==="agent" || option.kind==="work" ? <Bot size={16}/> : option.kind==="squad" ? <Network size={16}/> : option.kind==="task" ? <ListTodo size={16}/> : <i className="room-avatar" data-tone={avatarTone(option.name)}>{option.name.slice(0,1)}</i>}
@@ -1301,20 +1366,20 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           <ConversationProject value={room.data.project_id||""} projects={projects.data?.projects||[]} disabled={!canEdit||projects.isPending||configure.isPending}
             onChange={project=>configure.mutate({project})} newProject={newProject} onNewProject={canEdit?setNewProject:undefined} onCreate={()=>configure.mutate({createProject:newProject.trim(),title:nextTitle})}/>
         </>}
-        <section><h3><MemberIcon size={16}/>参与成员<small>{memberSummary}{!isDirect && " · 群聊"}</small></h3>
-          {!isDirect && <div className="room-history-notice"><strong>群成员与历史记录说明</strong><p>拉入新成员后，默认可查看本会话完整历史消息和附件。</p></div>}
+        <section><h3><MemberIcon size={16}/>参与成员<small>{memberSummary}{!isDirect && " · 不设群主"}</small></h3>
+          {!isDirect && <div className="room-history-notice"><strong>群成员与历史记录说明（不设群主）</strong><p>拉入新成员后，默认可查看本会话完整历史消息和附件。群内成员可自行退群；仅管理员或 24 小时内的邀请人可移出误拉成员。</p></div>}
           <div className="room-member-list">{(members.data || []).filter(m=>room.data.members.includes(m.user_id)).map(m=>{
             const display=presence[m.user_id]?.real_name?.trim() || memberPrimary(m) || m.email;
             const username=memberSecondary({...m, real_name: presence[m.user_id]?.real_name || m.real_name});
             return <div key={m.id}>
             <i className={"room-avatar"+(presence[m.user_id]?.online?" is-online":"")} data-tone={avatarTone(display)}>{display.slice(0,1)}</i>
             <span>{display}{m.user_id===user.id && "（你）"}<small>{presence[m.user_id]?.online?"在线 · ":""}协作成员{username?` · ${username}`:""}</small></span>
-            {canEdit && room.data.kind==="group" && m.user_id!==user.id && <button aria-label={"移除 "+display} onClick={()=>setRemoveTarget({id:m.user_id,name:display || "成员",agent:false})}><X size={14}/></button>}
+            {removable.has(m.user_id) && room.data.kind==="group" && m.user_id!==user.id && <button aria-label={"移除 "+display} onClick={()=>setRemoveTarget({id:m.user_id,name:display || "成员",agent:false})}><X size={14}/></button>}
           </div>;})}
           {workParticipants.map(host=><div key={"work:"+host.hostId}>
             <i className={"room-avatar"+(host.online?" is-online":"")}><img src={workAvatar} alt=""/></i>
             <span>{host.name}<small>{host.online?"在线 · ":""}智能体</small></span>
-            {room.data.kind==="group" && (canEdit || host.hostId===user.id) && <button aria-label={"移除 "+host.name} onClick={()=>{
+            {room.data.kind==="group" && (room.data.can_manage || host.hostId===user.id) && <button aria-label={"移除 "+host.name} onClick={()=>{
               if(host.hostId===user.id) leaveWork.mutate();
               else setRemoveTarget({id:host.id,name:host.name,agent:true,workHost:host.hostId});
             }}><X size={14}/></button>}
@@ -1322,12 +1387,12 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
           {joinedAgents.map(agent=><div key={agent.id}>
             <i className={"room-avatar"+(agent.online?" is-online":"")}><img src={workAvatar} alt=""/></i>
             <span>{memberAgentName(agent)}<small>{agent.online?"在线 · ":""}专职智能体{nicknames[agent.id]?` · 原名 ${agent.label || agent.name}`:""}</small></span>
-            {canEdit && room.data.kind==="group" && <>
-              <button aria-label={"设置昵称 "+memberAgentName(agent)} title="设置昵称" onClick={()=>setNickEdit({id:agent.id,name:agent.label || agent.name,value:nicknames[agent.id] || agent.nickname || ""})}><Pencil size={14}/></button>
-              <button aria-label={"移除 "+memberAgentName(agent)} onClick={()=>setRemoveTarget({id:agent.id,name:memberAgentName(agent),agent:true})}><X size={14}/></button>
+            {room.data.kind==="group" && <>
+              {canEdit && <button aria-label={"设置昵称 "+memberAgentName(agent)} title="设置昵称" onClick={()=>setNickEdit({id:agent.id,name:agent.label || agent.name,value:nicknames[agent.id] || agent.nickname || ""})}><Pencil size={14}/></button>}
+              {removable.has(agent.id) && <button aria-label={"移除 "+memberAgentName(agent)} onClick={()=>setRemoveTarget({id:agent.id,name:memberAgentName(agent),agent:true})}><X size={14}/></button>}
             </>}
           </div>)}</div>
-          {canEdit && room.data.kind==="group" && <div className="room-setting-inline">
+          {room.data.kind==="group" && <div className="room-setting-inline">
             <Picker label="邀请空间成员" value={invitee} onChange={setInvitee} options={[{value:"",label:"邀请空间成员"},...(members.data || []).filter(m=>!room.data.members.includes(m.user_id)).map(m=>({value:m.user_id,label:(presence[m.user_id]?.real_name?.trim() || memberPrimary(m))+" · "+m.email})),
               ...availableAgents.filter(agent=>!agent.builtin && !agent.joined).map(agent=>({value:"agent:"+agent.id,label:memberAgentName(agent)}))]}/>
             <Action disabled={!invitee || configure.isPending} onClick={addInvitee}>拉入</Action></div>}
@@ -1374,13 +1439,13 @@ function Conversation({ id, back }: { id: string; back: () => void }) {
       {canEdit && linkPicker && <RoomIssuePicker room={id} linked={room.data.linked_tasks.map(task=>task.id)} onClose={()=>setLinkPicker(false)}/>}
       {confirmLeave && <Modal title="确认退出群聊" onClose={()=>{if(!leave.isPending)setConfirmLeave(false)}}>
         <p>退出「{room.data.title}」后，你将不再能查看群聊历史、附件或收到本群提醒。</p>
-        {canEdit && <p>本群的管理权限将交给仍在群内的一位成员。</p>}
+
         <Failure error={leave.error}/>
         <div className="team-actions"><Action disabled={leave.isPending} onClick={()=>setConfirmLeave(false)}>取消</Action>
           <Action primary disabled={leave.isPending} onClick={()=>leave.mutate()}>确认退群</Action></div>
       </Modal>}
       {confirmInvite && <Modal title={isDirect ? "确认升级为群聊" : "确认拉入群聊"} onClose={()=>setConfirmInvite(null)}>
-        <p>即将邀请 <strong>{confirmInvite.names}</strong> 加入「{room.data.title}」。新成员可以查看完整历史消息和附件。</p>
+        <p>即将邀请 <strong>{confirmInvite.names}</strong> 加入「{room.data.title}」。新成员可以查看完整历史消息和附件。群内成员可自行退群；仅管理员或 24 小时内的邀请人可移出误拉成员。</p>
         <div className="team-actions"><Action onClick={()=>setConfirmInvite(null)}>取消</Action><Action primary onClick={()=>{setConfirmInvite(null);confirmInvite.accept()}}>确认邀请</Action></div>
       </Modal>}
       {task && <RoomTaskComposer message={task.msg} title={task.title} description={task.description} projectID={room.data.project_id}

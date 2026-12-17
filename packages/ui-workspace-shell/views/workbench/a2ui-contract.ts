@@ -270,7 +270,10 @@ export function validateA2ui(raw: unknown, data: unknown): ValidatedSurface {
   };
   const catalog = a2uiCatalog;
   const kept: SurfaceComp[] = [];
+  const ids = new Set<string>();
   for (const node of definition.components) {
+    if (ids.has(node.id)) throw Error("duplicate_component");
+    ids.add(node.id);
     const api = catalog.components.get(node.component);
     if (!api) {
       warnings.push(`unknown_component:${node.component}`);
@@ -282,6 +285,7 @@ export function validateA2ui(raw: unknown, data: unknown): ValidatedSurface {
       visitValue(props, "");
       kept.push(node as SurfaceComp);
     } catch (err) {
+      if (err instanceof Error && ["unknown_binding", "out_of_scope_binding", "forbidden_property", "absolute_path_required"].includes(err.message)) throw err;
       warnings.push(
         `skip:${node.id}:${err instanceof Error ? err.message : "invalid"}`,
       );

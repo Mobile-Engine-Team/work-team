@@ -1,9 +1,11 @@
+import {InviteCard} from "./invite-card";
+import {privateMention,privateWorkMention} from "../team/private-mention";
 import { hostedModelName } from "./hosted-model-picker";
 import { readModelCatalog } from "./model-catalog-api";
 import {useConversationMentions} from "./conversation-mentions";
 import {useTeamPeople} from "./tasks";
 import { memberOptionLabel, memberPrimary } from "./member-display";
-import {mentionTargets,type MentionTarget} from "../workbench/mention-targets";
+import {mentionsWork,mentionRoute,mentionTargets,type MentionTarget} from "../workbench/mention-targets";
 import {readAttachment} from "../workbench/composer-files";
 import { ConversationHeader } from "./conversation-header";
 import {prepareMentionAgents} from "./mention-runtime";
@@ -56,16 +58,17 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
   const [params,setParams] = useSearchParams();
   const navigate = useNavigate();
   const openIssue = (issue: string) => navigate(`/team/${workspace.slug}/issue/${issue}`);
+  const [groupReview,reviewGroup]=useState<{fingerprint:string;names:string}|null>(null);
   const [draft,setDraft] = useState(() => { try { return localStorage.getItem(storageKey) || ""; } catch { return ""; } });
   const saveDraft = (value: string) => {
-    setDraft(value);
+    reviewGroup(null);setDraft(value);
     try { if (value) localStorage.setItem(storageKey,value); else localStorage.removeItem(storageKey); } catch { /* unavailable storage */ }
   };
   const key = useRef(crypto.randomUUID()), sending = useRef(false), tail = useRef(true);
   const scroll = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
   const pasteFiles = useRef<((files: File[]) => void) | null>(null);
   const [files,setFiles] = useState<Attachment[]>([]), [uploading,setUploading] = useState(false), [failedUpload,setFailedUpload] = useState(false);
-  const changeFiles = useCallback((value: Attachment[]) => { setFiles(value); key.current = crypto.randomUUID(); }, []);
+  const changeFiles = useCallback((value: Attachment[]) => { reviewGroup(null);setFiles(value); key.current = crypto.randomUUID(); }, []);
   const [panel,setPanel] = useState<"search"|"settings"|"work"|"info"|"">(""), [jump,setJump] = useState(false);
   const [dialog,setDialog] = useState<"invite"|"task"|"delete"|"">(""), [delegate,setDelegate] = useState("");
   const [rename,setRename] = useState<string|null>(null), [newProject,setNewProject] = useState("");
@@ -87,7 +90,7 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
     ...(collaborators.agents.data||[]).filter(a=>!a.archived_at&&a.system_key!=="mobilework"&&collaborators.allowed(a)).map(a=>({kind:"agent" as const,id:a.id,label:a.name})),
     ...(collaborators.squads.data||[]).filter(collaborators.allowedSquad).map(s=>({kind:"squad" as const,id:s.id,label:s.name})),
   ];
-  const mentions=useConversationMentions(input,draft,value=>{saveDraft(value);key.current=crypto.randomUUID();},directory);
+  const mentions=useConversationMentions(input,draft,value=>{saveDraft(value);key.current=crypto.randomUUID();},[{kind:"agent",id:"work",label:"Work",aliases:["团队助手"]},...directory]);
   const client = useQueryClient();
   const session = useTeamQuery(["chat-session",user.id,id], () => teamApi.getChatSession(id), !!id);
   const current = session.isError ? undefined : session.data;
@@ -119,16 +122,29 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
       .then(response => { if (response.ok) return client.invalidateQueries({queryKey:["team",workspace.id,"navigation",user.id]}); })
       .catch(() => {});
   },[workspace.id,user.id,id,lastReply,client]);
-  const send = useTeamAction(async () => {
+  const send = useTeamAction(async (confirmed?:string) => {
     if (sending.current || !current || current.status !== "active" || uploading || failedUpload || (!draft.trim() && !files.length) || overLimit) return;
     if (composerOverLimit(draft, composerMax)) throw Error(`消息超过 ${composerMax} 字上限，请删减后再发送`);
     sending.current = true;
     try {
       const targets=/(^|\s)@[^\s@]/u.test(draft)?mentionTargets(draft,directory):[];
-      if(targets.some(t=>t.kind!=="agent"||t.id!==agentId)){
-        const agents=[...new Set([...(agentId?[agentId]:[]),...targets.filter(t=>t.kind==="agent").map(t=>t.id)])];
+      const includeWork=mentionsWork(draft);
+      const route=mentionRoute(targets,draft);
+      if(confirmed && route!=="group")throw Error("收件人已变化，请重新发送");
+      if(includeWork || targets.some(t=>t.kind!=="agent"||t.id!==agentId)){
+        const names=[...targets.map(t=>t.label),...(includeWork?["团队助手"]:[])].join("、");
+        if(route==="group"){
+          const fingerprint=JSON.stringify([draft,targets.map(t=>[t.kind,t.id]),files.map(f=>f.id),current.project_id]);
+          if(confirmed!==fingerprint){reviewGroup({fingerprint,names});return;}
+        }
         await prepareMentionAgents(workspace.id,user.id,targets);
-        const group=await request(workspace.id,"/rooms",IDSchema,{kind:"group",title:[agentName,...targets.map(t=>t.aliases?.[0]||t.label)].join("、").slice(0,100),members:targets.filter(t=>t.kind==="member").map(t=>t.id),agent_ids:agents,squad_ids:targets.filter(t=>t.kind==="squad").map(t=>t.id),first_agent_id:targets.find(t=>t.kind==="agent")?.id,project_id:current.project_id||"",request_id:key.current,content:draft.trim(),files:await Promise.all(files.map(async f=>readAttachment(await teamApi.getAttachmentBlob(f.id),f.filename)))});
+        const attachments=await Promise.all(files.map(async f=>readAttachment(await teamApi.getAttachmentBlob(f.id),f.filename)));
+        if (route !== "group") {
+          const destination=route==="work"?await privateWorkMention(workspace.id,user.id,draft.trim(),attachments,current.project_id||"",key.current):await privateMention(workspace,targets[0],draft.trim(),attachments,current.project_id||"",key.current);
+          saveDraft("");changeFiles([]);setParams(destination);return;
+        }
+        const agents=targets.filter(t=>t.kind==="agent").map(t=>t.id);
+        const group=await request(workspace.id,"/rooms",IDSchema,{kind:"group",include_work:includeWork,title:names.slice(0,100),members:targets.filter(t=>t.kind==="member").map(t=>t.id),agent_ids:agents,squad_ids:targets.filter(t=>t.kind==="squad").map(t=>t.id),first_agent_id:targets.find(t=>t.kind==="agent")?.id,project_id:current.project_id||"",request_id:key.current,content:draft.trim(),files:attachments});
         saveDraft("");changeFiles([]);setParams({view:"rooms",room:group.id});return;
       }
       if(agentId) await prepareMentionAgents(workspace.id,user.id,[{kind:"agent",id:agentId}]);
@@ -222,6 +238,11 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
               onPick={(prompt)=>{saveDraft(prompt);key.current=crypto.randomUUID();input.current?.focus();}}
             />
           )}
+          {groupReview&&<InviteCard mode="create" names={groupReview.names} pending={send.isPending} blocked={!canSend}
+            onCancel={()=>{reviewGroup(null);send.reset();input.current?.focus()}}
+            onNew={()=>send.mutate(groupReview.fingerprint)} onConfirm={()=>send.mutate(groupReview.fingerprint)}>
+            <p>只发送当前草稿及所选附件，不分享原私聊历史。</p>
+          </InviteCard>}
           <ConversationComposer className="agent-chat-input">
             <textarea ref={input} aria-label="会话消息" placeholder={current?.status==="archived" ? "会话已归档" : `向 ${agentName} 发送消息…`} disabled={disabled} value={draft}
               onChange={event=>{saveDraft(event.target.value);key.current=crypto.randomUUID();mentions.read(event.currentTarget);}}
@@ -231,12 +252,12 @@ function PrivateChat({id, storageKey}: {id: string; storageKey: string}) {
                 event.preventDefault();
                 pasteFiles.current?.(pasted);
               }}
-              onKeyDown={event=>{if(mentions.keyboard(event))return;if(event.key==="Enter" && !event.shiftKey && !event.nativeEvent.isComposing){event.preventDefault();if(canSend)send.mutate();}}}/>
+              onKeyDown={event=>{if(mentions.keyboard(event))return;if(event.key==="Enter" && !event.shiftKey && !event.nativeEvent.isComposing){event.preventDefault();if(canSend)send.mutate(undefined);}}}/>
             <UploadFiles chatSessionId={id} files={files} onChange={changeFiles} disabled={disabled} onPendingChange={setUploading} onFailureChange={setFailedUpload} buttonLabel="添加附件" buttonIcon={<Plus size={18}/> } pasteRef={pasteFiles}>
               <button type="button" className="mw-composer-action" aria-label="提及成员" onClick={()=>mentions.show("member")}><AtSign size={16}/>成员</button>
               <button type="button" className="mw-composer-action" aria-label="智能体" onClick={()=>mentions.show("agent")}><Bot size={16}/>智能体</button>
               <button type="button" className="mw-composer-action" onClick={openTask}><ListTodo size={15}/>转为任务</button>
-              <button className="agent-chat-send" aria-label="发送消息" disabled={!canSend} onClick={()=>send.mutate()}><ConversationSendGlyph/></button>
+              <button className="agent-chat-send" aria-label="发送消息" disabled={!canSend} onClick={()=>send.mutate(undefined)}><ConversationSendGlyph/></button>
             </UploadFiles>
             {mentions.menu}
             <Failure error={send.error}/>

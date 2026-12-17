@@ -1,3 +1,4 @@
+import {privateMention} from "../team/private-mention";
 import {InviteCard} from "../team/invite-card";
 import {useConversationMentions} from "../team/conversation-mentions";
 import { ConversationViewCard, ConversationViewPreview } from "./conversation-view-preview";
@@ -12,7 +13,7 @@ import {
 import {useMessageAnchor} from "../team/locate-message";
 import brandMark from "../../../../desktop/renderer/assets/welcome-brand-mark.svg?inline";
 import workAvatar from "../../../../desktop/renderer/assets/ai-message-avatar.svg?inline";
-import {mentionTargets, type MentionTarget} from "./mention-targets";
+import {mentionsWork,mentionRoute,mentionTargets, type MentionTarget} from "./mention-targets";
 import {prepareMentionAgents} from "../team/mention-runtime";
 import {readAttachment} from "./composer-files";
 import {useTeamPeople} from "../team/tasks";
@@ -352,7 +353,7 @@ export function WorkbenchShell({
   const composerMax = useComposerMaxChars();
   const overLimit = composerOverLimit(draft, composerMax);
   const composerInput = useRef<HTMLTextAreaElement>(null);
-  const composerMentions=useConversationMentions(composerInput,draft,value=>{setDraft(value);sessionStorage.setItem(draftKey,value);},[{kind:"agent",id:"work",label:"Work"},...partnerDirectory]);
+  const composerMentions=useConversationMentions(composerInput,draft,value=>{setDraft(value);sessionStorage.setItem(draftKey,value);},[{kind:"agent",id:"work",label:"Work",aliases:["团队助手"]},...partnerDirectory]);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [canExpandComposer, setCanExpandComposer] = useState(false);
   useLayoutEffect(() => {
@@ -620,6 +621,17 @@ export function WorkbenchShell({
         if(mentioned.length){
           const selection = JSON.stringify([prompt, inputKey, projectId, mentioned.map(t=>[t.kind,t.id]), conversation || ""]);
 
+          if (mentionRoute(mentioned,prompt) !== "group") {
+            const key = cached.success && cached.data.routing === selection ? cached.data.requestId : crypto.randomUUID();
+            await prepareMentionAgents(workspace.id,user.id,mentioned);
+            sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:conversation||"",prompt,inputKey,routing:selection,projectId,permission}));
+            const destination = await privateMention(workspace,mentioned[0],prompt,files,projectId||"",key);
+            setRoomInvite(null);
+            sessionStorage.removeItem(pendingKey);sessionStorage.removeItem(draftKey);setDraft("");setUploads([]);
+            setParams(destination);
+            await refreshNavigation();
+            return;
+          }
           if (!options?.invite || roomInvite?.draftKey !== draftKey || roomInvite.routing !== selection) {
             const card = {draftKey, routing:selection, targets:mentioned};
             if(!conversation){setRoomInvite(card);return;}
@@ -646,7 +658,7 @@ export function WorkbenchShell({
           await prepareMentionAgents(workspace.id,user.id,mentioned);
           sessionStorage.setItem(pendingKey,JSON.stringify({requestId:key,conversationId:conversation||"",prompt,inputKey,routing}));
           const room=await request(workspace.id,"/rooms",IDSchema,{
-            kind:"group", include_work:true,
+            kind:"group", include_work:!!sourceConversation || /(?:^|\s)@(?:work|团队助手)(?=$|[\s，。！？、,;:：；!?])/iu.test(prompt),
             members:mentioned.filter(t=>t.kind==="member").map(t=>t.id),
             agent_ids:mentioned.filter(t=>t.kind==="agent").map(t=>t.id),
             squad_ids:mentioned.filter(t=>t.kind==="squad").map(t=>t.id),
@@ -988,7 +1000,7 @@ export function WorkbenchShell({
       {showEmptyHomeToolbar && <div className="wb-team-toolbar" aria-label="团队工具">
         <button type="button" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={15}/>搜索<kbd>⌘K</kbd></button>
         <ExperienceGuideTrigger onOpen={()=>setExperienceGuide(true)} hasProgress={guideProgress}/>
-        <button type="button" className="wb-team-work-status" data-ready={assistantReady || undefined} title="查看运行机器与执行器状态" onClick={openRuntimeSettings}><i/>{assistantReady ? "团队助手 · 在线" : data ? "团队助手 · 待连接" : "团队助手 · 连接中"}</button>
+        <button type="button" className="wb-team-work-status" data-ready={assistantReady || undefined} title="查看运行机器与执行器状态" onClick={openRuntimeSettings}><i/>{assistantReady ? "团队助手 · 云端在线" : data ? "团队助手 · 待连接" : "团队助手 · 连接中"}</button>
       </div>}
       <main className={"wb-main"+(home?" wb-home":"")+(showEmptyHomeToolbar?" wb-main--with-toolbar":"")}>
         {isLibrary ? (
@@ -1180,7 +1192,7 @@ export function WorkbenchShell({
               )}
             </div>
             {roomInvite?.draftKey === draftKey && (
-              <InviteCard mode="upgrade" names={roomInvite.targets.map(target=>target.label).join("、")}
+              <InviteCard mode={conversation?"upgrade":"create"} names={[...roomInvite.targets.map(target=>target.label),...(mentionsWork(draft)?["团队助手"]:[])].join("、")}
                 pending={send.isPending} blocked={!!conversation && !roomInvite.preview}
                 onCancel={()=>{setRoomInvite(null);send.reset();composerInput.current?.focus();}}
                 onNew={()=>send.mutate({invite:"new"})} onConfirm={()=>send.mutate({invite:"share"})}>
@@ -1274,7 +1286,7 @@ export function WorkbenchShell({
               </ConversationComposer>
             )}
             {isPrivateWork&&<div className="mw-work-caption"><span>{runtimeNotice || "团队助手与你一起，把想法变成成果"}</span><span>Enter 发送 · Shift Enter 换行</span></div>}
-            {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与团队助手一起工作</span><i/><button onClick={showPartners}><Users size={15}/>@ 伙伴，原地升级为群聊<ChevronRight size={12}/></button></div>}
+            {home&&<div className="wb-home-guides"><span><img src={workAvatar} alt=""/>直接提问，与团队助手一起工作</span><i/><button onClick={showPartners}><Users size={15}/>@ 一位伙伴私聊，多位伙伴群聊<ChevronRight size={12}/></button></div>}
             {homePrompts}
             </div>
             {isPrivateWork && selectedBoard?.result && <ConversationViewPreview boards={conversationBoards} versions={selectedVersions} selected={selectedBoard}
@@ -1317,7 +1329,7 @@ export function WorkbenchShell({
                 disabled={renameConversation.isPending} hint="仅你可以打开私聊" onCopy={()=>void navigator.clipboard.writeText(location.href)}/>
               <ConversationProject value={composerScope.projectId} projects={scopeProjects.data?.projects||[]} disabled={scopeProjects.isPending||createSettingsProject.isPending}
                 onChange={projectId=>selectScope({...composerScope,projectId})} newProject={settingsProject} onNewProject={setSettingsProject} onCreate={()=>createSettingsProject.mutate()}/>
-              <ConversationMemberList name={selfLabel} agent="团队助手" agentRole="云端默认助手"><p className="room-invite-hint">添加伙伴会升级为群聊，受邀者将看到当前会话历史。升级前需确认。</p><button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);composerMentions.show("member");}}>邀请成员<Plus size={14}/></button></ConversationMemberList>
+              <ConversationMemberList name={selfLabel} agent="团队助手" agentRole="云端默认助手"><p className="room-invite-hint">提及一位伙伴将单独私聊。多人群聊可选择是否分享历史。</p><button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);composerMentions.show("member");}}>邀请成员<Plus size={14}/></button></ConversationMemberList>
               <section><h3><ListTodo size={16}/>从此会话创建的任务</h3>{conversationSettings.data?.tasks.map(task=><button type="button" className="room-setting-task" key={task.id} onClick={()=>navigate(`/team/${workspace.slug}/issue/${task.id}`)}>{task.title}</button>)}
                   <button type="button" className="room-setting-action" onClick={()=>{setConversationPanel(null);prepareTask();}}>将讨论整理为任务<Plus size={14}/></button></section>
               <details className="mw-conversation-config"><summary>Work 配置</summary><WorkScopePicker value={composerScope} onChange={selectScope} projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending} error={scopeProjects.error} unavailable={projectUnavailable || sourceUnavailable}/></details>

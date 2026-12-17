@@ -20,3 +20,15 @@ export function mentionTargets(prompt: string, directory: MentionTarget[]): Ment
   }
   return [...found.values()];
 }
+
+// Only explicit recipients count. Neither the previous chat nor its history
+// is an implicit participant in a new private message.
+export function mentionsWork(prompt: string) {
+  return /(?:^|\s)@(?:work|团队助手)(?=$|[\s，。！？、,;:：；!?])/iu.test(prompt);
+}
+
+export function mentionRoute(targets: MentionTarget[], prompt = "") {
+  if (!targets.length) return "work";
+  if (mentionsWork(prompt) || targets.length > 1 || targets[0].kind === "squad") return "group";
+  return targets[0].kind === "member" ? "direct" : "agent-chat";
+}

@@ -160,12 +160,12 @@ export function SidePanel({
       setToast("已填入左侧输入框，核对修改后再发送");
     }
   };
-  const turnActions = (question:string,answer:string,result?:Result) => {
+  const turnActions = (answer:string,result?:Result) => {
     const full = (result?.markdown || answer).trim();
     const draft = full.split(/(?:^|\n)【回复草稿】\s*/u).at(-1)?.trim() || full;
     const actions:SidechatAction[]=[];
     if(draft && config) actions.push({id:"fill-config",label:"填入配置草稿"});
-    else if(draft && chatKind==="issue" && /回复|评论|发言|回帖|回填|起草|留言/.test(question)) actions.push({id:"fill-comment",label:"填入评论回复框"});
+    else if(draft && chatKind==="issue") actions.push({id:"fill-comment",label:"填入评论回复框"});
     else if(draft && (onReply || chatKind==="room")) actions.push({id:"fill-reply",label:group ? "填入群聊输入框" : "填入左侧输入框"});
     if(draft && onDraftTask) actions.push({id:"draft-task",label:"草拟为新任务"});
 
@@ -175,7 +175,7 @@ export function SidePanel({
     if (!saved.data || messages.length) return;
     setMessages(saved.data.map(turn=>({
       createdAt:turn.createdAt,q:turn.question,a:turn.answer,files:[],result:turn.result ?? undefined,sources:turn.privateSources,
-      ...turnActions(turn.question,turn.answer,turn.result ?? undefined),
+      ...turnActions(turn.answer,turn.result ?? undefined),
     })));
   },[saved.data]);
 
@@ -197,7 +197,7 @@ export function SidePanel({
         {kind,id,prompt:submitted,project_id:taskContext?.projectId,files:inputs,persist:true,source_room_id:roomId},"POST",controller.signal);
       const answer=response.answer;
       const result=response.result;
-      const {draft,actions} = turnActions(question,answer,result);
+      const {draft,actions} = turnActions(answer,result);
       void queryClient.invalidateQueries({predicate:query=>query.queryKey.includes(ws)});
 
       if(controller.signal.aborted)return;
@@ -257,7 +257,7 @@ export function SidePanel({
       {!blueprintStatus && saved.isSuccess && !messages.length && !saved.data?.length && <div className="v4-config-sidechat-empty">
         <Layers size={22}/>
         <strong>已就绪，围绕当前对象随时提问</strong>
-        <p>你在本页与助手的交流仅自己可见，关闭或刷新后记录自动保留；助手只给建议，由你一键确认回写。</p>
+        <p>你在本页与助手的交流仅自己可见，关闭或刷新后记录自动保留；可将草稿填入左侧，修改团队数据前需你确认。</p>
         {!blueprint && !config && suggestions.map(({label,prompt})=><button key={label} type="button"
           disabled={send.isPending || (chooseRoom && !roomId)} onClick={()=>send.mutate(prompt)}>
           {label}<CornerDownLeft size={14}/>

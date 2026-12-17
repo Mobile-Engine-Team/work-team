@@ -1,3 +1,5 @@
+import {WorkProposals} from "./work-proposals";
+import {WorkActivation} from "./work-activation";
 import { autoStartTeamDaemon } from "./desktop";
 import {NotificationCenter} from "./notification-center";
 import {InvitationLink} from "./invitations";
@@ -9,7 +11,7 @@ import { WorkbenchShell } from "../workbench/workbench";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Workspace } from "@multica/core/types";
-import { Plus, Users, ArrowRight, ChevronDown, Check, Search, FlaskConical, Settings, ShieldCheck } from "lucide-react";
+import { Plus, Users, ArrowRight, ChevronDown, Check, Search, Settings, ShieldCheck } from "lucide-react";
 import {
   TeamQueryProvider,
   TeamScope,
@@ -70,7 +72,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const inviteQuery=routeParams.has("join")||routeParams.has("code")||routeParams.has("invitation")?"?"+routeParams.toString():"";
   const [create, setCreate] = useState(false);
   const [joinCodeOpen, setJoinCodeOpen] = useState(routeParams.has("code") && !routeParams.get("join"));
-  const [created,setCreated]=useState("");
+
   const [workspaceName, setWorkspaceName] = useState("");
   const [avatar,setAvatar]=useState(""),[reading,setReading]=useState(false);
   const closeCreate=()=>{setCreate(false);setAvatar("");setWorkspaceName("");setDescription("");};
@@ -78,11 +80,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
   const action = useTeamAction(async (mode: string) => {
     if (mode === "logout") { await session.logout(); navigate("/team"); }
     else {
-      const launch=mode==="launch-demo";
-      const demo=mode==="demo" || launch;
-      const body={name:launch ? "新品发布与市场组" : demo ? "本地演示工作区" : workspaceName.trim(),slug:"team-"+crypto.randomUUID(),
-        description:launch ? "设计稿样例 · 秋季新品全渠道发布筹备" : demo ? "弱网上传 · 蓝图、任务与协作样例" : description.trim(),
-        avatar_url:demo?"":avatar,demo,demo_preset:launch ? "launch" : undefined};
+      const body={name:workspaceName.trim(),slug:"team-"+crypto.randomUUID(),description:description.trim(),avatar_url:avatar};
       const ws=await teamApi.createWorkspace(body);
       // Enter using the committed response, even if refreshing the directory fails.
       await queryClient.cancelQueries({ queryKey: workspacesKey, exact: true });
@@ -90,16 +88,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
         [...items.filter((item) => item.id !== ws.id), ws],
       );
       closeCreate();
-      if (launch) {
-        const data = await teamApi.listIssues({workspace_id:ws.id,q:"MKT-102",limit:10},ws.slug).catch(()=>null);
-        const task = data?.issues.find(item=>item.identifier==="MKT-102" && item.workspace_id===ws.id);
-        if (task) {
-          navigate(`/team/${ws.slug}/issue/${task.id}?project=${task.project_id}&section=tasks`);
-          return;
-        }
-      }
-      navigate(`/team/${ws.slug}?view=projects`);
-      if(!demo)setCreated(ws.slug);
+      navigate(`/team/${ws.slug}`);
     }
   });
   const spaces = useQuery({
@@ -114,21 +103,22 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
     enabled: !!session.user.data && !showInvitationNotifications,
   });
   const accept = useAcceptWorkspaceInvitation(session.user.data?.id);
-  const workspace = spaces.data?.find((w) => w.slug === slug);
+  const teams = spaces.data ? spaces.data.filter(w => w.kind !== "personal") : undefined;
+  const workspace = teams?.find((w) => w.slug === slug);
   useEffect(() => {
-    if (slug || !spaces.data?.length || !session.user.data?.id) return;
+    if (slug || !teams?.length || !session.user.data?.id) return;
     // Invite / join links keep the generic /team entry; otherwise reopen the last space.
     if (inviteQuery) {
-      const fallback = spaces.data[0];
+      const fallback = teams[0];
       navigate(`/team/${fallback.slug}`+inviteQuery, {replace:true});
       return;
     }
     const remembered = readLastWorkspaceSlug(session.user.data.id);
-    const initial = spaces.data.find(w => w.slug === remembered) || spaces.data[0];
+    const initial = teams.find(w => w.slug === remembered) || teams[0];
     const search = routeParams.get("view") === "library" ? "?"+routeParams.toString() : "";
     navigate(`/team/${initial.slug}${search}`, {replace:true});
   }, [slug, spaces.data, navigate, inviteQuery, routeParams, session.user.data?.id]);
-  const matchingSpaces=(spaces.data||[]).filter(w=>(w.name+" "+(w.description||"")).toLowerCase().includes(filter.trim().toLowerCase()));
+  const matchingSpaces=(teams||[]).filter(w=>(w.name+" "+(w.description||"")).toLowerCase().includes(filter.trim().toLowerCase()));
   if (!session.signedIn)
     return (
       <>
@@ -158,15 +148,14 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
         <div className="team-heading" ref={switchRoot}>
           <button ref={switchTrigger} className="v3-switch" role="combobox" aria-haspopup="dialog" aria-label="工作区" aria-expanded={switching} onClick={()=>{setFilter("");setSwitching(!switching)}}><small>{workspace?.avatar_url?<img src={workspace.avatar_url} alt="" width={20} height={20}/>:workspace?.name.slice(0,1)}</small>{workspace?.name||"选择工作区"}<ChevronDown size={14}/></button>
           {switching&&<section className="v3-workspaces" role="dialog" aria-label="切换团队">
-            <header><strong>切换团队</strong><span>{spaces.data?.length||0} 个团队</span></header>
+            <header><strong>切换团队</strong><span>{teams?.length||0} 个团队</span></header>
             <label className="mw-switch-search"><Search size={15}/><input autoFocus aria-label="搜索团队" placeholder="搜索团队" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
             <div className="mw-switch-options">{matchingSpaces.map(w=><button key={w.id} aria-label={"切换到"+w.name} aria-pressed={w.id===workspace?.id}
               onClick={()=>{setSwitching(false);navigate("/team/"+w.slug);switchTrigger.current?.focus()}}>
               <i>{w.avatar_url?<img src={w.avatar_url} alt=""/>:w.name.slice(0,1)}</i>
               <span><strong>{w.name}</strong>{w.description&&<small>{w.description}</small>}</span>{w.id===workspace?.id&&<Check size={16}/>}
             </button>)}{!matchingSpaces.length&&<p>没有找到团队</p>}</div>
-            <div className="mw-switch-actions"><button aria-label="新建演示工作区" disabled={action.isPending} onClick={()=>{setSwitching(false);action.mutate("demo")}}><FlaskConical size={16}/>新建演示工作区<small>独立样例</small></button>
-            <button disabled={action.isPending} onClick={()=>{setSwitching(false);action.mutate("launch-demo")}}><FlaskConical size={16}/>新建新品发布设计样例<small>MKT-102</small></button>
+            <div className="mw-switch-actions">
             <button onClick={()=>{setSwitching(false);setCreate(true)}}><Plus size={16}/>创建团队</button>
             <button onClick={()=>{setSwitching(false);setJoinCodeOpen(true)}}><Users size={16}/>邀请码加入<small>输入邀请码</small></button>
             {workspace&&<button aria-label="团队设置" onClick={()=>{setSwitching(false);navigate("/team/"+workspace.slug+"?view=settings&manage=general")}}><Settings size={16}/>团队设置<small>成员 / 权限</small></button>}</div>
@@ -178,7 +167,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
       <Failure
         error={spaces.error || invites.error || action.error || accept.error || autoDaemon.error}
       />
-      {!workspace && spaces.data?.length === 0 && routeParams.get("view") === "library" ? (
+      {!workspace && teams?.length === 0 && routeParams.get("view") === "library" ? (
         <div className="team-content">
           <Action onClick={() => navigate("/team")}>团队协作</Action>
           <Action onClick={() => navigate("/personal")}>个人办公</Action>
@@ -193,13 +182,13 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
           <NotificationCenter key={workspace.id+session.user.data.id}/>
           {routeParams.get("invitation")&&<InvitationLink id={routeParams.get("invitation")!} userId={session.user.data.id} close={()=>navigate("/team/"+workspace.slug,{replace:true})}/>}
           {(routeParams.get("join")||routeParams.get("code")||joinCodeOpen)&&<JoinLink token={routeParams.get("join")||undefined} code={routeParams.get("code")||undefined} user={session.user.data.email} onClose={()=>{setJoinCodeOpen(false);navigate(`/team/${workspace.slug}`,{replace:true})}} onJoined={async slug=>{await spaces.refetch();setJoinCodeOpen(false);navigate(`/team/${slug}?view=settings`,{replace:true})}}/>}
-          <WorkspaceScreen issueId={issueId} onLogout={()=>action.mutate("logout")}/>
+          <WorkActivation><WorkProposals/><WorkspaceScreen issueId={issueId} onLogout={()=>action.mutate("logout")}/></WorkActivation>
         </TeamScope>
       ) : (
         <div className="team-content">
-          {spaces.isPending || (!slug && spaces.data?.length) ? (
+          {spaces.isPending || (!slug && teams?.length) ? (
             <Empty>{text("loading")}</Empty>
-          ) : spaces.data?.length === 0 ? (
+          ) : teams?.length === 0 ? (
             <section className="team-welcome">
               <Users size={32} />
               <h1>{text("emptyTeamTitle")}</h1>
@@ -228,7 +217,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
           ) : (
             <h1>{slug ? "此工作区不存在或你没有访问权限" : text("chooseWorkspace")}</h1>
           )}
-          {!!spaces.data?.length && (
+          {!!teams?.length && (
             <div className="team-workspace-grid">
               {spaces.data?.map((w) => (
                 <button
@@ -270,14 +259,6 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
           </div>}
         </div>
       )}
-      {created && <Modal title="团队已创建" className="tm-create-dialog" onClose={()=>setCreated("")}>
-        <div className="tm-dialog-body tm-create-success"><span className="tm-success-icon"><Check size={26}/></span>
-          <h3>{workspace?.name}，准备就绪</h3><p>你是此团队的所有者，可以邀请伙伴、添加智能体，开始团队协作。</p>
-          <div><span className="tm-avatar">{workspace?.avatar_url ? <img src={workspace.avatar_url} alt=""/> : workspace?.name.slice(0,1)}</span>
-          <span><strong>{workspace?.name}</strong><small>1 位成员 · 所有者</small></span></div></div>
-        <footer><Action onClick={()=>setCreated("")}>进入团队</Action>
-        <Action primary onClick={()=>{navigate(`/team/${created}?view=settings&members=1`);setCreated("")}}><Plus size={15}/>邀请成员</Action></footer>
-      </Modal>}
       {create && <Modal title="创建团队" className="tm-create-dialog" onClose={closeCreate}>
         <form id="mw-create-team" className="tm-dialog-body tm-create-form" onSubmit={event=>{event.preventDefault();if(!action.isPending && !reading && workspaceName.trim())action.mutate("create")}}>
           <div className="tm-intro"><h3>给团队一个共同的协作空间</h3><p>在这里管理团队任务、智能体和小队。</p></div>
