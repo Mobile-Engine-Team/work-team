@@ -4,7 +4,11 @@
 
 FROM golang:1.26.9-bookworm AS build
 WORKDIR /src
-RUN apt-get update && apt-get install -y --no-install-recommends python3 git ca-certificates curl && rm -rf /var/lib/apt/lists/*
+# Acquire::Retries: host proxy/fake-IP (e.g. Clash 198.18.0.0/15) often truncates apt bodies.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends -o Acquire::Retries=5 \
+      python3 git ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
 COPY backend /src/backend
 RUN backend/assemble.sh /tmp/assembled /tmp/downloads
 WORKDIR /tmp/assembled/server
@@ -12,7 +16,10 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/workteam-runner ./cmd/workteam-runn
  && CGO_ENABLED=0 go build -trimpath -o /out/workteam ./cmd/multica
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git curl && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends -o Acquire::Retries=5 \
+      ca-certificates git curl \
+ && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /data/runner && chown 65532:65532 /data/runner
 USER 65532:65532
 COPY --from=build /out/workteam-runner /usr/local/bin/workteam-runner

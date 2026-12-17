@@ -133,12 +133,13 @@ func (h *Handler) ClaimRunnerPairing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, err := runnerPairingStore().LookupForClaim(req.PairingInput)
+	sess, err := runnerPairingStore().ReserveClaim(req.PairingInput)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
 
+	defer runnerPairingStore().ReleaseClaim(sess.PairID)
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		name = sess.InstanceName
@@ -179,8 +180,8 @@ func (h *Handler) ClaimRunnerPairing(w http.ResponseWriter, r *http.Request) {
 	_, err = tx.Exec(ctx, `INSERT INTO agent_runtime(id,workspace_id,daemon_id,name,runtime_mode,provider,visibility)
 		VALUES($1,$2,$3,$4,'cloud',$5,'private')`, id, member.WorkspaceID, uuidToString(id), name, remoteassistant.Provider)
 	if err == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO remote_assistant_node(id,workspace_id,name,description,created_by,token_hash,access_scope,max_concurrent_tasks,enabled,capabilities,last_heartbeat_at)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9,now())`,
+		_, err = tx.Exec(ctx, `INSERT INTO remote_assistant_node(id,workspace_id,name,description,created_by,token_hash,access_scope,max_concurrent_tasks,enabled,capabilities)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9)`,
 			id, member.WorkspaceID, name, desc, member.UserID, auth.HashToken(token), accessScope, sess.MaxConc, capsJSON)
 	}
 	if err == nil && len(grantMembers) > 0 {
@@ -211,7 +212,7 @@ func (h *Handler) ClaimRunnerPairing(w http.ResponseWriter, r *http.Request) {
 		"id":           uuidToString(id),
 		"name":         name,
 		"description":  desc,
-		"status":       "online",
+		"status":       "pending",
 		"scope":        scope,
 		"capabilities": sess.Capabilities,
 	})

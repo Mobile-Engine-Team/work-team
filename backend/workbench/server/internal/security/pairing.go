@@ -49,13 +49,14 @@ type PairingSession struct {
 	Capabilities PairingCapabilities
 	ExpiresAt    time.Time
 	Claimed      *ClaimedCredentials
+	claiming     bool
 }
 
 type PairingStore struct {
-	mu       sync.Mutex
-	byID     map[string]*PairingSession
-	byCode   map[string]string
-	nowFunc  func() time.Time
+	mu      sync.Mutex
+	byID    map[string]*PairingSession
+	byCode  map[string]string
+	nowFunc func() time.Time
 }
 
 func NewPairingStore() *PairingStore {
@@ -75,7 +76,7 @@ func (s *PairingStore) now() time.Time {
 
 func (s *PairingStore) pruneLocked(now time.Time) {
 	for id, sess := range s.byID {
-		if now.After(sess.ExpiresAt) {
+		if !sess.claiming && now.After(sess.ExpiresAt) {
 			delete(s.byCode, sess.PairCode)
 			delete(s.byID, id)
 		}
@@ -160,6 +161,22 @@ func (s *PairingStore) Init(instanceName string, maxConc int, caps PairingCapabi
 }
 
 func (s *PairingStore) LookupForClaim(rawInput string) (*PairingSession, error) {
+	return s.lookup(rawInput, false)
+}
+
+// Reserve before inserting a runtime. Releasing after a failed transaction
+// makes the original code usable again without exposing uncommitted credentials.
+func (s *PairingStore) ReserveClaim(rawInput string) (*PairingSession, error) {
+	return s.lookup(rawInput, true)
+}
+func (s *PairingStore) ReleaseClaim(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sess := s.byID[id]; sess != nil {
+		sess.claiming = false
+	}
+}
+func (s *PairingStore) lookup(rawInput string, reserve bool) (*PairingSession, error) {
 	code := ParsePairingInput(rawInput)
 	if code == "" {
 		return nil, ErrPairingNotFound
@@ -176,9 +193,10 @@ func (s *PairingStore) LookupForClaim(rawInput string) (*PairingSession, error) 
 	if sess == nil || now.After(sess.ExpiresAt) {
 		return nil, ErrPairingNotFound
 	}
-	if sess.Claimed != nil {
+	if sess.claiming || sess.Claimed != nil {
 		return nil, ErrPairingClaimed
 	}
+	sess.claiming = reserve
 	cp := *sess
 	return &cp, nil
 }
@@ -189,13 +207,17 @@ func (s *PairingStore) CompleteClaim(pairID string, creds ClaimedCredentials) er
 	defer s.mu.Unlock()
 	s.pruneLocked(now)
 	sess, ok := s.byID[pairID]
-	if !ok || now.After(sess.ExpiresAt) {
+	if !ok || (!sess.claiming && now.After(sess.ExpiresAt)) {
 		return ErrPairingNotFound
 	}
 	if sess.Claimed != nil {
 		return ErrPairingClaimed
 	}
 	cp := creds
+	if sess.claiming {
+		sess.ExpiresAt = now.Add(time.Minute)
+	}
+	sess.claiming = false
 	sess.Claimed = &cp
 	delete(s.byCode, sess.PairCode)
 	return nil

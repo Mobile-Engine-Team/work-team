@@ -84,6 +84,18 @@ export async function claimRunnerPairing(
   return claimedRunnerSchema.parse(data);
 }
 
+// The renderer origin is a protected DSH transport, not the API used by a runner.
+function useRunnerServer(){
+  const info=useQuery({queryKey:["remote-assistant-server-info"],queryFn:async()=>{
+    const result=await teamDesktopBridge().invoke("team:serverInfo",{});
+    if(!result.ok||!result.serverUrl)return "";
+    const url=new URL(result.serverUrl);
+    if(url.username||url.password||url.search||url.hash||url.href.includes("'")||!(url.protocol==="https:"||(url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname))))return "";
+    return url.href.replace(/\/$/,"");
+  }});
+  return info.data||"";
+}
+
 export function RunnerPairModal({
   manage,
   close,
@@ -97,26 +109,17 @@ export function RunnerPairModal({
   const [pairingInput, setPairingInput] = useState("");
   const [scope, setScope] = useState<"member" | "workspace">(manage ? "workspace" : "member");
   const [name, setName] = useState("");
-  const [serverUrl, setServerUrl] = useState(/^https?:\/\//.test(teamServer) ? teamServer : "http://127.0.0.1:8080");
-  const [copied, setCopied] = useState(false);
-
-  useQuery({
-    queryKey: ["remote-assistant-server-info"],
-    enabled: !/^https?:\/\//.test(teamServer),
-    queryFn: async () => {
-      const info = await teamDesktopBridge().invoke("team:serverInfo", {});
-      if (info.ok && info.serverUrl) setServerUrl(info.serverUrl);
-      return info.ok;
-    },
-  });
-
-  const startCmd = `workteam-runner -server ${serverUrl}`;
-  const dockerCmd = `SERVER_URL=${serverUrl} docker compose -f deploy/workteam-runner/compose.yaml up -d --build && docker compose -f deploy/workteam-runner/compose.yaml logs -f`;
+  const [copied, setCopied] = useState("");
+  const serverUrl=useRunnerServer();
+  const local=serverUrl && ["localhost","127.0.0.1","[::1]"].includes(new URL(serverUrl).hostname);
+  const startCmd = serverUrl ? `workteam-runner -server '${serverUrl}'` : "";
+  const dockerUrl=local?serverUrl.replace(/^(https?:\/\/)(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/,"$1host.docker.internal"):serverUrl;
+  const dockerCmd = `export SERVER_URL='${dockerUrl}' && docker compose -f deploy/workteam-runner/compose.yaml up -d --build && docker compose -f deploy/workteam-runner/compose.yaml logs -f`;
   const copyText = async (content: string) => {
     try {
       await navigator.clipboard.writeText(content);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      setCopied(content);
+      window.setTimeout(() => setCopied(""), 1800);
     } catch {
       /* ignore clipboard denial */
     }
@@ -146,10 +149,11 @@ export function RunnerPairModal({
         </small>
       </Field>
       <Field label="2. 在目标机器运行守护进程（自动释放内置技能并输出配对码）">
-        <Input readOnly value={startCmd} />
+        <Input readOnly value={startCmd} placeholder="正在获取团队 API 地址…" />
+        {local&&<small>当前为本机 API。跨机器接入请使用目标机器可访问的团队 HTTPS 服务地址，不能直接复制本机回环地址。</small>}
         <div className="rt-remote-actions" style={{ marginTop: 6 }}>
-          <Action type="button" onClick={() => void copyText(startCmd)}>{copied ? "已复制" : "复制二进制启动命令"}</Action>
-          <Action type="button" onClick={() => void copyText(dockerCmd)}>复制 Docker 一键命令</Action>
+          <Action type="button" disabled={!serverUrl} onClick={() => void copyText(startCmd)}>{copied===startCmd ? "已复制" : "复制二进制启动命令"}</Action>
+          <Action type="button" disabled={!serverUrl} onClick={() => void copyText(dockerCmd)}>{copied===dockerCmd?"已复制":"复制 Docker 一键命令"}</Action>
         </div>
       </Field>
       <Field label="3. 粘贴终端输出的配对地址或配对码">
@@ -188,17 +192,8 @@ function dotenvValue(value: string) {
 }
 
 function Setup({ secret, close }: { secret: Credential; close: () => void }) {
-  const [server, setServer] = useState(/^https?:\/\//.test(teamServer) ? teamServer : "");
+  const detected=useRunnerServer(); const [override,setServer]=useState<string>(); const server=override??detected;
   const [status, setStatus] = useState("");
-  useQuery({
-    queryKey: ["remote-assistant-server-info"],
-    enabled: !server,
-    queryFn: async () => {
-      const info = await teamDesktopBridge().invoke("team:serverInfo", {});
-      if (info.ok) setServer(value => value || info.serverUrl);
-      return info.ok;
-    },
-  });
   const filename = `node-${secret.id.slice(0, 8)}.env`;
   const values = {
     INSTANCE_NAME: secret.instance_name,

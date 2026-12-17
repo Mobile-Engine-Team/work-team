@@ -447,7 +447,7 @@ export default {
   "team.quickResultMissing":
     "暂未找到这次创建结果，请刷新或查看收件箱，不要重复提交。",
   "team.emptyTeamHint":
-    "创建团队工作区，邀请成员，再从个人任务发起协作。收到的邀请也会显示在这里。",
+    "用邀请码加入已有团队，或创建团队并连接团队助手。收到的邀请也会显示在这里。",
   "team.emptyTeamTitle": "从一个团队开始协作",
   "team.discardDraftHint":
     "丢弃当前尚未提交的协作要求和材料选择？已创建的团队任务不会删除。",
@@ -594,7 +594,7 @@ export default {
   "team.logout": "退出账号",
   "team.workspace": "工作区",
   "team.chooseWorkspace": "选择工作区",
-  "team.createWorkspace": "新建工作区",
+  "team.createWorkspace": "创建团队",
   "team.name": "名称",
   "team.slug": "工作区地址",
   "team.create": "创建",

@@ -110,7 +110,7 @@ function ResourceContent({ section, scope, query, teamInstall }: ResourcePagePro
       for (const image of surface.current?.querySelectorAll("img") || []) {
         const url = new URL(image.getAttribute("src") || "", location.href);
         const asset = url.origin === location.origin ? resourceAssets.get(decodeURIComponent(url.pathname)) : undefined;
-        if (asset) image.src = asset;
+        if (asset && image.src !== new URL(asset, location.href).href) image.src = asset;
       }
     };
     replaceIcons();

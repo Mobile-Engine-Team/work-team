@@ -43,23 +43,32 @@ type modelConfig struct {
 }
 
 type runner struct {
-	serverURL   string
-	creds       persistedCreds
-	instance    string
-	workDir     string
-	mcPath      string
-	cliPath     string
-	harnesses   []string
-	model       *modelConfig
-	modelKey    string
-	http        *http.Client
-	modelHTTP   *http.Client
+	serverURL string
+	creds     persistedCreds
+	instance  string
+	workDir   string
+	mcPath    string
+	cliPath   string
+	harnesses []string
+	model     *modelConfig
+	modelKey  string
+	http      *http.Client
+	modelHTTP *http.Client
+}
+
+func isLocalHTTPHost(host string) bool {
+	switch strings.ToLower(strings.TrimSpace(host)) {
+	case "localhost", "127.0.0.1", "::1", "host.docker.internal":
+		return true
+	default:
+		return false
+	}
 }
 
 func validateEndpoint(raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.User != nil || u.Host == "" ||
-		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) ||
+		(u.Scheme != "https" && !(u.Scheme == "http" && isLocalHTTPHost(u.Hostname()))) ||
 		u.RawQuery != "" || u.Fragment != "" {
 		return "", errors.New("SERVER_URL 必须是 HTTPS 或本机回环 HTTP 地址")
 	}
@@ -537,6 +546,9 @@ func main() {
 		select {
 		case <-ctx.Done():
 			wg.Wait()
+			shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			_ = r.postNode(shutdown, "/disconnect", struct{}{}, nil)
+			cancel()
 			return
 		case <-hbTicker.C:
 			_ = r.postNode(ctx, "/heartbeat", hbReq, nil)
@@ -559,15 +571,22 @@ func main() {
 			go func() {
 				defer wg.Done()
 				defer func() { <-sem }()
-				_ = r.postNode(ctx, "/tasks/"+task.ID+"/start", map[string]string{
+				if startErr := r.postNode(ctx, "/tasks/"+task.ID+"/start", map[string]string{
+					"runtime_id":    r.creds.NodeID,
 					"dispatched_at": task.DispatchedAt,
-				}, nil)
+				}, nil); startErr != nil {
+					log.Printf("任务 %s 启动确认失败: %v", task.ID, startErr)
+					return
+				}
 				out, runErr := r.runTask(ctx, task)
 				res := remoteassistant.Result{DispatchedAt: task.DispatchedAt, Output: out}
 				if runErr != nil {
+					log.Printf("任务 %s 执行失败: %v", task.ID, runErr)
 					res.Error = runErr.Error()
 				}
-				_ = r.postNode(ctx, "/tasks/"+task.ID+"/result", res, nil)
+				if resErr := r.postNode(ctx, "/tasks/"+task.ID+"/result", res, nil); resErr != nil {
+					log.Printf("任务 %s 回传结果失败: %v", task.ID, resErr)
+				}
 			}()
 		}
 	}

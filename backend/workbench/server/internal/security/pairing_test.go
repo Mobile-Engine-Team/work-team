@@ -52,3 +52,30 @@ func TestPairingLifecycle(t *testing.T) {
 		t.Fatalf("expected consumed session to be deleted, got %v", err)
 	}
 }
+
+func TestPairingReservation(t *testing.T) {
+	s := NewPairingStore()
+	now := time.Now()
+	s.nowFunc = func() time.Time { return now }
+	p, err := s.Init("node", 2, PairingCapabilities{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ReserveClaim(p.PairCode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ReserveClaim(p.PairCode); err != ErrPairingClaimed {
+		t.Fatal("concurrent duplicate")
+	}
+	s.ReleaseClaim(p.PairID)
+	if _, err = s.ReserveClaim(p.PairCode); err != nil {
+		t.Fatal(err)
+	}
+	now = p.ExpiresAt.Add(time.Second)
+	if err = s.CompleteClaim(p.PairID, ClaimedCredentials{NodeID: "only"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok, err := s.Poll(p.PairID, p.PairSecret); err != nil || !ok || c.NodeID != "only" {
+		t.Fatal("lost committed node")
+	}
+}

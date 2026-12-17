@@ -83,7 +83,10 @@ func (h *Handler) RemoteAssistantWorker(w http.ResponseWriter, r *http.Request) 
 			writeError(w, 422, "无效的远程助手能力")
 			return
 		}
-		if fresh && current != instance {
+		// Only block when another live instance already holds the lease.
+		// Fresh claim stamps last_heartbeat_at without active_instance; empty
+		// current must still allow the first runner heartbeat.
+		if fresh && current != "" && current != instance {
 			writeError(w, 409, "此远程助手已有运行实例")
 			return
 		}
@@ -110,6 +113,23 @@ func (h *Handler) RemoteAssistantWorker(w http.ResponseWriter, r *http.Request) 
 	}
 	if !fresh || current != instance {
 		writeError(w, 409, "请先注册并上报心跳")
+		return
+	}
+	// Only the authenticated holder may give up a live lease. A crashed
+	// process still follows the ordinary heartbeat expiry path.
+	if chi.URLParam(r, "action") == "disconnect" {
+		_, err = tx.Exec(ctx, `UPDATE remote_assistant_node SET active_instance=NULL,last_heartbeat_at=now()-make_interval(secs => $2) WHERE id=$1`, id, remoteassistant.LeaseSeconds)
+		if err == nil {
+			err = remoteAssistantOffline(ctx, tx, id)
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
+		if err != nil {
+			writeError(w, 503, "无法释放运行实例")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	identity := remoteWorkerIdentity{workspace: ws, runtime: id}
