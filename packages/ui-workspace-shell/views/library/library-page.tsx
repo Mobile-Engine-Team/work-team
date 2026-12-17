@@ -1,3 +1,4 @@
+import {BrowserCatalog} from "./browser-catalog";
 import { TeamProviders } from "./team-providers";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -29,6 +30,9 @@ const mcpAvailability = {
 export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: User }) {
   const [params,setParams] = useSearchParams();
   const navigate = useNavigate();
+  const browserOnly=!("__WORK_RESOURCES__" in window);
+  const [native,setNative]=useState(false);
+  const [authorize,setAuthorize]=useState(false);
   const current = params.get("scope");
   const scope = current==="market" ? "market" : current==="personal" || !workspace ? "personal" : "team";
   const requested = resolveLibrarySection(params.get("section"));
@@ -43,10 +47,10 @@ export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: 
   const [writeTools,setWriteTools] = useState<{name:string; destinationField:string; bodyField:string}[]>([]);
   const [serviceAccount,setServiceAccount] = useState("");
   const [search,setSearch] = useState("");
-  const members = useQuery({queryKey:["team",workspace?.id,"members"],queryFn:()=>teamApi.listMembers(workspace!.id),enabled:!!workspace && scope!=="personal"});
+  const members = useQuery({queryKey:["team",workspace?.id,"members"],queryFn:()=>teamApi.listMembers(workspace!.id),enabled:!!workspace});
   const self = members.data?.find(member=>member.user_id===user.id);
   const canManage = self?.role==="owner" || self?.role==="admin";
-  const skills = useQuery({queryKey:["team",workspace?.id,"library","skills"],queryFn:()=>teamApi.listSkills(),enabled:scope==="team"});
+  const skills = useQuery({queryKey:["team",workspace?.id,"library","skills"],queryFn:()=>teamApi.listSkills(),enabled:!!workspace});
   const agents = useQuery({queryKey:["team",workspace?.id,"agents"],queryFn:()=>teamApi.listAgents({workspace_id:workspace!.id}),enabled:scope==="team" && section==="skills"});
   const agentsBySkill = new Map<string, {id:string; name:string}[]>();
   for (const agent of agents.data || []) {
@@ -108,10 +112,11 @@ export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: 
     next.set(key,value);
     return next;
   });
+  const mount = (resource:string)=>setParams({view:"agents",mount:resource});
   const teamInstall = scope==="market" && canManage ? {
     pending: installMarketSkill.isPending || loadMarketTool.isPending,
     skill: (load: () => Promise<File>) => installMarketSkill.mutate(load, {
-      onSuccess: () => set("scope", "team"),
+      onSuccess: () => {setSearch("");set("scope", "team");void skills.refetch();},
     }),
     tool: (load: () => Promise<{ name: string; url: string }>) => loadMarketTool.mutate(load, {
       onSuccess: ({ name, url }) => {
@@ -177,6 +182,14 @@ export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: 
         placeholder={section==="providers" ? "搜索供应商、模型或 ID…" : section==="tools" ? (scope==="personal" ? "搜索工具或服务…" : "搜索团队共享工具或服务…") : "搜索技能名称或用途…"}
         value={search} onChange={event=>setSearch(event.target.value)}/></label>
     </div>
+    {!browserOnly && scope!=="team" && <div className="catalog-sources" aria-label="资源来源">
+      <button aria-pressed={!native} onClick={()=>{setNative(false);setAuthorize(false)}}>{scope==="market"?"平台精选":"本机下载"}</button>
+      <button aria-pressed={native} onClick={()=>{if(!native)setAuthorize(true)}}>{scope==="market"?"Work 在线市场":"个人办公资源"}</button>
+    </div>}
+    {authorize && scope!=="team" && <div className="v4-library-team-note" role="region" aria-label="连接个人办公">
+      <Lock size={16}/><div><strong>连接个人办公</strong> · 在线资源需要个人办公账号，系统可能提示授权访问钥匙串。仅使用平台精选无需授权。
+      <div className="catalog-sources"><button onClick={()=>setAuthorize(false)}>取消</button><button onClick={()=>{setAuthorize(false);setNative(true)}}>继续连接</button></div></div>
+    </div>}
     {scope==="team" && section==="providers" && workspace ? <TeamProviders key={workspace.id} workspaceId={workspace.id} manage={canManage} search={search}/> : scope==="team" ? <div className="v4-library-catalog">
       <Failure error={teams.error || members.error || skills.error || tools.error || importSkill.error || saveConnection.error}/>
       {newTool && canManage && section==="tools" && <form className="v4-library-tool-form" aria-label={editTool ? "替换连接配置" : "添加工具连接"} onSubmit={event=>{event.preventDefault();saveConnection.mutate()}}>
@@ -216,6 +229,7 @@ export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: 
               .map(member=>({id:member.user_id,name:member.name || member.email || member.user_id}))}/>}
           {tool.team_availability && <footer className="v4-library-item-footer">
             <span><Users size={12}/>{mcpAvailability[tool.team_availability.state]}</span>
+            {["allowed","project"].includes(tool.team_availability.state)&&<button type="button" onClick={()=>mount("tool:"+tool.id)}>用此工具创建智能体</button>}
             <span className="v4-library-skill-installed" data-enabled={tool.team_availability.team_enabled}>
               {tool.team_availability.team_enabled ? "团队已启用" : "团队未启用"}
             </span>
@@ -229,15 +243,19 @@ export function LibraryPage({ workspace, user }: { workspace?: Workspace; user: 
           </div>}
           <footer className="v4-library-item-footer">
             <span><Users size={12}/>归属：{workspace?.name} 团队共享</span>
-            <span className="v4-library-skill-installed"><Check size={12}/>团队已安装</span>
+            <button type="button" onClick={()=>mount("skill:"+skill.id)}>用此技能创建智能体</button>
           </footer>
         </article>)}
       </div>
-      {section==="tools" && tools.data?.length===0 && <div className="lib-empty">暂无团队共享工具</div>}
-      {section==="skills" && skills.data?.length===0 && <div className="lib-empty">暂无团队共享技能</div>}
+      {section==="tools" && tools.data?.length===0 && <div className="lib-empty">暂无团队共享工具 · <button onClick={()=>set("scope","market")}>浏览工具模板</button></div>}
+      {section==="skills" && skills.data?.length===0 && <div className="lib-empty">暂无团队共享技能 · <button onClick={()=>set("scope","market")}>从市场添加技能</button></div>}
       {needle && (section==="tools" ? tools.data?.length && visibleTools?.length===0 : skills.data?.length && visibleSkills?.length===0) ? <div className="lib-empty">未找到匹配的结果</div> : null}
       {(section==="tools" ? tools.isPending : skills.isPending) && <div className="lib-empty" role="status">正在读取团队能力库…</div>}
-    </div> : <div className="v4-library-native" key={scope+section}>
+    </div> : browserOnly || !native ? <BrowserCatalog teamName={workspace?.name} key={user.id} account={user.id} query={search} personal={scope==="personal"} tools={section==="tools"} manage={canManage}
+      installed={skills.data?.map(skill=>skill.name)||[]}
+      openMarket={()=>{setSearch("");set("scope","market")}}
+      openTeam={()=>{setSearch("");set("scope","team");void skills.refetch()}}
+      connect={write=>{resetConnection();setSearch("");setNewTool(true);if(write)setWriteTools([{name:"",destinationField:"",bodyField:""}]);set("scope","team")}}/> : <div className="v4-library-native" key={scope+section}>
       <Failure error={scope==="market" ? installMarketSkill.error || loadMarketTool.error : undefined}/>
       {teamInstall?.pending && <p role="status">正在读取市场安装包…</p>}
       {section==="skills" ? <LibrarySkillsPage scope={scope} query={search} teamInstall={teamInstall}/> :

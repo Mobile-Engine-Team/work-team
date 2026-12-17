@@ -17,6 +17,7 @@ const ModelSchema = z.object({
   provider_id: z.string(),
   model_id: z.string(),
   enabled: z.boolean(),
+  bound: z.number().optional(),
 });
 
 const CatalogSchema = z.object({
@@ -46,6 +47,7 @@ export function toConfiguredCatalog(
       providerId: model.provider_id,
       modelId: model.model_id,
       enabled: model.enabled,
+      ...(model.bound ? {bound:model.bound} : {}),
     })),
   };
 }

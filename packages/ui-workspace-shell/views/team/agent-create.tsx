@@ -16,7 +16,8 @@ import { findDuplicateMachineGroups } from "./daemon-registry";
 import { readModelCatalog, pruneStaleRuntimes } from "./model-catalog-api";
 import { useWorkModelReadiness } from "../workbench/model-availability";
 
-export function AgentCreate({ runtimes, unavailableMachineCount, loading, error, retry, members, ownerName, daemonId, manage, trigger, initialInstructions, close, openAgent }: {
+export function AgentCreate({ runtimes, unavailableMachineCount, loading, error, retry, members, ownerName, daemonId, manage, trigger, initialResource, initialInstructions, close, openAgent }: {
+  initialResource?:string;
   runtimes: AgentRuntime[];
   unavailableMachineCount: number;
   loading: boolean;
@@ -40,13 +41,13 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const [pairOpen, setPairOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [runtimeChoice, setId] = useState<string>();
-  const id = runtimeChoice ?? "";
+  const id = runtimeChoice ?? (hostedReady ? platform.agentId : "");
   const hosted = !!platform && id === platform.agentId;
-  const [resources,setResources]=useState(emptyAgentResources);
-  const [mcpServerIds, setMcpServerIds] = useState<string[]>([]);
+  const [resources,setResources]=useState(()=>({...emptyAgentResources(),skills:initialResource?.startsWith("skill:")?[initialResource.slice(6)]:[]}));
+  const [mcpServerIds, setMcpServerIds] = useState<string[]>(()=>initialResource?.startsWith("tool:")?[initialResource.slice(5)]:[]);
   const teamMcp = useTeamQuery(["library", "mcp"], () => teamApi.listWorkspaceMcpServers(workspace.id), !!id);
   const catalog = useTeamQuery(["model-catalog"],()=>readModelCatalog(workspace.id),!!id);
-  const [model, setModel] = useState("");
+  const [model, setModel] = useState(initialResource?.startsWith("team-model:")?initialResource:"");
   const [tier, setTier] = useState("");
   const [resolvedModel, setResolvedModel] = useState<RuntimeModel>();
   const [avatar, setAvatar] = useState(0);
@@ -57,7 +58,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const [access, setAccess] = useState("private");
   const [grants, setGrants] = useState<string[]>([]);
   const marker = useRef<HTMLSpanElement>(null);
-  const popup = useRef<HTMLDivElement>(null);
+  const [panel,setPanel] = useState<HTMLDivElement|null>(null);
   const body = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -126,10 +127,9 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const dismiss = () => { if (!save.isPending && !clean.isPending) close(); };
   useLayoutEffect(() => {
     const anchor = marker.current?.closest(".wb-main");
-    if (!anchor) return;
+    if (!anchor || !panel) return;
+    // The portalled dialog may mount a render after the workspace marker.
     const place = () => {
-      const panel = popup.current;
-      if (!panel) return;
       const rect = anchor.getBoundingClientRect();
       Object.assign(panel.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
     };
@@ -138,7 +138,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
     observer.observe(anchor);
     window.addEventListener("resize", place);
     return () => { observer.disconnect(); window.removeEventListener("resize", place); };
-  }, []);
+  }, [panel]);
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0;
     if (step === 1) searchInput.current?.focus({ preventScroll: true });
@@ -164,7 +164,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
     <Dialog.Root open onOpenChange={(open) => { if (!open) dismiss(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="mw-agent-wizard-backdrop"/>
-        <Dialog.Popup ref={popup} className="mw-agent-wizard" initialFocus={() => searchInput.current} finalFocus={() => trigger?.isConnected ? trigger : null}>
+        <Dialog.Popup ref={setPanel} className="mw-agent-wizard" initialFocus={() => searchInput.current} finalFocus={() => trigger?.isConnected ? trigger : null}>
           <form onSubmit={(event) => { event.preventDefault(); submit(); }}>
             <header>
               <Dialog.Title>创建智能体</Dialog.Title>
@@ -253,7 +253,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                     <Failure error={teamMcp.error}/>
                     {!mountedToolsValid && <p role="alert">有工具不再可用。<button type="button" onClick={()=>setMcpServerIds([])}>清空工具选择</button></p>}
                     <fieldset disabled={save.isPending || teamMcp.isPending}>
-                      <legend>挂载团队共享能力与工具（密钥统一由云端托管）</legend>
+                      <legend>工具与 MCP · 已选 {mcpServerIds.length}/16</legend>
                       {teamMcp.data?.filter(tool => tool.transport === "http").map(tool =>
                         <label key={tool.id}>
                           <input type="checkbox" disabled={!mcpServerIds.includes(tool.id) && (mcpServerIds.length>=16 || !["allowed","project"].includes(tool.team_availability?.state??""))} checked={mcpServerIds.includes(tool.id)} onChange={event => {

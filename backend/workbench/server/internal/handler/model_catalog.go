@@ -27,6 +27,7 @@ type modelView struct {
 	ProviderID string `json:"provider_id"`
 	ModelID    string `json:"model_id"`
 	Enabled    bool   `json:"enabled"`
+	Bound      int    `json:"bound,omitempty"`
 }
 
 type modelCatalogView struct {
@@ -110,10 +111,11 @@ func (h *Handler) ModelCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	models := []modelView{}
 	mrows, err := h.DB.Query(r.Context(), `
-		SELECT id::text, name, provider_id::text, model_id, enabled
-		FROM workspace_model
-		WHERE workspace_id=$1
-		ORDER BY lower(name), created_at`, m.WorkspaceID)
+		SELECT id::text, name, provider_id::text, model_id, enabled,
+                CASE WHEN $2 THEN (SELECT count(*) FROM agent a WHERE a.workspace_id=$1 AND a.archived_at IS NULL AND a.model='team-model:'||m.id::text) ELSE 0 END
+        FROM workspace_model m
+        WHERE workspace_id=$1
+        ORDER BY lower(name), created_at`, m.WorkspaceID, roleAllowed(m.Role, "owner", "admin"))
 	if err != nil {
 		roomError(w, err)
 		return
@@ -121,7 +123,7 @@ func (h *Handler) ModelCatalog(w http.ResponseWriter, r *http.Request) {
 	defer mrows.Close()
 	for mrows.Next() {
 		var row modelView
-		if err := mrows.Scan(&row.ID, &row.Name, &row.ProviderID, &row.ModelID, &row.Enabled); err != nil {
+		if err := mrows.Scan(&row.ID, &row.Name, &row.ProviderID, &row.ModelID, &row.Enabled, &row.Bound); err != nil {
 			roomError(w, err)
 			return
 		}
@@ -158,7 +160,7 @@ func (h *Handler) ModelProviders(w http.ResponseWriter, r *http.Request) {
 		kind := strings.TrimSpace(body.Kind)
 		baseURL := strings.TrimSpace(body.BaseURL)
 		endpoint, endpointErr := remotemcp.ValidatePublicHTTPSEndpoint(r.Context(), baseURL, nil, nil)
-		if endpointErr != nil || endpoint.Scheme != "https" {
+		if endpointErr != nil || endpoint.Scheme != "https" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
 			writeError(w, 422, "请填写可访问的公网 HTTPS 兼容接口地址")
 			return
 		}
@@ -222,7 +224,7 @@ func (h *Handler) ModelProviderItem(w http.ResponseWriter, r *http.Request) {
 		kind := strings.TrimSpace(body.Kind)
 		baseURL := strings.TrimSpace(body.BaseURL)
 		endpoint, endpointErr := remotemcp.ValidatePublicHTTPSEndpoint(r.Context(), baseURL, nil, nil)
-		if endpointErr != nil || endpoint.Scheme != "https" {
+		if endpointErr != nil || endpoint.Scheme != "https" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
 			writeError(w, 422, "请填写可访问的公网 HTTPS 兼容接口地址")
 			return
 		}
@@ -451,7 +453,9 @@ func (h *Handler) ModelEntryItem(w http.ResponseWriter, r *http.Request) {
 			    enabled=COALESCE($5, enabled),
 			    updated_at=now()
 			WHERE id=$1 AND workspace_id=$2
-			RETURNING id::text, name, provider_id::text, model_id, enabled`,
+              AND ((COALESCE($5,true) AND ($4='' OR $4=model_id)) OR NOT EXISTS (
+                  SELECT 1 FROM agent a WHERE a.workspace_id=$2 AND a.model='team-model:'||$1::uuid::text AND a.archived_at IS NULL))
+            RETURNING id::text, name, provider_id::text, model_id, enabled`,
 			id, m.WorkspaceID, name, modelID, body.Enabled,
 		).Scan(&row.ID, &row.Name, &row.ProviderID, &row.ModelID, &row.Enabled)
 		if err != nil {

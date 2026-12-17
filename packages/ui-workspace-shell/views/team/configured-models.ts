@@ -17,6 +17,7 @@ export type ConfiguredModel = {
   providerId: string;
   modelId: string;
   enabled: boolean;
+  bound?: number;
 };
 
 export type ModelCatalog = {

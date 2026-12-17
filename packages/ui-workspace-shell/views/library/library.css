@@ -1176,3 +1176,22 @@
 .provider-notice {color:var(--mw-brand)}
 .provider-privacy {color:var(--mw-gray-3)}
 .team-providers .v4-library-tool-form textarea {min-width:0;resize:vertical;padding:8px;border:1px solid var(--mw-divider);border-radius:6px}
+.team-providers .v4-library-items {grid-template-columns:minmax(0,1fr);gap:16px}
+.team-providers .v4-library-items>article {padding:20px;border-radius:14px;background:var(--mw-surface,#fff);border:1px solid var(--mw-divider)}
+.team-providers .v4-library-tool-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:16px;align-items:end;padding:20px;border:1px solid var(--mw-divider);border-radius:14px;background:var(--mw-row-active-bg)}
+.team-providers .v4-library-tool-form :is(h3,div,[role=alert],label:has(textarea)) {grid-column:1/-1}
+.team-providers .v4-library-tool-form label:not(:has([type=checkbox])) {display:grid;gap:8px;font-size:13px}
+.team-providers .v4-library-tool-form :is(input:not([type=checkbox]),select,textarea) {background:var(--mw-surface,#fff);width:100%;min-width:0;box-sizing:border-box}
+.team-providers .v4-library-tool-form :is(input,select,textarea):focus-visible {outline:2px solid var(--mw-brand);outline-offset:2px}
+.team-providers .provider-model {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 4px}
+.team-providers .provider-model>span {flex:1 1 170px;overflow-wrap:anywhere}
+.team-providers .provider-model button,.team-providers footer button {border-radius:6px;padding:5px 8px;font-size:13px}
+.team-providers :is(.provider-model,footer) button:hover {background:var(--mw-row-active-bg)}
+.team-providers .provider-model button:last-child,.team-providers footer button:last-child {color:#ba4752}
+.catalog-sources {display:flex;gap:6px;align-items:center;margin:0 0 12px}
+.catalog-sources button,.catalog-install button {display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--mw-brand);padding:4px 9px;border:1px solid var(--mw-divider);border-radius:999px}
+.catalog-sources button[aria-pressed=true],.catalog-install button:hover {background:var(--mw-brand-bg);color:var(--mw-brand)}
+.v4-library-item-footer.catalog-install {display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.catalog-install>div {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;overflow-wrap:anywhere}
+.catalog-saved {display:inline-flex;align-items:center;gap:4px;color:#198053}
+.catalog-saved button {border:0;color:var(--mw-gray-3);font-size:11px}
