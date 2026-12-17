@@ -257,7 +257,7 @@ def start_api(fixture=False):
     start_db()
     env = settings() | model_settings(fixture) | {'WORKBENCH_WORK_MC_PATH': '' if fixture else mobile_coder_path()}
     if os.environ.get('WORKBENCH_TEST_LAB') == '1':
-        for key in ('MULTICA_PLUGIN_DEV_ORIGINS', 'MULTICA_PLUGIN_DEV_CA', 'WORKBENCH_ONLINE'):
+        for key in ('MULTICA_PLUGIN_DEV_ORIGINS', 'MULTICA_PLUGIN_DEV_CA', 'WORKBENCH_ONLINE', 'MULTICA_LLM_GATEWAY_OVERHEAD'):
             if key in os.environ:
                 env[key] = os.environ[key]
     # Built-in Work defaults to the signed-in user's Mobile Coder model.

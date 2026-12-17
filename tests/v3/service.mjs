@@ -64,6 +64,16 @@ async function call(account, path, body, options = {}) {
     response.ok,
     path + " HTTP " + response.status + " " + raw.slice(0, 250),
   );
+  if (path === "/api/workspaces" && body && response.status<300 && !process.argv.includes("--work-review")) {
+    const created=JSON.parse(raw);
+    if (created.kind!=="personal") {
+      const activationPath="/api/workbench/activation";
+      const before=await call(account,activationPath,undefined,{ws:created.id});
+      assert.equal(before.verified,false,"new teams must start locked");
+      const after=await call(account,activationPath,{},{ws:created.id});
+      assert.equal(after.verified,true,"live activation is required before business tests");
+    }
+  }
   return (
     raw &&
     (response.headers.get("content-type")?.includes("json")
@@ -105,6 +115,52 @@ async function invite(who) {
 await invite(b);
 await invite(c);
 
+if (process.argv.includes("--work-catalog")) {
+  assert.equal(process.env.WORKBENCH_TEST_LAB,"1");
+  assert.equal(base, `http://127.0.0.1:${19115 + Number(process.env.WORKBENCH_PORT_OFFSET || 0)}`);
+  const {verifyWorkCatalog}=await import("./work-catalog.mjs");
+  await verifyWorkCatalog({api,a,b,c,outsider,ws});
+  process.exit(0);
+}
+
+if (process.argv.includes("--room-multi-agent")) {
+  assert.equal(process.env.WORKBENCH_TEST_LAB,"1");
+  assert.equal(base, `http://127.0.0.1:${19115 + Number(process.env.WORKBENCH_PORT_OFFSET || 0)}`);
+  const {verifyRoomMultiAgent}=await import("./room-multi-agent.mjs");
+  await verifyRoomMultiAgent({api,a,b,c,ws});
+  process.exit(0);
+}
+
+if (process.argv.includes("--work-invite")) {
+  assert.equal(process.env.WORKBENCH_TEST_LAB,"1");
+  assert.equal(base, `http://127.0.0.1:${19115 + Number(process.env.WORKBENCH_PORT_OFFSET || 0)}`);
+  const {verifyRoomInvite}=await import("./work-invite.mjs");
+  await verifyRoomInvite({api,a,b,c,ws});
+  process.exit(0);
+}
+
+if (process.argv.includes("--work-split")) {
+  assert.equal(process.env.WORKBENCH_TEST_LAB,"1");
+  assert.equal(base, `http://127.0.0.1:${19115 + Number(process.env.WORKBENCH_PORT_OFFSET || 0)}`);
+  const {verifyTaskSplit}=await import("./work-split.mjs");
+  await verifyTaskSplit({api,a,b,c,ws});
+  process.exit(0);
+}
+
+if (process.argv.includes("--work-reminder")) {
+  assert.equal(process.env.WORKBENCH_TEST_LAB,"1");
+  assert.equal(base, `http://127.0.0.1:${19115 + Number(process.env.WORKBENCH_PORT_OFFSET || 0)}`);
+  const {verifyWorkReminders}=await import("./work-reminder.mjs");
+  await verifyWorkReminders({api,a,b,c,ws});
+  process.exit(0);
+}
+if (process.argv.includes("--work-review")) {
+  assert.equal(process.env.WORKBENCH_TEST_LAB,"1");
+  assert.equal(base, `http://127.0.0.1:${19115 + Number(process.env.WORKBENCH_PORT_OFFSET || 0)}`);
+  const {verifyWorkReview}=await import("./work-review.mjs");
+  await verifyWorkReview({api,a,b,ws});
+  process.exit(0);
+}
 if (process.argv.includes("--platform-work-runtime")) {
   assert.equal(process.env.WORKBENCH_TEST_LAB, "1");
   assert.equal(base, `http://127.0.0.1:${19115 + Number(process.env.WORKBENCH_PORT_OFFSET || 0)}`);
@@ -118,8 +174,9 @@ if (process.argv.includes("--platform-work-runtime")) {
   assert.deepEqual(member.platformNode,owner.platformNode);
   await api(outsider,readiness,undefined,{denied:[403,404]});
   const personal=(await api(a,"/workspaces")).find(space=>space.kind==="personal");
-  assert.ok(personal);
-  assert.equal((await api(a,readiness,undefined,{ws:personal.id})).platformNode,undefined);
+  // New accounts no longer bootstrap a personal workspace on a team server.
+  if(personal) assert.equal((await api(a,readiness,undefined,{ws:personal.id})).platformNode,undefined);
+  else assert.deepEqual((await api(a,"/workspaces")).map(space=>space.id),[ws]);
   const second=await call(a,"/api/workspaces",{name:"托管节点隔离 "+stamp,slug:"platform-"+stamp});
   const other = await api(a,readiness,undefined,{ws:second.id});
   assert.notEqual(other.platformNode.agentId,agentId);
@@ -1457,6 +1514,21 @@ if (process.argv.includes("--team-capabilities") || process.argv.includes("--hos
     assert.equal((await api(c,confirmPath)).state,"sent");
     assert.deepEqual(upstreamCalls.filter(call=>call.name==="send_message").map(({arguments:{recipient,body}})=>({recipient,body})),
       [{recipient:"isolated@example.invalid",body:`隔离确认内容749\n\n发起人：${b.user.name} · 审批人：${c.user.name}`}]);
+    const room=await api(b,"/workbench/rooms",{title:"群内只读工具验证",kind:"group",members:[a.user.id],agent_ids:[agent.id]});
+    const roomPath="/workbench/rooms/"+room.id;
+    const groupRequest=async text=>{
+      const {id}=await api(b,roomPath+"/messages",{request_id:randomUUID(),content:`@${agent.name} ${text}`,agent_id:agent.id});
+      return waitFor(async()=>(await api(b,roomPath)).messages.find(m=>m.id===id)?.agent,t=>t?.status==="completed");
+    };
+    const requestTitle="发送复核清单"+stamp;
+    await groupRequest(`请调用 send_message 向 isolated@example.invalid 发送验收清单。如果需要先转任务，任务标题为「${requestTitle}」，请只生成转任务确认卡。`);
+    assert.equal(upstreamCalls.filter(call=>call.name==="send_message").length,1);
+    assert.equal(labSql(`SELECT count(*) FROM team_mcp_confirmation WHERE workspace_id=:'ws'`,{ws}),"1");
+    const draft=(await api(b,"/workbench/proposals")).find(row=>row.data.title===requestTitle);
+    assert.ok(draft,"群聊没有转任务卡");assert.equal(draft.data.assignee_id,agent.id);assert.equal(draft.data.owner_member_id,b.user.id);
+    assert.deepEqual(draft.sources,["群内只读工具验证"]);
+    await api(b,"/workbench/proposals",{id:draft.id,decision:"reject"});
+    console.log("PASS 群内智能体收到外发要求后仅生成来源可追溯的转任务卡，未增加外发调用或 MCP 审批");
     await new Promise(resolve=>connector.close(resolve));
     console.log("PASS 云端真模型通过网关读取真实结果、名单拒绝、跨团队挂载拒绝、审批前零外发、批准后仅一次。");
     process.exit(0);
@@ -1632,7 +1704,7 @@ if (process.argv.includes("--team-capabilities") || process.argv.includes("--hos
 }
 if (process.argv.includes("--team-mcp-confirmations")) {
   const library="/workspaces/"+ws+"/mcp-servers";
-  const config={type:"http",url:"https://example.invalid/mcp"};
+  const config={type:"http",url:"https://example.invalid/mcp",writeTools:{send_message:{serviceAccount:"隔离服务账号",destinationField:"recipient",bodyField:"body"}}};
   const server=await api(a,library,{name:"approval-lab",config});
   const access="/workbench/team-mcp/"+server.id+"/access";
   await api(a,access,{scope:"all",approvalUsers:[c.user.id]},{method:"PUT"});
@@ -1900,7 +1972,7 @@ if (process.argv.includes("--team-agent-permissions")) {
   const configPath="/agents/"+created.id;
   const skill=await api(a,"/skills",{name:"private-agent-skill-"+stamp,description:"配置隔离复验",content:"核对本任务的交付要求。"});
   const library="/workspaces/"+ws+"/mcp-servers";
-  const tool=await api(a,library,{name:"private-agent-tool-"+stamp,config:{type:"http",url:"https://example.invalid/mcp"}});
+  const tool=await api(a,library,{name:"private-agent-tool-"+stamp,config:{type:"http",url:"https://example.invalid/mcp",readOnlyTools:["lookup_record"]}});
   await api(b,configPath+"/skills",{skill_ids:[skill.id]},{method:"PUT"});
   await api(b,configPath+"/mcp-servers",{server_id:tool.id});
   assert.ok((await api(b,configPath+"/skills")).some(row=>row.id===skill.id));
@@ -2009,7 +2081,9 @@ if (livePatrol) {
   for(const {room} of quiet) assert.deepEqual(await api(a,findings("room",room.id)),{});
   const billing = JSON.parse(labSql(`SELECT json_agg(json_build_object('kind',scope_kind,'tokens',tokens,'card',card) ORDER BY scope_kind)
     FROM work_patrol_charge WHERE workspace_id=:'ws'`,{ws}));
-  assert.deepEqual(billing.map(row=>[row.kind,row.card]),[["issue",true],["room",true]]);
+  // The LLM also evaluates the schedule message, then stays silent. Muted,
+  // replied, unlinked and explicitly addressed messages never reach the model.
+  assert.deepEqual(billing.map(row=>[row.kind,row.card]).sort(),[["issue",true],["room",false],["room",true]]);
   assert.ok(billing.every(row=>row.tokens>0));
   assert.equal((await api(b,`${rooms}/${group.room.id}`)).messages.length,1);
   assert.equal((await api(b,`/issues/${task.id}`)).status,"in_progress");
@@ -2593,7 +2667,7 @@ assert.equal(
   work.conversations.length,
 );
 async function waitResult(load, done) {
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < (process.env.WORKBENCH_WORK_USE_PRIVATE_MODEL === "1" ? 600 : 65); i++) {
     const result = await load();
     if (done(result)) return result;
     await new Promise((r) => setTimeout(r, 200));
@@ -3229,7 +3303,8 @@ const groupRoute = rooms + "/" + squadRoom.id;
 assert.equal((await seeded(groupRoute)).members.length, 3);
 const squadRequest = {
   request_id: randomUUID(),
-  content: "请队长检查弱网场景验收条件",
+  content: `@${leader.name} 请队长检查弱网场景验收条件`,
+  agent_id:leader.id,
 };
 const squadPost = await seeded(groupRoute + "/messages", squadRequest);
 assert.equal(
@@ -3407,19 +3482,9 @@ const results = await Promise.all(
 const after = await api(a, rooms + "/" + room.id);
 const cards = after.messages.filter((m) => results.some((r) => r.id === m.id));
 assert.equal(cards.length, 2);
-assert.equal(cards[0].tasks[0], cards[1].tasks[0]);
-assert.ok(cards[0].tasks[0]);
-assert.equal(
-  (await api(c, "/issues/" + cards[0].tasks[0])).project_id,
-  roomAfter.project_id,
-);
-assert.deepEqual(await api(c, "/workbench/issue-source/" + cards[0].tasks[0]), {
-  source: null,
-});
-assert.ok(cards.every((c) => c.work.status === "completed"));
-console.log(
-  "PASS 会话创建并关联项目、双身份同时发送同题转任务、双向来源及私聊不可见",
-);
+assert.ok(cards.every(c=>c.tasks.length===0));
+assert.equal(labSql(`SELECT count(*) FROM issue WHERE workspace_id=:'ws' AND title='核对私聊验收安排'`,{ws}),"0");
+console.log("PASS 双身份并发发送旧式 @Work 请求不再绕过确认直接创建任务");
 
 const proposalMessage = await api(a, rooms + "/" + room.id + "/messages", {
   request_id: randomUUID(),
@@ -3655,7 +3720,7 @@ await api(c, rooms + "/" + mixed.id, undefined, { denied: [404] });
 const rotate = leader => api(a,sq,{leader_id:leader},{method:"PUT"});
 await rotate(workAgent.id);
 assert.equal((await api(a,sq)).leader_id,workAgent.id);
-const rotationMessage={content:"请按当前队长预配核对这次交付",request_id:randomUUID()};
+const rotationMessage={content:"@验收小队 请按当前队长预配核对这次交付",invite_squads:[teamSquad.id],request_id:randomUUID()};
 const rotationRoom=rooms+"/"+mixed.id;
 const rotationReceipt=await api(b,rotationRoom+"/messages",rotationMessage);
 await waitResult(()=>api(b,rotationRoom),r=>r.messages.find(m=>m.id===rotationReceipt.id)?.work?.status==="completed");
