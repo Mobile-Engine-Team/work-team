@@ -24,6 +24,7 @@ import {WorkspaceNavigation} from "./workspace-navigation";
 import {ModuleRail} from "./module-rail";
 import {SidebarResize,useSidebarWidth} from "./sidebar-resize";
 import {PersonalSettings} from "../team/preferences";
+import {RunnerPairModal} from "../team/remote-host";
 import {WorkAction} from "./work-action";
 import { ConversationHeader } from "../team/conversation-header";
 import {ConversationPeople,ConversationMemberList,ConversationManagement,ConversationInformation,ConversationProject} from "../team/conversation-people";
@@ -295,6 +296,7 @@ export function WorkbenchShell({
   },[]);
   const [accountMenu,setAccountMenu]=useState(false),[prefs,setPrefs]=useState("");
   const [experienceGuide,setExperienceGuide]=useState(false);
+  const [runnerPairOpen,setRunnerPairOpen]=useState(false);
   const [guideProgress,setGuideProgress]=useState(()=>experienceGuideHasProgress());
   const accountEntry=useRef<HTMLButtonElement>(null);
   const [switchAccount,setSwitchAccount]=useState(false);
@@ -524,12 +526,12 @@ export function WorkbenchShell({
   }, [conversation, targetMessage, lastMessage, view, issueId, pinID]);
   const active = data?.messages.find((m) => m.status === "running");
   const assistantReady = data?.assistantReady ?? data?.modelReady;
-  // Online Work auto-binds the local Mobile Coder when the daemon is online.
-  // Only nudge when nothing is ready yet (daemon offline / MC missing).
-  const runtimeNotice = assistantReady ? "" : data?.assistantReady === false ? "请先启用本机执行端；启用后 Work 会自动接上 Mobile Coder" : text(
+  const runtimeNotice = assistantReady ? "" : data?.assistantReady === false ? "团队助手待连接（需在线 Mobile Coder 执行器）" : text(
     data?.runtimeStatus === "warming" ? "wb.warming" :
     data?.runtimeStatus === "unavailable" ? "wb.recovering" : "wb.noModel",
   );
+  const openRuntimeSettings = () => navigate(`/team/${workspace.slug}?view=settings&manage=runtimes`);
+  const canManageRuntime = people.members.data?.some(m => m.user_id === user.id && (m.role === "owner" || m.role === "admin")) ?? true;
   const refreshState = () =>
     client.invalidateQueries({
       queryKey: ["team", workspace.id, "workbench", user.id],
@@ -986,7 +988,7 @@ export function WorkbenchShell({
       {showEmptyHomeToolbar && <div className="wb-team-toolbar" aria-label="团队工具">
         <button type="button" onClick={event=>window.dispatchEvent(new CustomEvent("mw:search",{detail:event.currentTarget}))}><Search size={15}/>搜索<kbd>⌘K</kbd></button>
         <ExperienceGuideTrigger onOpen={()=>setExperienceGuide(true)} hasProgress={guideProgress}/>
-        <span className="wb-team-work-status" data-ready={assistantReady || undefined}><i/>{assistantReady ? "团队助手 · 云端在线" : data ? "团队助手 · 云端暂不可用" : "团队助手 · 正在连接"}</span>
+        <button type="button" className="wb-team-work-status" data-ready={assistantReady || undefined} title="查看运行机器与执行器状态" onClick={openRuntimeSettings}><i/>{assistantReady ? "团队助手 · 在线" : data ? "团队助手 · 待连接" : "团队助手 · 连接中"}</button>
       </div>}
       <main className={"wb-main"+(home?" wb-home":"")+(showEmptyHomeToolbar?" wb-main--with-toolbar":"")}>
         {isLibrary ? (
@@ -1260,7 +1262,15 @@ export function WorkbenchShell({
                   projects={scopeProjects.data?.projects ?? []} loading={scopeProjects.isPending}
                   error={scopeProjects.error} unavailable={sourceUnavailable || (projectUnavailable && !scopeProjects.isPending)} teamHome={home || isPrivateWork} /></div>
                 {((!home && !isPrivateWork) || overLimit) && <div className="wb-composer-caption"><ComposerCharHint value={draft} max={composerMax}/></div>}
-                {!isPrivateWork && (runtimeNotice || data?.mock) && <small className="wb-model-status" role="status">{runtimeNotice || "Work · Mock 模型适配器"}</small>}
+                {!isPrivateWork && (runtimeNotice || data?.mock) && (
+                  <small className="wb-model-status" role="status">
+                    <span>{runtimeNotice || "Work · Mock 模型适配器"}</span>
+                    {!assistantReady && <>
+                      {" "}
+                      <button type="button" className="wb-inline-link" onClick={openRuntimeSettings}>查看运行时</button>
+                    </>}
+                  </small>
+                )}
               </ConversationComposer>
             )}
             {isPrivateWork&&<div className="mw-work-caption"><span>{runtimeNotice || "团队助手与你一起，把想法变成成果"}</span><span>Enter 发送 · Shift Enter 换行</span></div>}
@@ -1321,6 +1331,15 @@ export function WorkbenchShell({
             <EvidenceDetails key={evidence.id} evidence={evidence} onOpen={() => openEvidence(evidence)} />
           </Modal>
         )}
+      {runnerPairOpen && (
+        <RunnerPairModal
+          manage={canManageRuntime}
+          close={() => setRunnerPairOpen(false)}
+          onClaimed={() => {
+            void refreshState();
+          }}
+        />
+      )}
     </div>
   );
 }

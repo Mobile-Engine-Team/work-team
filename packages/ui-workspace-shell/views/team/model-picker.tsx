@@ -14,8 +14,11 @@ import {
   staleTimeFor,
 } from "@multica/core/runtimes/models";
 import { Action, Input, Failure } from "./ui";
-import { text, useTeam } from "./client";
+import { text, useTeam, useTeamQuery } from "./client";
 import { ModelAuthPanel, useCodexModelAuth } from "./model-auth";
+import { readModelCatalog } from "./model-catalog-api";
+import { hostedModelName } from "./hosted-model-picker";
+import { providerLabel } from "./configured-models";
 export function ModelPicker({
   runtimeId,
   online,
@@ -57,6 +60,7 @@ export function ModelPicker({
     retry: false,
   });
   const query = useQuery(catalogOptions);
+  const teamCatalog = useTeamQuery(["model-catalog"], () => readModelCatalog(workspace.id));
   const supported = query.data?.supported !== false;
   const models = query.data?.models ?? [];
   const selectedModel = value ? models.find((model) => model.id === value) : models.find((model) => model.default);
@@ -65,15 +69,22 @@ export function ModelPicker({
   const filtered = models.filter((model) =>
     `${model.id} ${model.label}`.toLowerCase().includes(needle),
   );
+  const teamModels = (teamCatalog.data?.models ?? []).filter((m) => {
+    const provider = teamCatalog.data?.providers.find((p) => p.id === m.providerId);
+    if (!provider) return false;
+    return `${provider.name} ${m.name} ${m.modelId}`.toLowerCase().includes(needle);
+  });
   const select = (id: string) => {
     onChange(id);
     setOpen(false);
     setSearch("");
   };
   const triggerLabel =
-    models.find((model) => model.id === value)?.label ||
-    value ||
-    text("modelDefault");
+    value.startsWith("team-model:")
+      ? hostedModelName(teamCatalog.data, value)
+      : models.find((model) => model.id === value)?.label ||
+        value ||
+        text("modelDefault");
   return (
     <div className="team-model-picker">
       <Popover
@@ -153,7 +164,7 @@ export function ModelPicker({
             role="group"
             aria-label="运行端默认模型"
           >
-            <small className="team-model-group-label">本机模型由执行端提供，使用团队供应商请选择「团队云端执行节点」</small>
+            <small className="team-model-group-label">可直接选用团队能力库真实模型（密钥不出云）或运行时发现模型</small>
             <button
               type="button"
               aria-pressed={!value}
@@ -162,6 +173,32 @@ export function ModelPicker({
               {text("modelDefault")}
             </button>
           </div>
+          {teamModels.length > 0 && (
+            <div
+              className="team-model-options"
+              role="group"
+              aria-label="团队能力库模型"
+            >
+              <small className="team-model-group-label">团队能力库模型</small>
+              {teamModels.map((m) => {
+                const p = teamCatalog.data?.providers.find((item) => item.id === m.providerId);
+                const ready = m.enabled && !!p?.hasApiKey;
+                const ref = `team-model:${m.id}`;
+                return (
+                  <button
+                    type="button"
+                    key={m.id}
+                    disabled={!ready}
+                    aria-pressed={value === ref}
+                    onClick={() => select(ref)}
+                  >
+                    <strong>{providerLabel(teamCatalog.data?.providers ?? [], m.providerId)} · {m.name}</strong>
+                    <small>{m.modelId}{!m.enabled ? " · 已停用" : !p?.hasApiKey ? " · 缺少密钥" : ""}</small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {!supported ? (
             <p>{text("modelManaged")}</p>
           ) : (

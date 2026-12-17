@@ -60,6 +60,120 @@ async function requestRemoteNode<T>(workspace: string, path: string, schema: z.Z
   return schema.parse(data);
 }
 
+const claimedRunnerSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  status: z.string(),
+  scope: z.enum(["workspace", "member"]),
+});
+
+export async function claimRunnerPairing(
+  workspaceId: string,
+  payload: { pairing_input: string; scope: "workspace" | "member"; name?: string },
+) {
+  const response = await teamFetch(`${teamServer}/api/workspaces/${workspaceId}/runners/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = z.object({ error: z.string() }).safeParse(data);
+    throw new Error(error.success ? error.data.error : `接入运行时失败（${response.status}）`);
+  }
+  return claimedRunnerSchema.parse(data);
+}
+
+export function RunnerPairModal({
+  manage,
+  close,
+  onClaimed,
+}: {
+  manage: boolean;
+  close: () => void;
+  onClaimed: (node: z.infer<typeof claimedRunnerSchema>) => void;
+}) {
+  const { workspace } = useTeam();
+  const [pairingInput, setPairingInput] = useState("");
+  const [scope, setScope] = useState<"member" | "workspace">(manage ? "workspace" : "member");
+  const [name, setName] = useState("");
+  const [serverUrl, setServerUrl] = useState(/^https?:\/\//.test(teamServer) ? teamServer : "http://127.0.0.1:8080");
+  const [copied, setCopied] = useState(false);
+
+  useQuery({
+    queryKey: ["remote-assistant-server-info"],
+    enabled: !/^https?:\/\//.test(teamServer),
+    queryFn: async () => {
+      const info = await teamDesktopBridge().invoke("team:serverInfo", {});
+      if (info.ok && info.serverUrl) setServerUrl(info.serverUrl);
+      return info.ok;
+    },
+  });
+
+  const startCmd = `workteam-runner -server ${serverUrl}`;
+  const dockerCmd = `SERVER_URL=${serverUrl} docker compose -f deploy/workteam-runner/compose.yaml up -d --build && docker compose -f deploy/workteam-runner/compose.yaml logs -f`;
+  const copyText = async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* ignore clipboard denial */
+    }
+  };
+
+  const claim = useTeamAction(async () => {
+    const res = await claimRunnerPairing(workspace.id, {
+      pairing_input: pairingInput.trim(),
+      scope,
+      name: name.trim() || undefined,
+    });
+    onClaimed(res);
+    close();
+  });
+
+  return (
+    <Modal title="接入新机器（开箱内置 Mobile Coder · 全部技能 · workteam CLI）" onClose={close} className="rt-connect-dialog">
+      <Field label="1. 选择部署方案与权限模式">
+        <select value={scope} onChange={(e) => setScope(e.target.value as "member" | "workspace")}>
+          {manage && <option value="workspace">团队助手 / 24h 共享节点（不绑个人 · CLI 权限随当前提问人实时切换）</option>}
+          <option value="member">个人专职智能体节点（绑定当前账号 · 仅查本人可见数据 · 开箱即用）</option>
+        </select>
+        <small>
+          {scope === "workspace"
+            ? "适合部署在服务器/云端供团队全员使用。每次执行由服务端按提问人签发短效令牌，互不越权、跑完自动清痕。"
+            : "适合部署在个人电脑或专属机器，自动继承你的工作区权限并扫描本机执行器（mc / claude / codex）。"}
+        </small>
+      </Field>
+      <Field label="2. 在目标机器运行守护进程（自动释放内置技能并输出配对码）">
+        <Input readOnly value={startCmd} />
+        <div className="rt-remote-actions" style={{ marginTop: 6 }}>
+          <Action type="button" onClick={() => void copyText(startCmd)}>{copied ? "已复制" : "复制二进制启动命令"}</Action>
+          <Action type="button" onClick={() => void copyText(dockerCmd)}>复制 Docker 一键命令</Action>
+        </div>
+      </Field>
+      <Field label="3. 粘贴终端输出的配对地址或配对码">
+        <Input
+          autoFocus
+          placeholder="例如：workteam://pair?code=WT-XXXX-XXXX 或 WT-XXXX-XXXX"
+          value={pairingInput}
+          onChange={(e) => setPairingInput(e.target.value)}
+        />
+      </Field>
+      <Field label="机器名称（可选）">
+        <Input placeholder="留空则自动使用主机名" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Failure error={claim.error} />
+      <footer className="rt-connect-footer">
+        <Action type="button" disabled={claim.isPending} onClick={close}>取消</Action>
+        <Action primary type="button" disabled={claim.isPending || !pairingInput.trim()} onClick={() => claim.mutate()}>
+          {claim.isPending ? "接入中…" : "确认接入"}
+        </Action>
+      </footer>
+    </Modal>
+  );
+}
+
 export function useRemoteAssistants() {
   const { workspace, user } = useTeam();
   return useQuery({
@@ -130,6 +244,7 @@ export function RemoteHost({ manage, agents }: {
   const [draft, setDraft] = useState<{ id?: string; config: Config }>();
   const [secret, setSecret] = useState<Credential>();
   const [confirm, setConfirm] = useState<{ node: RemoteNode; action: "rotate" | "remove" | "disable" }>();
+  const [pairOpen, setPairOpen] = useState(false);
   const save = useTeamAction(async () => {
     if (!draft) return;
     if (draft.id) await requestRemoteNode(workspace.id, `/${draft.id}`, success, "PATCH", draft.config);
@@ -148,14 +263,14 @@ export function RemoteHost({ manage, agents }: {
     setConfirm(undefined);
   });
   const update = (value: Partial<Config>) => setDraft(current => current && ({ ...current, config: { ...current.config, ...value } }));
-  return <section className="rt-remote-assistants" aria-label="远程 24 小时助手">
+  return <section className="rt-remote-assistants" aria-label="云端与远程运行机器">
     <header>
-      <h3><Server size={16}/>远程 24 小时助手</h3>
-      {manage && <Action onClick={() => { save.reset(); setDraft({ config: initialConfig }); }}><Plus size={15}/>添加远程 24 小时助手</Action>}
+      <h3><Server size={16}/>云端 / 远程机器（含 24 小时助手）</h3>
+      <Action primary onClick={() => setPairOpen(true)}><Plus size={15}/>接入新机器</Action>
     </header>
     <Failure error={nodes.error || (!confirm && change.error)} retry={nodes.isError ? () => void nodes.refetch() : undefined}/>
-    {nodes.isPending && <p role="status">正在读取远程助手…</p>}
-    {nodes.data?.length === 0 && <p>{manage ? "暂无远程助手" : "暂无可用的远程助手"}</p>}
+    {nodes.isPending && <p role="status">正在读取远程机器…</p>}
+    {nodes.data?.length === 0 && <p>暂无已接入的远程/云端机器。在目标服务器运行 <code>workteam-runner</code>，点击右上角「接入新机器」粘贴配对码即可上线。</p>}
     {nodes.data?.map(item => <article key={item.id}>
       <div>
         <strong>{item.name}</strong> <small data-status={item.status}>{statusLabel[item.status]}</small>
@@ -200,6 +315,7 @@ export function RemoteHost({ manage, agents }: {
       <Failure error={change.error}/>
       <footer className="rt-connect-footer"><Action disabled={change.isPending} onClick={() => setConfirm(undefined)}>取消</Action><Action primary disabled={change.isPending} onClick={() => change.mutate(confirm)}>确认</Action></footer>
     </Modal>}
+    {pairOpen && <RunnerPairModal manage={manage} close={() => setPairOpen(false)} onClaimed={() => { void nodes.refetch(); }}/>}
     {secret && <Setup secret={secret} close={() => setSecret(undefined)}/>}
   </section>;
 }

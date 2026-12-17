@@ -600,13 +600,9 @@ export function RuntimeDirectory({
       {!mid ? (
         <div className="rt-list-scroll">
           <RemoteHost manage={manage} agents={agents}/>
-          <aside className="rt-sandbox-notice">
-              <strong><ShieldCheck size={14} />成员本机 · 多 Agent Harness 统一纳管与本机安全沙箱说明</strong>
-              <p>在同一协作空间查看机器连接状态和已接入的执行引擎，并在机器详情中查看各引擎的并发设置。团队任务要求系统级读取隔离，只能访问授权的团队目录，每次执行使用独立工作区并隔离机主账号与凭据。验证系统级读取隔离前，成员电脑无法领取团队任务，请使用团队云端执行节点。共享本机同一时刻只绑定一个团队。</p>
-            </aside>
           <div className="rt-table" role="grid" aria-label="运行时列表">
             <div className="rt-grid rt-table-head" role="row">
-              {["设备名称与安全隔离", "已纳管 Agent Harness", "智能体", "并发上限", "状态"].map((v) => (
+              {["运行机器", "自动扫描的执行器", "智能体", "并发上限", "状态"].map((v) => (
                 <span key={v} role="columnheader">
                   {v}
                 </span>
@@ -661,9 +657,6 @@ export function RuntimeDirectory({
               >
                 <span role="gridcell" className="rt-name-stack">
                   <span className="rt-name">{machineTitle}</span>
-                  {rs.some((runtime) => runtime.runtime_mode === "local") && (
-                    <span className="rt-isolation-state">安全沙箱读取隔离待验证</span>
-                  )}
                 </span>
                 <span role="gridcell" className="rt-harness">
                   {[...new Set(rs.map((r) => r.provider))].map((provider) => <span className="rt-harness-chip" key={provider}>

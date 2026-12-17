@@ -12,7 +12,7 @@ export function hostedModelName(catalog: ModelCatalog | undefined, value?: strin
   return `${providerLabel(catalog.providers,model.providerId)} · ${model.name}${model.enabled ? "" : "（已停用）"}`;
 }
 
-export function HostedModelPicker({value,onChange}:{value:string;onChange:(model:string)=>void}) {
+export function HostedModelPicker({value,onChange,defaultLabel="平台托管 · 平台模型"}:{value:string;onChange:(model:string)=>void;defaultLabel?:string}) {
   const {workspace} = useTeam();
   const catalog = useTeamQuery(["model-catalog"],()=>readModelCatalog(workspace.id));
   const [filter, setFilter] = useState("");
@@ -28,7 +28,7 @@ export function HostedModelPicker({value,onChange}:{value:string;onChange:(model
   return <>
     {models.length > 8 && <input type="search" aria-label="筛选团队模型" placeholder="筛选供应商、模型或 ID" value={filter} onChange={e=>setFilter(e.target.value)}/>}
     <select aria-label="默认模型" value={value} onChange={e=>onChange(e.target.value)}>
-      <option value="">平台托管 · 平台模型</option>
+      <option value="">{defaultLabel}</option>
       {value && !models.some(m=>`team-model:${m.id}`===value) && <option disabled value={value}>{catalog.isPending ? "读取模型中…" : "模型不可用，请重新选择"}</option>}
       {groups?.map(({provider:p,models})=><optgroup key={p.id} label={p.name}>
         {models.map(m=><option key={m.id} value={`team-model:${m.id}`} disabled={!m.enabled || !p.hasApiKey}>

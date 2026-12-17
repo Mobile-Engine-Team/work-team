@@ -7,7 +7,7 @@ import { Bot, Check, Monitor, Search, Server, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { teamApi, useTeam, useTeamAction, useTeamQuery } from "./client";
 import { ModelPicker } from "./model-picker";
-import { useRemoteAssistants } from "./remote-host";
+import { RunnerPairModal, useRemoteAssistants } from "./remote-host";
 import { machineKey, machineName, ProviderLogo, runtimeName } from "./runtime-directory";
 import { Action, Failure, Field, Input, Textarea } from "./ui";
 import { directoryAvatarImage, directoryAvatarPalette } from "./directory-avatar";
@@ -37,6 +37,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const hostedReady = !!platform && workModel?.platformReady === true;
   const remoteNodes = useRemoteAssistants();
   const [step, setStep] = useState(1);
+  const [pairOpen, setPairOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [runtimeChoice, setId] = useState<string>();
   const id = runtimeChoice ?? "";
@@ -44,7 +45,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const [resources,setResources]=useState(emptyAgentResources);
   const [mcpServerIds, setMcpServerIds] = useState<string[]>([]);
   const teamMcp = useTeamQuery(["library", "mcp"], () => teamApi.listWorkspaceMcpServers(workspace.id), !!id);
-  const catalog = useTeamQuery(["model-catalog"],()=>readModelCatalog(workspace.id),hosted);
+  const catalog = useTeamQuery(["model-catalog"],()=>readModelCatalog(workspace.id),!!id);
   const [model, setModel] = useState("");
   const [tier, setTier] = useState("");
   const [resolvedModel, setResolvedModel] = useState<RuntimeModel>();
@@ -82,7 +83,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
   const supportsStandard = resolvedModel?.supports_explicit_standard_service_tier;
   const speed = tier && (speedOptions.some((option) => option.id === tier) || (tier === "default" && supportsStandard)) ? tier : "";
   const save = useTeamAction(async(data: CreateAgentRequest) => {
-    return teamApi.createAgent({...data,...prepareAgentResources(resources),...(!remote && {mcp_server_ids:mcpServerIds})});
+    return teamApi.createAgent({...data,...prepareAgentResources(resources),mcp_server_ids:mcpServerIds});
   });
   const clean = useTeamAction(async () => {
     const selectedDaemon = selected?.daemon_id;
@@ -91,9 +92,10 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
     if (selectedDaemon && offlineDaemonIds.has(selectedDaemon)) setId("");
     retry();
   });
-  const mountedToolsValid = !!remote || mcpServerIds.every(id=>teamMcp.data?.some(t=>t.id===id && ["allowed","project"].includes(t.team_availability?.state??"")));
+  const mountedToolsValid = mcpServerIds.every(id=>teamMcp.data?.some(t=>t.id===id && ["allowed","project"].includes(t.team_availability?.state??"")));
+  const isTeamModel = model.startsWith("team-model:");
   const selectedModel = catalog.data?.models.find(m=>`team-model:${m.id}`===model);
-  const modelValid = !hosted || !model || (selectedModel?.enabled && catalog.data?.providers.some(p=>p.id===selectedModel.providerId && p.hasApiKey));
+  const modelValid = (!hosted && !isTeamModel) || !model || (selectedModel?.enabled && catalog.data?.providers.some(p=>p.id===selectedModel.providerId && p.hasApiKey));
   const draftValid = available && mountedToolsValid && modelValid && !privateRuntimeConflict && !!name.trim() && tokens.length <= 3 && tokens.every((line) => [...line].length <= 4000) && (access !== "members" || grants.length > 0);
   const updateRuntime = (runtimeId: string) => {
     if (id !== runtimeId) {
@@ -237,7 +239,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                   <div className="mw-agent-selected-runtime">{hosted ? <Server size={18}/> : <Monitor size={18}/>}<div><strong>{hosted ? "MobileWork 云端" : remote ? remote.name : selected ? runtimeName(selected) : "运行时不可用"}</strong><small>{hosted ? "团队云端执行节点" : remote ? "远程 24 小时助手" : selected ? (selected.provider === "qoder_cloud" ? "云端工作区" : machineName(machines.get(machineKey(selected)) ?? [selected])) : "请重新选择"}</small></div><Action type="button" onClick={() => setStep(1)}>更换运行端 / Harness</Action></div>
                   <div className="mw-agent-config-grid">
                     {hosted ? <Field label="默认模型"><HostedModelPicker value={model} onChange={setModel}/></Field> : remote
-                      ? <Field label="默认模型"><Input value={remote.capabilities.model || "节点默认模型"} readOnly/></Field>
+                      ? <Field label="默认模型"><HostedModelPicker value={model} onChange={setModel} defaultLabel={remote.capabilities.model ? `节点默认（${remote.capabilities.model}）` : "节点默认模型"}/></Field>
                       : <>
                         <div className="team-field"><span>模型</span><ModelPicker key={id} runtimeId={id} online={available} provider={selected?.provider} local={local} value={model} onChange={(value) => { setModel(value); setTier(""); }} onResolvedModel={setResolvedModel}/></div>
                         <Field label="速度"><select value={speed} onChange={(e) => setTier(e.target.value)} disabled={!speedOptions.length && !supportsStandard}><option value="">运行时默认</option>{speedOptions.map((item) => <option key={item.id} value={item.id}>{["priority", "fast"].includes(item.id) ? "快速" : item.name}</option>)}{supportsStandard && !speedOptions.some((item) => item.id === "default") && <option value="default">标准</option>}</select></Field>
@@ -247,7 +249,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                   {!modelValid && <p role="alert">当前模型不可用，请重新选择。</p>}
                   {privateRuntimeConflict && <p role="alert">私有智能体无法绑定其他成员的机器。请选择自己的机器、团队云端执行节点或调整智能体的共享范围。</p>}
                   {access === "members" && <fieldset className="mw-agent-access"><legend>选择可运行此智能体的成员</legend>{members.length ? members.map((member) => <label key={member.id}><input type="checkbox" checked={grants.includes(member.id)} onChange={(e) => setGrants(e.target.checked ? [...grants, member.id] : grants.filter((grant) => grant !== member.id))}/>{member.name}</label>) : <p>暂无可选成员</p>}</fieldset>}
-                  {!remote && <section className="mw-agent-tool-picker">
+                  <section className="mw-agent-tool-picker">
                     <Failure error={teamMcp.error}/>
                     {!mountedToolsValid && <p role="alert">有工具不再可用。<button type="button" onClick={()=>setMcpServerIds([])}>清空工具选择</button></p>}
                     <fieldset disabled={save.isPending || teamMcp.isPending}>
@@ -262,7 +264,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
                         </label>)}
                       {teamMcp.data && !teamMcp.data.some(tool => tool.transport === "http") && <p>暂无可挂载的团队工具。</p>}
                     </fieldset>
-                  </section>}
+                  </section>
                   <AgentResourcePicker value={resources} onChange={setResources} disabled={save.isPending}/>
                 </section>
                 <section>
@@ -284,6 +286,7 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
               当前机器可绑定，暂不能领取团队任务。需要立即执行时，请更换为团队云端执行节点。
             </p>}
             <footer><small>第 {step} 步，共 3 步</small>
+              {step === 1 && <Action type="button" onClick={() => setPairOpen(true)}>接入新运行时</Action>}
               {step === 2 && <Action type="button" disabled={save.isPending} onClick={() => setStep(1)}>上一步</Action>}
               {step < 3 && <Action type="button" disabled={save.isPending} onClick={dismiss}>取消</Action>}
               {step < 3 ? <Action primary type="submit" disabled={step === 1 ? !available : !draftValid || save.isPending}>{step === 1 ? "下一步" : save.isPending ? "正在创建…" : "创建智能体"}</Action>
@@ -293,5 +296,9 @@ export function AgentCreate({ runtimes, unavailableMachineCount, loading, error,
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+    {pairOpen && <RunnerPairModal manage={manage} close={() => setPairOpen(false)} onClaimed={(claimed) => {
+      void remoteNodes.refetch();
+      updateRuntime(claimed.id);
+    }}/>}
   </>;
 }

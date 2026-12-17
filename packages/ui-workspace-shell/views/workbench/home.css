@@ -22,7 +22,9 @@
 .wb-composer-scope svg,.wb-scope-options svg {flex:none;}
 .wb-composer-workdir{min-width:0;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.78;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;}
 .wb-main .wb-composer {position:relative;}
-.wb-model-status {position:absolute;right:17px;bottom:-19px;max-width:calc(100% - 34px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;color:var(--muted-foreground);}
+.wb-model-status {position:absolute;right:17px;bottom:-22px;max-width:calc(100% - 34px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;color:var(--muted-foreground);}
+.wb-inline-link {border:0;background:transparent;padding:0;margin:0;color:var(--mw-brand, #1677ff);font:inherit;cursor:pointer;text-decoration:none;}
+.wb-inline-link:hover {text-decoration:underline;}
 .wb-main:not(.wb-home) .wb-composer:has(.wb-model-status) {margin-bottom:30px;}
 .wb-scope-popup[data-slot] {width:min(280px,calc(100vw - 24px));padding:7px;gap:6px;border-radius:12px;}
 .wb-scope-popup.wb-permission-popup[data-slot] {width:min(240px,calc(100vw - 24px));}
