@@ -156,7 +156,7 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
   const actionError=pinAction.error||renameAction.error||archiveAction.error;
   return <>
     <nav aria-label="空间导航" className="mw-space-links" data-guide-target="nav-space-links">
-      {([{id:"settings",label:"协作空间",Icon:Users,count:undefined},{id:"agents",label:"智能体",Icon:Bot,count:counts.agents},{id:"squads",label:"智能体小队",Icon:Network,count:counts.squads}])
+      {([{id:"settings",label:"协作空间",Icon:Users,count:undefined},{id:"agents",label:"智能体",Icon:Bot,count:counts.agents},{id:"squads",label:"智能体小队",Icon:Network,count:counts.squads},{id:"auto-tasks",label:"自动任务",Icon:Workflow,count:undefined}])
         .filter(item=>show(item.id)).map(({id,label,Icon,count})=><button key={id} aria-current={view===id?"page":undefined}
         data-guide-target={"nav-"+id}
         onClick={()=>openPage({view:id})}><Icon size={16}/><span>{label}</span>{count!==undefined&&<small>{count}</small>}</button>)}
@@ -170,11 +170,10 @@ export function WorkspaceNavigation({view,issueId,showTasks,show,pins}:{
       </section>
       <section aria-label="最近会话" data-guide-target="nav-recents">
         <header><span>最近会话</span>
-          {(show("auto-tasks") || groups.size>0) && <DropdownMenu>
+          {groups.size>0 && <DropdownMenu>
             <DropdownMenuTrigger nativeButton={false} render={<button type="button" className="mw-room-browser" aria-label="更多侧栏入口"><MoreHorizontal size={16}/></button>}/>
             <DropdownMenuContent align="end">
-              {groups.size>0 && <DropdownMenuItem onClick={()=>setShowRelated(value=>!value)}>{showRelated ? "隐藏与我有关的任务" : "显示与我有关的任务"}</DropdownMenuItem>}
-              {show("auto-tasks") && <DropdownMenuItem data-guide-target="nav-auto-tasks" onClick={()=>openPage({view:"auto-tasks"})}><Workflow size={15}/>自动任务</DropdownMenuItem>}
+              <DropdownMenuItem onClick={()=>setShowRelated(value=>!value)}>{showRelated ? "隐藏与我有关的任务" : "显示与我有关的任务"}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>}
         </header>
