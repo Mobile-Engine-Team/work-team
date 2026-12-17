@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/orchestrator"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
@@ -16,42 +16,8 @@ func sideWorkMayReadGroups(kind string) bool {
 	return sideWorkConfig(kind) || kind == "issue" || kind == "archived-issue" || kind == "room" || kind == "blueprint"
 }
 
-// Keep Latin identifiers intact and use overlapping three-character terms
-// for Han text, which generally has no whitespace between words.
 func sideWorkSearchTerms(prompt string) []string {
-	var terms []string
-	seen := make(map[string]bool)
-	add := func(term string) {
-		if len(terms) < 48 && !seen[term] {
-			seen[term] = true
-			terms = append(terms, term)
-		}
-	}
-	for _, word := range strings.FieldsFunc(strings.ToLower(prompt), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '_' && r != '-'
-	}) {
-		for len(word) > 0 {
-			first, _ := utf8.DecodeRuneInString(word)
-			han := unicode.Is(unicode.Han, first)
-			end := strings.IndexFunc(word, func(r rune) bool { return unicode.Is(unicode.Han, r) != han })
-			if end < 0 {
-				end = len(word)
-			}
-			chunk := []rune(word[:end])
-			if han {
-				for i := 0; i+3 <= len(chunk) && len(terms) < 48; i++ {
-					add(string(chunk[i : i+3]))
-				}
-			} else if len(chunk) >= 3 && len(chunk) <= 80 {
-				add(string(chunk))
-			}
-			word = word[end:]
-		}
-		if len(terms) == 48 {
-			break
-		}
-	}
-	return terms
+	return orchestrator.ExtractQueryTerms(prompt)
 }
 
 func (h *Handler) sideWorkRelatedContext(ctx context.Context, m db.Member, prompt string, currentRoom, explicitRoom pgtype.UUID) (string, []pgtype.UUID, error) {
@@ -63,7 +29,7 @@ func (h *Handler) sideWorkRelatedContext(ctx context.Context, m db.Member, promp
 		SELECT r.id,r.title`+visibleRoom+` AND r.kind='group'
 		AND r.id IS DISTINCT FROM $4 AND r.id IS DISTINCT FROM $5
 	), candidates AS (
-		SELECT r.id AS room_id,r.title,msg.content,msg.created_at,msg.id AS message_id
+		SELECT r.id AS room_id,r.title,msg.content,msg.created_at AS updated_at,msg.id AS item_id
 		FROM permitted r JOIN collaboration_message msg ON msg.room_id=r.id WHERE msg.content<>''
 		UNION ALL
 		SELECT NULL::uuid,i.title,'任务 #'||i.number||' · '||i.status||E'\n'||left(coalesce(i.description,''),1200),i.updated_at,i.id
@@ -71,38 +37,63 @@ func (h *Handler) sideWorkRelatedContext(ctx context.Context, m db.Member, promp
 		UNION ALL
 		SELECT NULL::uuid,p.title,'项目 · '||p.status||E'\n'||left(coalesce(p.description,''),1200),p.updated_at,p.id
 		FROM project p WHERE p.workspace_id=$1
-	), ranked AS (
-		SELECT c.*,score.relevance,
-			row_number() OVER (PARTITION BY c.room_id ORDER BY score.relevance DESC,c.created_at DESC,c.message_id) AS source_rank
+	), scored AS (
+		SELECT c.room_id,c.item_id,left(c.title,100) AS title,left(c.content,1000) AS content,c.updated_at,
+			score.relevance
 		FROM candidates c CROSS JOIN LATERAL (
-			SELECT sum(CASE WHEN strpos(lower(c.content),term)>0 THEN 2
-				WHEN strpos(lower(c.title),term)>0 THEN 1 ELSE 0 END) AS relevance
+			SELECT sum(CASE
+				WHEN strpos(lower(c.title),term)>0 THEN 3
+				WHEN strpos(lower(c.content),term)>0 THEN 2
+				ELSE 0 END) AS relevance
 			FROM unnest($3::text[]) AS q(term)
 		) score WHERE score.relevance>0
 	)
-	SELECT room_id,left(title,100),left(content,850) FROM ranked
-	WHERE source_rank<=3
-	ORDER BY relevance DESC,created_at DESC,message_id LIMIT 9`, m.WorkspaceID, m.UserID, terms, currentRoom, explicitRoom)
+	SELECT room_id,item_id,title,content,updated_at,relevance FROM scored
+	ORDER BY relevance DESC,updated_at DESC,item_id LIMIT 36`, m.WorkspaceID, m.UserID, terms, currentRoom, explicitRoom)
 	if err != nil {
 		return "", nil, err
 	}
 	defer rows.Close()
-	var material strings.Builder
-	var ids []pgtype.UUID
+
+	candidates := make([]orchestrator.ContextCandidate, 0, 36)
+	roomMap := make(map[string]pgtype.UUID)
 	for rows.Next() {
-		var room pgtype.UUID
+		var room, itemID pgtype.UUID
 		var title, content string
-		if err := rows.Scan(&room, &title, &content); err != nil {
+		var updatedAt time.Time
+		var relevance float64
+		if err := rows.Scan(&room, &itemID, &title, &content, &updatedAt, &relevance); err != nil {
 			return "", nil, err
 		}
 		scope := "团队公开"
+		sourceKey := "public:" + title
 		if room.Valid {
 			scope = "私密群聊"
-			if !slices.Contains(ids, room) {
-				ids = append(ids, room)
-			}
+			sourceKey = "room:" + uuidToString(room)
+			roomMap[uuidToString(itemID)] = room
 		}
-		fmt.Fprintf(&material, "\n[%s · %s]\n%s\n", scope, title, content)
+		candidates = append(candidates, orchestrator.ContextCandidate{
+			ID:        uuidToString(itemID),
+			SourceKey: sourceKey,
+			Scope:     scope,
+			Title:     title,
+			Content:   content,
+			UpdatedAt: updatedAt,
+			BaseScore: relevance,
+		})
 	}
-	return material.String(), ids, rows.Err()
+	if err := rows.Err(); err != nil {
+		return "", nil, err
+	}
+
+	ranked := orchestrator.RankContextCandidates(candidates, time.Now(), 9, 3)
+	var material strings.Builder
+	var ids []pgtype.UUID
+	for _, item := range ranked {
+		if room, ok := roomMap[item.ID]; ok && !slices.Contains(ids, room) {
+			ids = append(ids, room)
+		}
+		fmt.Fprintf(&material, "\n[%s · %s]\n%s\n", item.Scope, item.Title, item.Content)
+	}
+	return material.String(), ids, nil
 }
