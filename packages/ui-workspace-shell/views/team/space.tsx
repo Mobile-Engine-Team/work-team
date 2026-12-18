@@ -953,7 +953,7 @@ export function JoinLink({
         <Failure error={lookup.error}/>
         <div className="team-actions">
           <Action onClick={onClose}>关闭</Action>
-          <Action primary disabled={!draft.trim() || lookup.isPending} onClick={() => lookup.mutate()}>加入团队</Action>
+          <Action type="button" primary disabled={!draft.trim() || lookup.isPending} onClick={(event) => { event.preventDefault(); event.stopPropagation(); lookup.mutate(); }}>加入团队</Action>
         </div>
       </Modal>
     );
@@ -967,10 +967,14 @@ export function JoinLink({
           <p>当前身份 · {user}</p>
           {activeCode && <p>邀请码 · {activeCode}</p>}
           <Action
+            type="button"
             disabled={accept.isPending}
-            onClick={() =>
-              info.data!.member ? onJoined(info.data!.slug) : accept.mutate()
-            }
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (info.data!.member) onJoined(info.data!.slug);
+              else accept.mutate();
+            }}
           >
             {info.data.member ? "进入团队" : "加入团队"}
           </Action>

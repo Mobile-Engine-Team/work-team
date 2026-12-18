@@ -146,7 +146,7 @@ def prepare_checkout():
 
 # Desktop/product Host defaults to the local Docker API.
 # Override with WORKBENCH_REMOTE_API when pointing at another server.
-FIXED_REMOTE_API = 'https://api.multica.xymtop.com'
+FIXED_REMOTE_API = 'http://127.0.0.1:8080'
 
 def remote_api():
     """Collaboration API root. Defaults to FIXED_REMOTE_API (local Docker)."""
@@ -280,6 +280,16 @@ def configure_executor(value):
         file.write(str(binary) + '\n')
     Path(file.name).replace(STATE/'mc-executable')
     print('Mobile Coder 执行器已登记。重启服务，并重新启用本机执行端后生效。')
+    # 在线/Docker 托管 Work：同步写入架构匹配的 runner 目录，避免假绿。
+    hosted = os.environ.get('WORKTEAM_HOSTED_RUNNER_DIR', '').strip()
+    prepare = ROOT / 'scripts' / 'prepare-hosted-runner'
+    if hosted and prepare.is_file() and os.access(prepare, os.X_OK):
+        import subprocess
+        env = os.environ.copy()
+        env['WORKTEAM_HOSTED_RUNNER_DIR'] = hosted
+        result = subprocess.run([str(prepare), str(binary)], env=env)
+        if result.returncode != 0:
+            raise SystemExit('本机执行端已登记，但托管 runner 未通过架构校验；请换与 Docker/API 同架构的 Linux Mobile Coder，或运行 ./scripts/prepare-hosted-runner --arch <arch> <path>。')
 
 def mobile_coder_path():
     explicit = os.environ.get('MULTICA_MC_PATH', '').strip()

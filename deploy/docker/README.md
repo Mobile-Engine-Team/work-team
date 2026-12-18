@@ -11,7 +11,17 @@ docker compose --env-file /path/to/private.env -p workteam-online -f deploy/dock
 
 只有 `db`、`api` 两个服务。API 默认发布到服务器的 `127.0.0.1:8080`，数据库不发布端口。跨机器连接时，在主机反向代理配置 HTTPS（包括 WebSocket Upgrade、长连接和附件上传），并将 `MULTICA_PUBLIC_URL` 设为客户端实际访问的 HTTPS 根地址。远程电脑上的 `127.0.0.1` 不是服务器。备份 PostgreSQL 和 uploads 卷；重启勿使用 `down -v`。
 
-团队内置 Work 固定部署在服务端。将与容器架构匹配的 Linux Mobile Coder 执行器以 `mobile-coder` 文件名放入独立的执行器目录，赋予容器用户读取和执行权限。私有环境文件设置 `WORKTEAM_HOSTED_RUNNER_DIR`、`MULTICA_LLM_BASE_URL`、`MULTICA_LLM_DEFAULT_MODEL` 和 `MULTICA_LLM_API_KEY`。挂载范围仅为执行器目录，并设为只读。配置缺失时团队 Work 显示离线。
+团队内置 Work 固定部署在服务端。执行器必须与 **API/Docker 的 CPU 架构一致**（例如本机 Apple Silicon 容器多为 `arm64`，云主机常见 `amd64`）。仅把文件放到目录且 `+x` 不够：服务端会解析 ELF/Mach-O 架构；不匹配时激活页「安装执行器」直接标红并给出原因，避免假绿后验证 503。
+
+在仓库根目录用脚本登记（自动检测 Docker/主机架构，也可 `--arch` 指定）：
+
+```sh
+./scripts/prepare-hosted-runner /绝对路径/linux-匹配架构-mobile-coder
+# 例：Apple Silicon 本机 Docker
+./scripts/prepare-hosted-runner --arch arm64 /绝对路径/mobile-coder-linux-arm64
+```
+
+脚本会写入 `$WORKTEAM_HOSTED_RUNNER_DIR/mobile-coder` 与 `mobile-coder-linux-<arch>`。目录内可同时放多架构副本，API 会按当前进程架构自动选用匹配文件。私有环境文件还需设置 `WORKTEAM_HOSTED_RUNNER_DIR`、`MULTICA_LLM_BASE_URL`、`MULTICA_LLM_DEFAULT_MODEL` 和 `MULTICA_LLM_API_KEY`。挂载范围仅为执行器目录，并设为只读。
 
 ```sh
 docker compose --env-file /path/to/private.env -p workteam-online -f deploy/docker/compose.yaml -f deploy/docker/team-work.compose.yaml up -d --build --wait

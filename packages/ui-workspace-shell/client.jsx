@@ -1,7 +1,8 @@
-import React, { useSyncExternalStore } from 'react'
+import React, { useEffect, useSyncExternalStore } from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import TeamPage from './views/team/team-page'
 import PersonalOfficePage from './views/personal/personal-office'
+import { takeRememberedTeamRoute } from './views/workbench/team-route'
 import personalOfficeStyles from './views/personal/personal-office.css?inline'
 import libraryStyles from './views/library/library.css?inline'
 import { Tasks } from './views/team/tasks-page'
@@ -71,6 +72,18 @@ function Workbench({ renderSlot, pageStore }) {
     entries: new Set(entries.map(entry => entry.options.key)),
     renderPage: (key, props) => renderSlot(PAGE_SLOT, { ...props, renderBuiltinPage }, { entryKey: key }),
   }
+  // Host DSH web-app can drop pathname onto /session after some navigations
+  // (e.g. join-team). Intentional 个人办公 uses hash #/personal with pathname "/".
+  // Bounce host /session back to the remembered team hash app.
+  useEffect(() => {
+    const path = window.location.pathname || '/'
+    if (!/^\/(session(?:\/|$)|workspace\/[^/]+\/session(?:\/|$))/.test(path)) return
+    const restore = takeRememberedTeamRoute() || '/team'
+    const next = new URL(window.location.href)
+    next.pathname = '/'
+    next.hash = '#' + restore
+    window.location.replace(next.toString())
+  }, [])
   return <Pages.Provider value={assembly}><HashRouter>
     <div className="mw-mac-top-base titlebar-drag pointer-events-auto fixed inset-x-0 top-0 z-[24] h-8 bg-[var(--mw-home-page)]" />
     <div className="team-pilot-shell"><div className="team-pilot-main">

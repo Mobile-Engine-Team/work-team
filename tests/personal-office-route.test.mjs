@@ -6,12 +6,12 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-test('shell routes personal office and no longer bounces /session to team', async () => {
+test('shell routes personal office and bounces host /session back to team', async () => {
   const client = await readFile(join(root, 'packages/ui-workspace-shell/client.jsx'), 'utf8')
   assert.match(client, /path="\/personal"/)
   assert.match(client, /PersonalOfficePage/)
-  assert.doesNotMatch(client, /bounce back to the team hash app/)
-  assert.doesNotMatch(client, /mobilework:last-team-route/)
+  assert.match(client, /takeRememberedTeamRoute/)
+  assert.match(client, /\/\(session/)
 })
 
 test('module rail opens /personal for 个人办公', async () => {
@@ -40,6 +40,14 @@ test('team default landing prefers team workspaces over Multica personal', async
   const page = await readFile(join(root, 'packages/ui-workspace-shell/views/team/team-page.tsx'), 'utf8')
   assert.match(page, /spaces\.data\.filter\(w => w\.kind !== "personal"\)/)
   assert.match(page, /navigate\("\/personal"/)
+})
+
+test('join team hides personal BrowserView and stays on team hash', async () => {
+  const page = await readFile(join(root, 'packages/ui-workspace-shell/views/team/team-page.tsx'), 'utf8')
+  assert.match(page, /hidePersonalOffice/)
+  assert.match(page, /rememberTeamRoute\(`\/team\/\$\{/)
+  assert.match(page, /navigate\(`\/team\/\$\{joinedSlug\}`, \{ replace: true \}\)/)
+  assert.doesNotMatch(page, /navigate\(`\/team\/\$\{joinedSlug\}\?view=settings`/)
 })
 
 test('personal embed runtime and preload exist for same-window work', async () => {

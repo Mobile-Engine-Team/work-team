@@ -31,15 +31,6 @@ var (
 	jsoncBlockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
 )
 
-func requireWorkBinary() (string, error) {
-	binary := strings.TrimSpace(os.Getenv("WORKBENCH_WORK_MC_PATH"))
-	info, err := os.Stat(binary)
-	if !filepath.IsAbs(binary) || err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0) {
-		return "", errors.New("内置 Work 未配置 Mobile Coder 执行器")
-	}
-	return binary, nil
-}
-
 func productHome() string {
 	if home := strings.TrimSpace(os.Getenv("WORKBENCH_PRODUCT_HOME")); home != "" {
 		return home
@@ -196,10 +187,15 @@ func usePrivateModel() bool {
 }
 
 // HostedReadiness exposes configuration state, never paths or credentials.
-func HostedReadiness() (bool, bool) {
+// executorDetail is a short Chinese reason when the executor is not ready
+// (e.g. missing binary or OS/arch mismatch); empty when ready.
+func HostedReadiness() (executor, model bool, executorDetail string) {
 	_, err := requireWorkBinary()
 	_, _, _, configured := privateModelConfigured()
-	return err == nil, configured
+	if err != nil {
+		return false, configured, err.Error()
+	}
+	return true, configured, ""
 }
 
 func HostedModel() (string, error) {

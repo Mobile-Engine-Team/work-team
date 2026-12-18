@@ -72,6 +72,15 @@ export const stopTeamDaemon = () =>
         daemonId: undefined,
       });
 
+/** Tear down the personal BrowserView before team routes paint (best-effort). */
+export async function hidePersonalOffice() {
+  try {
+    await teamDesktopBridge().invoke("team:personalHide", {});
+  } catch {
+    /* browser / host without desktop bridge */
+  }
+}
+
 export async function personalLinkRequest(
   action: "team:personalLinks" | "team:savePersonalLink",
   payload: Record<string, unknown> = {},

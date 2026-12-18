@@ -1,6 +1,6 @@
 import {WorkProposals} from "./work-proposals";
 import {WorkActivation} from "./work-activation";
-import { autoStartTeamDaemon } from "./desktop";
+import { autoStartTeamDaemon, hidePersonalOffice } from "./desktop";
 import {NotificationCenter} from "./notification-center";
 import {InvitationLink} from "./invitations";
 import { WorkspaceAvatar } from "./workspace-avatar";
@@ -29,6 +29,7 @@ import { RoomPage } from "./rooms";
 import { ProjectsPage } from "./projects";
 import { Invitations, useAcceptWorkspaceInvitation } from "./invitations";
 import { readLastWorkspaceSlug } from "./last-workspace";
+import { rememberTeamRoute } from "../workbench/team-route";
 import { LibraryPage } from "../library/library-page";
 import "./team.css";
 export default function TeamPage({ showInvitationNotifications = false }: { showInvitationNotifications?: boolean }) {
@@ -181,7 +182,7 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
         >
           <NotificationCenter key={workspace.id+session.user.data.id}/>
           {routeParams.get("invitation")&&<InvitationLink id={routeParams.get("invitation")!} userId={session.user.data.id} close={()=>navigate("/team/"+workspace.slug,{replace:true})}/>}
-          {(routeParams.get("join")||routeParams.get("code")||joinCodeOpen)&&<JoinLink token={routeParams.get("join")||undefined} code={routeParams.get("code")||undefined} user={session.user.data.email} onClose={()=>{setJoinCodeOpen(false);navigate(`/team/${workspace.slug}`,{replace:true})}} onJoined={async slug=>{await spaces.refetch();setJoinCodeOpen(false);navigate(`/team/${slug}?view=settings`,{replace:true})}}/>}
+          {(routeParams.get("join")||routeParams.get("code")||joinCodeOpen)&&<JoinLink token={routeParams.get("join")||undefined} code={routeParams.get("code")||undefined} user={session.user.data.email} onClose={()=>{setJoinCodeOpen(false);navigate(`/team/${workspace.slug}`,{replace:true})}} onJoined={async slug=>{await hidePersonalOffice();await spaces.refetch();setJoinCodeOpen(false);rememberTeamRoute(`/team/${slug}`);navigate(`/team/${slug}`,{replace:true})}}/>}
           <WorkActivation><WorkProposals/><WorkspaceScreen issueId={issueId} onLogout={()=>action.mutate("logout")}/></WorkActivation>
         </TeamScope>
       ) : (
@@ -207,9 +208,11 @@ function TeamEntry({ showInvitationNotifications }: { showInvitationNotification
                   user={session.user.data.email}
                   onClose={() => { setJoinCodeOpen(false); navigate("/team", { replace: true }); }}
                   onJoined={async (joinedSlug) => {
+                    await hidePersonalOffice();
                     await spaces.refetch();
                     setJoinCodeOpen(false);
-                    navigate(`/team/${joinedSlug}?view=settings`, { replace: true });
+                    rememberTeamRoute(`/team/${joinedSlug}`);
+                    navigate(`/team/${joinedSlug}`, { replace: true });
                   }}
                 />
               )}

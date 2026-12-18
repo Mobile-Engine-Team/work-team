@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { teamApi, useTeamSession } from "../team/client";
 import { rememberTeamRoute } from "./team-route";
+import { hidePersonalOffice } from "../team/desktop";
 import { readLastWorkspaceSlug } from "../team/last-workspace";
 import type { Workspace } from "@multica/core/types";
 import brandMark from "../../../../desktop/renderer/assets/welcome-brand-mark.svg?inline";
@@ -117,6 +118,11 @@ export function ModuleRail({
     navigate(path);
   };
 
+  /** Team routes must drop the personal BrowserView first or it covers the shell. */
+  const openTeam = (path: string) => {
+    void hidePersonalOffice().finally(() => open(path));
+  };
+
   const modules: {
     id: ModuleId;
     label: string;
@@ -135,7 +141,7 @@ export function ModuleRail({
       label: "团队协作",
       Icon: Users,
       onClick: () => {
-        open(teamBase ? `/team/${teamBase}` : "/team");
+        openTeam(teamBase ? `/team/${teamBase}` : "/team");
       },
     },
     {
@@ -145,7 +151,7 @@ export function ModuleRail({
       badge: unread,
       onClick: () => {
         if (!teamBase) return;
-        open(`/team/${teamBase}?view=inbox`);
+        openTeam(`/team/${teamBase}?view=inbox`);
       },
     },
     {
@@ -153,14 +159,7 @@ export function ModuleRail({
       label: "能力库",
       Icon: Layers,
       onClick: () => {
-        // 先拆个人办公 BrowserView，再跳转；否则遮罩会盖住中间导航。
-        void fetch("/api/workbench/desktop", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "team:personalHide", payload: {} }),
-        })
-          .catch(() => undefined)
-          .finally(() => open(teamBase ? `/team/${teamBase}?view=library&section=tools` : "/team?view=library&section=skills&scope=personal"));
+        openTeam(teamBase ? `/team/${teamBase}?view=library&section=tools` : "/team?view=library&section=skills&scope=personal");
       },
     },
   ];

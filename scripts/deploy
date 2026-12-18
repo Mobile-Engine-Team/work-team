@@ -4,7 +4,7 @@ umask 077
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 
 export WORKBENCH_RUNTIME="${WORKBENCH_RUNTIME:-$root/.local/standalone}"
-export WORKBENCH_REMOTE_API="${WORKBENCH_REMOTE_API:-https://api.multica.xymtop.com}"
+export WORKBENCH_REMOTE_API="${WORKBENCH_REMOTE_API:-http://127.0.0.1:8080}"
 export WORKBENCH_DSH_BIN="$WORKBENCH_RUNTIME/tools/node_modules/.bin/dsh"
 if command -v brew >/dev/null 2>&1; then
   node="$(brew --prefix node@24 2>/dev/null || true)/bin"
@@ -83,6 +83,7 @@ case "${1:-}" in
     ;;
   *)
     printf '%s\n' '用法：scripts/deploy setup | run [a|b] | desktop [a|b] | watch [a|b] | package | online-api | model | executor /path/to/mobile-coder | open [a|b] | start [a|b] | status | stop | pnpm <args>' >&2
+    printf '%s\n' '团队托管执行器（Docker/API 同架构）：./scripts/prepare-hosted-runner [/path/to/linux-mobile-coder]' >&2
     printf '%s\n' '提示：要看最新代码请用 run（会编译 UI + 同步后端）；desktop 只打开已有 .app；online-api 热更新云端 API。' >&2
     exit 2
     ;;

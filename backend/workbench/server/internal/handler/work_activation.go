@@ -24,9 +24,9 @@ func (h *Handler) WorkActivation(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "无法读取团队助手配置")
 		return
 	}
-	executor, model := mobilework.HostedReadiness()
+	executor, model, executorDetail := mobilework.HostedReadiness()
 	if mockWork() {
-		executor, model = true, true
+		executor, model, executorDetail = true, true, ""
 	}
 	ready := bound && executor && model
 	if r.Method == http.MethodPost {
@@ -53,7 +53,15 @@ func (h *Handler) WorkActivation(w http.ResponseWriter, r *http.Request) {
 		}
 		verified = true
 	}
-	writeJSON(w, 200, map[string]bool{"executor": executor, "model": model, "manage": manage, "bound": bound, "ready": ready, "verified": verified && ready})
+	writeJSON(w, 200, map[string]any{
+		"executor":        executor,
+		"model":           model,
+		"manage":          manage,
+		"bound":           bound,
+		"ready":           ready,
+		"verified":        verified && ready,
+		"executor_detail": executorDetail,
+	})
 }
 
 // RequireTeamActivation runs after workspace membership resolution, including
